@@ -13,12 +13,12 @@ const TEMPLATE_TREE = [
 
 const PRESETS: Record<string, Record<string, string>> = {
   browser: {
-    full: "robotframework robotframework-browser robotframework-requests robotframework-databaselibrary",
-    minimal: "robotframework robotframework-browser",
+    full: "robotframework robotframework-browser robotframework-requests robotframework-databaselibrary tabulate python-dateutil",
+    minimal: "robotframework robotframework-browser tabulate python-dateutil",
   },
   selenium: {
-    full: "robotframework robotframework-seleniumlibrary robotframework-requests robotframework-databaselibrary webdriver-manager",
-    minimal: "robotframework robotframework-seleniumlibrary",
+    full: "robotframework robotframework-seleniumlibrary robotframework-requests robotframework-databaselibrary webdriver-manager tabulate python-dateutil",
+    minimal: "robotframework robotframework-seleniumlibrary tabulate python-dateutil",
   },
 };
 

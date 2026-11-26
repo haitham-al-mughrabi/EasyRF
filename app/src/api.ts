@@ -36,8 +36,9 @@ export const api = {
   scaffoldNewProject: (dest: string, template?: string) => invoke<void>("scaffold_new_project", { dest, template }),
   gitInit: (projectRoot: string, remote?: string) => invoke<string>("git_init", { projectRoot, remote }),
   detectPython: () => invoke<{ python: string; robot: boolean }>("detect_python"),
-  runTests: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string, outputDir: string, tests: string[]) =>
-    invoke<string>("run_tests", { projectRoot, suites, extraVars, logLevel, python, outputDir, tests }),
+  runTests: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string, outputDir: string, tests: string[], tagsInclude: string[], tagsExclude: string[], dryRun: boolean) =>
+    invoke<string>("run_tests", { projectRoot, suites, extraVars, logLevel, python, outputDir, tests, tagsInclude, tagsExclude, dryRun }),
+  stopRun: () => invoke<string>("stop_run"),
   keywordTemplate: (layer: string, name: string) =>
     invoke<string>("keyword_template", { layer, name }),
   indexWorkspace: (projectRoot: string) =>
@@ -51,6 +52,10 @@ export const api = {
     invoke<{ file: string; line: number; preview: string }[]>("search_text", { projectRoot, query }),
   findUsages: (projectRoot: string, name: string) =>
     invoke<{ file: string; line: number; preview: string }[]>("find_usages", { projectRoot, name }),
+  renameKeyword: (projectRoot: string, oldName: string, newName: string) =>
+    invoke<{ file: string; replacements: number }[]>("rename_keyword", { projectRoot, old: oldName, new: newName }),
+  organizeImports: (projectRoot: string, path: string) =>
+    invoke<{ kept: string[]; removed: string[] }>("organize_imports", { projectRoot, path }),
   projectStats: (projectRoot: string) =>
     invoke<{ files: Record<string, number>; keywords_by_layer: Record<string, number>; variables: number; violation_total: number; violations: { file: string; message: string }[] }>("project_stats", { projectRoot }),
   createDir: (path: string) => invoke<void>("create_dir", { path }),
@@ -81,7 +86,6 @@ export const api = {
   upsertTestInFile: (path: string, target: string | null, block: string) =>
     invoke<void>("upsert_test_in_file", { path, target, block }),
   listTests: (path: string) => invoke<{ name: string; line: number }[]>("list_tests", { path }),
-  stopRun: () => invoke<string>("stop_run"),
 };
 
 // Re-export settings provider type for convenience.

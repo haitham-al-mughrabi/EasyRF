@@ -570,6 +570,9 @@ async fn run_tests(
     python: Option<String>,
     output_dir: Option<String>,
     tests: Vec<String>,
+    tags_include: Vec<String>,
+    tags_exclude: Vec<String>,
+    dry_run: bool,
     state: tauri::State<'_, RunState>,
 ) -> Result<String, String> {
     let py = match python {
@@ -597,8 +600,23 @@ async fn run_tests(
             cmd.arg("--test").arg(t);
         }
     }
+    for t in &tags_include {
+        if !t.trim().is_empty() {
+            cmd.arg("--include").arg(t);
+        }
+    }
+    for t in &tags_exclude {
+        if !t.trim().is_empty() {
+            cmd.arg("--exclude").arg(t);
+        }
+    }
     for v in &extra_vars {
         cmd.arg("--variable").arg(v);
+    }
+    let dry = dry_run;
+    if dry {
+        // Parse-only validation: no outputs written, nothing recorded.
+        cmd.arg("--dryrun").arg("--output").arg("NONE").arg("--log").arg("NONE").arg("--report").arg("NONE");
     }
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     if let Some(pid) = child.id() {
@@ -610,28 +628,31 @@ async fn run_tests(
     s.push_str(&String::from_utf8_lossy(&out.stdout));
     s.push_str(&String::from_utf8_lossy(&out.stderr));
     // Best-effort run-history record for the reports viewer. Never fails the run.
-    let xml = PathBuf::from(&project_root).join(&out_dir_s).join("output.xml");
-    let (passed, failed, skipped) = results_summary(xml.to_string_lossy().to_string())
-        .map(|r| (r.passed, r.failed, r.skipped))
-        .unwrap_or((0, 0, 0));
-    let ts = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
-    record_run(
-        &project_root,
-        &RunRecord {
-            ts,
-            suites: suites.clone(),
-            vars: extra_vars.clone(),
-            log_level: log_level_s.clone(),
-            passed,
-            failed,
-            skipped,
-            output_xml: xml.to_string_lossy().to_string(),
-            code: out.status.code().unwrap_or(-1),
-        },
-    );
+    // Dry runs write nothing and record nothing.
+    if !dry {
+        let xml = PathBuf::from(&project_root).join(&out_dir_s).join("output.xml");
+        let (passed, failed, skipped) = results_summary(xml.to_string_lossy().to_string())
+            .map(|r| (r.passed, r.failed, r.skipped))
+            .unwrap_or((0, 0, 0));
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        record_run(
+            &project_root,
+            &RunRecord {
+                ts,
+                suites: suites.clone(),
+                vars: extra_vars.clone(),
+                log_level: log_level_s.clone(),
+                passed,
+                failed,
+                skipped,
+                output_xml: xml.to_string_lossy().to_string(),
+                code: out.status.code().unwrap_or(-1),
+            },
+        );
+    }
     Ok(s)
 }
 
@@ -1655,6 +1676,196 @@ fn list_tests(path: String) -> Result<Vec<TestListEntry>, String> {
         .collect())
 }
 
+#[derive(Debug, Serialize, Clone)]
+struct RenameHit {
+    file: String,
+    replacements: usize,
+}
+
+/// Rename a keyword across every .resource/.robot file (whole-token,
+/// case-insensitive). Returns per-file replacement counts.
+#[tauri::command]
+fn rename_keyword(project_root: String, old: String, new: String) -> Result<Vec<RenameHit>, String> {
+    if old.trim().is_empty() || new.trim().is_empty() {
+        return Err("old and new names are required".into());
+    }
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let mut files = Vec::new();
+    collect_index_files(&root, &root, &mut files, 2000);
+    let mut hits = Vec::new();
+    for f in files {
+        let ext = f.extension().and_then(|s| s.to_str()).unwrap_or("");
+        if ext != "resource" && ext != "robot" {
+            continue;
+        }
+        let content = match std::fs::read_to_string(&f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        let (next, n) = parser::rename_keyword_occurrences(&content, old.trim(), new.trim());
+        if n > 0 {
+            std::fs::write(&f, next).map_err(|e| e.to_string())?;
+            hits.push(RenameHit {
+                file: f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/"),
+                replacements: n,
+            });
+        }
+    }
+    hits.sort_by(|a, b| a.file.cmp(&b.file));
+    Ok(hits)
+}
+
+#[derive(Debug, Serialize, Clone, Default)]
+struct OrganizeResult {
+    kept: Vec<String>,
+    removed: Vec<String>,
+}
+
+/// Sort-free cleanup of `*** Settings ***` imports: drops exact duplicates
+/// and imports whose keywords/variables are provably unused.
+/// Missing targets and stdlib/plugin libraries are always kept.
+#[tauri::command]
+fn organize_imports(project_root: String, path: String) -> Result<OrganizeResult, String> {
+    use parser::ImportKind;
+    let root = PathBuf::from(&project_root);
+    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let lines: Vec<&str> = content.lines().collect();
+
+    // Provided names per import path (None = cannot verify -> keep).
+    let mut provided: std::collections::HashMap<String, (Vec<String>, Vec<String>)> =
+        std::collections::HashMap::new();
+    let provide_for = |imp_path: &str, importing_file: &str| -> Option<(Vec<String>, Vec<String>)> {
+        if imp_path.contains('$') || imp_path.starts_with('/') || imp_path.contains("://") {
+            return None;
+        }
+        if imp_path.len() > 2 && imp_path.chars().nth(1) == Some(':') {
+            return None;
+        }
+        let rel = PathBuf::from(imp_path);
+        let cand = root.join(&rel);
+        let target = if cand.exists() {
+            cand
+        } else {
+            PathBuf::from(importing_file).parent().map(|d| d.join(&rel)).filter(|p| p.exists())?
+        };
+        let src = std::fs::read_to_string(&target).ok()?;
+        if imp_path.ends_with(".py") {
+            let syms = parser::parse_py_symbols(&src);
+            Some((
+                syms.keywords.into_iter().map(|k| k.name).collect(),
+                syms.variables.into_iter().map(|v| format!("${{{}}}", v.name)).collect(),
+            ))
+        } else {
+            Some((
+                parser::parse_keywords(&src).into_iter().map(|k| k.name).collect(),
+                parser::parse_variables(&src).into_iter().map(|v| v.name).collect(),
+            ))
+        }
+    };
+
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut drop_lines: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    let mut kept: Vec<String> = Vec::new();
+    let mut removed: Vec<String> = Vec::new();
+    let mut in_settings = false;
+    let mut skip_continuation = false;
+    for (i, raw) in lines.iter().enumerate() {
+        let t = raw.trim();
+        if t.starts_with("***") {
+            in_settings = t.to_lowercase().contains("setting");
+            skip_continuation = false;
+            continue;
+        }
+        if !in_settings || t.is_empty() || t.starts_with('#') {
+            skip_continuation = false;
+            continue;
+        }
+        if t.starts_with("...") {
+            if skip_continuation {
+                drop_lines.insert(i);
+            }
+            continue;
+        }
+        skip_continuation = false;
+        let mut parts = t.split_whitespace();
+        let key = parts.next().unwrap_or("").to_lowercase();
+        let is_import = matches!(key.as_str(), "resource" | "library" | "variables");
+        if !is_import {
+            continue;
+        }
+        let norm = t.split_whitespace().collect::<Vec<_>>().join(" ");
+        if !seen.insert(norm) {
+            // Exact duplicate import line.
+            drop_lines.insert(i);
+            skip_continuation = key == "library";
+            let p = t.split_whitespace().nth(1).unwrap_or("").to_string();
+            if !removed.contains(&p) {
+                removed.push(p);
+            }
+            continue;
+        }
+        let imp_path = t.split_whitespace().nth(1).unwrap_or("").to_string();
+        let kind = match key.as_str() {
+            "resource" => ImportKind::Resource,
+            "library" => ImportKind::Library,
+            _ => ImportKind::Variables,
+        };
+        let is_stdlib = matches!(kind, ImportKind::Library)
+            && !imp_path.contains('/')
+            && !imp_path.contains('\\')
+            && !imp_path.ends_with(".py");
+        if is_stdlib {
+            kept.push(imp_path);
+            continue;
+        }
+        let (kws, vars) = match provided.get(&imp_path).cloned() {
+            Some(v) => v,
+            None => match provide_for(&imp_path, &path) {
+                Some(v) => {
+                    provided.insert(imp_path.clone(), v.clone());
+                    v
+                }
+                None => {
+                    kept.push(imp_path); // unverifiable: keep
+                    continue;
+                }
+            },
+        };
+        if kws.is_empty() && vars.is_empty() {
+            kept.push(imp_path); // nothing extractable: keep
+            continue;
+        }
+        let body_uses_kw = !parser::find_used_keywords(&content, &kws).is_empty();
+        let tokens = parser::extract_var_tokens(&content);
+        let body_uses_var = vars.iter().any(|v| tokens.contains(v));
+        if body_uses_kw || body_uses_var {
+            kept.push(imp_path);
+        } else {
+            drop_lines.insert(i);
+            skip_continuation = key == "library";
+            removed.push(imp_path);
+        }
+    }
+    if drop_lines.is_empty() {
+        return Ok(OrganizeResult { kept, removed });
+    }
+    let next: Vec<&str> = lines
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !drop_lines.contains(i))
+        .map(|(_, l)| *l)
+        .collect();
+    let mut out = next.join("\n");
+    if content.ends_with('\n') {
+        out.push('\n');
+    }
+    std::fs::write(&path, out).map_err(|e| e.to_string())?;
+    Ok(OrganizeResult { kept, removed })
+}
+
 #[derive(Debug, Serialize, Clone, serde::Deserialize)]
 struct RunRecord {
     ts: i64,
@@ -1840,7 +2051,7 @@ fn main() {
             imports_for_body, apply_import_statements,
             find_usages, project_stats, report_tree, list_runs,
             test_block, get_test_block, upsert_test_in_file, list_tests,
-            git_init, stop_run
+            git_init, stop_run, rename_keyword, organize_imports
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
@@ -2149,6 +2360,67 @@ mod tests {
         assert!(diags.iter().any(|d| d.contains("nope.resource") && d.contains("not found")), "got: {diags:?}");
         assert!(!diags.iter().any(|d| d.contains("Collections")), "got: {diags:?}");
         assert!(!diags.iter().any(|d| d.contains("DYNAMIC")), "got: {diags:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_keyword_updates_all_files() {
+        let dir = std::env::temp_dir().join(format!("easyrf-rename-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.resource"),
+            "*** Keywords ***\nOld Name\n    No Operation\n\nOther\n    Old Name\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("b.robot"),
+            "*** Test Cases ***\nT\n    Old Name\n    Catalog    x\n",
+        )
+        .unwrap();
+        let hits = rename_keyword(dir.to_string_lossy().to_string(), "Old Name".into(), "New Name".into()).unwrap();
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits.iter().map(|h| h.replacements).sum::<usize>(), 3);
+        let a = std::fs::read_to_string(dir.join("a.resource")).unwrap();
+        assert!(a.contains("New Name") && !a.contains("Old Name"));
+        // untouched substring guard: Catalog survived.
+        let b = std::fs::read_to_string(dir.join("b.robot")).unwrap();
+        assert!(b.contains("Catalog"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn organize_imports_drops_dupes_and_unused() {
+        let dir = std::env::temp_dir().join(format!("easyrf-organize-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("used.resource"), "*** Keywords ***\nUsed Kw\n    No Operation\n").unwrap();
+        std::fs::write(dir.join("unused.resource"), "*** Keywords ***\nUnused Kw\n    No Operation\n").unwrap();
+        let f = dir.join("main.resource");
+        std::fs::write(
+            &f,
+            concat!(
+                "*** Settings ***\n",
+                "Library    Collections\n",
+                "Resource    used.resource\n",
+                "Resource    used.resource\n",
+                "Resource    unused.resource\n",
+                "Resource    missing.resource\n",
+                "\n*** Keywords ***\nMain\n    Used Kw\n",
+            ),
+        )
+        .unwrap();
+        let r = organize_imports(dir.to_string_lossy().to_string(), f.to_string_lossy().to_string()).unwrap();
+        // kept: stdlib + used; removed: one dup (counts once) + unused. Missing stays.
+        assert!(r.kept.contains(&"Collections".to_string()), "kept: {:?}", r.kept);
+        assert!(r.kept.contains(&"used.resource".to_string()), "kept: {:?}", r.kept);
+        assert!(r.kept.contains(&"missing.resource".to_string()), "kept: {:?}", r.kept);
+        assert!(r.removed.contains(&"used.resource".to_string()), "removed: {:?}", r.removed);
+        assert!(r.removed.contains(&"unused.resource".to_string()), "removed: {:?}", r.removed);
+        let after = std::fs::read_to_string(&f).unwrap();
+        assert!(!after.contains("unused.resource"));
+        assert_eq!(after.matches("used.resource").count(), 1);
+        assert!(after.contains("Used Kw"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

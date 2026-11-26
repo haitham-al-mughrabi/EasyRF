@@ -2,7 +2,6 @@
 Library      Collections
 Library      Libraries/Keywords/DateFormatter.py
 Resource     POM/Keywords/API/Calls/Shared/Health.resource
-Resource     Resources/DataSources/__init__.robot
 
 
 *** Keywords ***

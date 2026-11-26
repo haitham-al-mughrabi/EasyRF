@@ -12,6 +12,8 @@ export default function Runner({ root, settings, config, onManage }: { root: str
   const [available, setAvailable] = useState<string[]>([]);
   const [adhoc, setAdhoc] = useState(settings.robot.defaultVars);
   const [testFilter, setTestFilter] = useState("");
+  const [includeTags, setIncludeTags] = useState("");
+  const [excludeTags, setExcludeTags] = useState("");
   const [pyHint, setPyHint] = useState("python3");
   const [log, setLog] = useState("Pick suites and ▶ Run.");
   const [busy, setBusy] = useState(false);
@@ -66,16 +68,28 @@ export default function Runner({ root, settings, config, onManage }: { root: str
     return testFilter.split(",").map((t) => t.trim()).filter(Boolean);
   }
 
-  function buildCommand(py: string, vars: string[], tests: string[]) {
+  function tagList(s: string) {
+    return s.split(/[,\s]+/).map((t) => t.trim()).filter(Boolean);
+  }
+
+  function buildCommand(py: string, vars: string[], tests: string[], inc: string[], exc: string[], dry: boolean) {
     const parts = [
       `${quote(py)} -m robot`,
       "--pythonpath .",
       `--loglevel ${logLevel}`,
-      `--outputdir ${quote(outputDir)}`,
+    ];
+    if (dry) {
+      parts.push("--dryrun", "--output", "NONE", "--log", "NONE", "--report", "NONE");
+    } else {
+      parts.push("--outputdir", quote(outputDir));
+    }
+    parts.push(
       ...vars.flatMap((v) => ["--variable", quote(v)]),
       ...tests.flatMap((t) => ["--test", quote(t)]),
+      ...inc.flatMap((t) => ["--include", quote(t)]),
+      ...exc.flatMap((t) => ["--exclude", quote(t)]),
       ...suites.map(quote),
-    ];
+    );
     return parts.join(" ");
   }
 
@@ -88,16 +102,19 @@ export default function Runner({ root, settings, config, onManage }: { root: str
     }
   }
 
-  async function run() {
+  async function run(dry = false) {
     if (!root || !suites.length) return;
     setBusy(true);
     try {
       const vars = effectiveVars();
       const tests = testList();
+      const inc = tagList(includeTags);
+      const exc = tagList(excludeTags);
       const py = effectivePy() || (await api.detectPython()).python;
-      setLog(`using ${py} · loglevel=${logLevel} · out=${outputDir}\n$ robot ${suites.join(" ")}${tests.map((t) => ` --test ${t}`).join("")} ${vars.map((v) => `--variable ${v}`).join(" ")}\n…`);
-      const out = await api.runTests(root, suites, vars, logLevel, settings.robot.python.trim() || easyrf?.python.path.trim() || "", outputDir, tests);
-      setLog(out.slice(-12000) || "(no output)");
+      const mode = dry ? "validate (dry-run)" : "run";
+      setLog(`using ${py} · loglevel=${logLevel} · out=${dry ? "(none — dry run)" : outputDir}\n$ robot ${dry ? "--dryrun " : ""}${suites.join(" ")}${tests.map((t) => ` --test ${t}`).join("")}${inc.map((t) => ` --include ${t}`).join("")}${exc.map((t) => ` --exclude ${t}`).join("")} ${vars.map((v) => `--variable ${v}`).join(" ")}\n…`);
+      const out = await api.runTests(root, suites, vars, logLevel, settings.robot.python.trim() || easyrf?.python.path.trim() || "", outputDir, tests, inc, exc, dry);
+      setLog(out.slice(-12000) || (dry ? "(dry-run passed — no output)" : "(no output)"));
     } catch (e: any) {
       setLog(String(e));
     } finally {
@@ -106,12 +123,13 @@ export default function Runner({ root, settings, config, onManage }: { root: str
   }
 
   async function copyCmd() {
+    const cmd = buildCommand(effectivePy(), effectiveVars(), testList(), tagList(includeTags), tagList(excludeTags), false);
     try {
-      await navigator.clipboard.writeText(buildCommand(effectivePy(), effectiveVars(), testList()));
+      await navigator.clipboard.writeText(cmd);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      prompt("Run command:", buildCommand(effectivePy(), effectiveVars(), testList()));
+      prompt("Run command:", cmd);
     }
   }
 
@@ -128,6 +146,10 @@ export default function Runner({ root, settings, config, onManage }: { root: str
       <div className="row" style={{ margin: "6px 0" }}>
         <input value={testFilter} onChange={(e) => setTestFilter(e.target.value)} placeholder="--test filter (comma separated, optional)"
           title="Only run tests matching these names" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+        <input value={includeTags} onChange={(e) => setIncludeTags(e.target.value)} placeholder="--include tags"
+          title="Only run tests with these tags (space/comma separated)" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+        <input value={excludeTags} onChange={(e) => setExcludeTags(e.target.value)} placeholder="--exclude tags"
+          title="Skip tests with these tags (space/comma separated)" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
       </div>
       <div className="row" style={{ margin: "6px 0" }}>
         <input value={adhoc} onChange={(e) => setAdhoc(e.target.value)} placeholder="extra VAR:value, one per line" title="Extra --variable values on top of the active set"
@@ -136,7 +158,8 @@ export default function Runner({ root, settings, config, onManage }: { root: str
         <span className="pill" title="Settings → Robot & Browser">{logLevel}</span>
         <button onClick={onManage} title="Manage Python, variables, env, Robot config">Env…</button>
         <button onClick={copyCmd} title="Copy the exact robot command">{copied ? "✓ copied" : "⧉ Copy cmd"}</button>
-        <button className="primary" onClick={run} disabled={!root || !suites.length || busy}>{busy ? "Running…" : "▶ Run"}</button>
+        <button onClick={() => run(true)} disabled={!root || !suites.length || busy} title="Parse-check everything without executing (robot --dryrun)">✓ Validate</button>
+        <button className="primary" onClick={() => run(false)} disabled={!root || !suites.length || busy}>{busy ? "Running…" : "▶ Run"}</button>
         {busy && <button onClick={stop} title="Kill the running robot process tree">■ Stop</button>}
       </div>
       <pre className="log">{log}</pre>

@@ -470,7 +470,8 @@ pub fn extract_var_tokens(text: &str) -> Vec<String> {
     out
 }
 
-fn bounded_contains(hay_lower: &str, needle_lower: &str) -> bool {    if needle_lower.is_empty() {
+fn bounded_contains(hay_lower: &str, needle_lower: &str) -> bool {
+    if needle_lower.is_empty() {
         return false;
     }
     let h: Vec<char> = hay_lower.chars().collect();
@@ -511,6 +512,47 @@ pub fn line_mentions_keyword(line: &str, name: &str) -> bool {
         return false;
     }
     bounded_contains(&line.to_lowercase(), &name.to_lowercase())
+}
+
+/// Replace whole-token, case-insensitive occurrences of `old` with `new`.
+/// Returns the rewritten text plus the number of replacements.
+pub fn rename_keyword_occurrences(content: &str, old: &str, new: &str) -> (String, usize) {
+    if old.trim().is_empty() || new.trim().is_empty() {
+        return (content.to_string(), 0);
+    }
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = String::with_capacity(content.len());
+    let mut count = 0;
+    for line in content.split_inclusive('\n') {
+        let low: Vec<char> = line.to_lowercase().chars().collect();
+        let needle: Vec<char> = old.to_lowercase().chars().collect();
+        let orig: Vec<char> = line.chars().collect();
+        let mut i = 0;
+        let mut replaced = String::new();
+        while i + needle.len() <= low.len() {
+            if low[i..i + needle.len()] == needle[..] {
+                let before = if i == 0 { None } else { Some(low[i - 1]) };
+                let after = low.get(i + needle.len()).copied();
+                if before.map(|c| !is_word(c)).unwrap_or(true)
+                    && after.map(|c| !is_word(c)).unwrap_or(true)
+                {
+                    replaced.extend(new.chars());
+                    count += 1;
+                    i += needle.len();
+                    continue;
+                }
+            }
+            replaced.push(orig[i]);
+            i += 1;
+        }
+        // Tail the loop condition skipped (shorter than the needle).
+        while i < orig.len() {
+            replaced.push(orig[i]);
+            i += 1;
+        }
+        out.push_str(&replaced);
+    }
+    (out, count)
 }
 
 #[cfg(test)]
@@ -612,5 +654,24 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
         assert!(!line_mentions_keyword("    Login As Training Provider", "Log"));
         let toks = extract_var_tokens(body);
         assert!(toks.contains(&"${LOGIN_DIV}".to_string()));
+    }
+
+    #[test]
+    fn rename_replaces_whole_tokens_only() {
+        let src = "*** Keywords ***\nLogin\n    Log    hi\n    Login As User\n    [Documentation]    login helper\n";
+        let (out, n) = rename_keyword_occurrences(src, "Login", "Sign In");
+        // header + standalone use + doc word; "Login As User" is a real
+        // whole-token occurrence, so its head is renamed too.
+        assert_eq!(n, 3, "got:\n{out}");
+        assert!(out.contains("\nSign In\n"));
+        assert!(out.contains("    Sign In As User\n"));
+        assert!(!out.contains("Login As User"));  // case-insensitive: lowercase doc hit too
+        // No partial-word damage: "Catalog" must survive a rename of "Log".
+        let (out2, n2) = rename_keyword_occurrences("    Log    x\n    Catalog    y\n", "Log", "Record");
+        assert_eq!(n2, 1);
+        assert!(out2.contains("    Catalog    y\n"));
+        // no-op guards
+        assert_eq!(rename_keyword_occurrences(src, "", "X").1, 0);
+        assert_eq!(rename_keyword_occurrences(src, "Login", "  ").1, 0);
     }
 }

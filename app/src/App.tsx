@@ -51,6 +51,14 @@ export default function App() {
     variables: { name: string; source: string; line: number; value: string }[];
   } | null }>({ root: "", index: null });
   const [usages, setUsages] = useState<{ name: string; hits: { file: string; line: number; preview: string }[] } | null>(null);
+  const [toast, setToast] = useState("");
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function showToast(msg: string) {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(""), 4000);
+  }
   const [recents, setRecents] = useState<RecentProject[]>(loadRecents);
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
   const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(null);
@@ -295,6 +303,7 @@ export default function App() {
     { id: "terminal", title: "Open terminal", run: () => setBottom("terminal") },
     { id: "problems", title: "Show problems", run: () => setBottom("problems") },
     { id: "reindex", title: "Re-index workspace", run: () => refreshIndex() },
+    { id: "organize", title: "Organize imports (current file)", hint: "dedupe + drop unused", run: () => organizeCurrentFile() },
     { id: "stats", title: "Project stats dashboard", run: () => setBottom("stats") },
     { id: "env", title: "Project environment…", hint: "easyrf.toml", run: () => setShowEnv(true) },
     { id: "settings", title: "Settings…", run: () => setShowSettings(true) },
@@ -360,7 +369,46 @@ export default function App() {
       const hits = await api.findUsages(root, name.trim());
       setUsages({ name: name.trim(), hits });
     } catch (e: any) {
-      alert(String(e));
+      showToast(String(e));
+    }
+  }
+
+  async function renameKeyword(name: string) {
+    if (!root || !name.trim()) return;
+    const next = prompt(`Rename "${name.trim()}" to:`, name.trim());
+    if (!next || !next.trim() || next.trim() === name.trim()) return;
+    try {
+      const hits = await api.renameKeyword(root, name.trim(), next.trim());
+      const total = hits.reduce((a, h) => a + h.replacements, 0);
+      if (!hits.length) {
+        showToast(`No occurrences of "${name.trim()}" found.`);
+        return;
+      }
+      showToast(`Renamed to "${next.trim()}": ${total} occurrence(s) in ${hits.length} file(s).`);
+      await refreshTree();
+      if (file) {
+        try {
+          const text = await api.readFile(file);
+          setContent(text);
+          setSavedContent(text);
+        } catch { /* file may have been deleted */ }
+      }
+    } catch (e: any) {
+      showToast(String(e));
+    }
+  }
+
+  async function organizeCurrentFile() {
+    if (!root || !file) return;
+    try {
+      const r = await api.organizeImports(root, file);
+      const text = await api.readFile(file);
+      setContent(text);
+      setSavedContent(text);
+      setDiagnostics(await api.validateLayer(file));
+      showToast(r.removed.length ? `Organized: removed ${r.removed.join(", ")}` : "Imports already clean.");
+    } catch (e: any) {
+      showToast(String(e));
     }
   }
 
@@ -507,7 +555,7 @@ export default function App() {
             <button className={side === "ai" ? "active" : ""} onClick={() => setSide("ai")}>AI</button>
           </div>
           <div className="sidebody">
-            {side === "kw" ? <RightPanel projectRoot={root} index={index} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} /> : <AiPanel settings={settings} currentFile={file} currentContent={content} />}
+            {side === "kw" ? <RightPanel projectRoot={root} index={index} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} /> : <AiPanel settings={settings} currentFile={file} currentContent={content} />}
           </div>
         </div>
       </div>
@@ -528,6 +576,9 @@ export default function App() {
       )}
       {usages && (
         <UsagesModal name={usages.name} hits={usages.hits} onJump={openAt} onClose={() => setUsages(null)} />
+      )}
+      {toast && (
+        <div className="toast" onClick={() => setToast("")} title="Dismiss">{toast}</div>
       )}
       {showBuilder && (
         <KeywordBuilder root={root} file={builderFile || file} index={index} onReloadIndex={() => refreshIndex()}
