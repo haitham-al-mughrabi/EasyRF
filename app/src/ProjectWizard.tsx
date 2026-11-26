@@ -40,8 +40,17 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
   }, [name, location]);
 
   async function browse() {
-    const dir = await open({ directory: true, multiple: false, title: "Choose project location" });
-    if (typeof dir === "string" && dir) setLocation(dir);
+    // Native picker only exists inside the Tauri window, not a plain browser tab.
+    if (!("__TAURI_INTERNALS__" in window || "__TAURI__" in window)) {
+      setError("Native picker needs the Tauri app (run: cd app && npm run tauri dev) — or type the path manually.");
+      return;
+    }
+    try {
+      const dir = await open({ directory: true, multiple: false, title: "Choose project location" });
+      if (typeof dir === "string" && dir) setLocation(dir);
+    } catch (e: any) {
+      setError(`Picker failed: ${String(e?.message ?? e)}. Type the path manually.`);
+    }
   }
 
   async function create(openAfter = true) {

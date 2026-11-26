@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Editor from "@monaco-editor/react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
+import { open as pickDir } from "@tauri-apps/plugin-dialog";
 import RightPanel from "./RightPanel";
 import Tree from "./Tree";
 import Runner from "./Runner";
@@ -111,7 +112,15 @@ export default function App() {
         <span className="pill" title="project root">{root || "no project"}</span>
         <span className={`pill ${pyInfo.includes("MISSING") ? "bad" : "ok"}`} title="python">{pyInfo}</span>
         <span style={{ flex: 1 }} />
-        <button onClick={() => { const p = prompt("Project root path:"); if (p) openRoot(p); }}>Open</button>
+        <button onClick={async () => {
+          if ("__TAURI_INTERNALS__" in window || "__TAURI__" in window) {
+            const dir = await pickDir({ directory: true, multiple: false, title: "Open project folder" }).catch(() => null);
+            if (typeof dir === "string" && dir) openRoot(dir);
+          } else {
+            const p = prompt("Project root path:");
+            if (p) openRoot(p);
+          }
+        }}>Open</button>
         <button onClick={() => setShowWizard(true)}>New</button>
         <button onClick={save} disabled={!file || !dirty}>{dirty ? "● Save" : "Save"}</button>
         <button onClick={() => setShowNew(true)} disabled={!file}>+ Keyword</button>
