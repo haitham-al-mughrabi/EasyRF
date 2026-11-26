@@ -65,8 +65,7 @@ pub fn parse_imports(content: &str) -> Vec<Import> {
     out
 }
 
-pub fn parse_keywords(content: &str) -> Vec<Keyword> {
-    let mut out = Vec::new();
+pub fn parse_keywords(content: &str) -> Vec<Keyword> {    let mut out = Vec::new();
     let mut section = String::new();
     let mut current: Option<Keyword> = None;
     for raw in content.lines() {
@@ -105,6 +104,89 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
     out
 }
 
+/// Variable names from a `*** Variables ***` section (`${X}`, `@{X}`, `&{X}`).
+pub fn parse_variables(content: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut section = String::new();
+    for raw in content.lines() {
+        let line = raw.trim();
+        if line.starts_with("***") {
+            section = current_section(line).unwrap_or("").to_string();
+            continue;
+        }
+        if section != "variables" || line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let name = line.split_whitespace().next().unwrap_or("");
+        if (name.starts_with("${") || name.starts_with("@{") || name.starts_with("&{")) && name.ends_with('}') {
+            out.push(name.to_string());
+        }
+    }
+    out
+}
+
+#[derive(Debug, Default)]
+pub struct PySymbols {
+    pub variables: Vec<String>,
+    pub keywords: Vec<String>,
+}
+
+/// Heuristic Python scan (no interpreter): UPPER_CASE assignments are
+/// variables; `@keyword("Name")` decorators (or `def` in a `@library` file)
+/// are keywords.
+pub fn parse_py_symbols(content: &str) -> PySymbols {
+    let mut syms = PySymbols::default();
+    let mut pending_keyword: Option<String> = None;
+    for raw in content.lines() {
+        let line = raw.trim();
+        // @keyword or @keyword("Explicit Name")
+        if let Some(rest) = line.strip_prefix("@keyword") {
+            let rest = rest.trim();
+            if rest.starts_with('(') {
+                let inner = rest.trim_start_matches('(').trim();
+                let quote = inner.chars().next().unwrap_or(' ');
+                if quote == '"' || quote == '\'' {
+                    if let Some(end) = inner[1..].find(quote) {
+                        pending_keyword = Some(inner[1..1 + end].to_string());
+                        continue;
+                    }
+                }
+            }
+            pending_keyword = Some(String::new()); // bare @keyword -> use def name
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("def ") {
+            let fname = rest.split('(').next().unwrap_or("").trim().to_string();
+            if let Some(explicit) = pending_keyword.take() {
+                if !explicit.is_empty() {
+                    syms.keywords.push(explicit);
+                } else if !fname.is_empty() && !fname.starts_with('_') {
+                    syms.keywords.push(fname);
+                }
+            }
+            continue;
+        }
+        // UPPER_CASE assignment at any indent.
+        if let Some((lhs, _)) = line.split_once('=') {
+            let lhs = lhs.trim().trim_end_matches(':');
+            // skip lambdas assigned to lowercase, comparisons (== handled: split_once('=') on '==' gives lhs ending with '='... guard below)
+            if raw.contains("==") {
+                continue;
+            }
+            let name = lhs.split_whitespace().last().unwrap_or("");
+            if name.chars().next().map(|c| c.is_ascii_uppercase()).unwrap_or(false)
+                && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+                && name.len() > 1
+            {
+                if !syms.variables.contains(&name.to_string()) {
+                    syms.variables.push(name.to_string());
+                }
+            }
+        }
+    }
+    syms
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,5 +209,20 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
         assert_eq!(kws.len(), 1);
         assert_eq!(kws[0].name, "Login As Training Provider");
         assert!(kws[0].doc_type.as_deref().unwrap_or("").contains("Module"));
+    }
+
+    #[test]
+    fn parses_variables_section() {
+        let src = "*** Variables ***\n${GET_TRAINING_PROVIDER_ENDPOINT}    api/v1/user\n@{FRUITS}    apple\n";
+        assert_eq!(parse_variables(src), vec!["${GET_TRAINING_PROVIDER_ENDPOINT}", "@{FRUITS}"]);
+    }
+
+    #[test]
+    fn parses_py_symbols() {
+        let src = "LOGIN_LOGIN_AS_COORDINATOR_DIV = \"\"\"\n//div\n\"\"\"\nSYSTEM_ROLES = {}\n@keyword(\"Convert Date Format\")\ndef convert_date_format():\n    pass\n";
+        let syms = parse_py_symbols(src);
+        assert!(syms.variables.contains(&"LOGIN_LOGIN_AS_COORDINATOR_DIV".to_string()));
+        assert!(syms.variables.contains(&"SYSTEM_ROLES".to_string()));
+        assert!(syms.keywords.contains(&"Convert Date Format".to_string()));
     }
 }

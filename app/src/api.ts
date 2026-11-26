@@ -20,4 +20,6 @@ export const api = {
     invoke<string>("run_tests", { projectRoot, suites, extraVars }),
   keywordTemplate: (layer: string, name: string) =>
     invoke<string>("keyword_template", { layer, name }),
+  indexWorkspace: (projectRoot: string) =>
+    invoke<{ keywords: { name: string; source: string; docType?: string }[]; variables: { name: string; source: string }[] }>("index_workspace", { projectRoot }),
 };

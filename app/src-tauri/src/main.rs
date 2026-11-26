@@ -187,6 +187,97 @@ struct PythonInfo {
     robot: bool,
 }
 
+#[derive(Serialize)]
+struct KwEntry {
+    name: String,
+    source: String,
+    #[serde(rename = "docType")]
+    doc_type: Option<String>,
+}
+
+#[derive(Serialize)]
+struct WorkspaceIndex {
+    keywords: Vec<KwEntry>,
+    variables: Vec<VarEntry>,
+}
+
+#[derive(Serialize)]
+struct VarEntry {
+    name: String,
+    source: String,
+}
+
+fn collect_index_files(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usize) {
+    if out.len() >= cap {
+        return;
+    }
+    let rd = match std::fs::read_dir(dir) {
+        Ok(r) => r,
+        Err(_) => return,
+    };
+    let mut entries: Vec<_> = rd.filter_map(|e| e.ok()).collect();
+    entries.sort_by_key(|e| e.file_name());
+    for e in entries {
+        if out.len() >= cap {
+            return;
+        }
+        let name = e.file_name().to_string_lossy().to_string();
+        if name == "__pycache__" || name == ".git" || name == "node_modules" || name == "target" || name == "dist" || name == ".DS_Store" || name == "Results" {
+            continue;
+        }
+        let p = e.path();
+        if p.is_dir() {
+            collect_index_files(&p, root, out, cap);
+        } else {
+            let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
+            if ext == "resource" || ext == "robot" || ext == "py" {
+                if p.metadata().map(|m| m.len() < 512 * 1024).unwrap_or(false) {
+                    out.push(p);
+                }
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn index_workspace(project_root: String) -> Result<WorkspaceIndex, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let mut files = Vec::new();
+    collect_index_files(&root, &root, &mut files, 2000);
+    let mut keywords = Vec::new();
+    let mut variables = Vec::new();
+    for f in files {
+        let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+        let content = match std::fs::read_to_string(&f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        let ext = f.extension().and_then(|s| s.to_str()).unwrap_or("");
+        if ext == "resource" || ext == "robot" {
+            for k in parser::parse_keywords(&content) {
+                keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: k.doc_type });
+            }
+            for v in parser::parse_variables(&content) {
+                variables.push(VarEntry { name: v, source: rel.clone() });
+            }
+        } else if ext == "py" {
+            let syms = parser::parse_py_symbols(&content);
+            for v in syms.variables {
+                variables.push(VarEntry { name: format!("${{{v}}}"), source: rel.clone() });
+            }
+            for k in syms.keywords {
+                keywords.push(KwEntry { name: k, source: rel.clone(), doc_type: Some("Library-Keyword".into()) });
+            }
+        }
+    }
+    keywords.sort_by(|a, b| a.name.cmp(&b.name));
+    variables.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(WorkspaceIndex { keywords, variables })
+}
+
 #[tauri::command]
 async fn detect_python() -> Result<PythonInfo, String> {
     for cand in ["python3", "python", "py"] {
@@ -229,7 +320,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             list_tree, read_file, write_file, parse_file, validate_layer,
             resolve_import, apply_import, scaffold_new_project,
-            keyword_template, detect_python, run_tests
+            keyword_template, detect_python, run_tests, index_workspace
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
