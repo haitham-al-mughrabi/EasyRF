@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type TreeNode } from "./api";
 
 function badge(path: string): { label: string; cls: string } | null {
@@ -51,6 +51,78 @@ export default function Tree({
   const [menu, setMenu] = useState<Menu | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState("");
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+
+  // Default: expand the first two levels whenever a new tree loads.
+  useEffect(() => {
+    const init = new Set<string>();
+    const walk = (n: TreeNode, depth: number) => {
+      if (n.is_dir && depth <= 1) {
+        init.add(n.path);
+        (n.children ?? []).forEach((c) => walk(c, depth + 1));
+      }
+    };
+    walk(tree, 0);
+    setExpanded(init);
+  }, [tree]);
+
+  function allDirPaths(n: TreeNode, out: string[] = []): string[] {
+    if (n.is_dir) {
+      out.push(n.path);
+      (n.children ?? []).forEach((c) => allDirPaths(c, out));
+    }
+    return out;
+  }
+
+  function findNode(n: TreeNode, path: string): TreeNode | null {
+    if (n.path === path) return n;
+    for (const c of n.children ?? []) {
+      const hit = findNode(c, path);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function filesUnder(n: TreeNode, out: string[] = []): string[] {
+    if (!n.is_dir) out.push(n.path);
+    else (n.children ?? []).forEach((c) => filesUnder(c, out));
+    return out;
+  }
+
+  function rel(p: string) {
+    return p.replace(/\\/g, "/").replace(root.replace(/\\/g, "/"), "").replace(/^[/\\]/, "");
+  }
+
+  function toggle(path: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  }
+
+  function expandAll() {
+    setExpanded(new Set(allDirPaths(tree)));
+  }
+
+  function collapseAll() {
+    setExpanded(new Set());
+  }
+
+  function setSubtree(path: string, open: boolean) {
+    const node = findNode(tree, path);
+    if (!node) return;
+    const paths = allDirPaths(node);
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      for (const p of paths) {
+        if (open) next.add(p);
+        else next.delete(p);
+      }
+      return next;
+    });
+  }
 
   async function refresh() {
     setMenu(null);
@@ -94,30 +166,33 @@ export default function Tree({
     const kids = (n.children ?? []).map((c) => renderNode(c, depth + 1)).filter(Boolean);
     if (n.is_dir) {
       if (f && !n.path.toLowerCase().includes(f) && kids.every((k) => k == null)) return null;
+      const open = !!f || expanded.has(n.path);
       return (
         <div key={n.path}>
-          <details open={depth < 2}>
-            <summary
-              className="tnode"
-              style={{ paddingLeft: 6 + depth * 14 }}
-              title={n.path}
-              draggable
-              onDragStart={(e) => e.dataTransfer.setData("text/easyrf-move", n.path)}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const src = e.dataTransfer.getData("text/easyrf-move");
-                if (src && src !== n.path) api.movePath(src, n.path).then(refresh).catch((err) => alert(String(err)));
-              }}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setMenu({ x: e.clientX, y: e.clientY, path: n.path, isDir: true });
-              }}
-            >
-              📁 {n.name}
-            </summary>
-            <div style={{ marginLeft: 11 + depth * 14, borderLeft: "1px solid var(--border)", paddingLeft: 4 }}>{kids}</div>
-          </details>
+          <div
+            className="tnode"
+            style={{ paddingLeft: 6 + depth * 14 }}
+            title={n.path}
+            draggable
+            onDragStart={(e) => e.dataTransfer.setData("text/easyrf-move", n.path)}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const src = e.dataTransfer.getData("text/easyrf-move");
+              if (src && src !== n.path) api.movePath(src, n.path).then(refresh).catch((err) => alert(String(err)));
+            }}
+            onClick={() => toggle(n.path)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setMenu({ x: e.clientX, y: e.clientY, path: n.path, isDir: true });
+            }}
+          >
+            <span style={{ color: open ? "var(--accent)" : "var(--faint)", display: "inline-block", width: 14 }}>
+              {open ? "▾" : "▸"}
+            </span>{" "}
+            📁 {n.name}
+          </div>
+          {open && <div style={{ marginLeft: 11 + depth * 14, borderLeft: "1px solid var(--border)", paddingLeft: 4 }}>{kids}</div>}
         </div>
       );
     }
@@ -163,6 +238,8 @@ export default function Tree({
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <div className="tools" style={{ padding: 8, display: "flex", gap: 4 }}>
         <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter files…" style={{ flex: 1, minWidth: 0 }} />
+        <button title="Expand all" onClick={expandAll}>⤢</button>
+        <button title="Collapse all" onClick={collapseAll}>⤡</button>
         <button title="New file in project root" onClick={() => newFile(root).catch((e) => alert(String(e)))}>+F</button>
         <button title="New folder in project root" onClick={() => newFolder(root).catch((e) => alert(String(e)))}>+D</button>
         <button title="Refresh" onClick={() => refresh()}>↻</button>
@@ -173,13 +250,24 @@ export default function Tree({
       {menu && (
         <div
           className="modal"
-          style={{ position: "fixed", left: menu.x, top: menu.y, width: 210, padding: 6, zIndex: 60 }}
+          style={{ position: "fixed", left: Math.min(menu.x, window.innerWidth - 250), top: Math.min(menu.y, window.innerHeight - 380), width: 230, padding: 6, zIndex: 60 }}
           onMouseLeave={() => setMenu(null)}
         >
+          <div style={{ fontSize: 11, color: "var(--faint)", padding: "2px 8px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={menu.path}>
+            {menu.path.split("/").slice(-1)[0]}
+          </div>
           {menu.isDir && (
             <>
               <button style={{ width: "100%", textAlign: "left" }} onClick={() => newFile(menu.path).catch((e) => alert(String(e)))}>+ New File…</button>
               <button style={{ width: "100%", textAlign: "left" }} onClick={() => newFolder(menu.path).catch((e) => alert(String(e)))}>+ New Folder…</button>
+              <button style={{ width: "100%", textAlign: "left" }} onClick={() => { setSubtree(menu.path, true); setMenu(null); }}>⤢ Expand subtree</button>
+              <button style={{ width: "100%", textAlign: "left" }} onClick={() => { setSubtree(menu.path, false); setMenu(null); }}>⤡ Collapse subtree</button>
+              <button style={{ width: "100%", textAlign: "left" }} onClick={() => {
+                const node = findNode(tree, menu.path);
+                const files = node ? filesUnder(node).map(rel) : [];
+                onCopy(files.join("\n"));
+                setMenu(null);
+              }}>📋 Copy recursive paths ({(() => { const n = findNode(tree, menu.path); return n ? filesUnder(n).length : 0; })()})</button>
             </>
           )}
           <button
@@ -195,9 +283,14 @@ export default function Tree({
           <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onCopy(menu.path); setMenu(null); }}>
             📋 Copy path
           </button>
-          <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onCopy(menu.path.replace(root, "").replace(/^[/\\]/, "")); setMenu(null); }}>
+          <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onCopy(rel(menu.path)); setMenu(null); }}>
             📋 Copy relative path
           </button>
+          {!menu.isDir && (
+            <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onCopy(menu.path.split("/").slice(-1)[0]); setMenu(null); }}>
+              📋 Copy file name
+            </button>
+          )}
           <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onReveal(menu.path); setMenu(null); }}>
             📂 Reveal in file manager
           </button>
@@ -208,7 +301,7 @@ export default function Tree({
           )}
           {!menu.isDir && menu.path.endsWith(".resource") && (
             <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onNewKeyword(menu.path); setMenu(null); }}>
-              + Keyword here…
+              🧩 Keyword here…
             </button>
           )}
           <button style={{ width: "100%", textAlign: "left", color: "var(--red)" }} onClick={() => doDelete(menu.path).catch((e) => alert(String(e)))}>
