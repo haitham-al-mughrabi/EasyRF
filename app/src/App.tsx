@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Editor from "@monaco-editor/react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
@@ -26,6 +26,31 @@ export default function App() {
   const [showNew, setShowNew] = useState(false);
   const [showWizard, setShowWizard] = useState(false);
   const dirty = content !== savedContent;
+  const [index, setIndex] = useState<{
+    keywords: { name: string; source: string; docType?: string }[];
+    variables: { name: string; source: string }[];
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const indexing = useRef(false);
+  const indexTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const refreshIndex = useCallback(async (proj?: string) => {
+    const r = proj ?? root;
+    if (!r || indexing.current) return;
+    indexing.current = true;
+    try {
+      setIndex(await api.indexWorkspace(r));
+    } catch {
+      // keep previous index on failure
+    }
+    indexing.current = false;
+  }, [root]);
+
+  function indexSoon() {
+    if (indexTimer.current) clearTimeout(indexTimer.current);
+    indexTimer.current = setTimeout(() => { void refreshIndex(); }, 1200);
+  }
 
   useEffect(() => {
     api.detectPython().then((p) => setPyInfo(`${p.python} · robot=${p.robot ? "yes" : "MISSING"}`)).catch((e) => setPyInfo(String(e)));
@@ -36,11 +61,13 @@ export default function App() {
     setTree(await api.listTree(path));
     setOpenFiles([]);
     setFile("");
+    void refreshIndex(path);
   }
 
   async function refreshTree() {
     if (!root) return;
     setTree(await api.listTree(root));
+    void refreshIndex();
     // prune tabs whose files were deleted
     for (const p of openFiles) {
       try {
@@ -56,14 +83,32 @@ export default function App() {
   }
 
   async function persist(path: string, text: string) {
-    await api.writeFile(path, text);
-    setSavedContent(text);
+    setSaving(true);
+    try {
+      await api.writeFile(path, text);
+      setSavedContent(text);
+    } finally {
+      setSaving(false);
+    }
     if (path.endsWith(".resource") || path.endsWith(".robot")) {
       setDiagnostics(await api.validateLayer(path));
     }
+    indexSoon();
   }
 
+  // Auto-save: persist 1.5s after the user stops typing.
+  useEffect(() => {
+    if (!file || content === savedContent) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => { void persist(file, content); }, 1500);
+    return () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [content, file]);
+
   async function openFile(path: string) {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
     if (file && dirty) await persist(file, content);
     setFile(path);
     if (!openFiles.includes(path)) setOpenFiles((o) => [...o, path]);
@@ -155,7 +200,7 @@ export default function App() {
             <span>{file || "no file"}</span>
             {diagnostics.length === 0 ? <span className="ok">✓ layers ok</span> : <span className="warn">⚠ {diagnostics.length} layer issue(s) — see Problems</span>}
             <span style={{ flex: 1 }} />
-            <span>root-relative imports enforced</span>
+            <span title="Auto-save is on (1.5s after typing stops)">{saving ? "saving…" : dirty ? "● unsaved · autosave on" : "✓ saved"}</span>
           </div>
           <div className="editorwrap">
             <Editor
@@ -187,7 +232,7 @@ export default function App() {
             <button className={side === "ai" ? "active" : ""} onClick={() => setSide("ai")}>AI</button>
           </div>
           <div className="sidebody">
-            {side === "kw" ? <RightPanel projectRoot={root} onInsert={onInsert} /> : <AiPanel currentFile={file} currentContent={content} />}
+            {side === "kw" ? <RightPanel projectRoot={root} index={index} onReload={() => refreshIndex()} onInsert={onInsert} /> : <AiPanel currentFile={file} currentContent={content} />}
           </div>
         </div>
       </div>

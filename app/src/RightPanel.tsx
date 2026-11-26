@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { api } from "./api";
 
 type Kw = { name: string; source: string; docType?: string };
 type Vr = { name: string; source: string };
+export type Index = { keywords: Kw[]; variables: Vr[] } | null;
 
 type DirNode = { name: string; path: string; dirs: DirNode[]; files: FileNode[] };
 type FileNode = { name: string; path: string; items: { label: string; sub?: string }[] };
@@ -96,20 +96,15 @@ function FileTree({ node, depth, kind, onInsert }: {
   );
 }
 
-export default function RightPanel({ projectRoot, onInsert }: { projectRoot: string; onInsert: (text: string, source?: string) => void }) {
+export default function RightPanel({ projectRoot, index, onReload, onInsert }: {
+  projectRoot: string; index: Index; onReload: () => void;
+  onInsert: (text: string, source?: string) => void;
+}) {
   const [tab, setTab] = useState<"kw" | "vars">("kw");
   const [filter, setFilter] = useState("");
-  const [kws, setKws] = useState<Kw[]>([]);
-  const [vars, setVars] = useState<Vr[]>([]);
-  const [loaded, setLoaded] = useState(false);
-
-  async function load() {
-    if (!projectRoot) return;
-    const idx = await api.indexWorkspace(projectRoot);
-    setKws(idx.keywords);
-    setVars(idx.variables);
-    setLoaded(true);
-  }
+  const loaded = index !== null;
+  const kws = index?.keywords ?? [];
+  const vars = index?.variables ?? [];
 
   // Root-relative source for display + absolute path for the backend import.
   const rel = (abs: string) => {
@@ -144,13 +139,13 @@ export default function RightPanel({ projectRoot, onInsert }: { projectRoot: str
       <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
         <button onClick={() => setTab("kw")} style={{ fontWeight: tab === "kw" ? "bold" : undefined }}>Keywords{loaded ? ` (${kws.length})` : ""}</button>
         <button onClick={() => setTab("vars")} style={{ fontWeight: tab === "vars" ? "bold" : undefined }}>Variables{loaded ? ` (${vars.length})` : ""}</button>
-        <button onClick={load} disabled={!projectRoot} title="Scan workspace">↻</button>
+        <button onClick={onReload} disabled={!projectRoot} title="Re-scan workspace">↻</button>
       </div>
       <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter…" style={{ width: "100%", margin: "4px 0" }} />
       <div style={{ fontSize: 11, color: "#666", marginBottom: 4 }}>
-        Drag into editor. Import auto-added from root (Resource/Variables/Library).
+        Auto-indexed on every save. Drag into editor; import auto-added from root.
       </div>
-      {!loaded && <div style={{ fontSize: 12, color: "var(--muted)" }}>Press ↻ to index {projectRoot || "a project"}.</div>}
+      {!loaded && <div style={{ fontSize: 12, color: "var(--muted)" }}>Open a project to auto-index {projectRoot || ""}.</div>}
       {loaded && !f && tab === "kw" && <FileTree node={kwTree} depth={0} kind="kw" onInsert={insert} />}
       {loaded && !f && tab === "vars" && <FileTree node={varTree} depth={0} kind="var" onInsert={insert} />}
       {loaded && !!f && tab === "kw" && flatKw.map((k, i) => (
