@@ -216,17 +216,24 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
           </div>
         </div>
 
-        <div className="wizard-steps">
+        <div className="stepper" role="tablist" aria-label="New project steps">
           {stepLabels.map((label, i) => {
             const reachable = i <= maxStep + 1;
+            const state = stepsDone[i] && i !== step ? "done" : step === i ? "active" : "todo";
             return (
-              <span
-                key={label}
-                onClick={() => reachable && goTo(i)}
-                title={reachable ? `Go to step ${i + 1}` : "Complete earlier steps first"}
-                className={`step-pill${stepsDone[i] ? " done" : ""}${step === i ? " active" : ""}${reachable ? " clickable" : " locked"}`}
-              >
-                {i + 1} · {label}
+              <span key={label} style={{ display: "contents" }}>
+                {i > 0 && <span className={`step-conn${stepsDone[i - 1] ? " fill" : ""}`} aria-hidden="true" />}
+                <button
+                  role="tab"
+                  aria-selected={step === i}
+                  onClick={() => reachable && goTo(i)}
+                  disabled={!reachable}
+                  title={reachable ? `Go to step ${i + 1}: ${label}` : "Complete earlier steps first"}
+                  className={`step-node ${state}${reachable ? " clickable" : ""}`}
+                >
+                  <span className="dot">{state === "done" ? "\u2713" : i + 1}</span>
+                  <span className="lbl">{label}</span>
+                </button>
               </span>
             );
           })}
@@ -234,6 +241,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
 
         <div className="wizard-grid">
           <div className="wizard-main">
+            <div key={step} className="phase-slide">
         <div className="form-section" style={step !== 0 ? { display: "none" } : undefined}><h4>1 · Project</h4>
           <label style={{ fontSize: 12 }}>Project name</label>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="my-automation" style={{ width: "100%" }} />
@@ -329,6 +337,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
           <div className="muted">Browser downloads and pip installs can take several minutes on first run.</div>
         </div>
         )}
+            </div>
           </div>
 
           <div className="wizard-side">
