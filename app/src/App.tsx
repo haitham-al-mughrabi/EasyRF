@@ -351,10 +351,12 @@ export default function App() {
         <span className="pill" title="project root">{root || "no project"}</span>
         <span className={`pill ${pyInfo.includes("MISSING") ? "bad" : "ok"}`} title="python">{pyInfo}</span>
         <span style={{ flex: 1 }} />
-        <button onClick={browseOpen}>Open</button>
-        <button onClick={() => setShowWizard(true)}>New</button>
-        <button onClick={save} disabled={!file || !dirty}>{dirty ? "● Save" : "Save"}</button>
+        <button onClick={browseOpen} title="Open a project folder (native dialog)">Open</button>
+        <button onClick={() => setShowWizard(true)} title="Scaffold a new project from the template">New</button>
+        <span className="topbar-sep" />
+        <button onClick={save} disabled={!file || !dirty} title="Save current file (⌘S — autosave is on)">{dirty ? "● Save" : "Save"}</button>
         <button onClick={() => openBuilder()} disabled={!file} title="Keyword Builder: name, doc, args, steps, returns">+ Keyword</button>
+        <span className="topbar-sep" />
         <button onClick={() => setShowEnv(true)} disabled={!root} title="Python, variables, env, Robot config">🧪 Env</button>
         <button onClick={() => setShowSettings(true)} title="Settings">⚙</button>
         <button onClick={() => setShowPalette(true)} title="Command palette (⌘K)">⌘K</button>
@@ -406,15 +408,27 @@ export default function App() {
             <span title="Auto-save (Settings ⚙)">{saving ? "saving…" : dirty ? (settings.autosave.enabled ? "● unsaved · autosave on" : "● unsaved") : "✓ saved"}</span>
           </div>
           <div className="editorwrap">
-            <Editor
-              height="100%"
-              theme="vs-dark"
-              language={file.endsWith(".py") ? "python" : "robotframework"}
-              value={content}
-              onMount={(e) => { editorRef.current = e; }}
-              onChange={(v) => setContent(v ?? "")}
-              options={{ minimap: { enabled: settings.editor.minimap }, wordWrap: settings.editor.wordWrap ? "on" : "off", fontSize: settings.editor.fontSize }}
-            />
+            {file ? (
+              <Editor
+                height="100%"
+                theme="vs-dark"
+                language={file.endsWith(".py") ? "python" : "robotframework"}
+                value={content}
+                onMount={(e) => { editorRef.current = e; }}
+                onChange={(v) => setContent(v ?? "")}
+                options={{ minimap: { enabled: settings.editor.minimap }, wordWrap: settings.editor.wordWrap ? "on" : "off", fontSize: settings.editor.fontSize }}
+              />
+            ) : (
+              <div className="empty-editor">
+                <div className="empty-icon">📄</div>
+                <div className="empty-title">No file open</div>
+                <div className="muted">Pick a file from the explorer, or press <kbd>⌘K</kbd> to jump anywhere.</div>
+                <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
+                  <button onClick={() => setBottom("search")}>Search files</button>
+                  <button onClick={() => setShowPalette(true)}>⌘K palette</button>
+                </div>
+              </div>
+            )}
           </div>
           <div className="bottom">
             <div className="bottomtabs">
@@ -450,11 +464,11 @@ export default function App() {
 
       <StatusBar items={[
         { label: `📁 ${root ? root.split("/").slice(-1)[0] : "no project"}`, title: root || "no project open" },
-        ...(projectConfig ? [{ label: `🧪 ${projectConfig.easyrf.run.env} · ${projectConfig.easyrf.run.variable_set}`, title: "env · variable set (Env panel)" }] : []),
-        ...(projectConfig ? [{ label: `🤖 ${projectConfig.easyrf.run.log_level}`, title: `log level · out: ${projectConfig.easyrf.run.output_dir}` }] : []),
-        { label: `🔧 ${index?.keywords.length ?? 0} 📦 ${index?.variables.length ?? 0}`, title: "indexed keywords / variables" },
-        { label: `🐍 ${pyInfo}`, title: "python" },
-        { label: saving ? "saving…" : dirty ? "● unsaved" : "✓ saved", tone: (saving || dirty ? "warn" : "ok") as "warn" | "ok" },
+        ...(projectConfig ? [{ label: `🧪 ${projectConfig.easyrf.run.env} · ${projectConfig.easyrf.run.variable_set}`, title: "env · variable set — open Env panel", onClick: () => setShowEnv(true) }] : []),
+        ...(projectConfig ? [{ label: `🤖 ${projectConfig.easyrf.run.log_level}`, title: `log level · out: ${projectConfig.easyrf.run.output_dir} — open Env panel`, onClick: () => setShowEnv(true) }] : []),
+        { label: `🔧 ${index?.keywords.length ?? 0} 📦 ${index?.variables.length ?? 0}`, title: "indexed keywords / variables — open panel", onClick: () => setSide("kw") },
+        { label: `🐍 ${pyInfo}`, title: "python — open Env panel", onClick: () => setShowEnv(true) },
+        { label: saving ? "saving…" : dirty ? "● unsaved" : "✓ saved", tone: (saving || dirty ? "warn" : "ok") as "warn" | "ok", title: "save state — click to save", onClick: () => save() },
       ]} />
 
       {showPalette && (
