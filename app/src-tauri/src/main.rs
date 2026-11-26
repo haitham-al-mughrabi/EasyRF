@@ -1736,6 +1736,17 @@ mod tests {
         assert!(err.is_err());
     }
 
+    #[tokio::test]
+    async fn venv_creation_reports_missing_interpreter() {
+        // No network, no venv creation: a bogus interpreter must fail cleanly.
+        let dir = std::env::temp_dir().join(format!("easyrf-venv-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let err = create_venv(dir.to_string_lossy().to_string(), "definitely-not-python-xyz".into()).await;
+        assert!(err.is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn imports_for_body_finds_all_needed_imports() {
         let dir = std::env::temp_dir().join(format!("easyrf-imports-test-{}", std::process::id()));
