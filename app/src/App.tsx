@@ -347,6 +347,7 @@ export default function App() {
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       <div className="topbar">
+        <img className="brand-icon" src="/app-icon.png" alt="EasyRF" />
         <div className="brand">Easy<span>RF</span></div>
         <span className="pill" title="project root">{root || "no project"}</span>
         <span className={`pill ${pyInfo.includes("MISSING") ? "bad" : "ok"}`} title="python">{pyInfo}</span>
@@ -420,7 +421,7 @@ export default function App() {
               />
             ) : (
               <div className="empty-editor">
-                <div className="empty-icon">📄</div>
+                <img className="brand-icon big" src="/app-icon.png" alt="EasyRF" />
                 <div className="empty-title">No file open</div>
                 <div className="muted">Pick a file from the explorer, or press <kbd>⌘K</kbd> to jump anywhere.</div>
                 <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>

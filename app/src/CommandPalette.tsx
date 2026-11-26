@@ -54,8 +54,11 @@ export default function CommandPalette({ commands, files, keywords, onOpenFile, 
   return (
     <div className="modal-back" onClick={onClose} style={{ alignItems: "flex-start", paddingTop: "12vh" }}>
       <div className="palette" onClick={(e) => e.stopPropagation()} onKeyDown={onKey}>
-        <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)}
-          placeholder="Type a command, file, or keyword…" />
+        <div className="palette-head">
+          <img className="brand-icon" src="/app-icon.png" alt="" />
+          <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)}
+            placeholder="Type a command, file, or keyword…" />
+        </div>
         <div className="palette-list">
           {!rows.length && <div className="muted" style={{ padding: 8 }}>No matches.</div>}
           {rows.map((r, i) => (

@@ -21,7 +21,7 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
       <div className="welcome-bg" aria-hidden="true" />
       <div className="welcome-grid">
         <div className="welcome-left">
-          <div className="brand big">Easy<span>RF</span></div>
+          <div className="brand big"><img className="brand-icon big" src="/app-icon.png" alt="EasyRF" />Easy<span>RF</span></div>
           <div className="welcome-title">Robot Framework workspace,<br />without the boilerplate.</div>
           <div className="tagline" style={{ textAlign: "left" }}>
             Browser-first UI automation with a layer-guarded POM — Generic → Pages → Modules,
