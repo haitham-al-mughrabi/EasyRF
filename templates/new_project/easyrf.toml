@@ -8,6 +8,7 @@ log_level = "INFO"
 output_dir = "Results/Reports"
 env = "uat"
 variable_set = "local"
+main_library = "browser"
 
 [[variable_sets]]
 name = "local"

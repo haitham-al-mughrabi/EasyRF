@@ -319,6 +319,14 @@ kbd { background: var(--panel2); border: 1px solid var(--border-strong); border-
 .detail-pane .log { max-height: 220px; }
 @media (max-width: 900px) { .results-layout { grid-template-columns: 1fr; } }
 
+.form-section { margin-top: 10; padding-top: 8; border-top: 1px solid var(--border); }
+.form-section:first-of-type { border-top: none; margin-top: 0; padding-top: 0; }
+.form-section h4 { margin: 0 0 6px; font-size: 13px; color: var(--text); }
+.lib-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0; }
+.lib-card { text-align: left; padding: 10px 12px; border-radius: var(--radius-lg); display: grid; gap: 2px; }
+.lib-card.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 2px 0 var(--accent); }
+@media (max-width: 640px) { .lib-cards { grid-template-columns: 1fr; } }
+
 /* ---------- builder ---------- */
 .builder-grid { display: grid; grid-template-columns: 1fr 330px; gap: 14px; }
 .builder-browser { border-left: 1px solid var(--border); padding-left: 14px; min-width: 0; }

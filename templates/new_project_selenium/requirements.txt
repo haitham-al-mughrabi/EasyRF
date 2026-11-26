@@ -1,0 +1,5 @@
+robotframework>=7.0
+robotframework-seleniumlibrary>=6.0.0
+robotframework-requests>=0.9.6
+robotframework-databaselibrary>=2.0.4
+webdriver-manager>=4.0.0

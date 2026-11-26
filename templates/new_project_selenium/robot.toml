@@ -1,0 +1,36 @@
+[robot]
+# Python paths for Robot Framework to discover custom libraries and resources
+pythonpath = [
+    ".",
+    "Libraries",
+    "Libraries/Keywords",
+    "Libraries/Utilities",
+    "Libraries/Variables",
+    "POM",
+    "POM/Keywords",
+    "Resources",
+    "Resources/Setup",
+    "Resources/Variables",
+    "Resources/DataSources",
+    "Extension",
+    "Utilities"
+]
+
+variable = [
+    "HEADLESS:False",
+    "WINDOW_FULL:False",
+    "WINDOW_MAXIMIZED:False",
+    "WINDOW_HEIGHT:856",
+    "WINDOW_WIDTH:1528",
+    "BROWSER:chrome",
+    "SELENIUM_TIMEOUT:20s",
+    "SELENIUM_IMPLICIT_WAIT:5s",
+    "SELENIUM_SPEED:0s",
+    "DEVELOPMENT_ENVIRONMENT:uat",
+    "EXECUTION_ENV:local"
+]
+
+# Output configuration
+loglevel = "TRACE"
+logtitle = "XYZ's Regression Tests"
+outputdir = "Results"

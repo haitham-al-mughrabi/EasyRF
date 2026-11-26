@@ -1,0 +1,4 @@
+robotframework>=7.0
+robotframework-browser>=19.0.0
+robotframework-requests>=0.9.6
+robotframework-databaselibrary>=2.0.4

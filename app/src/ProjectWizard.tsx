@@ -1,16 +1,26 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type AiProvider } from "./api";
 
 const TEMPLATE_TREE = [
-  "POM/Locators/Shared/",
+  "POM/Locators/Shared/ (+ DynamicLocators)",
   "POM/Keywords/UI/{Generic,Pages/Shared,Modules}",
   "POM/Keywords/API/{Calls/Shared,Actions}",
-  "POM/Keywords/DB/",
-  "Libraries/{Keywords,Utilities,Variables,Scripts}",
+  "POM/Keywords/DB/ · Libraries/* · Utilities/*",
   "Resources/{Variables/*,Configurations,DataSources,Setup,Downloads,Uploads}",
-  "Utilities/ · Tests/Smoke.robot · Results/ · robot.toml · robot.args",
+  "Tests/Smoke.robot · Results/ · robot.toml · robot.args · easyrf.toml",
 ];
+
+const PRESETS: Record<string, Record<string, string>> = {
+  browser: {
+    full: "robotframework robotframework-browser robotframework-requests robotframework-databaselibrary",
+    minimal: "robotframework robotframework-browser",
+  },
+  selenium: {
+    full: "robotframework robotframework-seleniumlibrary robotframework-requests robotframework-databaselibrary webdriver-manager",
+    minimal: "robotframework robotframework-seleniumlibrary",
+  },
+};
 
 function slugify(name: string) {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -33,12 +43,28 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState("");
   const [error, setError] = useState("");
-  const [setupEnv, setSetupEnv] = useState(true);
+  const [scaffoldDone, setScaffoldDone] = useState(false);
+  const [library, setLibrary] = useState<"browser" | "selenium">("browser");
+  const [pythons, setPythons] = useState<{ path: string; version: string }[]>([]);
+  const [pythonSel, setPythonSel] = useState("");
+  const [envMode, setEnvMode] = useState<"venv" | "system">("venv");
+  const [preset, setPreset] = useState<"full" | "minimal" | "custom">("full");
+  const [pkgs, setPkgs] = useState(PRESETS.browser.full);
   const [mkVenv, setMkVenv] = useState(true);
   const [installDeps, setInstallDeps] = useState(true);
   const [initBrowser, setInitBrowser] = useState(true);
-  const [pkgs, setPkgs] = useState("robotframework robotframework-browser robotframework-requests");
+  const [gitInit, setGitInit] = useState(true);
+  const [gitRemote, setGitRemote] = useState("");
   const [setupLog, setSetupLog] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (preset !== "custom") setPkgs(PRESETS[library][preset]);
+    setInitBrowser(library === "browser");
+  }, [library]);
+
+  useEffect(() => {
+    if (preset !== "custom") setPkgs(PRESETS[library][preset]);
+  }, [preset]);
 
   const dest = useMemo(() => {
     const slug = slugify(name) || "untitled";
@@ -46,8 +72,16 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
     return `${location.replace(/[/\\]+$/, "")}/${slug}`;
   }, [name, location]);
 
+  useEffect(() => {
+    const probeRoot = location || ".";
+    api.listPythons(probeRoot).then(setPythons).catch(() => setPythons([]));
+  }, [location, dest]);
+
+  function log(line: string) {
+    setSetupLog((l) => [...l.slice(-200), line]);
+  }
+
   async function browse() {
-    // Native picker only exists inside the Tauri window, not a plain browser tab.
     if (!("__TAURI_INTERNALS__" in window || "__TAURI__" in window)) {
       setError("Native picker needs the Tauri app (run: cd app && npm run tauri dev) — or type the path manually.");
       return;
@@ -60,16 +94,11 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
     }
   }
 
-  function log(line: string) {
-    setSetupLog((l) => [...l.slice(-200), line]);
-  }
-
   async function firstWorking<T>(label: string, cands: string[], fn: (c: string) => Promise<T>): Promise<{ cand: string; value: T }> {
     let lastErr = "";
     for (const c of cands) {
       try {
-        const value = await fn(c);
-        return { cand: c, value };
+        return { cand: c, value: await fn(c) };
       } catch (e: any) {
         lastErr = String(e);
         log(`${label} with ${c} failed, trying next…`);
@@ -78,26 +107,34 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
     throw new Error(`${label} failed: ${lastErr}`);
   }
 
-  async function create(openAfter = true) {
+  async function create() {
     if (!dest) return;
     setBusy(true);
     setError("");
+    setScaffoldDone(false);
     setSetupLog([]);
     const tail = (s: string) => s.slice(-1500);
     try {
       setPhase("Scaffolding template…");
-      log(`scaffold → ${dest}`);
-      await api.scaffoldNewProject(dest);
+      log(`scaffold [${library}] → ${dest}`);
+      await api.scaffoldNewProject(dest, library === "selenium" ? "selenium" : undefined);
+      setScaffoldDone(true);
+
+      const cands = pythonSel ? [pythonSel] : ["python3", "python", "py"];
+      let interp = cands[0];
       let venvPy = "";
-      if (setupEnv && mkVenv) {
+      if (envMode === "venv" && mkVenv) {
         setPhase("Creating .venv…");
-        log("creating .venv (system python3 → python → py)…");
-        const r = await firstWorking("create .venv", ["python3", "python", "py"], (p) => api.createVenv(dest, p));
+        log(`creating .venv (${cands.join(" → ")})…`);
+        const r = await firstWorking("create .venv", cands, (c) => api.createVenv(dest, c));
         venvPy = r.value;
+        interp = venvPy;
         log(`venv ready: ${venvPy}`);
+      } else if (envMode === "system") {
+        log(`using system interpreter: ${interp} (no venv)`);
       }
-      const interp = venvPy || "python3";
-      if (setupEnv && installDeps) {
+
+      if (installDeps) {
         const list = pkgs.split(/\s+/).filter(Boolean);
         if (list.length) {
           setPhase("Installing dependencies…");
@@ -105,7 +142,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
           log(tail(await api.pipInstall(interp, list)));
         }
       }
-      if (setupEnv && initBrowser) {
+      if (library === "browser" && initBrowser) {
         setPhase("Initializing browsers…");
         log("rfbrowser init … (downloads browsers on first run)");
         try {
@@ -114,18 +151,27 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
           log(`rfbrowser init failed — retry later from the Env panel: ${e}`);
         }
       }
-      if (venvPy) {
+      try {
+        const cfg = await api.readProjectConfig(dest);
+        if (venvPy) cfg.easyrf.python.path = venvPy;
+        else if (pythonSel) cfg.easyrf.python.path = pythonSel;
+        cfg.easyrf.run.main_library = library;
+        await api.writeEasyrfConfig(dest, cfg.easyrf);
+        log(`easyrf.toml → python=${venvPy || pythonSel || "(auto)"}, main_library=${library}`);
+      } catch (e: any) {
+        log(`could not update easyrf.toml: ${e}`);
+      }
+      if (gitInit) {
+        setPhase("Initializing git…");
+        log("git init + initial commit…");
         try {
-          const cfg = await api.readProjectConfig(dest);
-          cfg.easyrf.python.path = venvPy;
-          await api.writeEasyrfConfig(dest, cfg.easyrf);
-          log("easyrf.toml → python = project .venv");
+          log(tail(await api.gitInit(dest, gitRemote.trim() || undefined)));
         } catch (e: any) {
-          log(`could not point easyrf.toml at venv: ${e}`);
+          log(`git setup failed (project still created): ${e}`);
         }
       }
       setPhase("");
-      if (openAfter) onCreated(dest);
+      onCreated(dest);
       onClose();
     } catch (e: any) {
       setError(String(e));
@@ -137,73 +183,116 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
 
   return (
     <div className="modal-back">
-      <div className="modal" style={{ width: 540 }}>
-        <h3 style={{ margin: "0 0 4px" }}>New project from template</h3>
+      <div className="modal settings-modal" style={{ maxHeight: "92vh", overflow: "auto" }}>
+        <h3 style={{ margin: "0 0 4px" }}>New project</h3>
         <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
-          Musaned structure (Browser, root imports). Existing non-empty folders are refused — open them instead.
+          Template + Python env + dependencies + git, in one flow.
         </div>
 
-        <label style={{ fontSize: 12 }}>Project name</label>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="my-automation" />
-
-        <label style={{ fontSize: 12 }}>Location (parent folder)</label>
-        <div className="row">
-          <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="/path/to/parent" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-          <button onClick={browse}>Browse…</button>
+        <div className="form-section"><h4>1 · Project</h4>
+          <label style={{ fontSize: 12 }}>Project name</label>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="my-automation" style={{ width: "100%" }} />
+          <label style={{ fontSize: 12 }}>Location (parent folder)</label>
+          <div className="row">
+            <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="/path/to/parent" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+            <button onClick={browse}>Browse…</button>
+          </div>
+          <div style={{ fontSize: 12, margin: "6px 0", fontFamily: "var(--mono)", color: dest ? "var(--text)" : "var(--muted)" }}>
+            will create: {dest || "— pick a location —"}
+          </div>
+          <details style={{ fontSize: 12, color: "var(--muted)" }}>
+            <summary>Template contents</summary>
+            {TEMPLATE_TREE.map((t) => <div key={t} style={{ fontFamily: "var(--mono)" }}>{t}</div>)}
+          </details>
         </div>
 
-        <div style={{ fontSize: 12, margin: "8px 0", fontFamily: "var(--mono)", color: dest ? "var(--text)" : "var(--muted)" }}>
-          will create: {dest || "— pick a location —"}
+        <div className="form-section"><h4>2 · UI library</h4>
+          <div className="lib-cards">
+            <button className={`lib-card${library === "browser" ? " active" : ""}`} onClick={() => setLibrary("browser")}>
+              <b>🌐 Browser</b><span className="pill ok">recommended</span>
+              <div className="muted">Playwright engine · fastest, most reliable. Needs rfbrowser init.</div>
+            </button>
+            <button className={`lib-card${library === "selenium" ? "active" : ""}`} onClick={() => setLibrary("selenium")}>
+              <b>🧪 Selenium</b>
+              <div className="muted">SeleniumLibrary + webdriver-manager. Classic Grid-compatible stack.</div>
+            </button>
+          </div>
         </div>
 
-        <details style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
-          <summary>Template contents</summary>
-          {TEMPLATE_TREE.map((t) => <div key={t} style={{ fontFamily: "var(--mono)" }}>{t}</div>)}
-        </details>
+        <div className="form-section"><h4>3 · Python environment</h4>
+          <div className="row">
+            <label style={{ fontSize: 12 }}>Interpreter</label>
+            <select value={pythonSel} onChange={(e) => setPythonSel(e.target.value)} style={{ flex: 1 }} title="Used for venv creation and installs (blank = auto)">
+              <option value="">auto (python3 → python → py)</option>
+              {pythons.map((p) => <option key={p.path} value={p.path}>{p.version} — {p.path}</option>)}
+            </select>
+            <button title="Re-scan interpreters" onClick={() => api.listPythons(location || ".").then(setPythons).catch((e) => setError(String(e)))}>↻</button>
+          </div>
+          <div className="row" style={{ marginTop: 6 }}>
+            <label style={{ fontSize: 12 }}><input type="radio" checked={envMode === "venv"} onChange={() => setEnvMode("venv")} /> Project .venv (recommended)</label>
+            <label style={{ fontSize: 12 }}><input type="radio" checked={envMode === "system"} onChange={() => setEnvMode("system")} /> System interpreter</label>
+          </div>
+        </div>
 
-        <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
-          <input type="checkbox" checked={setupEnv} onChange={(e) => setSetupEnv(e.target.checked)} />
-          Set up Python environment after scaffolding
-        </label>
-        {setupEnv && (
-          <div style={{ marginLeft: 22, fontSize: 12, display: "grid", gap: 4, marginBottom: 4 }}>
-            <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <input type="checkbox" checked={mkVenv} onChange={(e) => setMkVenv(e.target.checked)} />
-              Create project <span style={{ fontFamily: "var(--mono)" }}>.venv</span> + point easyrf.toml at it
+        <div className="form-section"><h4>4 · Dependencies</h4>
+          <div className="row">
+            <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
+              <input type="checkbox" checked={installDeps} onChange={(e) => setInstallDeps(e.target.checked)} /> pip install
             </label>
-            <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <input type="checkbox" checked={installDeps} onChange={(e) => setInstallDeps(e.target.checked)} />
-              pip install dependencies
+            <select value={preset} onChange={(e) => { const v = e.target.value as typeof preset; setPreset(v); if (v !== "custom") setPkgs(PRESETS[library][v]); }} title="Package set">
+              <option value="full">Full (recommended)</option>
+              <option value="minimal">Minimal</option>
+              <option value="custom">Custom…</option>
+            </select>
+          </div>
+          {(preset === "custom" || installDeps) && (
+            <input value={pkgs} onChange={(e) => { setPkgs(e.target.value); setPreset("custom"); }} title="pip packages"
+              style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)", fontSize: 12 }} />
+          )}
+          <div className="row" style={{ marginTop: 6 }}>
+            <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center", opacity: envMode === "system" ? 0.5 : 1 }}>
+              <input type="checkbox" checked={mkVenv && envMode === "venv"} disabled={envMode === "system"} onChange={(e) => setMkVenv(e.target.checked)} /> create .venv
             </label>
-            {installDeps && (
-              <input value={pkgs} onChange={(e) => setPkgs(e.target.value)} title="pip packages"
-                style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+            {library === "browser" && (
+              <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
+                <input type="checkbox" checked={initBrowser} onChange={(e) => setInitBrowser(e.target.checked)} /> rfbrowser init
+              </label>
             )}
-            <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              <input type="checkbox" checked={initBrowser} onChange={(e) => setInitBrowser(e.target.checked)} />
-              rfbrowser init (downloads browsers on first run)
+          </div>
+        </div>
+
+        <div className="form-section"><h4>5 · Repository</h4>
+          <div className="row">
+            <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
+              <input type="checkbox" checked={gitInit} onChange={(e) => setGitInit(e.target.checked)} /> git init + initial commit
             </label>
           </div>
-        )}
-        {!!setupLog.length && (
-          <pre className="log" style={{ maxHeight: 130, marginBottom: 8 }}>{setupLog.join("\n")}</pre>
-        )}
+          {gitInit && (
+            <input value={gitRemote} onChange={(e) => setGitRemote(e.target.value)} placeholder="remote URL (optional, sets origin)"
+              style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)", fontSize: 12 }} />
+          )}
+          <div className="muted">A .gitignore (venv, outputs, IDE files) ships with the template.</div>
+        </div>
 
+        {!!setupLog.length && <pre className="log" style={{ maxHeight: 130, marginTop: 8 }}>{setupLog.join("\n")}</pre>}
         {error && (
-          <div style={{ fontSize: 12, color: "var(--red)", marginBottom: 8 }}>
+          <div style={{ fontSize: 12, color: "var(--red)", marginTop: 8 }}>
             {error}
-            {/not empty/.test(error) && dest && (
-              <div style={{ marginTop: 4 }}>
+            <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
+              {/not empty/.test(error) && dest && (
                 <button onClick={() => { onCreated(dest.replace(/\/[^/]+$/, "")); onClose(); }}>Open parent instead</button>
-              </div>
-            )}
+              )}
+              {scaffoldDone && dest && (
+                <button onClick={() => { onCreated(dest); onClose(); }}>Scaffold succeeded — open anyway</button>
+              )}
+            </div>
           </div>
         )}
 
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 10 }}>
           <button onClick={onClose} disabled={busy}>Cancel</button>
-          <button className="primary" disabled={!dest || busy} onClick={() => create(true)}>
-            {busy ? phase || "Working…" : setupEnv ? "Scaffold, set up & Open" : "Scaffold & Open"}
+          <button className="primary" disabled={!dest || busy} onClick={create}>
+            {busy ? phase || "Working…" : "Scaffold, set up & Open"}
           </button>
         </div>
       </div>

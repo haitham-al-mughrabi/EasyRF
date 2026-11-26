@@ -175,6 +175,7 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
               <>
                 <div style={{ fontSize: 12 }}>
                   <div><b>robot.toml:</b> {config.robot_toml_path ?? "not found"}</div>
+                  <div><b>main library:</b> {config.easyrf.run.main_library === "selenium" ? "🧪 Selenium" : "🌐 Browser"} <span className="muted">(set at project creation)</span></div>
                   {config.robot_toml && (
                     <div style={{ color: "var(--muted)", margin: "4px 0" }}>
                       pythonpath: {config.robot_toml.pythonpath.join(", ") || "—"}<br />

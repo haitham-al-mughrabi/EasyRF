@@ -247,7 +247,7 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
 }
 
 #[tauri::command]
-fn scaffold_new_project(dest: String) -> Result<(), String> {
+fn scaffold_new_project(dest: String, template: Option<String>) -> Result<(), String> {
     let dst = PathBuf::from(&dest);
     if dst.exists() {
         let non_empty = std::fs::read_dir(&dst)
@@ -257,16 +257,20 @@ fn scaffold_new_project(dest: String) -> Result<(), String> {
             return Err(format!("exists and is not empty: {dest} — open it instead, or pick an empty folder"));
         }
     }
+    let want_selenium = matches!(template.as_deref(), Some("selenium"));
+    let folder = if want_selenium { "new_project_selenium" } else { "new_project" };
     let exe_template = std::env::current_exe()
         .ok()
         .and_then(|e| find_project_root(&e))
-        .map(|r| r.join("templates/new_project"));
+        .map(|r| r.join("templates").join(folder));
     // Dev fallback: relative to CARGO_MANIFEST_DIR at compile time.
-    let template = exe_template.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../templates/new_project"));
-    if !template.exists() {
-        return Err(format!("template not found at {}", template.display()));
+    let template_dir = exe_template.unwrap_or_else(|| {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../templates/{folder}"))
+    });
+    if !template_dir.exists() {
+        return Err(format!("template not found at {}", template_dir.display()));
     }
-    copy_dir_all(&template, &PathBuf::from(&dest)).map_err(|e| e.to_string())
+    copy_dir_all(&template_dir, &PathBuf::from(&dest)).map_err(|e| e.to_string())
 }
 
 fn layer_type_tag(layer: &str) -> &'static str {
@@ -925,6 +929,7 @@ struct EasyRun {
     output_dir: String,
     env: String,
     variable_set: String,
+    main_library: String,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -948,6 +953,7 @@ impl Default for EasyrfFile {
                 output_dir: "Results/Reports".into(),
                 env: "uat".into(),
                 variable_set: "local".into(),
+                main_library: "browser".into(),
             },
             variable_sets: vec![VarSet {
                 name: "local".into(),
@@ -1005,6 +1011,66 @@ async fn run_shell(project_root: String, command: String) -> Result<ShellResult,
     Ok(ShellResult { code: out.status.code().unwrap_or(-1), output: s })
 }
 
+async fn run_git(project_root: &str, args: &[&str]) -> Result<String, String> {
+    let out = tokio::process::Command::new("git")
+        .current_dir(project_root)
+        .args(args)
+        .output()
+        .await
+        .map_err(|e| format!("git not runnable: {e}"))?;
+    let mut s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    if !err.is_empty() {
+        if !s.is_empty() {
+            s.push('\n');
+        }
+        s.push_str(&err);
+    }
+    if !out.status.success() {
+        return Err(format!("git {} failed:\n{s}", args.join(" ")));
+    }
+    Ok(s)
+}
+
+/// `git init` + initial commit (+ optional remote) for a fresh scaffold.
+#[tauri::command]
+async fn git_init(project_root: String, remote: Option<String>) -> Result<String, String> {
+    let mut log = Vec::new();
+    // Already a repo (or nested in one)? `git rev-parse` decides: init only when needed.
+    let inside = tokio::process::Command::new("git")
+        .current_dir(&project_root)
+        .args(["rev-parse", "--is-inside-work-tree"])
+        .output()
+        .await
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+    if !inside {
+        log.push(run_git(&project_root, &["init"]).await?);
+    } else {
+        log.push("already inside a git work tree — skipping init".to_string());
+    }
+    log.push(run_git(&project_root, &["add", "-A"]).await?);
+    // Empty repo / nothing to commit is fine (e.g. global excludes).
+    match run_git(
+        &project_root,
+        &["-c", "user.name=EasyRF", "-c", "user.email=easyrf@local", "commit", "-m", "Initial commit from EasyRF template", "--quiet"],
+    )
+    .await
+    {
+        Ok(_) => log.push("initial commit created".to_string()),
+        Err(e) if e.contains("nothing to commit") => log.push("nothing to commit".to_string()),
+        Err(e) => return Err(e),
+    }
+    if let Some(r) = remote {
+        let r = r.trim().to_string();
+        if !r.is_empty() {
+            log.push(run_git(&project_root, &["remote", "add", "origin", &r]).await?);
+            log.push(format!("remote origin -> {r}"));
+        }
+    }
+    Ok(log.join("\n"))
+}
+
 #[derive(Debug, Serialize)]
 struct UsageHit {
     file: String,
@@ -1051,10 +1117,44 @@ fn find_usages(project_root: String, name: String, cap: Option<usize>) -> Result
 }
 
 fn validate_content(file: &str, content: &str) -> Vec<String> {
-    parser::parse_imports(content)
+    let mut diags: Vec<String> = parser::parse_imports(content)
         .into_iter()
         .filter_map(|imp| layers::validate_import(file, &imp.path).map(|err| format!("{} -> {}", imp.path, err)))
-        .collect()
+        .collect();
+    for imp in parser::parse_imports(content) {
+        if let Some(err) = check_import_target(file, &imp) {
+            diags.push(err);
+        }
+    }
+    diags
+}
+
+/// Warn when a static import path points at nothing (checked from the
+/// project root, then from the importing file's folder, like Robot does).
+/// Dynamic (`${VAR}/...`), absolute and URL imports are skipped.
+fn check_import_target(file: &str, imp: &parser::Import) -> Option<String> {
+    use parser::ImportKind;
+    let p = &imp.path;
+    if matches!(imp.kind, ImportKind::Library) && !p.contains('/') && !p.contains('\\') && !p.ends_with(".py") {
+        return None; // stdlib / plugin name, resolved via PYTHONPATH
+    }
+    if p.contains('$') || p.starts_with('/') || p.contains("://") {
+        return None;
+    }
+    if p.len() > 2 && p.chars().nth(1) == Some(':') {
+        return None; // Windows absolute path
+    }
+    let importing = PathBuf::from(file);
+    let rel = PathBuf::from(p);
+    let from_file = importing.parent().map(|d| d.join(&rel));
+    let from_root = find_project_root(&importing).map(|r| r.join(&rel));
+    let ok = from_file.map(|x| x.exists()).unwrap_or(false)
+        || from_root.map(|x| x.exists()).unwrap_or(false);
+    if ok {
+        None
+    } else {
+        Some(format!("{p} -> import target not found (checked project root and this file's folder)"))
+    }
 }
 
 #[derive(Debug, Serialize, Default)]
@@ -1514,6 +1614,7 @@ fn read_easyrf(root: &Path) -> (EasyrfFile, bool) {
                 output_dir: get("run", "output_dir", "Results/Reports"),
                 env: get("run", "env", "uat"),
                 variable_set: get("run", "variable_set", "local"),
+                main_library: get("run", "main_library", "browser"),
             },
             variable_sets: sets,
         },
@@ -1602,7 +1703,8 @@ fn main() {
             read_project_config, write_easyrf_config, run_shell,
             keyword_block, get_keyword_block, upsert_keyword_in_file,
             imports_for_body, apply_import_statements,
-            find_usages, project_stats, report_tree, list_runs
+            find_usages, project_stats, report_tree, list_runs,
+            git_init
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
@@ -1774,6 +1876,100 @@ mod tests {
         assert!(stmts.iter().any(|s| s == "Resource    a.resource"), "got: {stmts:?}");
         assert!(stmts.iter().any(|s| s == "Variables   vars.py"), "got: {stmts:?}");
         assert!(!stmts.iter().any(|s| s.contains("b.resource")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scaffold_variants_are_self_contained() {
+        for (tpl, lib, want_browser_setup) in
+            [(None, "browser", true), (Some("selenium".to_string()), "selenium", false)]
+        {
+            let dir = std::env::temp_dir().join(format!(
+                "easyrf-scaffold-test-{}-{}",
+                std::process::id(),
+                if want_browser_setup { "b" } else { "s" }
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            scaffold_new_project(dir.to_string_lossy().to_string(), tpl).unwrap();
+            // Generic layer matches the chosen library, never the other one.
+            let generic = dir.join("POM").join("Keywords").join("UI").join("Generic");
+            let files: Vec<_> = std::fs::read_dir(&generic).unwrap().map(|e| e.unwrap().path()).collect();
+            assert_eq!(files.len(), 10, "expected 10 generic files");
+            for f in &files {
+                let c = std::fs::read_to_string(f).unwrap();
+                if lib == "selenium" {
+                    assert!(
+                        !c.contains("Library      Browser"),
+                        "selenium file must not import Browser: {}",
+                        f.display()
+                    );
+                }
+            }
+            let click = std::fs::read_to_string(generic.join("Clickables.resource")).unwrap();
+            assert!(click.contains("Generic Click Element"));
+            if lib == "browser" {
+                assert!(click.contains("Library      Browser"));
+            } else {
+                assert!(click.contains("Library      SeleniumLibrary"));
+            }
+            // Config, deps and entry points exist per variant.
+            let (cfg, _) = read_easyrf(&dir);
+            assert_eq!(cfg.run.main_library, lib);
+            let req = std::fs::read_to_string(dir.join("requirements.txt")).unwrap();
+            assert!(req.contains(if lib == "browser" {
+                "robotframework-browser"
+            } else {
+                "robotframework-seleniumlibrary"
+            }));
+            assert!(dir.join("run_tests_local.sh").exists());
+            assert_eq!(
+                dir.join("Resources").join("Setup").join("BrowserSetup").exists(),
+                want_browser_setup
+            );
+            assert!(dir.join("Tests").join("Smoke.robot").exists());
+            assert!(dir
+                .join("POM")
+                .join("Locators")
+                .join("Shared")
+                .join("DynamicLocators.py")
+                .exists());
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[tokio::test]
+    async fn git_init_creates_repo_with_initial_commit() {
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .map(|o| !o.status.success())
+            .unwrap_or(true)
+        {
+            return; // git not available on this machine
+        }
+        let dir = std::env::temp_dir().join(format!("easyrf-git-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hi\n").unwrap();
+        let log = git_init(dir.to_string_lossy().to_string(), None).await.unwrap();
+        assert!(log.contains("initial commit"), "got: {log}");
+        assert!(dir.join(".git").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_import_targets_are_flagged() {
+        let dir = std::env::temp_dir().join(format!("easyrf-missing-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("robot.toml"), "[robot]\n").unwrap();
+        std::fs::write(dir.join("real.resource"), "*** Keywords ***\nReal Kw\n    No Operation\n").unwrap();
+        let f = dir.join("a.resource");
+        std::fs::write(&f, "*** Settings ***\nLibrary    Collections\nResource    real.resource\nResource    nope.resource\nVariables    ${DYNAMIC}/x.py\n").unwrap();
+        let diags = validate_content(&f.to_string_lossy(), &std::fs::read_to_string(&f).unwrap());
+        assert!(diags.iter().any(|d| d.contains("nope.resource") && d.contains("not found")), "got: {diags:?}");
+        assert!(!diags.iter().any(|d| d.contains("Collections")), "got: {diags:?}");
+        assert!(!diags.iter().any(|d| d.contains("DYNAMIC")), "got: {diags:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

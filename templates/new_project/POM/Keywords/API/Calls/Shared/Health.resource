@@ -13,3 +13,9 @@ Health Create Health Session
     ...    Description: Create API session for health checks
     Create API Session    alias=${ADMIN_ALIAS}
     ...    url=${API_BASE_URL}
+
+Health Delete Health Session
+    [Documentation]    Name: Delete Health Session
+    ...    Type: [Single-Action Keyword]
+    ...    Description: Delete the API health session
+    Delete API Session    alias=${ADMIN_ALIAS}

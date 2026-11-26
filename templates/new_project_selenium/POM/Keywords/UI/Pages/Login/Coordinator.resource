@@ -1,0 +1,60 @@
+*** Settings ***
+Resource     POM/Keywords/UI/Generic/Clickables.resource
+Resource     POM/Keywords/UI/Generic/Fillers.resource
+Variables    POM/Locators/Shared/Login.py
+
+
+*** Keywords ***
+Coordinator Login Fill Email
+    [Documentation]
+    ...    Name: Fill Email
+    ...    Module: Login
+    ...    Type: [Single-Action-Keyword]
+    ...    Arguments:
+    ...        ${email}
+    [Arguments]    ${email}
+    Generic Fill Input Field Element
+    ...    element_locator=${LOGIN_COORDINATOR_LOGIN_EMAIL_INPUT}
+    ...    text_to_fill=${email}
+
+Coordinator Login Fill Password
+    [Documentation]
+    ...    Name: Fill Password
+    ...    Module: Login
+    ...    Type: [Single-Action-Keyword]
+    ...    Arguments:
+    ...        ${password}
+    [Arguments]    ${password}
+    Generic Fill Input Field Element
+    ...    element_locator=${LOGIN_COORDINATOR_LOGIN_PASSWORD_INPUT}
+    ...    text_to_fill=${password}
+    ...    secret_txt=${True}
+
+Coordinator Login Click Login Button
+    [Documentation]
+    ...    Name: Click Login Button
+    ...    Module: Login
+    ...    Type: [Single-Action-Keyword]
+    Generic Click Element
+    ...    element_locator=${LOGIN_COORDINATOR_LOGIN_BUTTON}
+
+Coordinator Login Fill OTP
+    [Documentation]
+    ...    Name: Fill OTP
+    ...    Module: Login
+    ...    Type: [Single-Action-Keyword]
+    ...    Arguments:
+    ...        ${otp_code}
+    [Arguments]    ${otp_code}    ${index}
+    Generic Fill Input Field Element
+    ...    element_locator=${LOGIN_COORDINATOR_OTP_INPUT(${index})}
+    ...    text_to_fill=${otp_code}
+
+Coordinator Login Click Submit OTP Button
+    [Documentation]
+    ...    Name: Click Submit OTP Button
+    ...    Module: Login
+    ...    Type: [Single-Action-Keyword]
+    Generic Click Element
+    ...    element_locator=${LOGIN_COORDINATOR_SUBMIT_OTP_BUTTON}
+

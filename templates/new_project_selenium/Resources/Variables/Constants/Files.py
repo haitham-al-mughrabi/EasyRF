@@ -1,0 +1,33 @@
+EXTENSIONS_TO_MIMETYPE = {
+    'pdf': 'application/pdf',
+    'doc': 'application/msword',
+    'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'png': 'image/png',
+    'jpg': 'image/jpeg',
+    'jpeg': 'image/jpeg',
+    'gif': 'image/gif',
+    'webp': 'image/webp',
+    'svg': 'image/svg+xml',
+    'txt': 'text/plain',
+    'csv': 'text/csv',
+    'json': 'application/json',
+    'xml': 'application/xml',
+    'zip': 'application/zip',
+}
+
+# EXTENSIONS_TO_MIMETYPE = {
+#     'pdf': 'application/octet-stream',
+#     'doc': 'application/octet-stream',
+#     'docx': 'application/octet-stream',
+#     'png': 'application/octet-stream',
+#     'jpg': 'application/octet-stream',
+#     'jpeg': 'application/octet-stream',
+#     'gif': 'application/octet-stream',
+#     'webp': 'application/octet-stream',
+#     'svg': 'application/octet-stream',
+#     'txt': 'application/octet-stream',
+#     'csv': 'application/octet-stream',
+#     'json': 'application/octet-stream',
+#     'xml': 'application/octet-stream',
+#     'zip': 'application/octet-stream',
+# }

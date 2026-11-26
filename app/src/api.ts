@@ -13,7 +13,7 @@ export type RunRecord = { ts: number; suites: string[]; vars: string[]; log_leve
 export type VarSet = { name: string; vars: string[] };
 export type EasyrfConfig = {
   python: { path: string };
-  run: { log_level: string; output_dir: string; env: string; variable_set: string };
+  run: { log_level: string; output_dir: string; env: string; variable_set: string; main_library: string };
   variable_sets: VarSet[];
 };
 export type ProjectConfig = {
@@ -33,7 +33,8 @@ export const api = {
     invoke<{ kind: ImportKind; statement: string }>("resolve_import", { source, hint }),
   applyImport: (targetFile: string, source: string, hint?: string) =>
     invoke<string>("apply_import", { targetFile, source, hint }),
-  scaffoldNewProject: (dest: string) => invoke<void>("scaffold_new_project", { dest }),
+  scaffoldNewProject: (dest: string, template?: string) => invoke<void>("scaffold_new_project", { dest, template }),
+  gitInit: (projectRoot: string, remote?: string) => invoke<string>("git_init", { projectRoot, remote }),
   detectPython: () => invoke<{ python: string; robot: boolean }>("detect_python"),
   runTests: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string, outputDir: string, tests: string[]) =>
     invoke<string>("run_tests", { projectRoot, suites, extraVars, logLevel, python, outputDir, tests }),
