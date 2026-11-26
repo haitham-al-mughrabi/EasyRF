@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type KwDef } from "./api";
+import { api, type KwDef, type ProjectConfig, type VarDef } from "./api";
 import { suggestTemplate } from "./Tree";
+import VariablePicker from "./VariablePicker";
 
-export type Index = { keywords: KwDef[]; variables: { name: string; source: string; line: number }[] } | null;
+export type Index = { keywords: KwDef[]; variables: VarDef[] } | null;
 
 function layerOf(path: string): string {
   const p = path.replace(/\\/g, "/");
@@ -81,13 +82,14 @@ function localPreview(layer: string, name: string, doc: string, args: string, ro
   return out;
 }
 
-export default function KeywordBuilder({ root, file, index, onReloadIndex, onClose, onSaved }: {
+export default function KeywordBuilder({ root, file, index, onReloadIndex, onClose, onSaved, onConfigSaved }: {
   root: string;
   file: string;
   index: Index;
   onReloadIndex: () => void;
   onClose: () => void;
   onSaved: (file: string) => void;
+  onConfigSaved: (cfg: ProjectConfig) => void;
 }) {
   const [targetFile, setTargetFile] = useState(file);
   const [newFileMode, setNewFileMode] = useState(false);
@@ -165,6 +167,30 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     });
   }
 
+  async function setDefaultVar(key: string, value: string) {
+    try {
+      const cfg = await api.readProjectConfig(root);
+      const setName = cfg.easyrf.run.variable_set;
+      const set = cfg.easyrf.variable_sets.find((x) => x.name === setName) ?? cfg.easyrf.variable_sets[0];
+      if (!set) {
+        setSavedNote("No variable set yet — create one in the Env panel first.");
+        return;
+      }
+      const entry = `${key}:${value}`;
+      const next = {
+        ...cfg.easyrf,
+        variable_sets: cfg.easyrf.variable_sets.map((x) =>
+          x.name === set.name ? { ...x, vars: [...x.vars.filter((v) => v.split(":")[0].trim() !== key), entry] } : x
+        ),
+      };
+      await api.writeEasyrfConfig(root, next);
+      onConfigSaved(await api.readProjectConfig(root));
+      setSavedNote(`${key} default → ${value} (variable set "${set.name}")`);
+    } catch (e: any) {
+      setError(String(e));
+    }
+  }
+
   function moveRow(i: number, dir: -1 | 1) {
     setRows((r) => {
       const j = i + dir;
@@ -190,18 +216,6 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     return [...GROUP_ORDER.filter((g) => m.has(g)).map((g) => [g, m.get(g)!] as const),
       ...[...m.entries()].filter(([g]) => !GROUP_ORDER.includes(g))];
   }, [kws, bfilter]);
-
-  const varGroups = useMemo(() => {
-    const f = bfilter.toLowerCase();
-    const list = (f ? vars.filter((v) => v.name.toLowerCase().includes(f)) : vars).slice(0, 400);
-    const m = new Map<string, typeof list>();
-    for (const v of list) {
-      const file = v.source.split("/").slice(-1)[0];
-      if (!m.has(file)) m.set(file, []);
-      m.get(file)!.push(v);
-    }
-    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [vars, bfilter]);
 
   async function save() {
     if (!name.trim()) {
@@ -320,17 +334,9 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                   ))}
                 </details>
               ))}
-              {btab === "vars" && varGroups.map(([f, list]) => (
-                <details key={f} open={!!bfilter}>
-                  <summary className="tnode">📄 {f} ({list.length})</summary>
-                  {list.map((v) => (
-                    <div key={`${v.source}${v.name}`} className="kwrow" onClick={() => addVar(v.name)}
-                      title={`${v.source}:${v.line} — click to append to selected step`}>
-                      📦 {v.name}
-                    </div>
-                  ))}
-                </details>
-              ))}
+              {btab === "vars" && (
+                <VariablePicker vars={vars} onInsert={addVar} onSetDefault={setDefaultVar} />
+              )}
             </div>
             <div className="muted" style={{ fontSize: 11 }}>Stdlib (Browser, Collections…) needs no import.</div>
           </div>

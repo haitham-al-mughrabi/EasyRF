@@ -25,6 +25,8 @@ pub struct Keyword {
 pub struct SymDef {
     pub name: String,
     pub line: usize,
+    /// Default/assigned value text (truncated). Empty when unknown.
+    pub value: String,
 }
 
 fn current_section(header: &str) -> Option<&str> {
@@ -143,7 +145,12 @@ pub fn parse_variables(content: &str) -> Vec<SymDef> {
         }
         let name = line.split_whitespace().next().unwrap_or("");
         if (name.starts_with("${") || name.starts_with("@{") || name.starts_with("&{")) && name.ends_with('}') {
-            out.push(SymDef { name: name.to_string(), line: idx + 1 });
+            let raw_value = line[name.len()..].trim().split_whitespace().collect::<Vec<_>>().join(" ");
+            let mut value: String = raw_value.chars().take(120).collect();
+            if raw_value.chars().count() > 120 {
+                value.push('…');
+            }
+            out.push(SymDef { name: name.to_string(), line: idx + 1, value });
         }
     }
     out
@@ -184,15 +191,15 @@ pub fn parse_py_symbols(content: &str) -> PySymbols {
             let fname = rest.split('(').next().unwrap_or("").trim().to_string();
             if let Some(explicit) = pending_keyword.take() {
                 if !explicit.is_empty() {
-                    syms.keywords.push(SymDef { name: explicit, line: lineno });
+                    syms.keywords.push(SymDef { name: explicit, line: lineno, value: String::new() });
                 } else if !fname.is_empty() && !fname.starts_with('_') {
-                    syms.keywords.push(SymDef { name: fname, line: lineno });
+                    syms.keywords.push(SymDef { name: fname, line: lineno, value: String::new() });
                 }
             }
             continue;
         }
         // UPPER_CASE assignment at any indent.
-        if let Some((lhs, _)) = line.split_once('=') {
+        if let Some((lhs, rhs)) = line.split_once('=') {
             let lhs = lhs.trim().trim_end_matches(':');
             // skip lambdas assigned to lowercase, comparisons (== handled: split_once('=') on '==' gives lhs ending with '='... guard below)
             if raw.contains("==") {
@@ -204,7 +211,12 @@ pub fn parse_py_symbols(content: &str) -> PySymbols {
                 && name.len() > 1
             {
                 if !syms.variables.iter().any(|v| v.name == name) {
-                    syms.variables.push(SymDef { name: name.to_string(), line: lineno });
+                    let rhs_flat = rhs.trim().split_whitespace().collect::<Vec<_>>().join(" ");
+                    let mut value: String = rhs_flat.chars().take(80).collect();
+                    if rhs_flat.chars().count() > 80 {
+                        value.push('…');
+                    }
+                    syms.variables.push(SymDef { name: name.to_string(), line: lineno, value });
                 }
             }
         }
@@ -415,6 +427,7 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
         let vars = parse_variables(src);
         assert_eq!(vars.iter().map(|v| v.name.clone()).collect::<Vec<_>>(), vec!["${GET_TRAINING_PROVIDER_ENDPOINT}", "@{FRUITS}"]);
         assert_eq!(vars[0].line, 2);
+        assert_eq!(vars[0].value, "api/v1/user");
     }
 
     #[test]
@@ -425,6 +438,8 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
         assert!(names(&syms.variables).contains(&"LOGIN_LOGIN_AS_COORDINATOR_DIV".to_string()));
         assert!(names(&syms.variables).contains(&"SYSTEM_ROLES".to_string()));
         assert!(names(&syms.keywords).contains(&"Convert Date Format".to_string()));
+        let sys = syms.variables.iter().find(|s| s.name == "SYSTEM_ROLES").unwrap();
+        assert!(sys.value.starts_with('{'), "got: {}", sys.value);
     }
 
     #[test]

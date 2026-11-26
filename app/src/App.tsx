@@ -71,7 +71,7 @@ export default function App() {
   }, [content]);
   const [index, setIndex] = useState<{
     keywords: { name: string; source: string; docType?: string; line: number; args: string[] }[];
-    variables: { name: string; source: string; line: number }[];
+    variables: { name: string; source: string; line: number; value: string }[];
   } | null>(null);
   const [saving, setSaving] = useState(false);
   const indexing = useRef(false);
@@ -482,7 +482,8 @@ export default function App() {
       {showBuilder && (
         <KeywordBuilder root={root} file={builderFile || file} index={index} onReloadIndex={() => refreshIndex()}
           onClose={() => setShowBuilder(false)}
-          onSaved={(f) => { refreshTree(); openFile(f); setShowBuilder(false); }} />
+          onSaved={(f) => { refreshTree(); openFile(f); setShowBuilder(false); }}
+          onConfigSaved={setProjectConfig} />
       )}
       {showWizard && <ProjectWizard onClose={() => setShowWizard(false)} onCreated={openRoot} />}
       {showEnv && projectConfig && (

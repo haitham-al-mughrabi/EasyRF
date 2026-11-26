@@ -472,6 +472,7 @@ struct VarEntry {
     name: String,
     source: String,
     line: usize,
+    value: String,
 }
 
 fn collect_index_files(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usize) {    if out.len() >= cap {
@@ -522,12 +523,12 @@ fn build_workspace_index(root: &Path) -> WorkspaceIndex {
                 keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: k.doc_type, line: k.line, args: k.args });
             }
             for v in parser::parse_variables(&content) {
-                variables.push(VarEntry { name: v.name, source: rel.clone(), line: v.line });
+                variables.push(VarEntry { name: v.name, source: rel.clone(), line: v.line, value: v.value });
             }
         } else if ext == "py" {
             let syms = parser::parse_py_symbols(&content);
             for v in syms.variables {
-                variables.push(VarEntry { name: format!("${{{}}}", v.name), source: rel.clone(), line: v.line });
+                variables.push(VarEntry { name: format!("${{{}}}", v.name), source: rel.clone(), line: v.line, value: v.value });
             }
             for k in syms.keywords {
                 keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: Some("Library-Keyword".into()), line: k.line, args: Vec::new() });

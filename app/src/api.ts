@@ -4,7 +4,7 @@ import type { AiProvider } from "./settings";
 export type TreeNode = { path: string; name: string; is_dir: boolean; children?: TreeNode[] };
 export type ImportKind = "Resource" | "Library" | "Variables";
 export type KwDef = { name: string; source: string; docType?: string; line: number; args: string[] };
-export type VarDef = { name: string; source: string; line: number };
+export type VarDef = { name: string; source: string; line: number; value: string };
 
 export type ReportTest = { name: string; status: string; elapsed_ms: number; message: string; tags: string[]; doc: string };
 export type ReportSuite = { name: string; tests: ReportTest[]; suites: ReportSuite[] };
