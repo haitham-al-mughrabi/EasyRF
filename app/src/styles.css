@@ -204,23 +204,61 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @keyframes pop-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 
 /* ---------- welcome ---------- */
-.welcome { display: flex; gap: 36px; align-items: flex-start; justify-content: center; padding: 9vh 28px 28px; height: 100%; overflow: auto; }
-.welcome-hero { text-align: center; max-width: 430px; padding-top: 2vh; }
-.brand.big { font-size: 48px; justify-content: center; }
-.brand.big::before { width: 28px; height: 28px; border-radius: 8px; }
-.tagline {
-  color: var(--muted); margin-top: 10px; font-size: 14px;
-  background: linear-gradient(135deg, var(--muted), var(--text));
-  -webkit-background-clip: text; background-clip: text;
+.welcome { position: relative; height: 100%; overflow: auto; display: flex; flex-direction: column; }
+.welcome-bg {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(700px 380px at 12% 8%, rgba(74, 108, 247, 0.14), transparent 60%),
+    radial-gradient(800px 420px at 88% 90%, rgba(192, 132, 252, 0.1), transparent 60%),
+    radial-gradient(500px 300px at 60% 40%, rgba(52, 211, 153, 0.05), transparent 60%);
 }
-.welcome-hero .row { justify-content: center; margin-top: 22px; }
-.welcome-hero .row button { padding: 8px 18px; font-size: 14px; border-radius: 10px; }
+.welcome-bg::after {
+  content: ""; position: absolute; inset: 0;
+  background-image: linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse 90% 80% at 50% 20%, black 30%, transparent 75%);
+}
+.welcome-grid {
+  position: relative; flex: 1; min-height: 0;
+  display: grid; grid-template-columns: minmax(340px, 5fr) minmax(360px, 6fr);
+  gap: 32px; align-items: stretch;
+  padding: 5vh 4vw 12px; max-width: 1280px; width: 100%; margin: 0 auto;
+}
+.welcome-left { display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+.welcome-left .brand.big { justify-content: flex-start; }
+.welcome-title { font-size: clamp(26px, 3.2vw, 40px); font-weight: 800; line-height: 1.12; letter-spacing: -0.5px; margin-top: 14px; }
+.welcome-left .tagline { text-align: left; font-size: 14px; margin-top: 12px; max-width: 46ch; }
+.welcome-cta { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+.big-btn { padding: 10px 20px !important; font-size: 14px !important; border-radius: 10px !important; }
+.welcome-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
+.feat-list { display: grid; gap: 8px; margin-top: 20px; font-size: 13px; color: var(--muted); }
+.feat-list b { color: var(--text); }
+.welcome-left .shortcuts { justify-content: flex-start; margin-top: 18px; }
+.welcome-right { display: grid; grid-template-rows: minmax(0, 7fr) minmax(0, 5fr); gap: 16px; min-height: 0; }
+.welcome-card {
+  background: rgba(17, 23, 34, 0.85); backdrop-filter: blur(6px);
+  border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 16px; box-shadow: var(--shadow); min-height: 0;
+  display: flex; flex-direction: column;
+}
+.welcome-scroll { overflow: auto; margin-top: 8px; padding-right: 4px; }
+.struct-tree { overflow: auto; margin-top: 4px; font-size: 12px; }
+.welcome-foot {
+  position: relative; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 10px 4vw 14px; max-width: 1280px; width: 100%; margin: 0 auto;
+  color: var(--faint); font-size: 11px;
+}
+.welcome-foot kbd { background: var(--panel2); border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 1px 7px; font-family: var(--mono); font-size: 10px; color: var(--text); }
+@media (max-width: 900px) {
+  .welcome-grid { grid-template-columns: 1fr; }
+  .welcome-right { grid-template-rows: none; }
+}
 .shortcuts { display: flex; gap: 14px; justify-content: center; margin-top: 20px; color: var(--faint); font-size: 12px; }
 .shortcuts kbd { background: var(--panel2); border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 6px; padding: 2px 8px; font-family: var(--mono); font-size: 11px; color: var(--text); }
-.welcome-recents { width: 430px; max-width: 92vw; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow); }
-.recent-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: var(--radius); cursor: pointer; border: 1px solid transparent; }
+.recent-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius); cursor: pointer; border: 1px solid transparent; }
 .recent-row:hover { background: var(--panel2); border-color: var(--border); }
-.recent-row button { visibility: hidden; border-color: transparent; background: transparent; color: var(--faint); }
+.recent-row button { visibility: hidden; border-color: transparent; background: transparent; color: var(--faint); flex-shrink: 0; }
 .recent-row:hover button { visibility: visible; }
 .recent-name { font-weight: 600; }
 
