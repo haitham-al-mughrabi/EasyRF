@@ -575,6 +575,7 @@ async fn run_tests(
     tags_include: Vec<String>,
     tags_exclude: Vec<String>,
     dry_run: bool,
+    parallel: u32,
     state: tauri::State<'_, RunState>,
 ) -> Result<String, String> {
     let py = match python {
@@ -589,8 +590,12 @@ async fn run_tests(
         // Own process group so Stop kills the whole tree (robot + browsers).
         cmd.process_group(0);
     }
+    if parallel > 1 {
+        cmd.arg("-m").arg("pabot").arg("--processes").arg(parallel.to_string());
+    } else {
+        cmd.arg("-m").arg("robot");
+    }
     cmd.current_dir(&project_root)
-        .arg("-m").arg("robot")
         .arg("--pythonpath").arg(".")
         .arg("--loglevel").arg(&log_level_s)
         .arg("--outputdir").arg(&out_dir_s);
@@ -1301,6 +1306,135 @@ fn remove_block(path: String, kind: String, name: String) -> Result<bool, String
         std::fs::write(&path, next).map_err(|e| e.to_string())?;
     }
     Ok(removed)
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct ReplaceHit {
+    file: String,
+    line: usize,
+    before: String,
+    after: String,
+}
+
+/// Whole-word, case-sensitive search & replace across .resource/.robot/.py
+/// files. With `dry_run` (default true when omitted? no—explicit), only
+/// reports matches; otherwise rewrites files and returns what changed.
+#[tauri::command]
+fn search_replace(
+    project_root: String,
+    query: String,
+    replacement: String,
+    case_sensitive: Option<bool>,
+    whole_word: Option<bool>,
+    dry_run: Option<bool>,
+    cap: Option<usize>,
+) -> Result<Vec<ReplaceHit>, String> {
+    if query.is_empty() {
+        return Err("query is empty".into());
+    }
+    let do_write = !dry_run.unwrap_or(true);
+    let case_sensitive = case_sensitive.unwrap_or(true);
+    let whole_word = whole_word.unwrap_or(true);
+    let limit = cap.unwrap_or(500);
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut raw_paths = Vec::new();
+    collect_index_files(&root, &root, &mut raw_paths, 2000);
+    let mut out = Vec::new();
+    for f in raw_paths {
+        if out.len() >= limit {
+            break;
+        }
+        let ext = f.extension().and_then(|s| s.to_str()).unwrap_or("");
+        if !["resource", "robot", "py"].contains(&ext) {
+            continue;
+        }
+        let content = match std::fs::read_to_string(&f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+        let mut changed_lines: Vec<String> = Vec::new();
+        let mut file_changed = false;
+        for (idx, line) in content.lines().enumerate() {
+            if out.len() >= limit {
+                break;
+            }
+            let hay: Vec<char> = if case_sensitive {
+                line.chars().collect()
+            } else {
+                line.to_lowercase().chars().collect()
+            };
+            let ndl: Vec<char> = if case_sensitive {
+                query.chars().collect()
+            } else {
+                query.to_lowercase().chars().collect()
+            };
+            if ndl.is_empty() || ndl.len() > hay.len() {
+                changed_lines.push(line.to_string());
+                continue;
+            }
+            let mut out_line = String::new();
+            let orig: Vec<char> = line.chars().collect();
+            let mut i = 0;
+            let mut hits = 0;
+            while i + ndl.len() <= hay.len() {
+                let mut k = 0;
+                while k < ndl.len() && hay[i + k] == ndl[k] {
+                    k += 1;
+                }
+                let full = k == ndl.len();
+                let bounded = if whole_word && full {
+                    let before = if i == 0 { None } else { Some(hay[i - 1]) };
+                    let after = hay.get(i + ndl.len()).copied();
+                    before.map(|c| !is_word(c)).unwrap_or(true)
+                        && after.map(|c| !is_word(c)).unwrap_or(true)
+                } else {
+                    full
+                };
+                if bounded {
+                    out_line.push_str(&replacement);
+                    hits += 1;
+                    i += ndl.len();
+                } else {
+                    // advance by one *original* char; orig/hay lengths may differ only for exotic case mappings — accept the common case
+                    out_line.push(orig.get(i).copied().unwrap_or('?'));
+                    i += 1;
+                }
+            }
+            while i < orig.len() {
+                out_line.push(orig[i]);
+                i += 1;
+            }
+            if hits > 0 {
+                file_changed = true;
+                for _ in 0..hits.min(5) {
+                    if out.len() >= limit {
+                        break;
+                    }
+                    out.push(ReplaceHit {
+                        file: rel.clone(),
+                        line: idx + 1,
+                        before: line.trim().chars().take(140).collect(),
+                        after: out_line.trim().chars().take(140).collect(),
+                    });
+                }
+            }
+            changed_lines.push(if hits > 0 { out_line } else { line.to_string() });
+        }
+        if file_changed && do_write {
+            let mut text = changed_lines.join("\n");
+            if content.ends_with('\n') {
+                text.push('\n');
+            }
+            std::fs::write(&f, text).map_err(|e| e.to_string())?;
+        }
+    }
+    out.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
+    Ok(out)
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -2144,8 +2278,7 @@ struct UnusedEntry {    kind: String,
 /// Keywords and variables defined but never used anywhere
 /// (a single occurrence = only its own definition).
 #[tauri::command]
-fn find_unused(project_root: String, cap: Option<usize>) -> Result<Vec<UnusedEntry>, String> {
-    let root = PathBuf::from(&project_root);
+fn find_unused(project_root: String, cap: Option<usize>) -> Result<Vec<UnusedEntry>, String> {    let root = PathBuf::from(&project_root);
     if !root.is_dir() {
         return Err(format!("not a directory: {project_root}"));
     }
@@ -2400,7 +2533,7 @@ fn main() {
             test_block, get_test_block, upsert_test_in_file, list_tests,
             git_init, stop_run, rename_keyword, organize_imports, find_unused,
             failed_tests, remove_block, resolve_import_file,
-            update_imports, add_variable
+            update_imports, add_variable, search_replace
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
@@ -2795,8 +2928,7 @@ mod tests {
     }
 
     #[test]
-    fn find_unused_flags_dead_code_only() {
-        let dir = std::env::temp_dir().join(format!("easyrf-unused-test-{}", std::process::id()));
+    fn find_unused_flags_dead_code_only() {        let dir = std::env::temp_dir().join(format!("easyrf-unused-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
@@ -2837,6 +2969,46 @@ mod tests {
         assert!(resolve_import_file(me.clone(), "nope.resource".into()).is_none());
         assert!(resolve_import_file(me.clone(), "Browser".into()).is_none());
         assert!(resolve_import_file(me, "${DIR}/x.resource".into()).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn search_replace_dry_run_then_applies() {
+        let dir = std::env::temp_dir().join(format!("easyrf-replace-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.robot"),
+            "*** Test Cases ***\nT\n    Old Kw    1\n    Catalog    Old Kw\n",
+        )
+        .unwrap();
+        // dry run: reports whole-word hits only, writes nothing
+        let hits = search_replace(
+            dir.to_string_lossy().to_string(),
+            "Old Kw".into(),
+            "New Kw".into(),
+            Some(true),
+            Some(true),
+            Some(true),
+            None,
+        )
+        .unwrap();
+        assert_eq!(hits.len(), 2, "got: {hits:?}");
+        assert!(std::fs::read_to_string(dir.join("a.robot")).unwrap().contains("Old Kw"));
+        // apply
+        let hits = search_replace(
+            dir.to_string_lossy().to_string(),
+            "Old Kw".into(),
+            "New Kw".into(),
+            Some(true),
+            Some(true),
+            Some(false),
+            None,
+        )
+        .unwrap();
+        assert_eq!(hits.len(), 2);
+        let after = std::fs::read_to_string(dir.join("a.robot")).unwrap();
+        assert!(after.contains("New Kw") && after.contains("Catalog"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

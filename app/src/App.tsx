@@ -793,7 +793,7 @@ export default function App() {
             <div className="bottombody">
               {bottom === "run" && <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} />}
               {bottom === "results" && <Results root={root} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} />}
-              {bottom === "search" && <SearchPanel root={root} onJump={openAt} />}
+              {bottom === "search" && <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const t = await api.readFile(file); setContent(t); setSavedContent(t); setDiagnostics(await api.validateLayer(file)); } catch { /* ignore */ } } }} />}
               {bottom === "terminal" && <Terminal root={root} onChanged={() => refreshTree()} />}
               {bottom === "stats" && <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />}
               {bottom === "problems" && (diagnostics.length ? (<>

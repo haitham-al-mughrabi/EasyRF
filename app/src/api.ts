@@ -38,8 +38,10 @@ export const api = {
   scaffoldNewProject: (dest: string, template?: string) => invoke<void>("scaffold_new_project", { dest, template }),
   gitInit: (projectRoot: string, remote?: string) => invoke<string>("git_init", { projectRoot, remote }),
   detectPython: () => invoke<{ python: string; robot: boolean }>("detect_python"),
-  runTests: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string, outputDir: string, tests: string[], tagsInclude: string[], tagsExclude: string[], dryRun: boolean) =>
-    invoke<string>("run_tests", { projectRoot, suites, extraVars, logLevel, python, outputDir, tests, tagsInclude, tagsExclude, dryRun }),
+  runTests: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string, outputDir: string, tests: string[], tagsInclude: string[], tagsExclude: string[], dryRun: boolean, parallel: number) =>
+    invoke<string>("run_tests", { projectRoot, suites, extraVars, logLevel, python, outputDir, tests, tagsInclude, tagsExclude, dryRun, parallel }),
+  searchReplace: (projectRoot: string, query: string, replacement: string, caseSensitive: boolean, wholeWord: boolean, dryRun: boolean) =>
+    invoke<{ file: string; line: number; before: string; after: string }[]>("search_replace", { projectRoot, query, replacement, caseSensitive, wholeWord, dryRun }),
   stopRun: () => invoke<string>("stop_run"),
   keywordTemplate: (layer: string, name: string) =>
     invoke<string>("keyword_template", { layer, name }),

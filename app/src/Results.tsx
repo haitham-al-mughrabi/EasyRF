@@ -103,6 +103,31 @@ export default function Results({ root, onRerun, onRerunFailed }: {
   }, [tree]);
   const passed = flat.filter((x) => x.test.status === "PASS").length;
   const failed = flat.filter((x) => x.test.status !== "PASS").length;
+  const [copied, setCopied] = useState(false);
+
+  async function copySummary() {
+    if (!tree) return;
+    const failedList = flat.filter((x) => x.test.status !== "PASS");
+    const lines = [
+      `# Test run — ${new Date().toLocaleString()}`,
+      ``,
+      `- Passed: ${passed}`,
+      `- Failed: ${failed}`,
+      `- Total: ${flat.length}`,
+    ];
+    if (failedList.length) {
+      lines.push("", "## Failed");
+      for (const f of failedList.slice(0, 50)) lines.push(`- ${f.test.name} (${f.suite})`);
+      if (failedList.length > 50) lines.push(`- …and ${failedList.length - 50} more`);
+    }
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch (e: any) {
+      prompt("Run summary:", lines.join("\n"));
+    }
+  }
 
   const logHtml = xml.replace(/output\.xml$/, "log.html");
 
@@ -145,6 +170,7 @@ export default function Results({ root, onRerun, onRerunFailed }: {
               <button className={failedOnly ? "active" : ""} onClick={() => setFailedOnly(true)}>Failed only</button>
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="filter tests/messages…" style={{ flex: 1, minWidth: 140 }} />
               <button onClick={() => open(logHtml)} title="Open Robot log.html in browser">Open log.html</button>
+                <button onClick={copySummary} title="Copy a markdown summary of this run">{copied ? "\u2713 copied" : "\u29c9 Copy summary"}</button>
             </div>
             {truncated && <div className="muted">Large report — showing first tests only.</div>}
             <SuiteNode suite={tree} depth={0} filter="" search={search} failedOnly={failedOnly}

@@ -14,6 +14,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
   const [testFilter, setTestFilter] = useState("");
   const [includeTags, setIncludeTags] = useState("");
   const [excludeTags, setExcludeTags] = useState("");
+  const [parallel, setParallel] = useState(0);
   const [pyHint, setPyHint] = useState("python3");
   const [log, setLog] = useState("Pick suites and ▶ Run.");
   const [busy, setBusy] = useState(false);
@@ -72,9 +73,9 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
     return s.split(/[,\s]+/).map((t) => t.trim()).filter(Boolean);
   }
 
-  function buildCommand(py: string, vars: string[], tests: string[], inc: string[], exc: string[], dry: boolean) {
+  function buildCommand(py: string, vars: string[], tests: string[], inc: string[], exc: string[], dry: boolean, par: number) {
     const parts = [
-      `${quote(py)} -m robot`,
+      par > 1 ? `${quote(py)} -m pabot --processes ${par}` : `${quote(py)} -m robot`,
       "--pythonpath .",
       `--loglevel ${logLevel}`,
     ];
@@ -131,10 +132,12 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       const vars = mergeVars(env, [...(activeSet?.vars ?? []), ...runAdhoc]);
       const inc = tagList(includeTags);
       const exc = tagList(excludeTags);
+      const par = parallel;
       const py = effectivePy() || (await api.detectPython()).python;
+      const runner = par > 1 ? `pabot x${par}` : "robot";
       const mode = dry ? "validate (dry-run)" : "run";
-      setLog(`using ${py} · loglevel=${logLevel} · out=${dry ? "(none — dry run)" : outputDir}\n$ robot ${dry ? "--dryrun " : ""}${runSuites.join(" ")}${runTests.map((t) => ` --test ${t}`).join("")}${inc.map((t) => ` --include ${t}`).join("")}${exc.map((t) => ` --exclude ${t}`).join("")} ${vars.map((v) => `--variable ${v}`).join(" ")}\n…`);
-      const out = await api.runTests(root, runSuites, vars, logLevel, settings.robot.python.trim() || easyrf?.python.path.trim() || "", outputDir, runTests, inc, exc, dry);
+      setLog(`using ${py} · ${runner} · loglevel=${logLevel} · out=${dry ? "(none — dry run)" : outputDir}\n$ ${par > 1 ? "pabot" : "robot"} ${dry ? "--dryrun " : ""}${par > 1 ? `--processes ${par} ` : ""}${runSuites.join(" ")}${runTests.map((t) => ` --test ${t}`).join("")}${inc.map((t) => ` --include ${t}`).join("")}${exc.map((t) => ` --exclude ${t}`).join("")} ${vars.map((v) => `--variable ${v}`).join(" ")}\n…`);
+      const out = await api.runTests(root, runSuites, vars, logLevel, settings.robot.python.trim() || easyrf?.python.path.trim() || "", outputDir, runTests, inc, exc, dry, par);
       setLog(out.slice(-12000) || (dry ? "(dry-run passed — no output)" : "(no output)"));
     } catch (e: any) {
       setLog(String(e));
@@ -144,7 +147,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
   }
 
   async function copyCmd() {
-    const cmd = buildCommand(effectivePy(), effectiveVars(), testList(), tagList(includeTags), tagList(excludeTags), false);
+    const cmd = buildCommand(effectivePy(), effectiveVars(), testList(), tagList(includeTags), tagList(excludeTags), false, parallel);
     try {
       await navigator.clipboard.writeText(cmd);
       setCopied(true);
@@ -171,6 +174,9 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
           title="Only run tests with these tags (space/comma separated)" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
         <input value={excludeTags} onChange={(e) => setExcludeTags(e.target.value)} placeholder="--exclude tags"
           title="Skip tests with these tags (space/comma separated)" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+        <label title="Parallel pabot processes (needs: pip install pabot). 0/1 = serial." style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
+          ⚡×<input type="number" min={0} max={32} value={parallel} onChange={(e) => setParallel(Math.max(0, Number(e.target.value) || 0))} style={{ width: 52 }} />
+        </label>
       </div>
       <div className="row" style={{ margin: "6px 0" }}>
         <input value={adhoc} onChange={(e) => setAdhoc(e.target.value)} placeholder="extra VAR:value, one per line" title="Extra --variable values on top of the active set"
