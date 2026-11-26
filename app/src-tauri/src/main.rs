@@ -570,12 +570,14 @@ async fn run_tests(
         Some(p) if !p.trim().is_empty() => p,
         _ => detect_python().await?.python,
     };
+    let log_level_s = log_level.clone().unwrap_or_else(|| "INFO".into());
+    let out_dir_s = output_dir.clone().unwrap_or_else(|| "Results/Reports".into());
     let mut cmd = tokio::process::Command::new(py);
     cmd.current_dir(&project_root)
         .arg("-m").arg("robot")
         .arg("--pythonpath").arg(".")
-        .arg("--loglevel").arg(log_level.unwrap_or_else(|| "INFO".into()))
-        .arg("--outputdir").arg(output_dir.unwrap_or_else(|| "Results/Reports".into()));
+        .arg("--loglevel").arg(&log_level_s)
+        .arg("--outputdir").arg(&out_dir_s);
     for s in &suites {
         cmd.arg(s);
     }
@@ -591,6 +593,29 @@ async fn run_tests(
     let mut s = String::new();
     s.push_str(&String::from_utf8_lossy(&out.stdout));
     s.push_str(&String::from_utf8_lossy(&out.stderr));
+    // Best-effort run-history record for the reports viewer. Never fails the run.
+    let xml = PathBuf::from(&project_root).join(&out_dir_s).join("output.xml");
+    let (passed, failed, skipped) = results_summary(xml.to_string_lossy().to_string())
+        .map(|r| (r.passed, r.failed, r.skipped))
+        .unwrap_or((0, 0, 0));
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    record_run(
+        &project_root,
+        &RunRecord {
+            ts,
+            suites: suites.clone(),
+            vars: extra_vars.clone(),
+            log_level: log_level_s.clone(),
+            passed,
+            failed,
+            skipped,
+            output_xml: xml.to_string_lossy().to_string(),
+            code: out.status.code().unwrap_or(-1),
+        },
+    );
     Ok(s)
 }
 
@@ -1099,6 +1124,344 @@ fn project_stats(project_root: String) -> Result<ProjectStats, String> {
     Ok(stats)
 }
 
+#[derive(Debug, Serialize, Clone)]
+struct ReportTest {
+    name: String,
+    status: String,
+    elapsed_ms: i64,
+    message: String,
+    tags: Vec<String>,
+    doc: String,
+}
+
+#[derive(Debug, Serialize, Clone, Default)]
+struct ReportSuite {
+    name: String,
+    tests: Vec<ReportTest>,
+    suites: Vec<ReportSuite>,
+}
+
+#[derive(Debug, Serialize)]
+struct ReportTree {
+    root: ReportSuite,
+    total_tests: usize,
+    truncated: bool,
+}
+
+fn attr<'a>(e: &'a quick_xml::events::BytesStart, key: &str) -> String {
+    e.attributes()
+        .filter_map(|a| a.ok())
+        .find(|a| a.key.as_ref() == key)
+        .map(|a| a.value.to_string())
+        .unwrap_or_default()
+}
+
+/// Days since 1970-01-01 (Howard Hinnant's algorithm).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+/// "20261126 10:30:00.123" (RF <= 6) or "2026-11-26T10:30:00.123456"
+/// (RF 7 ISO) -> epoch millis. None on malformed input.
+fn rf_time_ms(s: &str) -> Option<i64> {
+    let flat: String = s.replace(['-', 'T'], "").replace(' ', "");
+    // Now "YYYYMMDDHH:MM:SS[.ffffff]"
+    if flat.len() < 14 {
+        return None;
+    }
+    let (date, mut time) = flat.split_at(8);
+    let y: i64 = date[0..4].parse().ok()?;
+    let m: i64 = date[4..6].parse().ok()?;
+    let d: i64 = date[6..8].parse().ok()?;
+    let ms: i64 = match time.split_once('.') {
+        Some((hms, frac)) => {
+            time = hms;
+            let mut f = frac.to_string();
+            f.truncate(3);
+            while f.len() < 3 {
+                f.push('0');
+            }
+            f.parse().ok()?
+        }
+        None => 0,
+    };
+    let mut it = time.split(':');
+    let hh: i64 = it.next()?.parse().ok()?;
+    let mm: i64 = it.next()?.parse().ok()?;
+    let ss: i64 = it.next()?.parse().ok()?;
+    Some((((days_from_civil(y, m, d) * 24 + hh) * 60 + mm) * 60 + ss) * 1000 + ms)
+}
+
+struct TestFrame {
+    name: String,
+    doc: String,
+    tags: Vec<String>,
+    status: String,
+    start: String,
+    end: String,
+    /// Direct elapsed (RF 7 `elapsed` attr, seconds) when no end timestamp exists.
+    elapsed_ms: Option<i64>,
+    message: String,
+}
+
+/// Fill a test frame from a `<status>` element, supporting both the legacy
+/// `starttime`/`endtime` attributes and the RF 7 `start`/`elapsed` form.
+fn capture_status(t: &mut TestFrame, e: &quick_xml::events::BytesStart) {
+    t.status = attr(e, "status");
+    let mut start = attr(e, "start");
+    if start.is_empty() {
+        start = attr(e, "starttime");
+    }
+    t.start = start;
+    let end = attr(e, "endtime");
+    if !end.is_empty() {
+        t.end = end;
+        t.elapsed_ms = None;
+    } else {
+        let el = attr(e, "elapsed");
+        t.elapsed_ms = el.parse::<f64>().ok().map(|s| (s * 1000.0).round() as i64);
+    }
+}
+
+struct SuiteFrame {
+    name: String,
+    tests: Vec<ReportTest>,
+    suites: Vec<ReportSuite>,
+}
+
+#[tauri::command]
+fn report_tree(output_xml: String, cap: Option<usize>) -> Result<ReportTree, String> {
+    use quick_xml::events::Event;
+    use quick_xml::reader::Reader;
+    let limit = cap.unwrap_or(8000);
+    let mut reader = Reader::from_file(&output_xml).map_err(|e| e.to_string())?;
+    reader.config_mut().trim_text(true);
+    let mut buf = Vec::new();
+    let mut stack: Vec<SuiteFrame> = Vec::new();
+    let mut root: Option<ReportSuite> = None;
+    let mut cur: Option<TestFrame> = None;
+    // Element nesting inside the current test, excluding metadata elements.
+    // A <status> only belongs to the test itself when this is 0.
+    let mut inner_depth: usize = 0;
+    let mut in_test_status = false;
+    let mut in_doc = false;
+    let mut in_tag = false;
+    let mut total_tests = 0usize;
+    let mut truncated = false;
+    // <statistics> and <errors> subtrees (suite stat entries etc.) are metadata.
+    let mut skip_depth: usize = 0;
+    // Metadata elements whose children belong to the test directly.
+    let passthrough = |n: &str| {
+        matches!(n, "status" | "tags" | "tag" | "doc" | "msg" | "timeout" | "arguments" | "assign" | "var" | "value")
+    };
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Empty(ref e)) if skip_depth > 0 => {}
+            Ok(Event::Start(ref e)) if skip_depth > 0 => {
+                skip_depth += 1;
+            }
+            Ok(Event::End(ref e)) if skip_depth > 0 => {
+                skip_depth -= 1;
+            }
+            Ok(Event::Text(_)) if skip_depth > 0 => {}
+            Ok(Event::Empty(ref e)) => match e.name().as_ref() {
+                "suite" => {
+                    let name = attr(e, "name");
+                    stack.push(SuiteFrame { name, tests: Vec::new(), suites: Vec::new() });
+                    let frame = stack.pop().unwrap();
+                    let node = ReportSuite { name: frame.name, tests: frame.tests, suites: frame.suites };
+                    if let Some(parent) = stack.last_mut() {
+                        parent.suites.push(node);
+                    } else {
+                        root = Some(node);
+                    }
+                }
+                "status" => {
+                    if cur.is_some() && inner_depth == 0 {
+                        if let Some(t) = cur.as_mut() {
+                            capture_status(t, e);
+                        }
+                    }
+                }
+                _ => {}
+            },
+            Ok(Event::Start(ref e)) => match e.name().as_ref() {
+                "statistics" | "errors" => {
+                    skip_depth = 1;
+                }
+                "suite" => {
+                    stack.push(SuiteFrame { name: attr(e, "name"), tests: Vec::new(), suites: Vec::new() });
+                }
+                "test" => {
+                    cur = Some(TestFrame {
+                        name: attr(e, "name"),
+                        doc: String::new(),
+                        tags: Vec::new(),
+                        status: "PASS".into(),
+                        start: String::new(),
+                        end: String::new(),
+                        elapsed_ms: None,
+                        message: String::new(),
+                    });
+                    inner_depth = 0;
+                }
+                "status" => {
+                    if cur.is_some() && inner_depth == 0 {
+                        if let Some(t) = cur.as_mut() {
+                            capture_status(t, e);
+                        }
+                        in_test_status = true;
+                    }
+                }
+                "doc" => {
+                    if cur.is_some() && inner_depth == 0 {
+                        in_doc = true;
+                    }
+                }
+                "tag" => {
+                    if cur.is_some() {
+                        in_tag = true;
+                    }
+                }
+                other => {
+                    if cur.is_some() && !passthrough(other) {
+                        inner_depth += 1;
+                    }
+                }
+            },
+            Ok(Event::Text(ref e)) => {
+                let txt = e.xml10_content().to_string();
+                if in_test_status {
+                    if let Some(t) = cur.as_mut() {
+                        if t.message.len() < 3000 {
+                            t.message.push_str(&txt);
+                        }
+                    }
+                } else if in_doc {
+                    if let Some(t) = cur.as_mut() {
+                        t.doc.push_str(&txt);
+                    }
+                } else if in_tag {
+                    let tag = txt.trim().to_string();
+                    if !tag.is_empty() {
+                        if let Some(t) = cur.as_mut() {
+                            t.tags.push(tag);
+                        }
+                    }
+                }
+            }
+            Ok(Event::End(ref e)) => match e.name().as_ref() {
+                "suite" => {
+                    if let Some(frame) = stack.pop() {
+                        let node = ReportSuite { name: frame.name, tests: frame.tests, suites: frame.suites };
+                        if let Some(parent) = stack.last_mut() {
+                            parent.suites.push(node);
+                        } else {
+                            root = Some(node);
+                        }
+                    }
+                }
+                "test" => {
+                    if let Some(t) = cur.take() {
+                        total_tests += 1;
+                        if total_tests <= limit {
+                            let elapsed_ms = t.elapsed_ms.unwrap_or_else(|| {
+                                match (rf_time_ms(&t.start), rf_time_ms(&t.end)) {
+                                    (Some(a), Some(b)) => (b - a).max(0),
+                                    _ => -1,
+                                }
+                            });
+                            let node = ReportTest {
+                                name: t.name,
+                                status: t.status,
+                                elapsed_ms,
+                                message: t.message.trim().to_string(),
+                                tags: t.tags,
+                                doc: t.doc.trim().to_string(),
+                            };
+                            if let Some(top) = stack.last_mut() {
+                                top.tests.push(node);
+                            }
+                        } else {
+                            truncated = true;
+                        }
+                    }
+                    inner_depth = 0;
+                    in_test_status = false;
+                    in_doc = false;
+                    in_tag = false;
+                }
+                "status" => {
+                    in_test_status = false;
+                }
+                "doc" => {
+                    in_doc = false;
+                }
+                "tag" => {
+                    in_tag = false;
+                }
+                other => {
+                    if cur.is_some() && !passthrough(other) && inner_depth > 0 {
+                        inner_depth -= 1;
+                    }
+                }
+            },
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(e.to_string()),
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(ReportTree { root: root.unwrap_or_default(), total_tests, truncated })
+}
+
+#[derive(Debug, Serialize, Clone, serde::Deserialize)]
+struct RunRecord {
+    ts: i64,
+    suites: Vec<String>,
+    vars: Vec<String>,
+    log_level: String,
+    passed: u32,
+    failed: u32,
+    skipped: u32,
+    output_xml: String,
+    code: i32,
+}
+
+#[tauri::command]
+fn list_runs(project_root: String) -> Result<Vec<RunRecord>, String> {
+    let p = PathBuf::from(&project_root).join("Results").join(".easyrf-runs.jsonl");
+    let content = match std::fs::read_to_string(&p) {
+        Ok(c) => c,
+        Err(_) => return Ok(vec![]),
+    };
+    let mut out = Vec::new();
+    for line in content.lines().rev().take(100) {
+        if let Ok(r) = serde_json::from_str::<RunRecord>(line) {
+            out.push(r);
+        }
+    }
+    Ok(out)
+}
+
+fn record_run(project_root: &str, rec: &RunRecord) {
+    let dir = PathBuf::from(project_root).join("Results");
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut s) = serde_json::to_string(rec) {
+        s.push('\n');
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join(".easyrf-runs.jsonl")) {
+            let _ = f.write_all(s.as_bytes());
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 struct ProjectConfig {
     easyrf: EasyrfFile,
@@ -1239,7 +1602,7 @@ fn main() {
             read_project_config, write_easyrf_config, run_shell,
             keyword_block, get_keyword_block, upsert_keyword_in_file,
             imports_for_body, apply_import_statements,
-            find_usages, project_stats
+            find_usages, project_stats, report_tree, list_runs
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
@@ -1266,7 +1629,84 @@ mod tests {
     }
 
     #[test]
-    fn easyrf_config_roundtrip_preserves_other_tables() {        let dir = std::env::temp_dir().join(format!("easyrf-cfg-test-{}", std::process::id()));
+    fn report_tree_parses_suites_tests_and_times() {
+        let dir = std::env::temp_dir().join(format!("easyrf-report-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let xml = dir.join("output.xml");
+        std::fs::write(&xml, r#"<?xml version="1.0" encoding="UTF-8"?>
+<robot generator="test" generated="20261126 10:00:00.000">
+<suite name="Root" source="/x">
+<suite name="Login" source="/y">
+<test name="Valid login">
+<doc>smoke</doc>
+<tags><tag>smoke</tag></tags>
+<status status="PASS" starttime="20261126 10:00:00.000" endtime="20261126 10:00:01.500"></status>
+</test>
+<test name="Bad login">
+<kw name="Fail Hard" library="BuiltIn"><status status="FAIL" starttime="20261126 10:00:02.000" endtime="20261126 10:00:02.250">boom</status></kw>
+<status status="FAIL" starttime="20261126 10:00:02.000" endtime="20261126 10:00:02.250">boom</status>
+</test>
+<test name="Quick check">
+<status status="PASS" start="20260101T10:00:00.000" elapsed="0.250"/>
+</test>
+</suite>
+<status status="FAIL" starttime="20261126 10:00:00.000" endtime="20261126 10:00:03.000"></status>
+</suite>
+<statistics><total><stat pass="1" fail="1" skip="0">All Tests</stat></total></statistics>
+</robot>"#).unwrap();
+        let tree = report_tree(xml.to_string_lossy().to_string(), None).unwrap();
+        assert_eq!(tree.total_tests, 3);
+        assert!(!tree.truncated);
+        assert_eq!(tree.root.name, "Root");
+        assert_eq!(tree.root.suites.len(), 1);
+        let login = &tree.root.suites[0];
+        assert_eq!(login.tests.len(), 3);
+        let ok = login.tests.iter().find(|t| t.name == "Valid login").unwrap();
+        assert_eq!(ok.status, "PASS");
+        assert_eq!(ok.elapsed_ms, 1500);
+        assert_eq!(ok.tags, vec!["smoke"]);
+        let bad = login.tests.iter().find(|t| t.name == "Bad login").unwrap();
+        assert_eq!(bad.status, "FAIL");
+        assert_eq!(bad.message, "boom");
+        assert_eq!(bad.elapsed_ms, 250);
+        let quick = login.tests.iter().find(|t| t.name == "Quick check").unwrap();
+        assert_eq!(quick.status, "PASS");
+        assert_eq!(quick.elapsed_ms, 250);
+        // run-history roundtrip
+        record_run("/nonexistent-proj-xyz", &RunRecord {
+            ts: 1, suites: vec!["Tests".into()], vars: vec![], log_level: "INFO".into(),
+            passed: 1, failed: 1, skipped: 0,
+            output_xml: xml.to_string_lossy().to_string(), code: 1,
+        });
+        // list_runs on missing file is empty, not an error
+        assert!(list_runs("/nonexistent-proj-xyz".into()).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn report_tree_handles_real_world_fixture() {
+        // EASYRF_FIXTURE_OUTPUT_XML=/path/to/output.xml cargo test -p easyrf-app
+        let path = match std::env::var("EASYRF_FIXTURE_OUTPUT_XML") {
+            Ok(p) => p,
+            Err(_) => return,
+        };
+        let t0 = std::time::Instant::now();
+        let tree = report_tree(path, None).unwrap();
+        eprintln!(
+            "fixture: {} tests, root={} suites={} truncated={} in {:?}",
+            tree.total_tests,
+            tree.root.name,
+            tree.root.suites.len(),
+            tree.truncated,
+            t0.elapsed()
+        );
+        assert!(tree.total_tests > 0);
+    }
+
+    #[test]
+    fn easyrf_config_roundtrip_preserves_other_tables() {
+        let dir = std::env::temp_dir().join(format!("easyrf-cfg-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("easyrf.toml"), "[custom]\nkeep_me = true\n").unwrap();

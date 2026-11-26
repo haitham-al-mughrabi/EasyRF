@@ -6,6 +6,10 @@ export type ImportKind = "Resource" | "Library" | "Variables";
 export type KwDef = { name: string; source: string; docType?: string; line: number; args: string[] };
 export type VarDef = { name: string; source: string; line: number };
 
+export type ReportTest = { name: string; status: string; elapsed_ms: number; message: string; tags: string[]; doc: string };
+export type ReportSuite = { name: string; tests: ReportTest[]; suites: ReportSuite[] };
+export type ReportTree = { root: ReportSuite; total_tests: number; truncated: boolean };
+export type RunRecord = { ts: number; suites: string[]; vars: string[]; log_level: string; passed: number; failed: number; skipped: number; output_xml: string; code: number };
 export type VarSet = { name: string; vars: string[] };
 export type EasyrfConfig = {
   python: { path: string };
@@ -38,6 +42,8 @@ export const api = {
   indexWorkspace: (projectRoot: string) =>
     invoke<{ keywords: KwDef[]; variables: VarDef[] }>("index_workspace", { projectRoot }),
   listResults: (projectRoot: string) => invoke<string[]>("list_results", { projectRoot }),
+  reportTree: (outputXml: string) => invoke<ReportTree>("report_tree", { outputXml, cap: null }),
+  listRuns: (projectRoot: string) => invoke<RunRecord[]>("list_runs", { projectRoot }),
   resultsSummary: (outputXml: string) =>
     invoke<{ passed: number; failed: number; skipped: number; suites: { name: string; passed: number; failed: number }[] }>("results_summary", { outputXml }),
   searchText: (projectRoot: string, query: string) =>
