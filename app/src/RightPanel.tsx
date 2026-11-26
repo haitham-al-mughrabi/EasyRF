@@ -129,7 +129,7 @@ export default function RightPanel({ projectRoot, index, onReload, onInsert, onG
         <button onClick={onReload} disabled={!projectRoot} title="Re-scan workspace">↻</button>
       </div>
       <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter…" style={{ width: "100%", margin: "4px 0" }} />
-      <div style={{ fontSize: 11, color: "#666", marginBottom: 4 }}>
+      <div className="muted" style={{ marginBottom: 4 }}>
         Auto-indexed on every save. Drag to insert · ⌖ jumps to definition.
       </div>
       {!loaded && <div style={{ fontSize: 12, color: "var(--muted)" }}>Open a project to auto-index {projectRoot || ""}.</div>}
