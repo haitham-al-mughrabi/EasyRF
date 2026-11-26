@@ -366,6 +366,25 @@ pub fn upsert_test(content: &str, target: Option<&str>, block: &str) -> String {
     upsert_section_block(content, target, block, "tests", "*** Test Cases ***")
 }
 
+/// Remove a keyword or test-case block by name. Returns (content, removed?).
+pub fn remove_section_block(content: &str, section: &str, name: &str) -> (String, bool) {
+    let Some((s, e)) = section_block_span(content, section, name) else {
+        return (content.to_string(), false);
+    };
+    let mut lines: Vec<&str> = content.lines().collect();
+    // Also swallow immediately preceding blank lines so no gap is left.
+    let mut start = s;
+    while start > 0 && lines[start - 1].trim().is_empty() {
+        start -= 1;
+    }
+    lines.drain(start..e);
+    let mut out = lines.join("\n");
+    if content.ends_with('\n') {
+        out.push('\n');
+    }
+    (out, true)
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct TestCase {
     pub name: String,
@@ -701,6 +720,22 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
         assert_eq!(rename_keyword_occurrences(src, "Login", "  ").1, 0);
     }
 
+    #[test]
+    fn remove_section_block_drops_whole_blocks() {
+        let src = "*** Keywords ***\nKeep\n    No Operation\n\nDrop Me\n    Log    x\n\nAfter\n    No Operation\n";
+        let (out, removed) = remove_section_block(src, "keywords", "Drop Me");
+        assert!(removed);
+        assert!(!out.contains("Drop Me"));
+        assert!(out.contains("Keep") && out.contains("After"));
+        assert!(!out.contains("\n\n\n"), "no blank pileup: {out:?}");
+        let (same, removed2) = remove_section_block(src, "keywords", "Missing");
+        assert!(!removed2);
+        assert_eq!(same, src);
+        let t = "*** Test Cases ***\nT1\n    No Operation\n\nT2\n    Log    y\n";
+        let (tout, tremoved) = remove_section_block(t, "tests", "T1");
+        assert!(tremoved && !tout.contains("T1\n"));
+        assert!(tout.contains("T2"));
+    }
     #[test]
     fn count_occurrences_counts_whole_tokens() {
         assert_eq!(count_occurrences("    Login    x\n    Login As User\n", "Login"), 2);

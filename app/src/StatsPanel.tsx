@@ -12,7 +12,11 @@ type Stats = {
 
 const LAYER_ORDER = ["UI · Generic", "UI · Pages", "UI · Modules", "API · Calls", "API · Actions", "DB", "Libraries", "Tests", "Other"];
 
-export default function StatsPanel({ root, onJump }: { root: string; onJump: (file: string, line: number) => void }) {
+export default function StatsPanel({ root, onJump, onRemove }: {
+  root: string;
+  onJump: (file: string, line: number) => void;
+  onRemove: (kind: string, name: string, relSource: string) => void;
+}) {
   const [stats, setStats] = useState<Stats | null>(null);
   const [unused, setUnused] = useState<{ kind: string; name: string; source: string; line: number }[] | null>(null);
   const [err, setErr] = useState("");
@@ -71,7 +75,11 @@ export default function StatsPanel({ root, onJump }: { root: string; onJump: (fi
           <div className="muted">Defined once, never referenced. Click to inspect before deleting.</div>
           {(unused ?? []).slice(0, 60).map((u, i) => (
             <div key={`${u.source}${u.name}${i}`} className="kwrow" onClick={() => onJump(abs(u.source), u.line)} title="Jump to definition">
-              {u.kind === "keyword" ? "🔧" : "📦"} {u.name}
+              {u.kind === "keyword" ? "🔧" : u.kind === "test" ? "🧪" : "📦"} {u.name}
+              {u.kind !== "variable" && (
+                <span title={`Delete this ${u.kind} (with confirmation)`} style={{ marginLeft: 6, opacity: 0.7 }}
+                  onClick={(e) => { e.stopPropagation(); onRemove(u.kind, u.name, u.source); }}>🗑</span>
+              )}
               <div className="src">{u.source}:{u.line}</div>
             </div>
           ))}

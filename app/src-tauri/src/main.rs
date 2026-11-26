@@ -1270,6 +1270,39 @@ fn resolve_import_file(importing_file: String, import_path: String) -> Option<St
     resolve_import_path(&importing_file, &import_path).map(|p| p.to_string_lossy().to_string())
 }
 
+/// Names of failed tests in an output.xml (in execution order, deduped).
+/// Used for one-click "re-run failures".
+#[tauri::command]
+fn failed_tests(output_xml: String, cap: Option<usize>) -> Result<Vec<String>, String> {
+    let tree = report_tree(output_xml, cap.or(Some(5000)))?;
+    let mut out = Vec::new();
+    fn walk(s: &ReportSuite, out: &mut Vec<String>) {
+        for t in &s.tests {
+            if t.status != "PASS" && !out.contains(&t.name) {
+                out.push(t.name.clone());
+            }
+        }
+        for sub in &s.suites {
+            walk(sub, out);
+        }
+    }
+    walk(&tree.root, &mut out);
+    Ok(out)
+}
+
+/// Delete one keyword (`kind` = "keyword") or test case (`"test"`) by name.
+/// Returns true when something was removed.
+#[tauri::command]
+fn remove_block(path: String, kind: String, name: String) -> Result<bool, String> {
+    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let section = if kind == "test" { "tests" } else { "keywords" };
+    let (next, removed) = parser::remove_section_block(&content, section, &name);
+    if removed {
+        std::fs::write(&path, next).map_err(|e| e.to_string())?;
+    }
+    Ok(removed)
+}
+
 #[derive(Debug, Serialize, Default)]
 struct ProjectStats {
     files: std::collections::BTreeMap<String, usize>,
@@ -1913,8 +1946,7 @@ fn organize_imports(project_root: String, path: String) -> Result<OrganizeResult
 }
 
 #[derive(Debug, Serialize, Clone)]
-struct UnusedEntry {
-    kind: String,
+struct UnusedEntry {    kind: String,
     name: String,
     source: String,
     line: usize,
@@ -2179,7 +2211,7 @@ fn main() {
             find_usages, project_stats, report_tree, list_runs,
             test_block, get_test_block, upsert_test_in_file, list_tests,
             git_init, stop_run, rename_keyword, organize_imports, find_unused,
-            resolve_import_file
+            failed_tests, remove_block, resolve_import_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
@@ -2554,6 +2586,22 @@ mod tests {
         assert!(!after.contains("unused.resource"));
         assert_eq!(after.matches("used.resource").count(), 1);
         assert!(after.contains("Used Kw"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_tests_lists_failures_in_order() {
+        let dir = std::env::temp_dir().join(format!("easyrf-failed-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let xml = dir.join("output.xml");
+        std::fs::write(&xml, r#"<?xml version="1.0" encoding="UTF-8"?>
+<robot generator="test"><suite name="R">
+<suite name="S"><test name="T1"><status status="PASS" start="2026-01-01T10:00:00.000" end="2026-01-01T10:00:01.000"/></test><test name="T2"><status status="FAIL" start="2026-01-01T10:00:01.000" end="2026-01-01T10:00:02.000">boom</status></test><test name="T2"><status status="FAIL" start="2026-01-01T10:00:02.000" end="2026-01-01T10:00:03.000">again</status></test></suite>
+<status status="FAIL" start="2026-01-01T10:00:00.000" end="2026-01-01T10:00:03.000"/>
+</suite></robot>"#).unwrap();
+        let failed = failed_tests(xml.to_string_lossy().to_string(), None).unwrap();
+        assert_eq!(failed, vec!["T2".to_string()]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

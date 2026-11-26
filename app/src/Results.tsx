@@ -51,7 +51,11 @@ function SuiteNode({ suite, depth, filter, search, failedOnly, onPick, picked }:
   );
 }
 
-export default function Results({ root, onRerun }: { root: string; onRerun: (r: RunRecord) => void }) {
+export default function Results({ root, onRerun, onRerunFailed }: {
+  root: string;
+  onRerun: (r: RunRecord) => void;
+  onRerunFailed: (xml: string, r: RunRecord) => void;
+}) {
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [xml, setXml] = useState("");
   const [tree, setTree] = useState<ReportSuite | null>(null);
@@ -113,8 +117,14 @@ export default function Results({ root, onRerun }: { root: string; onRerun: (r: 
         {runs.map((r) => (
           <div key={`${r.ts}${r.code}`} className={`kwrow${xml === r.output_xml ? " picked" : ""}`} onClick={() => load(r.output_xml)} title={r.output_xml}>
             <span className={r.failed ? "dot-fail" : "dot-pass"} /> {new Date(r.ts * 1000).toLocaleString()}
-            <span title="Re-run these suites with the same variables" style={{ marginLeft: 6, opacity: 0.7 }}
-              onClick={(e) => { e.stopPropagation(); onRerun(r); }}>↻</span>
+            <span style={{ marginLeft: 6, display: "inline-flex", gap: 4, opacity: 0.85 }}>
+              <span title="Re-run these suites with the same variables" style={{ cursor: "pointer" }}
+                onClick={(e) => { e.stopPropagation(); onRerun(r); }}>↻</span>
+              {r.failed > 0 && (
+                <span title={`Re-run only the ${r.failed} failed test(s)`} style={{ cursor: "pointer" }}
+                  onClick={(e) => { e.stopPropagation(); onRerunFailed(r.output_xml, r); }}>▶✗</span>
+              )}
+            </span>
             <div className="src">✓{r.passed} ✗{r.failed} · {r.suites.join(", ") || "suites"} · exit {r.code}</div>
           </div>
         ))}

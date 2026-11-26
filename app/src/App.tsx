@@ -36,6 +36,7 @@ export default function App() {
   const [diagnostics, setDiagnostics] = useState<Diag[]>([]);
   const [outline, setOutline] = useState<{ kind: "kw" | "test"; name: string; docType?: string; line: number }[]>([]);
   const [runRequest, setRunRequest] = useState<{ suites: string[]; tests: string[]; vars: string[]; nonce: number } | null>(null);
+  const [statsNonce, setStatsNonce] = useState(0);
   const [bottom, setBottom] = useState<"run" | "results" | "search" | "terminal" | "stats" | "problems">("run");
   const [side, setSide] = useState<"kw" | "ai">("kw");
   const [showWizard, setShowWizard] = useState(false);
@@ -297,6 +298,63 @@ export default function App() {
     if (!root) return;
     setRunRequest({ suites: r.suites.length ? r.suites : ["Tests"], tests: [], vars: r.vars ?? [], nonce: Date.now() });
     setBottom("run");
+  }
+
+  async function rerunFailed(xml: string, r: { suites: string[]; vars: string[] }) {
+    if (!root) return;
+    try {
+      const names = await api.failedTests(xml);
+      if (!names.length) {
+        showToast("No failed tests in that report.");
+        return;
+      }
+      setRunRequest({ suites: r.suites.length ? r.suites : ["Tests"], tests: names, vars: r.vars ?? [], nonce: Date.now() });
+      setBottom("run");
+    } catch (e: any) {
+      showToast(String(e));
+    }
+  }
+
+  async function fixMissingImports() {
+    if (!root || !file) return;
+    try {
+      const stmts = await api.importsForBody(root, file, content);
+      if (!stmts.length) {
+        showToast("No missing imports detected.");
+        return;
+      }
+      const added = await api.applyImportStatements(file, stmts);
+      const text = await api.readFile(file);
+      setContent(text);
+      setSavedContent(text);
+      setDiagnostics(await api.validateLayer(file));
+      showToast(`Added ${added.length} import(s): ${added.join(", ")}`);
+    } catch (e: any) {
+      showToast(String(e));
+    }
+  }
+
+  async function removeUnused(kind: string, name: string, relSource: string) {
+    if (!root) return;
+    if (!confirm(`Delete ${kind} "${name}" from ${relSource}? This cannot be undone.`)) return;
+    try {
+      const removed = await api.removeBlock(`${root}/${relSource}`, kind, name);
+      if (!removed) {
+        showToast("Nothing removed — block not found (file may have changed).");
+        return;
+      }
+      if (file && relSource === file.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "")) {
+        const text = await api.readFile(file);
+        setContent(text);
+        setSavedContent(text);
+        setDiagnostics(await api.validateLayer(file));
+      }
+      await refreshTree();
+      setStatsNonce((n) => n + 1);
+      showToast(`Removed ${kind} "${name}".`);
+    } catch (e: any) {
+      showToast(String(e));
+    }
   }
 
   async function save() {
@@ -709,16 +767,21 @@ export default function App() {
             </div>
             <div className="bottombody">
               {bottom === "run" && <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} />}
-              {bottom === "results" && <Results root={root} onRerun={(r) => rerunHistory(r)} />}
+              {bottom === "results" && <Results root={root} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} />}
               {bottom === "search" && <SearchPanel root={root} onJump={openAt} />}
               {bottom === "terminal" && <Terminal root={root} onChanged={() => refreshTree()} />}
-              {bottom === "stats" && <StatsPanel root={root} onJump={openAt} />}
-              {bottom === "problems" && (diagnostics.length ? diagnostics.map((d, i) => (
-                        <div key={i} onClick={() => reveal(d.line)} title={`Jump to line ${d.line}`}
-                          style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
-                          &#9888; L{d.line}: {d.message}
-                        </div>
-                      )) : <div className="muted">No layer violations in this file.</div>)}
+              {bottom === "stats" && <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />}
+              {bottom === "problems" && (diagnostics.length ? (<>
+                <div style={{ marginBottom: 6 }}>
+                  <button onClick={fixMissingImports} disabled={!file} title="Add missing Resource/Library/Variables imports for used keywords and variables">✨ Fix missing imports</button>
+                </div>
+                {diagnostics.map((d, i) => (
+                  <div key={i} onClick={() => reveal(d.line)} title={`Jump to line ${d.line}`}
+                    style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
+                    ⚠ L{d.line}: {d.message}
+                  </div>
+                ))}
+              </>) : <div className="muted">No layer violations in this file.</div>)}
             </div>
           </div>
         </div>
