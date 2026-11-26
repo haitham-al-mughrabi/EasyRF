@@ -17,6 +17,13 @@ pub struct Import {
 pub struct Keyword {
     pub name: String,
     pub doc_type: Option<String>,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SymDef {
+    pub name: String,
+    pub line: usize,
 }
 
 fn current_section(header: &str) -> Option<&str> {
@@ -68,7 +75,8 @@ pub fn parse_imports(content: &str) -> Vec<Import> {
 pub fn parse_keywords(content: &str) -> Vec<Keyword> {    let mut out = Vec::new();
     let mut section = String::new();
     let mut current: Option<Keyword> = None;
-    for raw in content.lines() {
+    for (idx, raw) in content.lines().enumerate() {
+        let lineno = idx + 1;
         let line = raw.trim_end();
         if line.trim().starts_with("***") {
             if let Some(k) = current.take() {
@@ -90,7 +98,7 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {    let mut out = Vec::new
             if let Some(k) = current.take() {
                 out.push(k);
             }
-            current = Some(Keyword { name: line.trim().to_string(), doc_type: None });
+            current = Some(Keyword { name: line.trim().to_string(), doc_type: None, line: lineno });
         } else if let Some(k) = current.as_mut() {
             let t = line.trim().trim_start_matches("...").trim();
             if t.to_lowercase().starts_with("type:") {
@@ -104,11 +112,11 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {    let mut out = Vec::new
     out
 }
 
-/// Variable names from a `*** Variables ***` section (`${X}`, `@{X}`, `&{X}`).
-pub fn parse_variables(content: &str) -> Vec<String> {
+/// Variable definitions from a `*** Variables ***` section (`${X}`, `@{X}`, `&{X}`).
+pub fn parse_variables(content: &str) -> Vec<SymDef> {
     let mut out = Vec::new();
     let mut section = String::new();
-    for raw in content.lines() {
+    for (idx, raw) in content.lines().enumerate() {
         let line = raw.trim();
         if line.starts_with("***") {
             section = current_section(line).unwrap_or("").to_string();
@@ -119,7 +127,7 @@ pub fn parse_variables(content: &str) -> Vec<String> {
         }
         let name = line.split_whitespace().next().unwrap_or("");
         if (name.starts_with("${") || name.starts_with("@{") || name.starts_with("&{")) && name.ends_with('}') {
-            out.push(name.to_string());
+            out.push(SymDef { name: name.to_string(), line: idx + 1 });
         }
     }
     out
@@ -127,8 +135,8 @@ pub fn parse_variables(content: &str) -> Vec<String> {
 
 #[derive(Debug, Default)]
 pub struct PySymbols {
-    pub variables: Vec<String>,
-    pub keywords: Vec<String>,
+    pub variables: Vec<SymDef>,
+    pub keywords: Vec<SymDef>,
 }
 
 /// Heuristic Python scan (no interpreter): UPPER_CASE assignments are
@@ -137,7 +145,8 @@ pub struct PySymbols {
 pub fn parse_py_symbols(content: &str) -> PySymbols {
     let mut syms = PySymbols::default();
     let mut pending_keyword: Option<String> = None;
-    for raw in content.lines() {
+    for (idx, raw) in content.lines().enumerate() {
+        let lineno = idx + 1;
         let line = raw.trim();
         // @keyword or @keyword("Explicit Name")
         if let Some(rest) = line.strip_prefix("@keyword") {
@@ -159,9 +168,9 @@ pub fn parse_py_symbols(content: &str) -> PySymbols {
             let fname = rest.split('(').next().unwrap_or("").trim().to_string();
             if let Some(explicit) = pending_keyword.take() {
                 if !explicit.is_empty() {
-                    syms.keywords.push(explicit);
+                    syms.keywords.push(SymDef { name: explicit, line: lineno });
                 } else if !fname.is_empty() && !fname.starts_with('_') {
-                    syms.keywords.push(fname);
+                    syms.keywords.push(SymDef { name: fname, line: lineno });
                 }
             }
             continue;
@@ -178,8 +187,8 @@ pub fn parse_py_symbols(content: &str) -> PySymbols {
                 && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
                 && name.len() > 1
             {
-                if !syms.variables.contains(&name.to_string()) {
-                    syms.variables.push(name.to_string());
+                if !syms.variables.iter().any(|v| v.name == name) {
+                    syms.variables.push(SymDef { name: name.to_string(), line: lineno });
                 }
             }
         }
@@ -208,21 +217,25 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
         let kws = parse_keywords(src);
         assert_eq!(kws.len(), 1);
         assert_eq!(kws[0].name, "Login As Training Provider");
+        assert_eq!(kws[0].line, 2);
         assert!(kws[0].doc_type.as_deref().unwrap_or("").contains("Module"));
     }
 
     #[test]
     fn parses_variables_section() {
         let src = "*** Variables ***\n${GET_TRAINING_PROVIDER_ENDPOINT}    api/v1/user\n@{FRUITS}    apple\n";
-        assert_eq!(parse_variables(src), vec!["${GET_TRAINING_PROVIDER_ENDPOINT}", "@{FRUITS}"]);
+        let vars = parse_variables(src);
+        assert_eq!(vars.iter().map(|v| v.name.clone()).collect::<Vec<_>>(), vec!["${GET_TRAINING_PROVIDER_ENDPOINT}", "@{FRUITS}"]);
+        assert_eq!(vars[0].line, 2);
     }
 
     #[test]
     fn parses_py_symbols() {
         let src = "LOGIN_LOGIN_AS_COORDINATOR_DIV = \"\"\"\n//div\n\"\"\"\nSYSTEM_ROLES = {}\n@keyword(\"Convert Date Format\")\ndef convert_date_format():\n    pass\n";
         let syms = parse_py_symbols(src);
-        assert!(syms.variables.contains(&"LOGIN_LOGIN_AS_COORDINATOR_DIV".to_string()));
-        assert!(syms.variables.contains(&"SYSTEM_ROLES".to_string()));
-        assert!(syms.keywords.contains(&"Convert Date Format".to_string()));
+        let names = |v: &[SymDef]| v.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+        assert!(names(&syms.variables).contains(&"LOGIN_LOGIN_AS_COORDINATOR_DIV".to_string()));
+        assert!(names(&syms.variables).contains(&"SYSTEM_ROLES".to_string()));
+        assert!(names(&syms.keywords).contains(&"Convert Date Format".to_string()));
     }
 }

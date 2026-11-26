@@ -65,6 +65,7 @@ struct ParsedKw {
     name: String,
     #[serde(rename = "docType")]
     doc_type: Option<String>,
+    line: usize,
 }
 #[derive(Serialize)]
 struct ParsedImport {
@@ -76,7 +77,7 @@ struct ParsedImport {
 fn parse_file(path: String) -> Result<ParsedFile, String> {
     let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
     Ok(ParsedFile {
-        keywords: parser::parse_keywords(&content).into_iter().map(|k| ParsedKw { name: k.name, doc_type: k.doc_type }).collect(),
+        keywords: parser::parse_keywords(&content).into_iter().map(|k| ParsedKw { name: k.name, doc_type: k.doc_type, line: k.line }).collect(),
         imports: parser::parse_imports(&content).into_iter().map(|i| ParsedImport {
             kind: match i.kind { parser::ImportKind::Resource => "Resource".into(), parser::ImportKind::Library => "Library".into(), parser::ImportKind::Variables => "Variables".into() },
             path: i.path,
@@ -302,6 +303,7 @@ struct KwEntry {
     source: String,
     #[serde(rename = "docType")]
     doc_type: Option<String>,
+    line: usize,
 }
 
 #[derive(Serialize)]
@@ -314,6 +316,7 @@ struct WorkspaceIndex {
 struct VarEntry {
     name: String,
     source: String,
+    line: usize,
 }
 
 fn collect_index_files(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usize) {    if out.len() >= cap {
@@ -366,18 +369,18 @@ fn index_workspace(project_root: String) -> Result<WorkspaceIndex, String> {
         let ext = f.extension().and_then(|s| s.to_str()).unwrap_or("");
         if ext == "resource" || ext == "robot" {
             for k in parser::parse_keywords(&content) {
-                keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: k.doc_type });
+                keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: k.doc_type, line: k.line });
             }
             for v in parser::parse_variables(&content) {
-                variables.push(VarEntry { name: v, source: rel.clone() });
+                variables.push(VarEntry { name: v.name, source: rel.clone(), line: v.line });
             }
         } else if ext == "py" {
             let syms = parser::parse_py_symbols(&content);
             for v in syms.variables {
-                variables.push(VarEntry { name: format!("${{{v}}}"), source: rel.clone() });
+                variables.push(VarEntry { name: format!("${{{}}}", v.name), source: rel.clone(), line: v.line });
             }
             for k in syms.keywords {
-                keywords.push(KwEntry { name: k, source: rel.clone(), doc_type: Some("Library-Keyword".into()) });
+                keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: Some("Library-Keyword".into()), line: k.line });
             }
         }
     }
@@ -399,15 +402,22 @@ async fn detect_python() -> Result<PythonInfo, String> {
 }
 
 #[tauri::command]
-async fn run_tests(project_root: String, suites: Vec<String>, extra_vars: Vec<String>) -> Result<String, String> {
-    let (python, _) = {
-        let info = detect_python().await?;
-        (info.python, info.robot)
+async fn run_tests(
+    project_root: String,
+    suites: Vec<String>,
+    extra_vars: Vec<String>,
+    log_level: Option<String>,
+    python: Option<String>,
+) -> Result<String, String> {
+    let py = match python {
+        Some(p) if !p.trim().is_empty() => p,
+        _ => detect_python().await?.python,
     };
-    let mut cmd = tokio::process::Command::new(python);
+    let mut cmd = tokio::process::Command::new(py);
     cmd.current_dir(&project_root)
         .arg("-m").arg("robot")
         .arg("--pythonpath").arg(".")
+        .arg("--loglevel").arg(log_level.unwrap_or_else(|| "INFO".into()))
         .arg("--outputdir").arg("Results/Reports");
     for s in &suites {
         cmd.arg(s);
@@ -420,6 +430,48 @@ async fn run_tests(project_root: String, suites: Vec<String>, extra_vars: Vec<St
     s.push_str(&String::from_utf8_lossy(&out.stdout));
     s.push_str(&String::from_utf8_lossy(&out.stderr));
     Ok(s)
+}
+
+#[derive(Serialize)]
+struct SearchHit {
+    file: String,
+    line: usize,
+    preview: String,
+}
+
+#[tauri::command]
+fn search_text(project_root: String, query: String, cap: Option<usize>) -> Result<Vec<SearchHit>, String> {
+    let q = query.to_lowercase();
+    if q.is_empty() {
+        return Ok(vec![]);
+    }
+    let root = PathBuf::from(&project_root);
+    let mut files = Vec::new();
+    collect_index_files(&root, &root, &mut files, 2000);
+    let mut hits = Vec::new();
+    let limit = cap.unwrap_or(200);
+    for f in files {
+        if hits.len() >= limit {
+            break;
+        }
+        let content = match std::fs::read_to_string(&f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        for (idx, line) in content.lines().enumerate() {
+            if hits.len() >= limit {
+                break;
+            }
+            if line.to_lowercase().contains(&q) {
+                hits.push(SearchHit {
+                    file: f.to_string_lossy().to_string(),
+                    line: idx + 1,
+                    preview: line.trim().chars().take(160).collect(),
+                });
+            }
+        }
+    }
+    Ok(hits)
 }
 
 #[derive(Serialize)]
@@ -546,7 +598,7 @@ fn main() {
             list_tree, read_file, write_file, parse_file, validate_layer,
             resolve_import, apply_import, scaffold_new_project,
             keyword_template, detect_python, run_tests, index_workspace,
-            list_results, results_summary,
+            list_results, results_summary, search_text,
             create_dir, create_file, rename_path, move_path, delete_path
         ])
         .run(tauri::generate_context!())

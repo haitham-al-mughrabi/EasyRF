@@ -7,9 +7,12 @@ import RightPanel from "./RightPanel";
 import Tree from "./Tree";
 import Runner from "./Runner";
 import Results from "./Results";
+import SearchPanel from "./SearchPanel";
 import NewKeywordModal from "./NewKeywordModal";
 import ProjectWizard from "./ProjectWizard";
 import AiPanel from "./AiPanel";
+import SettingsModal from "./SettingsModal";
+import { loadSettings, saveSettings, type Settings } from "./settings";
 
 export default function App() {
   const [root, setRoot] = useState("");
@@ -20,15 +23,39 @@ export default function App() {
   const [content, setContent] = useState("// Open a project, then a file.");
   const [savedContent, setSavedContent] = useState("");
   const [diagnostics, setDiagnostics] = useState<string[]>([]);
-  const [outline, setOutline] = useState<{ name: string; docType?: string }[]>([]);
-  const [bottom, setBottom] = useState<"run" | "results" | "problems">("run");
+  const [outline, setOutline] = useState<{ name: string; docType?: string; line: number }[]>([]);
+  const [bottom, setBottom] = useState<"run" | "results" | "search" | "problems">("run");
   const [side, setSide] = useState<"kw" | "ai">("kw");
   const [showNew, setShowNew] = useState(false);
   const [showWizard, setShowWizard] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [settings, setSettingsState] = useState<Settings>(loadSettings);
+  const editorRef = useRef<any>(null);
+  const pendingLine = useRef<number | null>(null);
   const dirty = content !== savedContent;
+
+  function updateSettings(s: Settings) {
+    setSettingsState(s);
+    saveSettings(s);
+  }
+
+  function reveal(line: number) {
+    editorRef.current?.revealLineInCenter?.(line);
+    editorRef.current?.setPosition?.({ lineNumber: line, column: 1 });
+    editorRef.current?.focus?.();
+  }
+
+  // Reveal a pending line once the new file content is in the editor.
+  useEffect(() => {
+    if (pendingLine.current && editorRef.current) {
+      const l = pendingLine.current;
+      pendingLine.current = null;
+      reveal(l);
+    }
+  }, [content]);
   const [index, setIndex] = useState<{
-    keywords: { name: string; source: string; docType?: string }[];
-    variables: { name: string; source: string }[];
+    keywords: { name: string; source: string; docType?: string; line: number }[];
+    variables: { name: string; source: string; line: number }[];
   } | null>(null);
   const [saving, setSaving] = useState(false);
   const indexing = useRef(false);
@@ -96,16 +123,16 @@ export default function App() {
     indexSoon();
   }
 
-  // Auto-save: persist 1.5s after the user stops typing.
+  // Auto-save after the user stops typing (delay + on/off from Settings).
   useEffect(() => {
-    if (!file || content === savedContent) return;
+    if (!settings.autosave.enabled || !file || content === savedContent) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => { void persist(file, content); }, 1500);
+    saveTimer.current = setTimeout(() => { void persist(file, content); }, settings.autosave.delayMs);
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [content, file]);
+  }, [content, file, settings.autosave.enabled, settings.autosave.delayMs]);
 
   async function openFile(path: string) {
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -150,6 +177,20 @@ export default function App() {
     setContent(next);
   }
 
+  async function openAt(path: string, line: number) {
+    await openFile(path);
+    pendingLine.current = line;
+    // If the file was already open (content unchanged), reveal immediately.
+    if (editorRef.current) {
+      setTimeout(() => {
+        if (pendingLine.current) {
+          pendingLine.current = null;
+          reveal(line);
+        }
+      }, 50);
+    }
+  }
+
   return (
     <div style={{ height: "100%" }}>
       <div className="topbar">
@@ -169,6 +210,7 @@ export default function App() {
         <button onClick={() => setShowWizard(true)}>New</button>
         <button onClick={save} disabled={!file || !dirty}>{dirty ? "● Save" : "Save"}</button>
         <button onClick={() => setShowNew(true)} disabled={!file}>+ Keyword</button>
+        <button onClick={() => setShowSettings(true)} title="Settings">⚙</button>
       </div>
 
       <div className="workbench">
@@ -180,9 +222,9 @@ export default function App() {
           )}
           {outline.length > 0 && (
             <div style={{ borderTop: "1px solid var(--border)", padding: 8, maxHeight: 180, overflow: "auto" }}>
-              <div style={{ color: "var(--muted)", fontSize: 11 }}>OUTLINE</div>
+              <div style={{ color: "var(--muted)", fontSize: 11 }}>OUTLINE (click to jump)</div>
               {outline.map((k) => (
-                <div key={k.name} className="tnode" title={k.docType ?? ""} onClick={() => onInsert(k.name)}>◈ {k.name}</div>
+                <div key={`${k.name}${k.line}`} className="tnode" title={k.docType ?? ""} onClick={() => reveal(k.line)}>◈ {k.name}</div>
               ))}
             </div>
           )}
@@ -200,7 +242,7 @@ export default function App() {
             <span>{file || "no file"}</span>
             {diagnostics.length === 0 ? <span className="ok">✓ layers ok</span> : <span className="warn">⚠ {diagnostics.length} layer issue(s) — see Problems</span>}
             <span style={{ flex: 1 }} />
-            <span title="Auto-save is on (1.5s after typing stops)">{saving ? "saving…" : dirty ? "● unsaved · autosave on" : "✓ saved"}</span>
+            <span title="Auto-save (Settings ⚙)">{saving ? "saving…" : dirty ? (settings.autosave.enabled ? "● unsaved · autosave on" : "● unsaved") : "✓ saved"}</span>
           </div>
           <div className="editorwrap">
             <Editor
@@ -208,19 +250,22 @@ export default function App() {
               theme="vs-dark"
               language={file.endsWith(".py") ? "python" : "robotframework"}
               value={content}
+              onMount={(e) => { editorRef.current = e; }}
               onChange={(v) => setContent(v ?? "")}
-              options={{ minimap: { enabled: false }, wordWrap: "on", fontSize: 13 }}
+              options={{ minimap: { enabled: settings.editor.minimap }, wordWrap: settings.editor.wordWrap ? "on" : "off", fontSize: settings.editor.fontSize }}
             />
           </div>
           <div className="bottom">
             <div className="bottomtabs">
               <button className={bottom === "run" ? "active" : ""} onClick={() => setBottom("run")}>Run</button>
               <button className={bottom === "results" ? "active" : ""} onClick={() => setBottom("results")}>Results</button>
+              <button className={bottom === "search" ? "active" : ""} onClick={() => setBottom("search")}>Search</button>
               <button className={bottom === "problems" ? "active" : ""} onClick={() => setBottom("problems")}>Problems ({diagnostics.length})</button>
             </div>
             <div className="bottombody">
-              {bottom === "run" && <Runner root={root} />}
+              {bottom === "run" && <Runner root={root} settings={settings} />}
               {bottom === "results" && <Results root={root} />}
+              {bottom === "search" && <SearchPanel root={root} onJump={openAt} />}
               {bottom === "problems" && (diagnostics.length ? diagnostics.map((d, i) => <div key={i} style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12 }}>⚠ {d}</div>) : <div style={{ color: "var(--muted)" }}>No layer violations in this file.</div>)}
             </div>
           </div>
@@ -232,13 +277,14 @@ export default function App() {
             <button className={side === "ai" ? "active" : ""} onClick={() => setSide("ai")}>AI</button>
           </div>
           <div className="sidebody">
-            {side === "kw" ? <RightPanel projectRoot={root} index={index} onReload={() => refreshIndex()} onInsert={onInsert} /> : <AiPanel currentFile={file} currentContent={content} />}
+            {side === "kw" ? <RightPanel projectRoot={root} index={index} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} /> : <AiPanel settings={settings} currentFile={file} currentContent={content} />}
           </div>
         </div>
       </div>
 
       {showNew && <NewKeywordModal file={file} content={content} onClose={() => setShowNew(false)} onInserted={openFile} />}
       {showWizard && <ProjectWizard onClose={() => setShowWizard(false)} onCreated={openRoot} />}
+      {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)} />}
     </div>
   );
 }

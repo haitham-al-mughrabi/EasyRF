@@ -1,13 +1,11 @@
 import { useMemo, useState } from "react";
-
-type Kw = { name: string; source: string; docType?: string };
-type Vr = { name: string; source: string };
-export type Index = { keywords: Kw[]; variables: Vr[] } | null;
+import type { KwDef, VarDef } from "./api";
 
 type DirNode = { name: string; path: string; dirs: DirNode[]; files: FileNode[] };
-type FileNode = { name: string; path: string; items: { label: string; sub?: string }[] };
+type Item = { label: string; sub?: string; line: number };
+type FileNode = { name: string; path: string; items: Item[] };
 
-function buildTree(entries: { label: string; sub?: string; source: string }[]): DirNode {
+function buildTree(entries: { label: string; sub?: string; line: number; source: string }[]): DirNode {
   const root: DirNode = { name: "", path: "", dirs: [], files: [] };
   for (const e of entries) {
     const parts = e.source.split("/");
@@ -28,7 +26,7 @@ function buildTree(entries: { label: string; sub?: string; source: string }[]): 
       f = { name: file, path: e.source, items: [] };
       node.files.push(f);
     }
-    f.items.push({ label: e.label, sub: e.sub });
+    f.items.push({ label: e.label, sub: e.sub, line: e.line });
   }
   const sort = (n: DirNode) => {
     n.dirs.sort((a, b) => a.name.localeCompare(b.name));
@@ -46,27 +44,24 @@ function countItems(n: DirNode): number {
   );
 }
 
-// Drag payload carries the real insert text + source for auto-import.
-function Row({ label, sub, source, kind, onInsert }: {
-  label: string; sub?: string; source: string; kind: "kw" | "var";
-  onInsert: (text: string, source?: string) => void;
+function Row({ label, sub, line, kind, onInsert, onGoto }: {
+  label: string; sub?: string; line: number; kind: "kw" | "var";
+  onInsert: () => void; onGoto: () => void;
 }) {
   return (
-    <div
-      className="kwrow"
-      draggable
-      onDragEnd={() => onInsert(label, source)}
-      title={sub ? `${source} — ${sub}` : source}
-    >
+    <div className="kwrow" draggable onDragEnd={onInsert} title={sub ? `${sub} (line ${line}) — drag to insert, ⌖ to jump` : `line ${line} — drag to insert, ⌖ to jump`}>
+      <span onClick={onGoto} style={{ cursor: "pointer" }} title="Jump to definition">⌖ </span>
       {kind === "kw" ? "🔧 " : "📦 "}{label}
-      {sub && <div className="src">{sub}</div>}
+      {sub && <div className="src">{sub} · :{line}</div>}
+      {!sub && <div className="src">:{line}</div>}
     </div>
   );
 }
 
-function FileTree({ node, depth, kind, onInsert }: {
+function FileTree({ node, depth, kind, onInsert, onGoto }: {
   node: DirNode; depth: number; kind: "kw" | "var";
-  onInsert: (text: string, source?: string) => void;
+  onInsert: (text: string, absSource: string) => void;
+  onGoto: (absSource: string, line: number) => void;
 }) {
   return (
     <>
@@ -76,7 +71,7 @@ function FileTree({ node, depth, kind, onInsert }: {
             📁 {d.name} <span style={{ color: "var(--muted)" }}>({countItems(d)})</span>
           </summary>
           <div style={{ borderLeft: "1px solid var(--border)", paddingLeft: 4 }}>
-            <FileTree node={d} depth={depth + 1} kind={kind} onInsert={onInsert} />
+            <FileTree node={d} depth={depth + 1} kind={kind} onInsert={onInsert} onGoto={onGoto} />
           </div>
         </details>
       ))}
@@ -87,7 +82,8 @@ function FileTree({ node, depth, kind, onInsert }: {
           </summary>
           <div style={{ borderLeft: "1px solid var(--border)", paddingLeft: 4 }}>
             {f.items.map((it, i) => (
-              <Row key={`${it.label}${i}`} label={it.label} sub={it.sub} source={f.path} kind={kind} onInsert={onInsert} />
+              <Row key={`${it.label}${i}`} label={it.label} sub={it.sub} line={it.line} kind={kind}
+                onInsert={() => onInsert(it.label, f.path)} onGoto={() => onGoto(f.path, it.line)} />
             ))}
           </div>
         </details>
@@ -96,9 +92,12 @@ function FileTree({ node, depth, kind, onInsert }: {
   );
 }
 
-export default function RightPanel({ projectRoot, index, onReload, onInsert }: {
-  projectRoot: string; index: Index; onReload: () => void;
+export default function RightPanel({ projectRoot, index, onReload, onInsert, onGoto }: {
+  projectRoot: string;
+  index: { keywords: KwDef[]; variables: VarDef[] } | null;
+  onReload: () => void;
   onInsert: (text: string, source?: string) => void;
+  onGoto: (absPath: string, line: number) => void;
 }) {
   const [tab, setTab] = useState<"kw" | "vars">("kw");
   const [filter, setFilter] = useState("");
@@ -106,33 +105,21 @@ export default function RightPanel({ projectRoot, index, onReload, onInsert }: {
   const kws = index?.keywords ?? [];
   const vars = index?.variables ?? [];
 
-  // Root-relative source for display + absolute path for the backend import.
-  const rel = (abs: string) => {
-    const r = abs.replace(/\\/g, "/");
-    const root = projectRoot.replace(/\\/g, "/").replace(/\/$/, "");
-    return r.startsWith(root + "/") ? r.slice(root.length + 1) : r;
-  };
+  // Backend sources are root-relative; make them absolute for open/import.
   const abs = (source: string) => {
     const s = source.replace(/\\/g, "/");
     if (s.startsWith("/")) return s;
     return `${projectRoot.replace(/\/$/, "")}/${s}`;
   };
+  const insert = (text: string, relSource: string) => onInsert(text, abs(relSource));
+  const goto = (relSource: string, line: number) => onGoto(abs(relSource), line);
 
-  const kwTree = useMemo(
-    () => buildTree(kws.map((k) => ({ label: k.name, sub: k.docType, source: rel(k.source) }))),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [kws]
-  );
-  const varTree = useMemo(
-    () => buildTree(vars.map((v) => ({ label: v.name, source: rel(v.source) }))),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [vars]
-  );
+  const kwTree = useMemo(() => buildTree(kws.map((k) => ({ label: k.name, sub: k.docType, line: k.line, source: k.source }))), [kws]);
+  const varTree = useMemo(() => buildTree(vars.map((v) => ({ label: v.name, line: v.line, source: v.source }))), [vars]);
 
   const f = filter.toLowerCase();
   const flatKw = f ? kws.filter((k) => k.name.toLowerCase().includes(f)).slice(0, 200) : [];
   const flatVars = f ? vars.filter((v) => v.name.toLowerCase().includes(f)).slice(0, 200) : [];
-  const insert = (text: string, source?: string) => onInsert(text, source ? abs(source) : undefined);
 
   return (
     <div style={{ padding: 8 }}>
@@ -143,16 +130,18 @@ export default function RightPanel({ projectRoot, index, onReload, onInsert }: {
       </div>
       <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter…" style={{ width: "100%", margin: "4px 0" }} />
       <div style={{ fontSize: 11, color: "#666", marginBottom: 4 }}>
-        Auto-indexed on every save. Drag into editor; import auto-added from root.
+        Auto-indexed on every save. Drag to insert · ⌖ jumps to definition.
       </div>
       {!loaded && <div style={{ fontSize: 12, color: "var(--muted)" }}>Open a project to auto-index {projectRoot || ""}.</div>}
-      {loaded && !f && tab === "kw" && <FileTree node={kwTree} depth={0} kind="kw" onInsert={insert} />}
-      {loaded && !f && tab === "vars" && <FileTree node={varTree} depth={0} kind="var" onInsert={insert} />}
+      {loaded && !f && tab === "kw" && <FileTree node={kwTree} depth={0} kind="kw" onInsert={insert} onGoto={goto} />}
+      {loaded && !f && tab === "vars" && <FileTree node={varTree} depth={0} kind="var" onInsert={insert} onGoto={goto} />}
       {loaded && !!f && tab === "kw" && flatKw.map((k, i) => (
-        <Row key={`${k.source}${k.name}${i}`} label={k.name} sub={k.docType} source={k.source} kind="kw" onInsert={onInsert} />
+        <Row key={`${k.source}${k.name}${i}`} label={k.name} sub={k.docType} line={k.line} kind="kw"
+          onInsert={() => insert(k.name, k.source)} onGoto={() => goto(k.source, k.line)} />
       ))}
       {loaded && !!f && tab === "vars" && flatVars.map((v, i) => (
-        <Row key={`${v.source}${v.name}${i}`} label={v.name} source={v.source} kind="var" onInsert={onInsert} />
+        <Row key={`${v.source}${v.name}${i}`} label={v.name} line={v.line} kind="var"
+          onInsert={() => insert(v.name, v.source)} onGoto={() => goto(v.source, v.line)} />
       ))}
     </div>
   );
