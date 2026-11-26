@@ -20,12 +20,35 @@ import ProjectWizard from "./ProjectWizard";
 import ProjectSetupModal from "./ProjectSetupModal";
 import AiPanel from "./AiPanel";
 import SettingsModal from "./SettingsModal";
+import { I18nProvider, dirFor, makeT } from "./i18n";
 import { loadSettings, saveSettings, type Settings } from "./settings";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
 import { open as openPath } from "@tauri-apps/plugin-shell";
 
 export default function App() {
+  const [settings, setSettingsState] = useState<Settings>(loadSettings);
+  const lang = settings.locale.lang;
+  const theme = settings.appearance.theme;
+  const t = makeT(lang);
+  const dir = dirFor(lang);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.dir = dir;
+    document.documentElement.lang = lang;
+  }, [theme, dir, lang]);
+
+  function updateSettings(s: Settings) {
+    setSettingsState(s);
+    saveSettings(s);
+  }
+  function toggleTheme() {
+    updateSettings({ ...settings, appearance: { theme: theme === "dark" ? "light" : "dark" } });
+  }
+  function setLang(l: "en" | "ar") {
+    updateSettings({ ...settings, locale: { lang: l } });
+  }
   const [root, setRoot] = useState("");
   const [tree, setTree] = useState<TreeNode | null>(null);
   const [pyInfo, setPyInfo] = useState("no python check yet");
@@ -35,6 +58,8 @@ export default function App() {
   const [savedContent, setSavedContent] = useState("");
   const [diagnostics, setDiagnostics] = useState<Diag[]>([]);
   const [outline, setOutline] = useState<{ kind: "kw" | "test"; name: string; docType?: string; line: number }[]>([]);
+  // Root-relative import paths of the currently open file (for ✓ badges + drop checks).
+  const [fileImports, setFileImports] = useState<string[]>([]);
   const [runRequest, setRunRequest] = useState<{ suites: string[]; tests: string[]; vars: string[]; nonce: number } | null>(null);
   const [statsNonce, setStatsNonce] = useState(0);
   const [bottom, setBottom] = useState<"run" | "results" | "search" | "terminal" | "stats" | "problems">("run");
@@ -63,16 +88,10 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(""), 4000);
   }
   const [recents, setRecents] = useState<RecentProject[]>(loadRecents);
-  const [settings, setSettingsState] = useState<Settings>(loadSettings);
   const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(null);
   const editorRef = useRef<any>(null);
   const pendingLine = useRef<number | null>(null);
   const dirty = content !== savedContent;
-
-  function updateSettings(s: Settings) {
-    setSettingsState(s);
-    saveSettings(s);
-  }
 
   function reveal(line: number) {
     editorRef.current?.revealLineInCenter?.(line);
@@ -137,7 +156,7 @@ export default function App() {
         const unused = await api.findUnused(path);
         const problems = (s.violation_total ?? 0) + unused.length;
         if (problems > 0) {
-          showToast(`Project health: ${s.violation_total} layer issue(s), ${unused.length} unused symbol(s) — see Stats.`);
+          showToast(t("toast.health", { v: s.violation_total, u: unused.length }));
         }
       } catch { /* stats optional */ }
     }).catch(() => {});
@@ -269,6 +288,7 @@ export default function App() {
     if (path.endsWith(".resource") || path.endsWith(".robot")) {
       setDiagnostics(await api.validateLayer(path));
       const parsed = await api.parseFile(path);
+      setFileImports(parsed.imports.map((i) => i.path.replace(/\\/g, "/")));
       const kws = parsed.keywords.map((k) => ({ kind: "kw" as const, name: k.name, docType: k.docType, line: k.line }));
       if (path.endsWith(".robot")) {
         try {
@@ -283,6 +303,7 @@ export default function App() {
     } else {
       setDiagnostics([]);
       setOutline([]);
+      setFileImports([]);
     }
   }
 
@@ -292,7 +313,7 @@ export default function App() {
     try {
       const block = await api.getTestBlock(file, testName);
       if (!block) {
-        showToast(`Test "${testName}" not found.`);
+        showToast(t("toast.testNotFound", { n: testName }));
         return;
       }
       const existing = new Set(outline.filter((o) => o.kind === "test").map((o) => o.name));
@@ -303,7 +324,7 @@ export default function App() {
       await api.upsertTestInFile(file, null, lines.join("\n"));
       await refreshTree();
       await openFile(file);
-      showToast(`Duplicated as "${copy}".`);
+      showToast(t("toast.duplicated", { n: copy }));
     } catch (e: any) {
       showToast(String(e));
     }
@@ -328,7 +349,7 @@ export default function App() {
     try {
       const names = await api.failedTests(xml);
       if (!names.length) {
-        showToast("No failed tests in that report.");
+        showToast(t("toast.noFailed"));
         return;
       }
       setRunRequest({ suites: r.suites.length ? r.suites : ["Tests"], tests: names, vars: r.vars ?? [], nonce: Date.now() });
@@ -340,18 +361,21 @@ export default function App() {
 
   async function fixMissingImports() {
     if (!root || !file) return;
+    if (dirty) await persist(file, content);
     try {
       const stmts = await api.importsForBody(root, file, content);
       if (!stmts.length) {
-        showToast("No missing imports detected.");
+        showToast(t("toast.noMissing"));
         return;
       }
       const added = await api.applyImportStatements(file, stmts);
       const text = await api.readFile(file);
       setContent(text);
       setSavedContent(text);
+      const addedPaths = added.map((s) => s.split(/\s+/).pop()?.replace(/\\/g, "/") ?? "").filter(Boolean);
+      if (addedPaths.length) setFileImports((p) => [...new Set([...p, ...addedPaths])]);
       setDiagnostics(await api.validateLayer(file));
-      showToast(`Added ${added.length} import(s): ${added.join(", ")}`);
+      showToast(t("toast.importsAdded", { n: added.length, l: added.join(", ") }));
     } catch (e: any) {
       showToast(String(e));
     }
@@ -405,28 +429,28 @@ export default function App() {
   );
 
   const paletteCommands: PaletteCommand[] = useMemo(() => [
-    { id: "open", title: "Open project…", hint: "folder", run: () => browseOpen() },
-    { id: "new-proj", title: "New project from template…", run: () => setShowWizard(true) },
-    { id: "close", title: "Close project", run: () => closeProject() },
-    { id: "save", title: "Save file", hint: "⌘S", run: () => save() },
-    { id: "palette-new-file", title: "New file in project root…", run: async () => {
+    { id: "open", title: t("cmd.open"), hint: "folder", run: () => browseOpen() },
+    { id: "new-proj", title: t("cmd.new"), run: () => setShowWizard(true) },
+    { id: "close", title: t("cmd.close"), run: () => closeProject() },
+    { id: "save", title: t("cmd.save"), hint: "⌘S", run: () => save() },
+    { id: "palette-new-file", title: t("cmd.newFile"), run: async () => {
       const n = prompt("File name:");
       if (n && root) { await api.createFile(`${root}/${n}`); await refreshTree(); }
     } },
-    { id: "new-kw", title: "Keyword Builder…", hint: "name, doc, args, returns", run: () => file && openBuilder() },
-    { id: "new-test", title: "Test Case Builder…", hint: "docs, tags, setup, steps, teardown", run: () => root && openTestBuilder() },
-    { id: "run", title: "Run tests", hint: "suites", run: () => setBottom("run") },
-    { id: "results", title: "Show results", run: () => setBottom("results") },
-    { id: "search", title: "Search in files", run: () => setBottom("search") },
-    { id: "terminal", title: "Open terminal", run: () => setBottom("terminal") },
-    { id: "problems", title: "Show problems", run: () => setBottom("problems") },
-    { id: "reindex", title: "Re-index workspace", run: () => refreshIndex() },
-    { id: "organize", title: "Organize imports (current file)", hint: "dedupe + drop unused", run: () => organizeCurrentFile() },
-    { id: "stats", title: "Project stats dashboard", run: () => setBottom("stats") },
-    { id: "env", title: "Project environment…", hint: "easyrf.toml", run: () => setShowEnv(true) },
-    { id: "settings", title: "Settings…", run: () => setShowSettings(true) },
+    { id: "new-kw", title: t("cmd.newKw"), hint: "name, doc, args, returns", run: () => file && openBuilder() },
+    { id: "new-test", title: t("cmd.newTest"), hint: "docs, tags, setup, steps, teardown", run: () => root && openTestBuilder() },
+    { id: "run", title: t("cmd.run"), hint: "suites", run: () => setBottom("run") },
+    { id: "results", title: t("cmd.results"), run: () => setBottom("results") },
+    { id: "search", title: t("cmd.search"), run: () => setBottom("search") },
+    { id: "terminal", title: t("cmd.terminal"), run: () => setBottom("terminal") },
+    { id: "problems", title: t("cmd.problems"), run: () => setBottom("problems") },
+    { id: "reindex", title: t("cmd.reindex"), run: () => refreshIndex() },
+    { id: "organize", title: t("cmd.organize"), hint: "dedupe + drop unused", run: () => organizeCurrentFile() },
+    { id: "stats", title: t("cmd.stats"), run: () => setBottom("stats") },
+    { id: "env", title: t("cmd.env"), hint: "easyrf.toml", run: () => setShowEnv(true) },
+    { id: "settings", title: t("cmd.settings"), run: () => setShowSettings(true) },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [root, file, content]);
+  ], [root, file, content, lang]);
 
   // ⌘K / Ctrl+K palette, ⌘S save.
   useEffect(() => {
@@ -458,13 +482,30 @@ export default function App() {
   }
 
   async function onInsert(text: string, source?: string) {
-    if (!file) return;
-    if (source) {
-      const stmt: string = await api.applyImport(file, source);
-      void stmt;
+    if (!file) {
+      showToast(t("toast.dropNoFile"));
+      return;
     }
-    const next = content.endsWith("\n") ? `${content}${text}\n` : `${content}\n${text}\n`;
-    setContent(next);
+    const appendPlain = (base: string) => (base.endsWith("\n") ? `${base}${text}\n` : `${base}\n${text}\n`);
+    if (!source) {
+      setContent(appendPlain(content));
+      return;
+    }
+    try {
+      // Memory-only: backend computes the import, skips it when the buffer
+      // already has it, and returns the full new buffer incl. the dropped line.
+      const r = await api.prepareInsert(content, source, undefined, text);
+      setContent(r.content);
+      const rel = r.statement.split(/\s+/).pop()?.replace(/\\/g, "/") ?? "";
+      if (rel && !fileImports.includes(rel)) setFileImports((p) => (p.includes(rel) ? p : [...p, rel]));
+      // Toast only when something was actually added — the ✓ badge already
+      // covers the already-imported case.
+      if (!r.alreadyImported) showToast(t("toast.importAdded", { s: r.statement.trim() }));
+    } catch (e: any) {
+      // Fallback: still insert the keyword text so the drop is never lost.
+      setContent(appendPlain(content));
+      showToast(String(e));
+    }
   }
 
   async function openAt(path: string, line: number) {
@@ -499,7 +540,7 @@ export default function App() {
       const hits = await api.renameKeyword(root, name.trim(), next.trim(), true);
       const total = hits.reduce((a, h) => a + h.replacements, 0);
       if (!hits.length) {
-        showToast(`No occurrences of "${name.trim()}" found.`);
+        showToast(t("toast.noOccur", { n: name.trim() }));
         return;
       }
       setRenamePreview({ oldName: name.trim(), newName: next.trim(), hits });
@@ -515,7 +556,7 @@ export default function App() {
     try {
       const hits = await api.renameKeyword(root, oldName, newName, false);
       const total = hits.reduce((a, h) => a + h.replacements, 0);
-      showToast(`Renamed to "${newName}": ${total} occurrence(s) in ${hits.length} file(s).`);
+      showToast(t("toast.renamed", { n: newName, c: total, f: hits.length }));
       await refreshTree();
       if (file) {
         try {
@@ -537,28 +578,34 @@ export default function App() {
       setContent(text);
       setSavedContent(text);
       setDiagnostics(await api.validateLayer(file));
-      showToast(r.removed.length ? `Organized: removed ${r.removed.join(", ")}` : "Imports already clean.");
+      showToast(r.removed.length ? t("toast.organized", { l: r.removed.join(", ") }) : t("toast.organizedClean"));
     } catch (e: any) {
       showToast(String(e));
     }
   }
 
   return (
+    <I18nProvider value={{ lang, t }}>
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       <div className="topbar">
         <img className="brand-icon" src="/app-icon.png" alt="EasyRF" />
         <div className="brand">Easy<span>RF</span></div>
-        <span className="pill" title="project root">{root || "no project"}</span>
+        <span className="pill" title="project root">{root || t("topbar.noProject")}</span>
         <span className={`pill ${pyInfo.includes("MISSING") ? "bad" : "ok"}`} title="python">{pyInfo}</span>
         <span style={{ flex: 1 }} />
-        <button onClick={browseOpen} title="Open a project folder (native dialog)">Open</button>
-        <button onClick={() => setShowWizard(true)} title="Scaffold a new project from the template">New</button>
+        <button onClick={browseOpen} title="Open a project folder (native dialog)">{t("topbar.open")}</button>
+        <button onClick={() => setShowWizard(true)} title="Scaffold a new project from the template">{t("topbar.new")}</button>
         <span className="topbar-sep" />
-        <button onClick={save} disabled={!file || !dirty} title="Save current file (⌘S — autosave is on)">{dirty ? "● Save" : "Save"}</button>
-        <button onClick={() => openBuilder()} disabled={!file} title="Keyword Builder: name, doc, args, steps, returns">+ Keyword</button>
-        <button onClick={() => openTestBuilder()} disabled={!root} title="Test Case Builder: docs, tags, setup, steps, teardown">+ Test</button>
+        <button onClick={save} disabled={!file || !dirty} title="Save current file (⌘S — autosave is on)">{dirty ? t("topbar.save.dot") : t("topbar.save")}</button>
+        <button onClick={() => openBuilder()} disabled={!file} title="Keyword Builder: name, doc, args, steps, returns">{t("topbar.newKeyword")}</button>
+        <button onClick={() => openTestBuilder()} disabled={!root} title="Test Case Builder: docs, tags, setup, steps, teardown">{t("topbar.newTest")}</button>
         <span className="topbar-sep" />
-        <button onClick={() => setShowEnv(true)} disabled={!root} title="Python, variables, env, Robot config">🧪 Env</button>
+        <button onClick={() => setShowEnv(true)} disabled={!root} title="Python, variables, env, Robot config">{t("topbar.env")}</button>
+        <button onClick={toggleTheme} title={theme === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark")}>{theme === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark")}</button>
+        <span className="seg" role="group" aria-label="Language">
+          <button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")} title="English (LTR)">EN</button>
+          <button className={lang === "ar" ? "on" : ""} onClick={() => setLang("ar")} title={lang === "ar" ? t("topbar.lang.title.ar") : t("topbar.lang.title")}>عربي</button>
+        </span>
         <button onClick={() => setShowSettings(true)} title="Settings">⚙</button>
         <button onClick={() => setShowPalette(true)} title="Command palette (⌘K)">⌘K</button>
         {root && <button onClick={closeProject} title="Close project (welcome screen)">✕</button>}
@@ -582,18 +629,18 @@ export default function App() {
             <Tree root={root} tree={tree} activeFile={file} onOpen={openFile} onRefresh={refreshTree}
               onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNotify={showToast} />
           ) : (
-            <div style={{ color: "var(--muted)", padding: 8 }}>Open a project, or New from the musaned template.</div>
+            <div style={{ color: "var(--muted)", padding: 8 }}>{t("explorer.openHint")}</div>
           )}
           {outline.length > 0 && (
             <div style={{ borderTop: "1px solid var(--border)", padding: 8, maxHeight: 180, overflow: "auto" }}>
-              <div style={{ color: "var(--muted)", fontSize: 11 }}>OUTLINE (click to jump{file.endsWith(".robot") ? " · ▶ to run a test" : ""})</div>
+              <div style={{ color: "var(--muted)", fontSize: 11 }}>{t("explorer.outline")}{file.endsWith(".robot") ? t("explorer.outline.tests") : ""}</div>
               {outline.map((k) => (
                 <div key={`${k.kind}${k.name}${k.line}`} className="tnode" title={k.docType ?? (k.kind === "test" ? "Test case" : "")} onClick={() => reveal(k.line)}>
                   {k.kind === "test" ? "🧪" : "◈"} {k.name}
                   {k.kind === "test" && (
-                    <span style={{ marginLeft: 6, opacity: 0.7 }}>
+                    <span style={{ marginInlineStart: 6, opacity: 0.7 }}>
                         <span title={`Run "${k.name}"`} style={{ cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); runSingleTest(k.name); }}>▶</span>
-                        <span title={`Duplicate "${k.name}"`} style={{ cursor: "pointer", marginLeft: 4 }} onClick={(e) => { e.stopPropagation(); duplicateTest(k.name); }}>⧉</span>
+                        <span title={`Duplicate "${k.name}"`} style={{ cursor: "pointer", marginInlineStart: 4 }} onClick={(e) => { e.stopPropagation(); duplicateTest(k.name); }}>⧉</span>
                       </span>
                   )}
                 </div>
@@ -611,16 +658,16 @@ export default function App() {
             ))}
           </div>
           <div className="diagbar">
-            <span>{file || "no file"}</span>
-            {diagnostics.length === 0 ? <span className="ok">✓ layers ok</span> : <span className="warn">⚠ {diagnostics.length} layer issue(s) — see Problems</span>}
+            <span>{file || t("diag.noFile")}</span>
+            {diagnostics.length === 0 ? <span className="ok">{t("diag.layersOk")}</span> : <span className="warn">⚠ {diagnostics.length} {t("diag.layerIssues")}</span>}
             <span style={{ flex: 1 }} />
-            <span title="Auto-save (Settings ⚙)">{saving ? "saving…" : dirty ? (settings.autosave.enabled ? "● unsaved · autosave on" : "● unsaved") : "✓ saved"}</span>
+            <span title="Auto-save (Settings ⚙)">{saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}</span>
           </div>
           <div className="editorwrap">
             {file ? (
               <Editor
                 height="100%"
-                theme="vs-dark"
+                theme={theme === "light" ? "vs" : "vs-dark"}
                 language={file.endsWith(".py") ? "python" : "robotframework"}
                 value={content}
                 onMount={(e, mon) => {
@@ -772,23 +819,23 @@ export default function App() {
             ) : (
               <div className="empty-editor">
                 <img className="brand-icon big" src="/app-icon.png" alt="EasyRF" />
-                <div className="empty-title">No file open</div>
-                <div className="muted">Pick a file from the explorer, or press <kbd>⌘K</kbd> to jump anywhere. <kbd>Ctrl/Cmd+Click</kbd> a keyword to jump to its definition.</div>
+                <div className="empty-title">{t("empty.title")}</div>
+                <div className="muted">{t("empty.hint")}</div>
                 <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
-                  <button onClick={() => setBottom("search")}>Search files</button>
-                  <button onClick={() => setShowPalette(true)}>⌘K palette</button>
+                  <button onClick={() => setBottom("search")}>{t("empty.search")}</button>
+                  <button onClick={() => setShowPalette(true)}>{t("empty.palette")}</button>
                 </div>
               </div>
             )}
           </div>
           <div className="bottom">
             <div className="bottomtabs">
-              <button className={bottom === "run" ? "active" : ""} onClick={() => setBottom("run")}>Run</button>
-              <button className={bottom === "results" ? "active" : ""} onClick={() => setBottom("results")}>Results</button>
-              <button className={bottom === "search" ? "active" : ""} onClick={() => setBottom("search")}>Search</button>
-              <button className={bottom === "terminal" ? "active" : ""} onClick={() => setBottom("terminal")}>Terminal</button>
-              <button className={bottom === "stats" ? "active" : ""} onClick={() => setBottom("stats")}>Stats</button>
-              <button className={bottom === "problems" ? "active" : ""} onClick={() => setBottom("problems")}>Problems ({diagnostics.length})</button>
+              <button className={bottom === "run" ? "active" : ""} onClick={() => setBottom("run")}>{t("tabs.run")}</button>
+              <button className={bottom === "results" ? "active" : ""} onClick={() => setBottom("results")}>{t("tabs.results")}</button>
+              <button className={bottom === "search" ? "active" : ""} onClick={() => setBottom("search")}>{t("tabs.search")}</button>
+              <button className={bottom === "terminal" ? "active" : ""} onClick={() => setBottom("terminal")}>{t("tabs.terminal")}</button>
+              <button className={bottom === "stats" ? "active" : ""} onClick={() => setBottom("stats")}>{t("tabs.stats")}</button>
+              <button className={bottom === "problems" ? "active" : ""} onClick={() => setBottom("problems")}>{t("tabs.problems")} ({diagnostics.length})</button>
             </div>
             <div className="bottombody">
               {bottom === "run" && <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} />}
@@ -798,7 +845,7 @@ export default function App() {
               {bottom === "stats" && <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />}
               {bottom === "problems" && (diagnostics.length ? (<>
                 <div style={{ marginBottom: 6 }}>
-                  <button onClick={fixMissingImports} disabled={!file} title="Add missing Resource/Library/Variables imports for used keywords and variables">✨ Fix missing imports</button>
+                  <button onClick={fixMissingImports} disabled={!file} title="Add missing Resource/Library/Variables imports for used keywords and variables">{t("bottom.problems.fix")}</button>
                 </div>
                 {diagnostics.map((d, i) => (
                   <div key={i} onClick={() => reveal(d.line)} title={`Jump to line ${d.line}`}
@@ -806,30 +853,30 @@ export default function App() {
                     ⚠ L{d.line}: {d.message}
                   </div>
                 ))}
-              </>) : <div className="muted">No layer violations in this file.</div>)}
+              </>) : <div className="muted">{t("bottom.problems.none")}</div>)}
             </div>
           </div>
         </div>
 
         <div className="side">
           <div className="sidetabs">
-            <button className={side === "kw" ? "active" : ""} onClick={() => setSide("kw")}>Keywords / Vars</button>
-            <button className={side === "ai" ? "active" : ""} onClick={() => setSide("ai")}>AI</button>
+            <button className={side === "kw" ? "active" : ""} onClick={() => setSide("kw")}>{t("side.keywordsVars")}</button>
+            <button className={side === "ai" ? "active" : ""} onClick={() => setSide("ai")}>{t("side.ai")}</button>
           </div>
           <div className="sidebody">
-            {side === "kw" ? <RightPanel projectRoot={root} index={index} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} /> : <AiPanel settings={settings} currentFile={file} currentContent={content} />}
+            {side === "kw" ? <RightPanel projectRoot={root} index={index} importedSources={fileImports} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} /> : <AiPanel settings={settings} currentFile={file} currentContent={content} />}
           </div>
         </div>
       </div>
       )}
 
       <StatusBar items={[
-        { label: `📁 ${root ? root.split("/").slice(-1)[0] : "no project"}`, title: root || "no project open" },
+        { label: `📁 ${root ? root.split("/").slice(-1)[0] : t("topbar.noProject")}`, title: root || "no project open" },
         ...(projectConfig ? [{ label: `🧪 ${projectConfig.easyrf.run.env} · ${projectConfig.easyrf.run.variable_set}`, title: "env · variable set — open Env panel", onClick: () => setShowEnv(true) }] : []),
         ...(projectConfig ? [{ label: `🤖 ${projectConfig.easyrf.run.log_level}`, title: `log level · out: ${projectConfig.easyrf.run.output_dir} — open Env panel`, onClick: () => setShowEnv(true) }] : []),
         { label: `🔧 ${index?.keywords.length ?? 0} 📦 ${index?.variables.length ?? 0}`, title: "indexed keywords / variables — open panel", onClick: () => setSide("kw") },
         { label: `🐍 ${pyInfo}`, title: "python — open Env panel", onClick: () => setShowEnv(true) },
-        { label: saving ? "saving…" : dirty ? "● unsaved" : "✓ saved", tone: (saving || dirty ? "warn" : "ok") as "warn" | "ok", title: "save state — click to save", onClick: () => save() },
+        { label: saving ? t("diag.saving") : dirty ? t("diag.unsaved") : t("diag.saved"), tone: (saving || dirty ? "warn" : "ok") as "warn" | "ok", title: "save state — click to save", onClick: () => save() },
       ]} />
 
       {showPalette && (
@@ -842,9 +889,9 @@ export default function App() {
       {renamePreview && (
         <div className="modal-back" onClick={() => setRenamePreview(null)}>
           <div className="modal" style={{ width: 520 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: "0 0 4px" }}>Rename “{renamePreview.oldName}” → “{renamePreview.newName}”</h3>
+            <h3 style={{ margin: "0 0 4px" }}>{t("rename.title", { o: renamePreview.oldName, n: renamePreview.newName })}</h3>
             <div className="muted" style={{ marginBottom: 8 }}>
-              {renamePreview.hits.reduce((a, h) => a + h.replacements, 0)} occurrence(s) in {renamePreview.hits.length} file(s). Whole-token matches only.
+              {t("rename.sub", { c: renamePreview.hits.reduce((a, h) => a + h.replacements, 0), f: renamePreview.hits.length })}
             </div>
             <div style={{ maxHeight: 260, overflow: "auto" }}>
               {renamePreview.hits.map((h) => (
@@ -854,8 +901,8 @@ export default function App() {
               ))}
             </div>
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
-              <button onClick={() => setRenamePreview(null)}>Cancel</button>
-              <button className="primary" onClick={confirmRename}>Rename {renamePreview.hits.reduce((a, h) => a + h.replacements, 0)}×</button>
+              <button onClick={() => setRenamePreview(null)}>{t("rename.cancel")}</button>
+              <button className="primary" onClick={confirmRename}>{t("rename.apply", { c: renamePreview.hits.reduce((a, h) => a + h.replacements, 0) })}</button>
             </div>
           </div>
         </div>
@@ -883,5 +930,6 @@ export default function App() {
       )}
       {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)} />}
     </div>
+    </I18nProvider>
   );
 }

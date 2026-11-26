@@ -33,10 +33,10 @@ export const api = {
   resolveImportFile: (importingFile: string, importPath: string) => invoke<string | null>("resolve_import_file", { importingFile, importPath }),
   resolveImport: (source: string, hint?: string) =>
     invoke<{ kind: ImportKind; statement: string }>("resolve_import", { source, hint }),
-  applyImport: (targetFile: string, source: string, hint?: string) =>
-    invoke<string>("apply_import", { targetFile, source, hint }),
-  scaffoldNewProject: (dest: string, template?: string) => invoke<void>("scaffold_new_project", { dest, template }),
-  gitInit: (projectRoot: string, remote?: string) => invoke<string>("git_init", { projectRoot, remote }),
+  prepareInsert: (content: string, source: string, hint: string | undefined, lineText: string) =>
+    invoke<{ statement: string; alreadyImported: boolean; content: string }>("prepare_insert", { content, source, hint, lineText }),
+  scaffoldNewProject: (dest: string, template?: string, exclude?: string[]) => invoke<void>("scaffold_new_project", { dest, template, exclude: exclude ?? [] }),
+  gitInit: (projectRoot: string, remote?: string, author?: string, email?: string, branch?: string) => invoke<string>("git_init", { projectRoot, remote, author, email, branch }),
   detectPython: () => invoke<{ python: string; robot: boolean }>("detect_python"),
   runTests: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string, outputDir: string, tests: string[], tagsInclude: string[], tagsExclude: string[], dryRun: boolean, parallel: number) =>
     invoke<string>("run_tests", { projectRoot, suites, extraVars, logLevel, python, outputDir, tests, tagsInclude, tagsExclude, dryRun, parallel }),
@@ -74,8 +74,8 @@ export const api = {
   renamePath: (old: string, next: string) => invoke<void>("rename_path", { old, new: next }),
   movePath: (src: string, destDir: string) => invoke<string>("move_path", { src, destDir }),
   deletePath: (path: string) => invoke<void>("delete_path", { path }),
-  listPythons: (projectRoot: string) => invoke<{ path: string; version: string }[]>("list_pythons", { projectRoot }),
-  createVenv: (projectRoot: string, python: string) => invoke<string>("create_venv", { projectRoot, python }),
+  listPythons: (projectRoot: string) => invoke<{ path: string; version: string; source: string }[]>("list_pythons", { projectRoot }),
+  createVenv: (projectRoot: string, python: string, name?: string) => invoke<string>("create_venv", { projectRoot, python, name: name ?? null }),
   pipInstall: (python: string, packages: string[]) => invoke<string>("pip_install", { python, packages }),
   robotVersion: (python: string) => invoke<string>("robot_version", { python }),
   rfbrowserInit: (python: string) => invoke<string>("rfbrowser_init", { python }),

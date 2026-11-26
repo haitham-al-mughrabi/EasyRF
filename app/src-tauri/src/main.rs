@@ -94,27 +94,58 @@ fn validate_layer(file: String) -> Result<Vec<Diag>, String> {
     Ok(validate_content(&file, &content))
 }
 
-#[tauri::command]
-fn resolve_import(source: String, hint: Option<String>) -> Result<serde_json::Value, String> {
+fn resolve_import_stmt(source: &str, hint: Option<&str>) -> Result<(String, String), String> {
     // source may be absolute; rebase to root-rel using project-root heuristic:
     // find ancestor containing robot.toml, else keep as-is.
-    let p = PathBuf::from(&source);
+    let p = PathBuf::from(source);
     let root = find_project_root(&p).unwrap_or_else(|| PathBuf::from("."));
     let rel = imports::to_root_import(&root.to_string_lossy(), &source.replace('\\', "/"));
-    let kind = imports::import_kind_for_source(&rel, hint.as_deref());
-    let kind_s = match kind { parser::ImportKind::Resource => "Resource", parser::ImportKind::Library => "Library", parser::ImportKind::Variables => "Variables" };
+    let kind = imports::import_kind_for_source(&rel, hint);
+    let kind_s = match kind {
+        parser::ImportKind::Resource => "Resource",
+        parser::ImportKind::Library => "Library",
+        parser::ImportKind::Variables => "Variables",
+    }
+    .to_string();
     let stmt = imports::import_statement(&kind, &rel);
-    Ok(serde_json::json!({ "kind": kind_s, "statement": stmt }))
+    Ok((kind_s, stmt))
 }
 
 #[tauri::command]
-fn apply_import(target_file: String, source: String, hint: Option<String>) -> Result<String, String> {
-    let v = resolve_import(source, hint)?;
-    let stmt = v["statement"].as_str().unwrap_or("").to_string();
-    let content = std::fs::read_to_string(&target_file).map_err(|e| e.to_string())?;
-    let next = imports::ensure_import(&content, &stmt);
-    std::fs::write(&target_file, &next).map_err(|e| e.to_string())?;
-    Ok(stmt)
+fn resolve_import(source: String, hint: Option<String>) -> Result<serde_json::Value, String> {
+    let (kind_s, stmt) = resolve_import_stmt(&source, hint.as_deref())?;
+    Ok(serde_json::json!({ "kind": kind_s, "statement": stmt }))
+}
+
+#[derive(Serialize)]
+struct PreparedInsert {
+    statement: String,
+    #[serde(rename = "alreadyImported")]
+    already_imported: bool,
+    content: String,
+}
+
+/// Memory-only drag-drop helper: compute the import for `source`, add it to
+/// `content` only when missing, and append `line_text`. Nothing is written to
+/// disk — the caller owns saving (avoids clobbering the editor buffer).
+#[tauri::command]
+fn prepare_insert(content: String, source: String, hint: Option<String>, line_text: String) -> Result<PreparedInsert, String> {
+    let (_kind, stmt) = resolve_import_stmt(&source, hint.as_deref())?;
+    let stmt_path = stmt.split_whitespace().last().unwrap_or("").to_string();
+    let already_imported = imports::has_import(&content, &stmt_path);
+    let mut next = if already_imported {
+        content
+    } else {
+        imports::ensure_import(&content, &stmt)
+    };
+    if !next.ends_with('\n') {
+        next.push('\n');
+    }
+    next.push_str(&line_text);
+    if !line_text.ends_with('\n') {
+        next.push('\n');
+    }
+    Ok(PreparedInsert { statement: stmt, already_imported, content: next })
 }
 
 #[tauri::command]
@@ -229,7 +260,27 @@ fn find_project_root(p: &Path) -> Option<PathBuf> {    let mut cur = if p.is_fil
     }
 }
 
-fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
+/// Template parts the user can deselect (relative unix-style prefixes).
+/// Only sample/test content is excludable — the Generic layer, setup
+/// plumbing and configs always ship so new projects stay runnable.
+fn template_exclude_prefixes() -> Vec<&'static str> {
+    vec![
+        // sample suites
+        "Tests",
+        // sample UI flows
+        "POM/Keywords/UI/Pages",
+        "POM/Keywords/UI/Modules/Login.resource",
+        "POM/Locators/Training_Provider",
+        "POM/Locators/Shared/Login.py",
+        "POM/Locators/Shared/Main_Page_Navigation.py",
+        "POM/Locators/Shared/Shared_Calender.py",
+        // sample API flows
+        "POM/Keywords/API/Calls",
+        "POM/Keywords/API/Actions",
+    ]
+}
+
+fn copy_dir_all_except(src: &Path, dst: &Path, template_root: &Path, exclude: &[String]) -> std::io::Result<()> {
     std::fs::create_dir_all(dst)?;
     for e in std::fs::read_dir(src)? {
         let e = e?;
@@ -238,9 +289,20 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
             continue;
         }
         let s = e.path();
-        let d = dst.join(name);
+        let d = dst.join(&name);
+        let rel = s
+            .strip_prefix(template_root)
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        let skipped = exclude.iter().any(|x| {
+            let x = x.trim_matches('/');
+            !x.is_empty() && (rel == *x || rel.starts_with(&format!("{x}/")))
+        });
+        if skipped {
+            continue;
+        }
         if s.is_dir() {
-            copy_dir_all(&s, &d)?;
+            copy_dir_all_except(&s, &d, template_root, exclude)?;
         } else {
             std::fs::copy(&s, &d)?;
         }
@@ -248,8 +310,18 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Minimal smoke test used when the samples a suite imports were excluded.
+const MINIMAL_SMOKE: &str = r#"*** Settings ***
+Documentation     Minimal smoke test — replace with real tests.
+
+*** Test Cases ***
+Template Is Alive
+    [Documentation]    The scaffold works. Replace with real test cases.
+    Log    Template OK    console=True
+"#;
+
 #[tauri::command]
-fn scaffold_new_project(dest: String, template: Option<String>) -> Result<(), String> {
+fn scaffold_new_project(dest: String, template: Option<String>, exclude: Vec<String>) -> Result<(), String> {
     let dst = PathBuf::from(&dest);
     if dst.exists() {
         let non_empty = std::fs::read_dir(&dst)
@@ -259,8 +331,12 @@ fn scaffold_new_project(dest: String, template: Option<String>) -> Result<(), St
             return Err(format!("exists and is not empty: {dest} — open it instead, or pick an empty folder"));
         }
     }
-    let want_selenium = matches!(template.as_deref(), Some("selenium"));
-    let folder = if want_selenium { "new_project_selenium" } else { "new_project" };
+    let kind = template.as_deref().unwrap_or("browser");
+    let folder = match kind {
+        "minimal" => "new_project_minimal",
+        "selenium" => "new_project_selenium",
+        _ => "new_project",
+    };
     let exe_template = std::env::current_exe()
         .ok()
         .and_then(|e| find_project_root(&e))
@@ -272,7 +348,31 @@ fn scaffold_new_project(dest: String, template: Option<String>) -> Result<(), St
     if !template_dir.exists() {
         return Err(format!("template not found at {}", template_dir.display()));
     }
-    copy_dir_all(&template_dir, &PathBuf::from(&dest)).map_err(|e| e.to_string())
+    let allowed: std::collections::HashSet<String> = template_exclude_prefixes()
+        .into_iter()
+        .map(|s| s.to_string())
+        .collect();
+    let mut skip: Vec<String> = exclude
+        .into_iter()
+        .filter(|x| allowed.contains(x.trim_matches('/')))
+        .map(|x| x.trim_matches('/').to_string())
+        .collect();
+    skip.dedup();
+    copy_dir_all_except(&template_dir, &PathBuf::from(&dest), &template_dir, &skip)
+        .map_err(|e| e.to_string())?;
+    // If sample flows were excluded but the sample suite kept, swap it for a
+    // self-contained smoke test so the project still runs out of the box.
+    let smoke = PathBuf::from(&dest).join("Tests").join("Smoke.robot");
+    let dropped_samples = skip.iter().any(|x| {
+        x == "POM/Keywords/UI/Pages"
+            || x == "POM/Keywords/UI/Modules/Login.resource"
+            || x == "POM/Keywords/API/Calls"
+            || x == "POM/Keywords/API/Actions"
+    });
+    if dropped_samples && !skip.iter().any(|x| x == "Tests") && smoke.exists() {
+        std::fs::write(&smoke, MINIMAL_SMOKE).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 fn layer_type_tag(layer: &str) -> &'static str {
@@ -426,6 +526,13 @@ fn imports_for_body(project_root: String, target_file: String, body: String) -> 
     }
     let mut stmts: Vec<String> = sources
         .iter()
+        .filter(|s| {
+            // Skip what the target already imports (checked against disk content).
+            match std::fs::read_to_string(&target_file) {
+                Ok(existing) => !imports::has_import(&existing, s),
+                Err(_) => true,
+            }
+        })
         .map(|s| {
             let kind = imports::import_kind_for_source(s, None);
             imports::import_statement(&kind, s)
@@ -440,11 +547,17 @@ fn imports_for_body(project_root: String, target_file: String, body: String) -> 
 fn apply_import_statements(target_file: String, statements: Vec<String>) -> Result<Vec<String>, String> {
     let content = std::fs::read_to_string(&target_file).map_err(|e| e.to_string())?;
     let mut next = content;
+    let mut added: Vec<String> = Vec::new();
     for s in &statements {
+        let stmt_path = s.split_whitespace().last().unwrap_or("");
+        if imports::has_import(&next, stmt_path) {
+            continue;
+        }
         next = imports::ensure_import(&next, s);
+        added.push(s.clone());
     }
     std::fs::write(&target_file, next).map_err(|e| e.to_string())?;
-    Ok(statements)
+    Ok(added)
 }
 
 #[derive(Serialize)]
@@ -827,9 +940,11 @@ fn results_summary(output_xml: String) -> Result<ResultsSummary, String> {
 struct PythonEntry {
     path: String,
     version: String,
+    /// "venv" (project .venv), "system" (PATH), or "pyenv" (pyenv-managed).
+    source: String,
 }
 
-async fn probe_python(cmd: &str) -> Option<PythonEntry> {
+async fn probe_python(cmd: &str, source: &str) -> Option<PythonEntry> {
     let out = tokio::process::Command::new(cmd).arg("--version").output().await.ok()?;
     if !out.status.success() {
         return None;
@@ -838,7 +953,20 @@ async fn probe_python(cmd: &str) -> Option<PythonEntry> {
     if v.is_empty() {
         v = String::from_utf8_lossy(&out.stderr).trim().to_string();
     }
-    Some(PythonEntry { path: cmd.to_string(), version: v })
+    Some(PythonEntry { path: cmd.to_string(), version: v, source: source.to_string() })
+}
+
+/// `pyenv versions --bare`, best effort (empty when pyenv is absent).
+async fn pyenv_versions() -> Vec<String> {
+    let out = match tokio::process::Command::new("pyenv").args(["versions", "--bare"]).output().await {
+        Ok(o) if o.status.success() => o,
+        _ => return vec![],
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|l| l.trim().trim_start_matches('*').trim().to_string())
+        .filter(|v| !v.is_empty() && !v.contains('/'))
+        .collect()
 }
 
 #[tauri::command]
@@ -851,7 +979,7 @@ async fn list_pythons(project_root: String) -> Result<Vec<PythonEntry>, String> 
     let venv_py = PathBuf::from(&project_root).join(".venv").join("bin").join("python");
     if venv_py.exists() {
         let s = venv_py.to_string_lossy().to_string();
-        if let Some(p) = probe_python(&s).await {
+        if let Some(p) = probe_python(&s, "venv").await {
             seen.insert(s.clone());
             out.push(p);
         }
@@ -860,22 +988,50 @@ async fn list_pythons(project_root: String) -> Result<Vec<PythonEntry>, String> 
         if seen.contains(cand) {
             continue;
         }
-        if let Some(p) = probe_python(cand).await {
+        if let Some(p) = probe_python(cand, "system").await {
             seen.insert(cand.to_string());
             out.push(p);
+        }
+    }
+    // pyenv-managed interpreters (pyenv may be absent — then this is empty).
+    if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
+        for v in pyenv_versions().await {
+            let cand = PathBuf::from(&home)
+                .join(".pyenv")
+                .join("versions")
+                .join(&v)
+                .join(if cfg!(windows) { "python.exe" } else { "bin/python" });
+            if !cand.exists() {
+                continue;
+            }
+            let s = cand.to_string_lossy().to_string();
+            if seen.contains(&s) {
+                continue;
+            }
+            if let Some(p) = probe_python(&s, "pyenv").await {
+                seen.insert(s);
+                out.push(p);
+            }
+            if out.len() >= 12 {
+                break;
+            }
         }
     }
     Ok(out)
 }
 
 #[tauri::command]
-async fn create_venv(project_root: String, python: String) -> Result<String, String> {
+async fn create_venv(project_root: String, python: String, name: Option<String>) -> Result<String, String> {
     let py = if python.trim().is_empty() { "python3".to_string() } else { python };
+    let venv = match name.map(|s| s.trim().to_string()) {
+        Some(n) if !n.is_empty() && n != "." && n != ".." && !n.contains('/') && !n.contains('\\') => n,
+        _ => ".venv".to_string(),
+    };
     let out = tokio::process::Command::new(&py)
         .current_dir(&project_root)
         .arg("-m")
         .arg("venv")
-        .arg(".venv")
+        .arg(&venv)
         .output()
         .await
         .map_err(|e| e.to_string())?;
@@ -883,9 +1039,9 @@ async fn create_venv(project_root: String, python: String) -> Result<String, Str
         return Err(format!("venv failed: {}", String::from_utf8_lossy(&out.stderr)));
     }
     #[cfg(windows)]
-    let venv_py = PathBuf::from(&project_root).join(".venv").join("Scripts").join("python.exe");
+    let venv_py = PathBuf::from(&project_root).join(&venv).join("Scripts").join("python.exe");
     #[cfg(not(windows))]
-    let venv_py = PathBuf::from(&project_root).join(".venv").join("bin").join("python");
+    let venv_py = PathBuf::from(&project_root).join(&venv).join("bin").join("python");
     Ok(venv_py.to_string_lossy().to_string())
 }
 
@@ -1112,7 +1268,13 @@ async fn run_git(project_root: &str, args: &[&str]) -> Result<String, String> {
 
 /// `git init` + initial commit (+ optional remote) for a fresh scaffold.
 #[tauri::command]
-async fn git_init(project_root: String, remote: Option<String>) -> Result<String, String> {
+async fn git_init(
+    project_root: String,
+    remote: Option<String>,
+    author: Option<String>,
+    email: Option<String>,
+    branch: Option<String>,
+) -> Result<String, String> {
     let mut log = Vec::new();
     // Already a repo (or nested in one)? `git rev-parse` decides: init only when needed.
     let inside = tokio::process::Command::new("git")
@@ -1123,15 +1285,46 @@ async fn git_init(project_root: String, remote: Option<String>) -> Result<String
         .map(|o| o.status.success())
         .unwrap_or(false);
     if !inside {
-        log.push(run_git(&project_root, &["init"]).await?);
+        // Prefer `init -b <branch>`; fall back to plain init on older git.
+        let br = branch.unwrap_or_else(|| "main".to_string());
+        let br = br.trim().to_string();
+        let init_ok = if br.is_empty() || br == "-" {
+            run_git(&project_root, &["init"]).await.is_ok()
+        } else {
+            run_git(&project_root, &["init", "-b", &br])
+                .await
+                .map(|_| true)
+                .unwrap_or_else(|_| false)
+                || run_git(&project_root, &["init"]).await.is_ok()
+        };
+        if init_ok {
+            log.push(format!("initialized git repo{}", if br.is_empty() || br == "-" { String::new() } else { format!(" on branch '{br}'") }));
+        } else {
+            return Err("git init failed".into());
+        }
     } else {
         log.push("already inside a git work tree — skipping init".to_string());
     }
     log.push(run_git(&project_root, &["add", "-A"]).await?);
+    let who_name = author.unwrap_or_default();
+    let who_email = email.unwrap_or_default();
+    let (cname, cemail) = (
+        if who_name.trim().is_empty() { "EasyRF".to_string() } else { who_name.trim().to_string() },
+        if who_email.trim().is_empty() { "easyrf@local".to_string() } else { who_email.trim().to_string() },
+    );
     // Empty repo / nothing to commit is fine (e.g. global excludes).
     match run_git(
         &project_root,
-        &["-c", "user.name=EasyRF", "-c", "user.email=easyrf@local", "commit", "-m", "Initial commit from EasyRF template", "--quiet"],
+        &[
+            "-c",
+            &format!("user.name={cname}"),
+            "-c",
+            &format!("user.email={cemail}"),
+            "commit",
+            "-m",
+            "Initial commit from EasyRF template",
+            "--quiet",
+        ],
     )
     .await
     {
@@ -2521,7 +2714,7 @@ fn main() {
         .manage(RunState::default())
         .invoke_handler(tauri::generate_handler![
             list_tree, read_file, write_file, parse_file, validate_layer,
-            resolve_import, apply_import, scaffold_new_project,
+            resolve_import, prepare_insert, scaffold_new_project,
             keyword_template, detect_python, run_tests, index_workspace,
             list_results, results_summary, search_text,
             create_dir, create_file, rename_path, move_path, delete_path,
@@ -2673,8 +2866,32 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("easyrf-venv-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let err = create_venv(dir.to_string_lossy().to_string(), "definitely-not-python-xyz".into()).await;
+        let err = create_venv(dir.to_string_lossy().to_string(), "definitely-not-python-xyz".into(), None).await;
         assert!(err.is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pyenv_versions_lists_installed_runtimes() {
+        // Runs everywhere: empty vec when pyenv is absent, real entries when present.
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let vers = rt.block_on(pyenv_versions());
+        assert!(vers.iter().all(|v| !v.is_empty() && !v.contains('/')));
+    }
+
+    #[tokio::test]
+    async fn create_venv_honors_custom_name() {
+        let dir = std::env::temp_dir().join(format!("easyrf-venv-name-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let py = create_venv(dir.to_string_lossy().to_string(), "python3".into(), Some("myenv".into())).await;
+        match py {
+            Ok(p) => {
+                assert!(p.contains("myenv"), "got: {p}");
+                assert!(PathBuf::from(&p).exists(), "missing: {p}");
+            }
+            Err(e) => panic!("venv creation failed (needs working python3): {e}"),
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2710,16 +2927,16 @@ mod tests {
 
     #[test]
     fn scaffold_variants_are_self_contained() {
-        for (tpl, lib, want_browser_setup) in
-            [(None, "browser", true), (Some("selenium".to_string()), "selenium", false)]
-        {
-            let dir = std::env::temp_dir().join(format!(
-                "easyrf-scaffold-test-{}-{}",
-                std::process::id(),
-                if want_browser_setup { "b" } else { "s" }
-            ));
+        // (template, expected UI lib, has BrowserSetup)
+        for (tpl, lib, want_browser_setup) in [
+            (None, "browser", true),
+            (Some("selenium".to_string()), "selenium", false),
+            (Some("minimal".to_string()), "minimal", true),
+        ] {
+            let tag = if want_browser_setup { "b" } else if lib == "selenium" { "s" } else { "m" };
+            let dir = std::env::temp_dir().join(format!("easyrf-scaffold-test-{}-{tag}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
-            scaffold_new_project(dir.to_string_lossy().to_string(), tpl).unwrap();
+            scaffold_new_project(dir.to_string_lossy().to_string(), tpl, vec![]).unwrap();
             // Generic layer matches the chosen library, never the other one.
             let generic = dir.join("POM").join("Keywords").join("UI").join("Generic");
             let files: Vec<_> = std::fs::read_dir(&generic).unwrap().map(|e| e.unwrap().path()).collect();
@@ -2736,25 +2953,37 @@ mod tests {
             }
             let click = std::fs::read_to_string(generic.join("Clickables.resource")).unwrap();
             assert!(click.contains("Generic Click Element"));
-            if lib == "browser" {
-                assert!(click.contains("Library      Browser"));
-            } else {
+            if lib == "selenium" {
                 assert!(click.contains("Library      SeleniumLibrary"));
+            } else {
+                // browser and minimal are Browser-based
+                assert!(click.contains("Library      Browser"));
             }
             // Config, deps and entry points exist per variant.
             let (cfg, _) = read_easyrf(&dir);
-            assert_eq!(cfg.run.main_library, lib);
+            // minimal is Browser-based; its easyrf says so.
+            let expected_main = if lib == "minimal" { "browser" } else { lib };
+            assert_eq!(cfg.run.main_library, expected_main);
             let req = std::fs::read_to_string(dir.join("requirements.txt")).unwrap();
-            assert!(req.contains(if lib == "browser" {
-                "robotframework-browser"
-            } else {
+            assert!(req.contains(if lib == "selenium" {
                 "robotframework-seleniumlibrary"
+            } else {
+                "robotframework-browser"
             }));
             assert!(dir.join("run_tests_local.sh").exists());
-            assert_eq!(
-                dir.join("Resources").join("Setup").join("BrowserSetup").exists(),
-                want_browser_setup
-            );
+            if lib != "minimal" {
+                assert_eq!(
+                    dir.join("Resources").join("Setup").join("BrowserSetup").exists(),
+                    want_browser_setup
+                );
+            } else {
+                // minimal keeps the Browser setup; only samples are stripped.
+                assert!(dir.join("Resources").join("Setup").join("BrowserSetup").exists());
+                assert!(!dir.join("POM").join("Keywords").join("UI").join("Pages").join("Shared").join("Login.resource").exists());
+                assert!(!dir.join("POM").join("Keywords").join("API").join("Calls").join("Shared").join("Health.resource").exists());
+                let smoke = std::fs::read_to_string(dir.join("Tests").join("Smoke.robot")).unwrap();
+                assert!(smoke.contains("Template Is Alive"));
+            }
             assert!(dir.join("Tests").join("Smoke.robot").exists());
             assert!(dir
                 .join("POM")
@@ -2764,6 +2993,35 @@ mod tests {
                 .exists());
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    #[test]
+    fn scaffold_excludes_drop_samples_and_heal_smoke() {
+        let dir = std::env::temp_dir().join(format!("easyrf-exclude-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        scaffold_new_project(
+            dir.to_string_lossy().to_string(),
+            Some("browser".to_string()),
+            vec!["POM/Keywords/UI/Pages".into(), "POM/Keywords/API/Calls".into(), "POM/Keywords/API/Actions".into()],
+        )
+        .unwrap();
+        // samples gone (files), core kept — empty parent dirs may remain
+        assert!(!dir.join("POM").join("Keywords").join("UI").join("Pages").join("Shared").join("Login.resource").exists());
+        assert!(!dir.join("POM").join("Keywords").join("API").join("Calls").join("Shared").join("Health.resource").exists());
+        assert!(!dir.join("POM").join("Keywords").join("API").join("Actions").join("Health.resource").exists());
+        assert!(dir.join("POM").join("Keywords").join("UI").join("Generic").join("Clickables.resource").exists());
+        // smoke swapped for a self-contained one since its imports vanished
+        let smoke = std::fs::read_to_string(dir.join("Tests").join("Smoke.robot")).unwrap();
+        assert!(smoke.contains("Template Is Alive"), "got:\n{smoke}");
+        // unknown exclude tokens are ignored, full scaffold unaffected
+        let dir2 = std::env::temp_dir().join(format!("easyrf-exclude-test2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir2);
+        scaffold_new_project(dir2.to_string_lossy().to_string(), Some("browser".to_string()), vec!["Nope/Nothing".into()])
+            .unwrap();
+        assert!(dir2.join("Tests").join("Smoke.robot").exists());
+        assert!(!std::fs::read_to_string(dir2.join("Tests").join("Smoke.robot")).unwrap().contains("Template Is Alive"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
     }
 
     #[tokio::test]
@@ -2780,9 +3038,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.txt"), "hi\n").unwrap();
-        let log = git_init(dir.to_string_lossy().to_string(), None).await.unwrap();
+        let log = git_init(dir.to_string_lossy().to_string(), None, Some("Tester".into()), Some("tester@example.com".into()), Some("main".into())).await.unwrap();
         assert!(log.contains("initial commit"), "got: {log}");
         assert!(dir.join(".git").exists());
+        // branch + author honored
+        let head = std::fs::read_to_string(dir.join(".git").join("HEAD")).unwrap_or_default();
+        assert!(head.contains("main"), "got: {head}");
+        let author = std::process::Command::new("git").current_dir(&dir).args(["log", "-1", "--format=%an <%ae>"]).output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&author.stdout).trim(), "Tester <tester@example.com>");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2969,6 +3232,42 @@ mod tests {
         assert!(resolve_import_file(me.clone(), "nope.resource".into()).is_none());
         assert!(resolve_import_file(me.clone(), "Browser".into()).is_none());
         assert!(resolve_import_file(me, "${DIR}/x.resource".into()).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn prepare_insert_adds_import_once_then_reports_existing() {
+        let content = "*** Settings ***\nDocumentation    T\n\n\n*** Test Cases ***\nT\n    No Operation\n".to_string();
+        let src = "POM/Keywords/UI/Modules/Login.resource".to_string();
+        let first = prepare_insert(content, src.clone(), None, "Login Module Kw".into()).unwrap();
+        assert!(!first.already_imported);
+        assert!(first.statement.contains("POM/Keywords/UI/Modules/Login.resource"));
+        assert!(first.content.contains("Resource    POM/Keywords/UI/Modules/Login.resource"));
+        assert!(first.content.contains("Login Module Kw"));
+        // Second insert of another keyword from the same file: no duplicate import.
+        let second = prepare_insert(first.content, src, None, "Other Kw".into()).unwrap();
+        assert!(second.already_imported);
+        let count = second.content.matches("POM/Keywords/UI/Modules/Login.resource").count();
+        assert_eq!(count, 1, "import duplicated: {}", second.content);
+        assert!(second.content.contains("Other Kw"));
+    }
+
+    #[test]
+    fn apply_import_statements_returns_only_added() {
+        let dir = std::env::temp_dir().join(format!("easyrf-apply-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("t.robot");
+        std::fs::write(&f, "*** Settings ***\nResource    POM/A.resource\n\n*** Test Cases ***\nT\n    No Operation\n").unwrap();
+        let fp = f.to_string_lossy().to_string();
+        let added = apply_import_statements(fp.clone(), vec![
+            "Resource    POM/A.resource".to_string(),
+            "Resource    POM/B.resource".to_string(),
+        ]).unwrap();
+        assert_eq!(added, vec!["Resource    POM/B.resource".to_string()]);
+        let on_disk = std::fs::read_to_string(&f).unwrap();
+        assert_eq!(on_disk.matches("POM/A.resource").count(), 1);
+        assert!(on_disk.contains("POM/B.resource"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -3,6 +3,8 @@ import { api, type KwDef, type ProjectConfig, type VarDef } from "./api";
 import { suggestTemplate } from "./Tree";
 import BrowserPanel from "./BrowserPanel";
 
+import { useT } from "./i18n";
+
 export type Index = { keywords: KwDef[]; variables: VarDef[] } | null;
 
 function layerOf(path: string): string {
@@ -91,6 +93,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [savedNote, setSavedNote] = useState("");
+  const { t } = useT();
 
   const kws = index?.keywords ?? [];
   const vars = index?.variables ?? [];
@@ -246,49 +249,49 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
   return (
     <div className="modal-back">
       <div className="modal" style={{ width: 860, maxWidth: "94vw", maxHeight: "92vh", overflow: "auto" }}>
-        <h3 style={{ margin: "0 0 4px" }}>Keyword Builder <span className="pill">{layer}</span></h3>
-        <div style={{ fontSize: 12, color: "var(--muted)" }}>New or update · all imports are added automatically on save.</div>
+        <h3 style={{ margin: "0 0 4px" }}>{t("kw.title")} <span className="pill">{layer}</span></h3>
+        <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("kw.sub")}</div>
 
         <div className="builder-grid">
           <div>
             <div className="row" style={{ marginTop: 8 }}>
-              <label style={{ fontSize: 12 }}><input type="checkbox" checked={newFileMode} onChange={(e) => setNewFileMode(e.target.checked)} /> New file</label>
+              <label style={{ fontSize: 12 }}><input type="checkbox" checked={newFileMode} onChange={(e) => setNewFileMode(e.target.checked)} /> {t("kw.newFile")}</label>
             </div>
             {newFileMode ? (
               <div className="row">
-                <input value={newPath} onChange={(e) => setNewPath(e.target.value)} placeholder="POM/Keywords/UI/Pages/Shared/New.resource"
+                <input value={newPath} onChange={(e) => setNewPath(e.target.value)} placeholder={t("kw.newPathPh")}
                   style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
                 <select value={template} onChange={(e) => setTemplate(e.target.value)} title="File template">
-                  {["page", "module", "calls", "actions", "db-command", "db-action", "locators", "constants", "test", "blank"].map((t) => <option key={t}>{t}</option>)}
+                  {["page", "module", "calls", "actions", "db-command", "db-action", "locators", "constants", "test", "blank"].map((x) => <option key={x}>{x}</option>)}
                 </select>
               </div>
             ) : (
               <div className="row">
-                <input value={targetFile} onChange={(e) => setTargetFile(e.target.value)} title="Target .resource file"
+                <input value={targetFile} onChange={(e) => setTargetFile(e.target.value)} title={t("kw.targetTitle")}
                   style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
                 <select value={editName} onChange={(e) => { e.target.value ? setEditName(e.target.value) : startNew(); }} title="Edit existing or create new">
-                  <option value="">＋ New keyword</option>
+                  <option value="">{t("kw.newKw")}</option>
                   {fileKws.map((k) => <option key={k} value={k}>✎ {k}</option>)}
                 </select>
               </div>
             )}
 
-            <label style={{ fontSize: 12 }}>Name</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Login As Training Provider" style={{ width: "100%" }} />
-            <label style={{ fontSize: 12 }}>Documentation</label>
-            <textarea value={doc} onChange={(e) => setDoc(e.target.value)} placeholder="One line per row; extra lines become ... continuations" style={{ width: "100%", height: 48 }} />
+            <label style={{ fontSize: 12 }}>{t("kw.name")}</label>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("kw.namePh")} style={{ width: "100%" }} />
+            <label style={{ fontSize: 12 }}>{t("kw.doc")}</label>
+            <textarea value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("kw.docPh")} style={{ width: "100%", height: 48 }} />
             <div className="row">
               <div style={{ flex: 1 }}>
-                <label style={{ fontSize: 12 }}>[Arguments]</label>
+                <label style={{ fontSize: 12 }}>{t("kw.args")}</label>
                 <input value={args} onChange={(e) => setArgs(e.target.value)} placeholder="${a}  ${b}=default" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
               </div>
               <div style={{ flex: 1 }}>
-                <label style={{ fontSize: 12 }}>RETURN</label>
+                <label style={{ fontSize: 12 }}>{t("kw.return")}</label>
                 <input value={returns} onChange={(e) => setReturns(e.target.value)} placeholder="${result}" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
               </div>
             </div>
 
-            <label style={{ fontSize: 12 }}>Steps ({rows.length}) — click a step to target variable inserts</label>
+            <label style={{ fontSize: 12 }}>{t("kw.steps", { n: rows.length })}</label>
             {rows.map((r, i) => (
               <div key={i} className="row" style={{ marginBottom: 2 }}>
                 <input value={r} onChange={(e) => setRows((all) => all.map((x, j) => (j === i ? e.target.value : x)))}
@@ -298,9 +301,9 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                 <button title="Delete" onClick={() => setRows((all) => all.filter((_, j) => j !== i))}>✕</button>
               </div>
             ))}
-            {!rows.length && <div className="muted">No steps — pick keywords on the right.</div>}
+            {!rows.length && <div className="muted">{t("kw.noSteps")}</div>}
 
-            <label style={{ fontSize: 12, marginTop: 6 }}>Preview</label>
+            <label style={{ fontSize: 12, marginTop: 6 }}>{t("kw.preview")}</label>
             <pre className="log" style={{ maxHeight: 130 }}>{preview}</pre>
           </div>
 
@@ -323,8 +326,8 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
         {error && <div style={{ color: "var(--red)", fontSize: 12 }}>{error}</div>}
         {savedNote && <div style={{ color: "var(--green)", fontSize: 12 }}>{savedNote}</div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
-          <button onClick={onClose}>Cancel</button>
-          <button className="primary" onClick={save} disabled={busy}>{busy ? "Saving…" : editName ? "Update keyword" : "Add keyword"}</button>
+          <button onClick={onClose}>{t("common.cancel")}</button>
+          <button className="primary" onClick={save} disabled={busy}>{busy ? t("kw.saving") : editName ? t("kw.update") : t("kw.add")}</button>
         </div>
       </div>
     </div>

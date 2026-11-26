@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { useT } from "./i18n";
 
 type Stats = {
   files: Record<string, number>;
@@ -17,6 +18,7 @@ export default function StatsPanel({ root, onJump, onRemove }: {
   onJump: (file: string, line: number) => void;
   onRemove: (kind: string, name: string, relSource: string) => void;
 }) {
+  const { t } = useT();
   const [stats, setStats] = useState<Stats | null>(null);
   const [unused, setUnused] = useState<{ kind: string; name: string; source: string; line: number }[] | null>(null);
   const [err, setErr] = useState("");
@@ -28,7 +30,7 @@ export default function StatsPanel({ root, onJump, onRemove }: {
   }, [root]);
 
   if (err) return <div style={{ color: "var(--red)" }}>{err}</div>;
-  if (!stats) return <div className="muted">Computing project stats…</div>;
+  if (!stats) return <div className="muted">{t("stats.computing")}</div>;
 
   const kwTotal = Object.values(stats.keywords_by_layer).reduce((a, b) => a + b, 0);
   const fileTotal = Object.values(stats.files).reduce((a, b) => a + b, 0);
@@ -38,14 +40,14 @@ export default function StatsPanel({ root, onJump, onRemove }: {
   return (
     <div>
       <div className="cards" style={{ maxWidth: 760 }}>
-        <div className="card"><b>{fileTotal}</b>files</div>
-        <div className="card"><b>{kwTotal}</b>keywords</div>
-        <div className="card"><b>{stats.variables}</b>variables</div>
-        <div className="card"><b style={{ color: stats.violation_total ? "var(--red)" : "var(--green)" }}>{stats.violation_total}</b>layer violations</div>
+        <div className="card"><b>{fileTotal}</b>{t("stats.files")}</div>
+        <div className="card"><b>{kwTotal}</b>{t("stats.keywords")}</div>
+        <div className="card"><b>{stats.variables}</b>{t("stats.variables")}</div>
+        <div className="card"><b style={{ color: stats.violation_total ? "var(--red)" : "var(--green)" }}>{stats.violation_total}</b>{t("stats.violations")}</div>
       </div>
       <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
         <div style={{ flex: 1, minWidth: 240 }}>
-          <strong>Keywords by layer</strong>
+          <strong>{t("stats.byLayer")}</strong>
           {LAYER_ORDER.filter((l) => stats.keywords_by_layer[l]).map((l) => (
             <div key={l} style={{ display: "flex", alignItems: "center", gap: 8, margin: "3px 0", fontSize: 12 }}>
               <span style={{ width: 110 }}>{l}</span>
@@ -58,8 +60,8 @@ export default function StatsPanel({ root, onJump, onRemove }: {
           <div className="muted" style={{ marginTop: 6 }}>Files: {Object.entries(stats.files).map(([k, v]) => `.${k}×${v}`).join(" · ")}</div>
         </div>
         <div style={{ flex: 1, minWidth: 240 }}>
-          <strong>Layer violations ({stats.violation_total})</strong>
-          {!stats.violations.length && <div className="muted">None — layers are clean. 🎉</div>}
+          <strong>{t("stats.violationsTitle")} ({stats.violation_total})</strong>
+          {!stats.violations.length && <div className="muted">{t("stats.clean")}</div>}
           {stats.violations.slice(0, 50).map((v, i) => (
             <div key={`${v.file}${v.line}${i}`} className="kwrow" onClick={() => onJump(abs(v.file), v.line)} title={`Open file at line ${v.line}`}>
               🔴 <span style={{ fontFamily: "var(--mono)", fontSize: 11 }}>{v.message}</span>
@@ -67,23 +69,23 @@ export default function StatsPanel({ root, onJump, onRemove }: {
             </div>
           ))}
           {stats.violation_total > stats.violations.length && (
-            <div className="muted">…and {stats.violation_total - stats.violations.length} more (see Problems per file).</div>
+            <div className="muted">{t("stats.andMore", { n: stats.violation_total - stats.violations.length })}</div>
           )}
         </div>
         <div style={{ flex: 1, minWidth: 240 }}>
-          <strong>Possibly unused ({unused === null ? "…" : unused.length})</strong>
-          <div className="muted">Defined once, never referenced. Click to inspect before deleting.</div>
+          <strong>{t("stats.unused")} ({unused === null ? "…" : unused.length})</strong>
+          <div className="muted">{t("stats.unusedHint")}</div>
           {(unused ?? []).slice(0, 60).map((u, i) => (
             <div key={`${u.source}${u.name}${i}`} className="kwrow" onClick={() => onJump(abs(u.source), u.line)} title="Jump to definition">
               {u.kind === "keyword" ? "🔧" : u.kind === "test" ? "🧪" : "📦"} {u.name}
               {u.kind !== "variable" && (
-                <span title={`Delete this ${u.kind} (with confirmation)`} style={{ marginLeft: 6, opacity: 0.7 }}
+                <span title={`Delete this ${u.kind} (with confirmation)`} style={{ marginInlineStart: 6, opacity: 0.7 }}
                   onClick={(e) => { e.stopPropagation(); onRemove(u.kind, u.name, u.source); }}>🗑</span>
               )}
               <div className="src">{u.source}:{u.line}</div>
             </div>
           ))}
-          {unused !== null && !unused.length && <div className="muted">No dead code found. 🎉</div>}
+          {unused !== null && !unused.length && <div className="muted">{t("stats.noDead")}</div>}
         </div>
       </div>
     </div>

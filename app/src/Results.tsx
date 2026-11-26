@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-shell";
 import { api, type ReportSuite, type ReportTest, type RunRecord } from "./api";
 
+import { useT } from "./i18n";
+
 function fmtMs(ms: number) {
   if (ms < 0) return "—";
   if (ms < 1000) return `${ms}ms`;
@@ -33,11 +35,11 @@ function SuiteNode({ suite, depth, filter, search, failedOnly, onPick, picked }:
   const hasFail = subtreeHasFail(suite);
   if (!tests.length && !sub.some(Boolean)) return null;
   return (
-    <details open={depth === 0 || hasFail} style={{ marginLeft: depth ? 10 : 0 }}>
+    <details open={depth === 0 || hasFail} style={{ marginInlineStart: depth ? 10 : 0 }}>
       <summary className="tnode" title={suite.name}>
         📁 {suite.name || "(root)"} <span style={{ color: "var(--muted)" }}>({suite.tests.length})</span>
       </summary>
-      <div style={{ borderLeft: "1px solid var(--border)", paddingLeft: 4 }}>
+      <div style={{ borderInlineStart: "1px solid var(--border)", paddingInlineStart: 4 }}>
         {tests.map((t) => (
           <div key={`${t.name}`} className={`kwrow${picked === t.name ? " picked" : ""}`} onClick={() => onPick(t, suite.name)} title={`${t.status} · ${fmtMs(t.elapsed_ms)} — click for details`}>
             <span className={t.status === "PASS" ? "dot-pass" : "dot-fail"} />
@@ -64,6 +66,7 @@ export default function Results({ root, onRerun, onRerunFailed }: {
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<{ suite: string; test: ReportTest } | null>(null);
   const [err, setErr] = useState("");
+  const { t } = useT();
 
   async function refresh() {
     setErr("");
@@ -135,14 +138,14 @@ export default function Results({ root, onRerun, onRerunFailed }: {
     <div className="results-layout">
       <div className="runs-col">
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <strong>Run history</strong>
-          <button onClick={refresh} title="Reload history">↻</button>
+          <strong>{t("results.history")}</strong>
+          <button onClick={refresh} title={t("common.refresh")}>↻</button>
         </div>
-        {!runs.length && <div className="muted">No recorded runs yet — run a suite and it lands here.</div>}
+        {!runs.length && <div className="muted">{t("results.empty")}</div>}
         {runs.map((r) => (
           <div key={`${r.ts}${r.code}`} className={`kwrow${xml === r.output_xml ? " picked" : ""}`} onClick={() => load(r.output_xml)} title={r.output_xml}>
             <span className={r.failed ? "dot-fail" : "dot-pass"} /> {new Date(r.ts * 1000).toLocaleString()}
-            <span style={{ marginLeft: 6, display: "inline-flex", gap: 4, opacity: 0.85 }}>
+            <span style={{ marginInlineStart: 6, display: "inline-flex", gap: 4, opacity: 0.85 }}>
               <span title="Re-run these suites with the same variables" style={{ cursor: "pointer" }}
                 onClick={(e) => { e.stopPropagation(); onRerun(r); }}>↻</span>
               {r.failed > 0 && (
@@ -156,23 +159,23 @@ export default function Results({ root, onRerun, onRerunFailed }: {
       </div>
 
       <div className="results-main">
-        {!tree && !err && <div className="muted">Loading report…</div>}
-        {err && <div style={{ color: "var(--red)" }}>{err}<div className="muted">Run a suite to produce Results/Reports/output.xml.</div></div>}
+        {!tree && !err && <div className="muted">{t("results.loading")}</div>}
+        {err && <div style={{ color: "var(--red)" }}>{err}<div className="muted">{t("results.runToProduce")}</div></div>}
         {tree && (
           <>
             <div className="cards">
-              <div className="card"><b style={{ color: "var(--green)" }}>{passed}</b>passed</div>
-              <div className="card"><b style={{ color: failed ? "var(--red)" : "var(--muted)" }}>{failed}</b>failed</div>
-              <div className="card"><b>{flat.length}</b>tests</div>
+              <div className="card"><b style={{ color: "var(--green)" }}>{passed}</b>{t("results.passed")}</div>
+              <div className="card"><b style={{ color: failed ? "var(--red)" : "var(--muted)" }}>{failed}</b>{t("results.failed")}</div>
+              <div className="card"><b>{flat.length}</b>{t("results.tests")}</div>
             </div>
             <div className="row" style={{ flexWrap: "wrap", marginBottom: 6 }}>
-              <button className={!failedOnly ? "active" : ""} onClick={() => setFailedOnly(false)}>All</button>
-              <button className={failedOnly ? "active" : ""} onClick={() => setFailedOnly(true)}>Failed only</button>
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="filter tests/messages…" style={{ flex: 1, minWidth: 140 }} />
-              <button onClick={() => open(logHtml)} title="Open Robot log.html in browser">Open log.html</button>
-                <button onClick={copySummary} title="Copy a markdown summary of this run">{copied ? "\u2713 copied" : "\u29c9 Copy summary"}</button>
+              <button className={!failedOnly ? "active" : ""} onClick={() => setFailedOnly(false)}>{t("results.all")}</button>
+              <button className={failedOnly ? "active" : ""} onClick={() => setFailedOnly(true)}>{t("results.failedOnly")}</button>
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("results.filter")} style={{ flex: 1, minWidth: 140 }} />
+              <button onClick={() => open(logHtml)} title="Open Robot log.html in browser">{t("results.openLog")}</button>
+                <button onClick={copySummary} title={t("results.copySummary")}>{copied ? t("results.copied") : "⧉ Copy summary"}</button>
             </div>
-            {truncated && <div className="muted">Large report — showing first tests only.</div>}
+            {truncated && <div className="muted">{t("results.truncated")}</div>}
             <SuiteNode suite={tree} depth={0} filter="" search={search} failedOnly={failedOnly}
               picked={picked?.test.name} onPick={(t, s) => setPicked({ suite: s, test: t })} />
             {picked && (
@@ -186,7 +189,7 @@ export default function Results({ root, onRerun, onRerunFailed }: {
                 {picked.test.message ? (
                   <pre className="log" style={{ marginTop: 6 }}>{picked.test.message}</pre>
                 ) : (
-                  <div className="muted">No failure message.</div>
+                  <div className="muted">{t("results.noFailure")}</div>
                 )}
               </div>
             )}

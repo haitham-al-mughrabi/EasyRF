@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useT } from "./i18n";
 
 export type PaletteCommand = { id: string; title: string; hint?: string; run: () => void };
 export type PaletteFile = { path: string; name: string };
@@ -24,6 +25,7 @@ export default function CommandPalette({ commands, files, keywords, onOpenFile, 
   onGoto: (absPath: string, line: number) => void;
   onClose: () => void;
 }) {
+  const { t } = useT();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -57,10 +59,10 @@ export default function CommandPalette({ commands, files, keywords, onOpenFile, 
         <div className="palette-head">
           <img className="brand-icon" src="/app-icon.png" alt="" />
           <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)}
-            placeholder="Type a command, file, or keyword…" />
+            placeholder={t("palette.placeholder")} />
         </div>
         <div className="palette-list">
-          {!rows.length && <div className="muted" style={{ padding: 8 }}>No matches.</div>}
+          {!rows.length && <div className="muted" style={{ padding: 8 }}>{t("palette.empty")}</div>}
           {rows.map((r, i) => (
             <div key={`${r.kind}${r.label}${i}`} className={`palette-row${i === sel ? " sel" : ""}`}
               onMouseEnter={() => setSel(i)} onClick={() => { r.act(); onClose(); }}>
@@ -69,7 +71,7 @@ export default function CommandPalette({ commands, files, keywords, onOpenFile, 
             </div>
           ))}
         </div>
-        <div className="muted" style={{ padding: "4px 8px", fontSize: 11 }}>↑↓ navigate · Enter run · Esc close</div>
+        <div className="muted" style={{ padding: "4px 8px", fontSize: 11 }}>{t("palette.hint")}</div>
       </div>
     </div>
   );

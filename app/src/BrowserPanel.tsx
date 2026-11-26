@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { KwDef, VarDef } from "./api";
 import VariablePicker from "./VariablePicker";
+import { useT } from "./i18n";
 
 export const GROUP_ORDER = ["UI · Generic", "UI · Pages", "UI · Modules", "API · Calls", "API · Actions", "DB", "Libraries", "Utilities", "Other"];
 
@@ -32,6 +33,7 @@ export default function BrowserPanel({ kws, vars, hasIndex, onAddKeyword, onAddV
 }) {
   const [tab, setTab] = useState<"kw" | "vars">("kw");
   const [filter, setFilter] = useState("");
+  const { t } = useT();
 
   const kwGroups = useMemo(() => {
     const f = filter.toLowerCase();
@@ -49,12 +51,12 @@ export default function BrowserPanel({ kws, vars, hasIndex, onAddKeyword, onAddV
   return (
     <>
       <div className="row">
-        <button className={tab === "kw" ? "active" : ""} onClick={() => setTab("kw")}>Keywords ({kws.length})</button>
-        <button className={tab === "vars" ? "active" : ""} onClick={() => setTab("vars")}>Variables ({vars.length})</button>
-        <button onClick={onReload} title="Re-scan">↻</button>
+        <button className={tab === "kw" ? "active" : ""} onClick={() => setTab("kw")}>{t("browser.kw")} ({kws.length})</button>
+        <button className={tab === "vars" ? "active" : ""} onClick={() => setTab("vars")}>{t("browser.vars")} ({vars.length})</button>
+        <button onClick={onReload} title={t("common.refresh")}>↻</button>
       </div>
-      <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter…" style={{ width: "100%", margin: "4px 0" }} />
-      {!hasIndex && <div className="muted">Open a project to load the index.</div>}
+      <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("browser.filter")} style={{ width: "100%", margin: "4px 0" }} />
+      {!hasIndex && <div className="muted">{t("browser.noIndex")}</div>}
       <div style={{ overflow: "auto", maxHeight: 380 }}>
         {tab === "kw" && kwGroups.map(([g, list]) => (
           <details key={g} open={!!filter}>
@@ -72,7 +74,7 @@ export default function BrowserPanel({ kws, vars, hasIndex, onAddKeyword, onAddV
           <VariablePicker vars={vars} onInsert={onAddVar} onSetDefault={onSetDefaultVar} targets={varTargets} defaultTarget={varDefaultTarget} onAdd={onAddVariable} />
         )}
       </div>
-      <div className="muted" style={{ fontSize: 11 }}>Stdlib (Browser, Collections…) needs no import.</div>
+      <div className="muted" style={{ fontSize: 11 }}>{t("browser.stdlib")}</div>
     </>
   );
 }

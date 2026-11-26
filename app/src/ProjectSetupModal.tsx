@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type EasyrfConfig, type ProjectConfig } from "./api";
+import { useT } from "./i18n";
 
 export function mergeVars(env: string, setVars: string[]): string[] {
   const base = [`DEVELOPMENT_ENVIRONMENT:${env}`, "EXECUTION_ENV:local"];
@@ -29,6 +30,7 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
   const [busy, setBusy] = useState(false);
   const [editVars, setEditVars] = useState("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(config.easyrf);
+  const { t } = useT();
 
   const activeSet = draft.variable_sets.find((s) => s.name === draft.run.variable_set) ?? draft.variable_sets[0];
 
@@ -103,19 +105,19 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
   return (
     <div className="modal-back">
       <div className="modal settings-modal">
-        <h3 style={{ margin: "0 0 4px" }}>Project environment <span className="pill">{root.split("/").slice(-1)}</span></h3>
+        <h3 style={{ margin: "0 0 4px" }}>{t("env.title")} <span className="pill">{root.split("/").slice(-1)}</span></h3>
         <div className="settings-layout">
           <div className="settings-side">
-            {(["python", "vars", "robot"] as const).map((t) => (
-              <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-                {t === "python" ? "🐍 Python" : t === "vars" ? "🧪 Variables & Env" : "🤖 Robot config"}
+            {(["python", "vars", "robot"] as const).map((tb) => (
+              <button key={tb} className={tab === tb ? "active" : ""} onClick={() => setTab(tb)}>
+                {tb === "python" ? t("env.python") : tb === "vars" ? t("env.vars") : t("env.robot")}
               </button>
             ))}
           </div>
           <div className="settings-body">
             {tab === "python" && (
               <>
-                <label style={{ fontSize: 12 }}>Interpreter (saved to easyrf.toml)</label>
+                <label style={{ fontSize: 12 }}>{t("env.interp")}</label>
                 <div className="row">
                   <select value={sel} onChange={async (e) => { set("python.path", e.target.value); setRobotVer(await api.robotVersion(e.target.value).catch(() => "robot: not installed")); }} style={{ flex: 1 }}>
                     {pythons.map((p) => <option key={p.path} value={p.path}>{p.version} — {p.path}</option>)}
@@ -124,7 +126,7 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
                   <button onClick={refreshPythons} title="Re-scan interpreters">↻</button>
                 </div>
                 <input value={draft.python.path} onChange={(e) => set("python.path", e.target.value)}
-                  placeholder="custom path, or blank = auto (.venv → PATH)" style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)", fontSize: 12 }} />
+                  placeholder={t("env.customPh")} style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)", fontSize: 12 }} />
                 <div style={{ fontSize: 12, margin: "4px 0" }}>{robotVer}</div>
                 <div className="row" style={{ flexWrap: "wrap" }}>
                   <button disabled={busy} onClick={() => runOp("Creating .venv", async () => {
@@ -132,9 +134,9 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
                     set("python.path", venvPy);
                     await refreshPythons();
                     return `venv ready: ${venvPy}\nNow install deps below.`;
-                  })}>+ Create .venv</button>
-                  <button disabled={busy || !sel} onClick={() => runOp("pip install", () => api.pipInstall(sel, pkgs.split(/\s+/).filter(Boolean)))}>⬇ Install deps</button>
-                  <button disabled={busy || !sel} onClick={() => runOp("rfbrowser init", () => api.rfbrowserInit(sel))}>🌐 rfbrowser init</button>
+                  })}>{t("env.createVenv")}</button>
+                  <button disabled={busy || !sel} onClick={() => runOp("pip install", () => api.pipInstall(sel, pkgs.split(/\s+/).filter(Boolean)))}>{t("env.install")}</button>
+                  <button disabled={busy || !sel} onClick={() => runOp("rfbrowser init", () => api.rfbrowserInit(sel))}>{t("env.rfbrowser")}</button>
                 </div>
                 <input value={pkgs} onChange={(e) => setPkgs(e.target.value)} title="pip packages"
                   style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)", fontSize: 12 }} />
@@ -144,11 +146,11 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
             {tab === "vars" && (
               <>
                 <div className="row">
-                  <label style={{ fontSize: 12 }}>Environment</label>
+                  <label style={{ fontSize: 12 }}>{t("env.environment")}</label>
                   <select value={draft.run.env} onChange={(e) => set("run.env", e.target.value)}>
                     {["local", "uat", "stage", "prod"].map((e) => <option key={e}>{e}</option>)}
                   </select>
-                  <label style={{ fontSize: 12, marginLeft: 8 }}>Set</label>
+                  <label style={{ fontSize: 12, marginInlineStart: 8 }}>{t("env.set")}</label>
                   <select value={draft.run.variable_set} onChange={(e) => set("run.variable_set", e.target.value)}>
                     {draft.variable_sets.map((s) => <option key={s.name}>{s.name}</option>)}
                   </select>
@@ -164,10 +166,10 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
                     });
                   }}>−</button>
                 </div>
-                <label style={{ fontSize: 12 }}>Variables (VAR:value, one per line)</label>
+                <label style={{ fontSize: 12 }}>{t("env.varsLabel")}</label>
                 <textarea value={editVars} onChange={(e) => setEditVars(e.target.value)} onBlur={commitVars}
                   style={{ width: "100%", height: 110, fontFamily: "var(--mono)", fontSize: 12 }} />
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>Effective for runs (env + set, last key wins):</div>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("env.effective")}</div>
                 <pre className="log" style={{ maxHeight: 90 }}>{preview.join("\n")}</pre>
               </>
             )}
@@ -184,29 +186,29 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
                     </div>
                   )}
                 </div>
-                <label style={{ fontSize: 12 }}>Log level (easyrf override)</label>
+                <label style={{ fontSize: 12 }}>{t("env.logLevel")}</label>
                 <select value={draft.run.log_level} onChange={(e) => set("run.log_level", e.target.value)}>
                   {["TRACE", "DEBUG", "INFO", "WARN", "ERROR"].map((l) => <option key={l}>{l}</option>)}
                 </select>
-                <label style={{ fontSize: 12 }}>Output dir (easyrf override)</label>
+                <label style={{ fontSize: 12 }}>{t("env.outDir")}</label>
                 <input value={draft.run.output_dir} onChange={(e) => set("run.output_dir", e.target.value)}
                   style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
                 <div className="row" style={{ marginTop: 8, flexWrap: "wrap" }}>
-                  {config.robot_toml_path && <button onClick={() => { onOpenFile(config.robot_toml_path!); }}>Open robot.toml</button>}
-                  <button onClick={() => onOpenFile(`${root}/robot.args`)}>Open robot.args</button>
-                  <button onClick={() => onOpenFile(`${root}/easyrf.toml`)}>Open easyrf.toml</button>
+                  {config.robot_toml_path && <button onClick={() => { onOpenFile(config.robot_toml_path!); }}>{t("env.openToml")}</button>}
+                  <button onClick={() => onOpenFile(`${root}/robot.args`)}>{t("env.openArgs")}</button>
+                  <button onClick={() => onOpenFile(`${root}/easyrf.toml`)}>{t("env.openEasyrf")}</button>
                 </div>
-                <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>robot.toml itself is never rewritten — overrides live in easyrf.toml.</div>
+                <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>{t("env.neverRewrite")}</div>
               </>
             )}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
-          <span style={{ fontSize: 12, color: dirty ? "var(--yellow)" : "var(--muted)", marginRight: "auto" }}>
-            {dirty ? "● unsaved" : config.easyrf_exists ? "saved to easyrf.toml" : "will create easyrf.toml on save"}
+          <span style={{ fontSize: 12, color: dirty ? "var(--yellow)" : "var(--muted)", marginInlineEnd: "auto" }}>
+            {dirty ? t("env.unsaved") : config.easyrf_exists ? t("env.saved") : t("env.willCreate")}
           </span>
-          <button onClick={onClose}>Cancel</button>
-          <button className="primary" onClick={save}>Save</button>
+          <button onClick={onClose}>{t("common.cancel")}</button>
+          <button className="primary" onClick={save}>{t("common.save")}</button>
         </div>
       </div>
     </div>

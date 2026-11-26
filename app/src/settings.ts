@@ -1,10 +1,15 @@
 export type AiProvider = "openai" | "anthropic" | "ollama" | "custom";
 
+export type Theme = "dark" | "light";
+export type Lang = "en" | "ar";
+
 export type Settings = {
   editor: { fontSize: number; wordWrap: boolean; minimap: boolean };
   autosave: { enabled: boolean; delayMs: number };
   robot: { python: string; logLevel: string; defaultVars: string };
   ai: { provider: AiProvider; model: string; endpoint: string };
+  appearance: { theme: Theme };
+  locale: { lang: Lang };
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -12,6 +17,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autosave: { enabled: true, delayMs: 1500 },
   robot: { python: "", logLevel: "INFO", defaultVars: "DEVELOPMENT_ENVIRONMENT:uat" },
   ai: { provider: "ollama", model: "llama3.1", endpoint: "http://localhost:11434" },
+  appearance: { theme: "dark" },
+  locale: { lang: "en" },
 };
 
 const KEY = "easyrf.settings.v1";
@@ -21,11 +28,15 @@ export function loadSettings(): Settings {
     const raw = localStorage.getItem(KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const p = JSON.parse(raw);
+    const theme = p.appearance?.theme === "light" ? "light" : p.theme === "light" ? "light" : "dark";
+    const lang = p.locale?.lang === "ar" || p.lang === "ar" ? "ar" : "en";
     return {
       editor: { ...DEFAULT_SETTINGS.editor, ...(p.editor ?? {}) },
       autosave: { ...DEFAULT_SETTINGS.autosave, ...(p.autosave ?? {}) },
       robot: { ...DEFAULT_SETTINGS.robot, ...(p.robot ?? {}) },
       ai: { ...DEFAULT_SETTINGS.ai, ...(p.ai ?? {}) },
+      appearance: { theme },
+      locale: { lang },
     };
   } catch {
     return DEFAULT_SETTINGS;

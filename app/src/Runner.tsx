@@ -3,11 +3,14 @@ import { api, type ProjectConfig } from "./api";
 import { mergeVars } from "./ProjectSetupModal";
 import type { Settings } from "./settings";
 
+import { useT } from "./i18n";
+
 function quote(s: string) {
   return /\s/.test(s) ? `"${s}"` : s;
 }
 
 export default function Runner({ root, settings, config, onManage, runRequest, onConsumedRun }: { root: string; settings: Settings; config: ProjectConfig | null; onManage: () => void; runRequest?: { suites: string[]; tests: string[]; vars: string[]; nonce: number } | null; onConsumedRun: () => void }) {
+  const { t } = useT();
   const [suites, setSuites] = useState<string[]>(["Tests/Smoke.robot"]);
   const [available, setAvailable] = useState<string[]>([]);
   const [adhoc, setAdhoc] = useState(settings.robot.defaultVars);
@@ -16,7 +19,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
   const [excludeTags, setExcludeTags] = useState("");
   const [parallel, setParallel] = useState(0);
   const [pyHint, setPyHint] = useState("python3");
-  const [log, setLog] = useState("Pick suites and ▶ Run.");
+  const [log, setLog] = useState(t("runner.initial"));
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -165,29 +168,29 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
             <input type="checkbox" checked={suites.includes(s)} onChange={() => toggle(s)} /> {s}
           </label>
         ))}
-        {!available.length && <span style={{ color: "var(--muted)", fontSize: 12 }}>suites: {suites.join(", ")}</span>}
+        {!available.length && <span style={{ color: "var(--muted)", fontSize: 12 }}>{t("runner.suitesFallback")} {suites.join(", ")}</span>}
       </div>
       <div className="row" style={{ margin: "6px 0" }}>
-        <input value={testFilter} onChange={(e) => setTestFilter(e.target.value)} placeholder="--test filter (comma separated, optional)"
+        <input value={testFilter} onChange={(e) => setTestFilter(e.target.value)} placeholder={t("runner.testFilter")}
           title="Only run tests matching these names" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-        <input value={includeTags} onChange={(e) => setIncludeTags(e.target.value)} placeholder="--include tags"
+        <input value={includeTags} onChange={(e) => setIncludeTags(e.target.value)} placeholder={t("runner.include")}
           title="Only run tests with these tags (space/comma separated)" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-        <input value={excludeTags} onChange={(e) => setExcludeTags(e.target.value)} placeholder="--exclude tags"
+        <input value={excludeTags} onChange={(e) => setExcludeTags(e.target.value)} placeholder={t("runner.exclude")}
           title="Skip tests with these tags (space/comma separated)" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
         <label title="Parallel pabot processes (needs: pip install pabot). 0/1 = serial." style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
           ⚡×<input type="number" min={0} max={32} value={parallel} onChange={(e) => setParallel(Math.max(0, Number(e.target.value) || 0))} style={{ width: 52 }} />
         </label>
       </div>
       <div className="row" style={{ margin: "6px 0" }}>
-        <input value={adhoc} onChange={(e) => setAdhoc(e.target.value)} placeholder="extra VAR:value, one per line" title="Extra --variable values on top of the active set"
+        <input value={adhoc} onChange={(e) => setAdhoc(e.target.value)} placeholder={t("runner.extraVars")} title="Extra --variable values on top of the active set"
           style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
         <span className="pill" title="Active variable set + env (Env panel)">🧪 {activeSet?.name ?? "none"} · {env}</span>
         <span className="pill" title="Settings → Robot & Browser">{logLevel}</span>
-        <button onClick={onManage} title="Manage Python, variables, env, Robot config">Env…</button>
-        <button onClick={copyCmd} title="Copy the exact robot command">{copied ? "✓ copied" : "⧉ Copy cmd"}</button>
-        <button onClick={() => run(true)} disabled={!root || !suites.length || busy} title="Parse-check everything without executing (robot --dryrun)">✓ Validate</button>
-        <button className="primary" onClick={() => run(false)} disabled={!root || !suites.length || busy}>{busy ? "Running…" : "▶ Run"}</button>
-        {busy && <button onClick={stop} title="Kill the running robot process tree">■ Stop</button>}
+        <button onClick={onManage} title="Manage Python, variables, env, Robot config">{t("runner.env")}</button>
+        <button onClick={copyCmd} title="Copy the exact robot command">{copied ? t("runner.copied") : t("runner.copyCmd")}</button>
+        <button onClick={() => run(true)} disabled={!root || !suites.length || busy} title="Parse-check everything without executing (robot --dryrun)">{t("runner.validate")}</button>
+        <button className="primary" onClick={() => run(false)} disabled={!root || !suites.length || busy}>{busy ? t("runner.running") : t("runner.run")}</button>
+        {busy && <button onClick={stop} title="Kill the running robot process tree">{t("runner.stop")}</button>}
       </div>
       <pre className="log" ref={logRef}>{log}</pre>
     </div>

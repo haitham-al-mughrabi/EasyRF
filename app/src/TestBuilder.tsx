@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type KwDef } from "./api";
 import BrowserPanel from "./BrowserPanel";
+import { useT } from "./i18n";
 
 export type TestIndex = { keywords: KwDef[]; variables: { name: string; source: string; line: number; value: string }[] } | null;
 
@@ -86,6 +87,7 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [savedNote, setSavedNote] = useState("");
+  const { t } = useT();
 
   const kws = index?.keywords ?? [];
   const vars = index?.variables ?? [];
@@ -262,18 +264,18 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
   return (
     <div className="modal-back">
       <div className="modal" style={{ width: 860, maxWidth: "94vw", maxHeight: "92vh", overflow: "auto" }}>
-        <h3 style={{ margin: "0 0 4px" }}>Test Builder <span className="pill">Tests ← Modules/Actions</span></h3>
-        <div style={{ fontSize: 12, color: "var(--muted)" }}>New or update · setup/teardown/steps · all imports added on save.</div>
+        <h3 style={{ margin: "0 0 4px" }}>{t("test.title")} <span className="pill">Tests ← Modules/Actions</span></h3>
+        <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("test.sub")}</div>
         {layerWarnings.length > 0 && (
           <div style={{ fontSize: 12, color: "var(--yellow)", marginTop: 4 }}>
-            ⚠ Tests should use Modules/Actions, not single-action layers: {layerWarnings.join(", ")}
+            {t("test.layerWarn")} {layerWarnings.join(", ")}
           </div>
         )}
 
         <div className="builder-grid">
           <div>
             <div className="row" style={{ marginTop: 8 }}>
-              <label style={{ fontSize: 12 }}><input type="checkbox" checked={newFileMode} onChange={(e) => setNewFileMode(e.target.checked)} /> New file</label>
+              <label style={{ fontSize: 12 }}><input type="checkbox" checked={newFileMode} onChange={(e) => setNewFileMode(e.target.checked)} /> {t("test.newFile")}</label>
             </div>
             {newFileMode ? (
               <input value={newPath} onChange={(e) => setNewPath(e.target.value)} placeholder="Tests/New_Suite.robot"
@@ -283,43 +285,43 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
                 <input value={targetFile} onChange={(e) => setTargetFile(e.target.value)} title="Target .robot suite"
                   style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
                 <select value={editName} onChange={(e) => { e.target.value ? setEditName(e.target.value) : startNew(); }} title="Edit existing or create new">
-                  <option value="">＋ New test</option>
-                  {fileTests.map((t) => <option key={t} value={t}>✎ {t}</option>)}
+                  <option value="">{t("test.newTest")}</option>
+                  {fileTests.map((x) => <option key={x} value={x}>✎ {x}</option>)}
                 </select>
               </div>
             )}
 
-            <label style={{ fontSize: 12 }}>Test name</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Verify login works" style={{ width: "100%" }} />
+            <label style={{ fontSize: 12 }}>{t("test.name")}</label>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("test.namePh")} style={{ width: "100%" }} />
             <label style={{ fontSize: 12 }}>Documentation</label>
-            <textarea value={doc} onChange={(e) => setDoc(e.target.value)} placeholder="What does this test prove?" style={{ width: "100%", height: 40 }} />
+            <textarea value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("test.docPh")} style={{ width: "100%", height: 40 }} />
             <div className="row">
               <div style={{ flex: 1 }}>
-                <label style={{ fontSize: 12 }}>[Tags] (space separated)</label>
+                <label style={{ fontSize: 12 }}>{t("test.tags")}</label>
                 <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="smoke regression" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
               </div>
               <div style={{ width: 130 }}>
-                <label style={{ fontSize: 12 }}>[Timeout]</label>
+                <label style={{ fontSize: 12 }}>{t("test.timeout")}</label>
                 <input value={timeout} onChange={(e) => setTimeout(e.target.value)} placeholder="5m" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
               </div>
             </div>
 
             <div className="row" style={{ marginTop: 6 }}>
-              <label style={{ fontSize: 12, flex: 1 }}>Pick target for browser clicks:</label>
-              {(["steps", "setup", "teardown"] as Target[]).map((t) => (
-                <button key={t} className={pickTarget === t ? "active" : ""} onClick={() => setPickTarget(t)} title={t === "steps" ? "Add picked keywords as test steps" : `Fill the [${t === "setup" ? "Setup" : "Teardown"}] keyword`}>
-                  {t}
+              <label style={{ fontSize: 12, flex: 1 }}>{t("test.pickTarget")}</label>
+              {(["steps", "setup", "teardown"] as Target[]).map((x) => (
+                <button key={x} className={pickTarget === x ? "active" : ""} onClick={() => setPickTarget(x)} title={x === "steps" ? "Add picked keywords as test steps" : `Fill the [${x === "setup" ? "Setup" : "Teardown"}] keyword`}>
+                  {x}
                 </button>
               ))}
             </div>
 
-            <label style={{ fontSize: 12 }}>[Setup] (single composed keyword)</label>
+            <label style={{ fontSize: 12 }}>{t("test.setup")}</label>
             <div className="row">
-              <input value={setupKw} onChange={(e) => setSetupKw(e.target.value)} placeholder="Setup keyword…" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-              <input value={setupArgs} onChange={(e) => setSetupArgs(e.target.value)} placeholder="args…" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+              <input value={setupKw} onChange={(e) => setSetupKw(e.target.value)} placeholder={t("test.setupPh")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+              <input value={setupArgs} onChange={(e) => setSetupArgs(e.target.value)} placeholder={t("test.argsPh")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
             </div>
 
-            <label style={{ fontSize: 12 }}>Steps ({rows.length}) — click a step to target variable inserts</label>
+            <label style={{ fontSize: 12 }}>{t("test.steps", { n: rows.length })}</label>
             {rows.map((r, i) => (
               <div key={i} className="row" style={{ marginBottom: 2 }}>
                 <input value={r} onChange={(e) => setRows((all) => all.map((x, j) => (j === i ? e.target.value : x)))}
@@ -329,15 +331,15 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
                 <button title="Delete" onClick={() => setRows((all) => all.filter((_, j) => j !== i))}>✕</button>
               </div>
             ))}
-            {!rows.length && <div className="muted">No steps — pick Modules/Actions on the right.</div>}
+            {!rows.length && <div className="muted">{t("test.noSteps")}</div>}
 
-            <label style={{ fontSize: 12 }}>[Teardown]</label>
+            <label style={{ fontSize: 12 }}>{t("test.teardown")}</label>
             <div className="row">
-              <input value={teardownKw} onChange={(e) => setTeardownKw(e.target.value)} placeholder="Teardown keyword…" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-              <input value={teardownArgs} onChange={(e) => setTeardownArgs(e.target.value)} placeholder="args…" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+              <input value={teardownKw} onChange={(e) => setTeardownKw(e.target.value)} placeholder={t("test.teardownPh")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+              <input value={teardownArgs} onChange={(e) => setTeardownArgs(e.target.value)} placeholder={t("test.argsPh")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
             </div>
 
-            <label style={{ fontSize: 12, marginTop: 6 }}>Preview</label>
+            <label style={{ fontSize: 12, marginTop: 6 }}>{t("test.preview")}</label>
             <pre className="log" style={{ maxHeight: 130 }}>{preview}</pre>
           </div>
 
@@ -360,8 +362,8 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
         {error && <div style={{ color: "var(--red)", fontSize: 12 }}>{error}</div>}
         {savedNote && <div style={{ color: "var(--green)", fontSize: 12 }}>{savedNote}</div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
-          <button onClick={onClose}>Cancel</button>
-          <button className="primary" onClick={save} disabled={busy}>{busy ? "Saving…" : editName ? "Update test" : "Add test"}</button>
+          <button onClick={onClose}>{t("common.cancel")}</button>
+          <button className="primary" onClick={save} disabled={busy}>{busy ? t("test.saving") : editName ? t("test.update") : t("test.add")}</button>
         </div>
       </div>
     </div>

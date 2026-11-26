@@ -67,18 +67,32 @@ pub fn import_statement(kind: &ImportKind, root_rel_path: &str) -> String {
     }
 }
 
+/// Normalize an import path for comparison (slashes + case on case-insensitive matches).
+fn norm_import_path(p: &str) -> String {
+    p.trim().replace('\\', "/")
+}
+
+/// True when `content` already imports `path` (any of Resource/Library/Variables).
+pub fn has_import(content: &str, path: &str) -> bool {
+    let want = norm_import_path(path);
+    content.lines().any(|line| {
+        let t = line.trim();
+        if !(t.starts_with("Resource") || t.starts_with("Library") || t.starts_with("Variables")) {
+            return false;
+        }
+        match t.split_whitespace().last() {
+            Some(existing) => norm_import_path(existing) == want,
+            None => false,
+        }
+    })
+}
+
 /// Insert `statement` into `*** Settings ***` if missing. Creates the section
 /// when absent. Keeps it simple: appends after the last Settings import.
 pub fn ensure_import(content: &str, statement: &str) -> String {
     let stmt_path = statement.split_whitespace().last().unwrap_or("");
-    // Dedup: same path already imported (any of Resource/Library/Variables)?
-    for line in content.lines() {
-        let t = line.trim();
-        if t.starts_with("Resource") || t.starts_with("Library") || t.starts_with("Variables") {
-            if t.split_whitespace().last() == Some(stmt_path) {
-                return content.to_string();
-            }
-        }
+    if has_import(content, stmt_path) {
+        return content.to_string();
     }
     if !content.contains("*** Settings ***") {
         return format!("*** Settings ***\n{statement}\n\n{content}");
@@ -165,5 +179,13 @@ mod tests {
         assert!(out.contains("Training_Provider.resource"));
         // Dedup: second call is a no-op.
         assert_eq!(ensure_import(&out, "Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource"), out);
+    }
+
+    #[test]
+    fn has_import_ignores_kind_and_slashes() {
+        let src = "*** Settings ***\nLibrary     POM/Locators/Shared/Login.py\n";
+        assert!(has_import(src, "POM/Locators/Shared/Login.py"));
+        assert!(has_import(src, "POM\\Locators\\Shared\\Login.py"));
+        assert!(!has_import(src, "POM/Keywords/UI/Pages/Login.resource"));
     }
 }

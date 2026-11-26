@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { api } from "./api";
+import { useT } from "./i18n";
 
 const HELP = [
   "Built-ins (run in project root):",
@@ -14,7 +15,8 @@ const HELP = [
 ].join("\n");
 
 export default function Terminal({ root, onChanged }: { root: string; onChanged: () => void }) {
-  const [lines, setLines] = useState<string[]>(["Terminal — project-aware. Type `help` for built-ins.", "Interactive programs are not supported."]);
+  const { t } = useT();
+  const [lines, setLines] = useState([`${t("terminal.banner1")}`, t("terminal.banner2")]);
   const [cmd, setCmd] = useState("");
   const [busy, setBusy] = useState(false);
   const [hist, setHist] = useState<string[]>([]);
@@ -124,7 +126,7 @@ export default function Terminal({ root, onChanged }: { root: string; onChanged:
   }
 
   function promptAdd(kind: "file" | "folder") {
-    const name = prompt(kind === "file" ? "File path (relative to project root):" : "Folder path (relative to project root):");
+    const name = prompt(kind === "file" ? t("terminal.filePrompt") : t("terminal.folderPrompt"));
     if (name?.trim()) void run(`add ${kind} ${name.trim()}`);
   }
 
@@ -147,18 +149,18 @@ export default function Terminal({ root, onChanged }: { root: string; onChanged:
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <div className="row" style={{ marginBottom: 6, flexWrap: "wrap" }}>
-        <button disabled={busy} onClick={() => promptAdd("file")} title="add file <path>">+ File</button>
-        <button disabled={busy} onClick={() => promptAdd("folder")} title="add folder <path>">+ Folder</button>
+        <button disabled={busy} onClick={() => promptAdd("file")} title="add file <path>">{t("terminal.file")}</button>
+        <button disabled={busy} onClick={() => promptAdd("folder")} title="add folder <path>">{t("terminal.folder")}</button>
         <button disabled={busy} onClick={() => run("pwd")} title="print project root">pwd</button>
         <button disabled={busy} onClick={() => run("rn")} title="rn — run Tests/Smoke.robot now">▶ rn</button>
         <button disabled={busy} onClick={() => run("rf")} title="rf — robot framework versions">rf</button>
-        <button disabled={busy} onClick={() => setLines([])}>clear</button>
+        <button disabled={busy} onClick={() => setLines([])}>{t("terminal.clear")}</button>
       </div>
       <pre className="log" style={{ flex: 1, maxHeight: "none" }}>{lines.slice(-300).join("\n")}</pre>
       <div className="row" style={{ marginTop: 6 }}>
         <span style={{ fontFamily: "var(--mono)" }}>$</span>
         <input value={cmd} onChange={(e) => setCmd(e.target.value)} onKeyDown={onKey}
-          placeholder="help · add file Tests/x.robot · rn · rf --version · pip list …" disabled={!root || busy}
+          placeholder={t("terminal.placeholder")} disabled={!root || busy}
           style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
       </div>
     </div>

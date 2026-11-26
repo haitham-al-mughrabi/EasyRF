@@ -1,4 +1,5 @@
 import type { RecentProject } from "./settings";
+import { useT } from "./i18n";
 
 const STRUCTURE = [
   { dir: "POM/Keywords", kids: ["UI/Generic · UI/Pages · UI/Modules", "API/Calls · API/Actions", "DB/Commands · DB/Actions"] },
@@ -16,69 +17,69 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
   onRemove: (path: string) => void;
   onClear: () => void;
 }) {
+  const { t } = useT();
   return (
     <div className="welcome">
       <div className="welcome-bg" aria-hidden="true" />
       <div className="welcome-grid">
         <div className="welcome-left">
           <div className="brand big"><img className="brand-icon big" src="/app-icon.png" alt="EasyRF" />Easy<span>RF</span></div>
-          <div className="welcome-title">Robot Framework workspace,<br />without the boilerplate.</div>
-          <div className="tagline" style={{ textAlign: "left" }}>
-            Browser-first UI automation with a layer-guarded POM — Generic → Pages → Modules,
-            Calls → Actions. Imports stay root-relative. Validation runs on every save.
+          <div className="welcome-title">{t("welcome.title")}<br />{t("welcome.title2")}</div>
+          <div className="tagline">
+            {t("welcome.tagline")}
           </div>
           <div className="welcome-cta">
-            <button className="primary big-btn" onClick={onNew}>✨ New from template</button>
-            <button className="big-btn" onClick={onBrowse}>📁 Open project…</button>
+            <button className="primary big-btn" onClick={onNew}>{t("welcome.new")}</button>
+            <button className="big-btn" onClick={onBrowse}>{t("welcome.open")}</button>
           </div>
           <div className="welcome-chips">
-            <span className="pill ok">Browser, not Selenium</span>
-            <span className="pill">Root-relative imports</span>
-            <span className="pill">Auto-indexed keywords</span>
+            <span className="pill ok">{t("welcome.chip1")}</span>
+            <span className="pill">{t("welcome.chip2")}</span>
+            <span className="pill">{t("welcome.chip3")}</span>
           </div>
           <div className="feat-list">
-            <div><b>⌘K</b> command palette — files, keywords, actions</div>
-            <div><b>🧩 Builder</b> keywords with docs, args, returns + guaranteed imports</div>
-            <div><b>🧪 Env</b> Python venvs, variable sets, Robot config per project</div>
-            <div><b>▶ Run</b> suites with live picks, <b>📊 Results</b> from output.xml</div>
+            <div><b>⌘K</b> {t("welcome.f1")}</div>
+            <div><b>🧩 Builder</b> {t("welcome.f2")}</div>
+            <div><b>🧪 Env</b> {t("welcome.f3")}</div>
+            <div><b>▶ Run</b> {t("welcome.f4")} <b>📊 {t("welcome.f4b")}</b> {t("welcome.f4c")}</div>
           </div>
-          <div className="shortcuts" style={{ justifyContent: "flex-start" }}>
-            <span><kbd>⌘K</kbd> commands</span>
-            <span><kbd>⌘S</kbd> save</span>
-            <span><kbd>drag</kbd> keywords → editor</span>
-            <span><kbd>ctrl/cmd+click</kbd> jump to definition</span>
+          <div className="shortcuts">
+            <span><kbd>⌘K</kbd> {t("welcome.shortcuts.commands")}</span>
+            <span><kbd>⌘S</kbd> {t("welcome.shortcuts.save")}</span>
+            <span><kbd>drag</kbd> {t("welcome.shortcuts.drag")}</span>
+            <span><kbd>ctrl/cmd+click</kbd> {t("welcome.shortcuts.jump")}</span>
           </div>
         </div>
 
         <div className="welcome-right">
           <div className="welcome-card">
             <div className="row" style={{ justifyContent: "space-between" }}>
-              <strong>Recent projects</strong>
-              {recents.length > 0 && <button onClick={onClear} title="Clear list">clear</button>}
+              <strong>{t("welcome.recent")}</strong>
+              {recents.length > 0 && <button onClick={onClear} title="Clear list">{t("common.clear")}</button>}
             </div>
             <div className="welcome-scroll">
-              {!recents.length && <div className="muted">Nothing yet — scaffold the template or open a folder to get going.</div>}
+              {!recents.length && <div className="muted">{t("welcome.recent.empty")}</div>}
               {recents.map((r) => (
                 <div key={r.path} className="recent-row" onClick={() => onOpen(r.path)} title={r.path}>
                   <div style={{ minWidth: 0 }}>
                     <div className="recent-name">📁 {r.name}</div>
                     <div className="src">{r.path} · {new Date(r.openedAt).toLocaleString()}</div>
                   </div>
-                  <button onClick={(e) => { e.stopPropagation(); onRemove(r.path); }} title="Remove from list">✕</button>
+                  <button onClick={(e) => { e.stopPropagation(); onRemove(r.path); }} title={t("welcome.recent.remove")}>✕</button>
                 </div>
               ))}
             </div>
           </div>
 
           <div className="welcome-card">
-            <strong>Template structure</strong>
-            <div className="muted" style={{ margin: "2px 0 6px" }}>Every new project starts like your musaned layout.</div>
+            <strong>{t("welcome.structure")}</strong>
+            <div className="muted" style={{ margin: "2px 0 6px" }}>{t("welcome.structure.sub")}</div>
             <div className="struct-tree">
               {STRUCTURE.map((s) => (
                 <div key={s.dir}>
                   <div className="tnode">📁 {s.dir}</div>
                   {s.kids.map((k) => (
-                    <div key={k} className="tnode" style={{ paddingLeft: 26 }}>└ {k}</div>
+                    <div key={k} className="tnode" style={{ paddingInlineStart: 26 }}>└ {k}</div>
                   ))}
                 </div>
               ))}
@@ -87,8 +88,8 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
         </div>
       </div>
       <div className="welcome-foot">
-        <span>EasyRF · Tauri + React · Windows / macOS / Linux</span>
-        <span>Press <kbd>⌘K</kbd> anywhere to jump to files, keywords, or actions</span>
+        <span>{t("welcome.footer")}</span>
+        <span>{t("welcome.footer.keys")}</span>
       </div>
     </div>
   );

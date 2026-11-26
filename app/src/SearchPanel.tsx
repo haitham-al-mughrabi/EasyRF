@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "./api";
+import { useT } from "./i18n";
 
 type ReplaceHit = { file: string; line: number; before: string; after: string };
 
@@ -8,6 +9,7 @@ export default function SearchPanel({ root, onJump, onChanged }: {
   onJump: (file: string, line: number) => void;
   onChanged?: () => void;
 }) {
+  const { t } = useT();
   const [mode, setMode] = useState<"find" | "replace">("find");
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<{ file: string; line: number; preview: string }[]>([]);
@@ -61,20 +63,20 @@ export default function SearchPanel({ root, onJump, onChanged }: {
   return (
     <div>
       <div className="row" style={{ marginBottom: 6 }}>
-        <button className={mode === "find" ? "active" : ""} onClick={() => setMode("find")}>Find</button>
-        <button className={mode === "replace" ? "active" : ""} onClick={() => setMode("replace")} title="Project-wide search & replace with preview">Replace</button>
+        <button className={mode === "find" ? "active" : ""} onClick={() => setMode("find")}>{t("search.find")}</button>
+        <button className={mode === "replace" ? "active" : ""} onClick={() => setMode("replace")} title="Project-wide search & replace with preview">{t("search.replace")}</button>
       </div>
       <div className="row">
         <input
           value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") mode === "find" ? run() : previewReplace(); }}
-          placeholder={mode === "find" ? "Search all .resource / .robot / .py files…" : "Text to find (whole-word, case options below)…"}
+          placeholder={mode === "find" ? t("search.findPh") : t("search.replacePh")}
           style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }}
         />
         {mode === "find" ? (
-          <button className="primary" onClick={() => run()} disabled={!root || busy}>{busy ? "…" : "Search"}</button>
+          <button className="primary" onClick={() => run()} disabled={!root || busy}>{busy ? t("search.busy") : t("common.search")}</button>
         ) : (
-          <button className="primary" onClick={previewReplace} disabled={!root || busy || !q.trim()} title="Preview matches without changing files">{busy ? "…" : "Preview"}</button>
+          <button className="primary" onClick={previewReplace} disabled={!root || busy || !q.trim()} title="Preview matches without changing files">{busy ? t("search.busy") : t("search.previewBtn")}</button>
         )}
       </div>
       {mode === "replace" && (
@@ -82,20 +84,20 @@ export default function SearchPanel({ root, onJump, onChanged }: {
           <div className="row" style={{ marginTop: 6 }}>
             <input value={repl} onChange={(e) => setRepl(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") previewReplace(); }}
-              placeholder="Replacement text…" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+              placeholder={t("search.replPh")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
             <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
-              <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} /> case
+              <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} /> {t("search.case")}
             </label>
             <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
-              <input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} /> whole word
+              <input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} /> {t("search.whole")}
             </label>
           </div>
           {note && <div style={{ fontSize: 12, color: "var(--green)", marginTop: 4 }}>{note}</div>}
           {preview !== null && (
             <div style={{ marginTop: 6 }}>
               <div className="row" style={{ justifyContent: "space-between" }}>
-                <span className="muted">{preview.length} match(es) — review, then apply:</span>
-                <button className="primary" onClick={applyReplace} disabled={!preview.length || busy}>Apply to {preview.length} place(s)</button>
+                <span className="muted">{preview.length} {t("search.review")}</span>
+                <button className="primary" onClick={applyReplace} disabled={!preview.length || busy}>{t("search.apply")} {t("search.to")} {preview.length} {t("search.places")}</button>
               </div>
               <div style={{ maxHeight: 220, overflow: "auto", marginTop: 4 }}>
                 {preview.map((h, i) => (
@@ -112,7 +114,7 @@ export default function SearchPanel({ root, onJump, onChanged }: {
       )}
       {mode === "find" && (
         <>
-          <div style={{ fontSize: 11, color: "var(--muted)", margin: "4px 0" }}>{hits.length ? `${hits.length} hits (click to jump)` : "Enter to search the whole project."}</div>
+          <div style={{ fontSize: 11, color: "var(--muted)", margin: "4px 0" }}>{hits.length ? `${hits.length} ${t("search.hits")}` : t("search.enterHint")}</div>
           {hits.map((h, i) => (
             <div key={`${h.file}${h.line}${i}`} className="kwrow" onClick={() => onJump(h.file, h.line)} title={`${h.file}:${h.line}`}>
               <span style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{h.preview || "(empty line)"}</span>

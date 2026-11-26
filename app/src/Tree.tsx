@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type TreeNode } from "./api";
+import { useT } from "./i18n";
 
 function badge(path: string): { label: string; cls: string } | null {
   const p = path.replace(/\\/g, "/");
@@ -53,6 +54,7 @@ export default function Tree({
 }) {
   const [filter, setFilter] = useState("");
   const [menu, setMenu] = useState<Menu | null>(null);
+  const { t } = useT();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -134,7 +136,7 @@ export default function Tree({
   }
 
   async function newFolder(base: string) {
-    const name = prompt("Folder name:");
+    const name = prompt(t("tree.folderPrompt"));
     if (!name) return;
     await api.createDir(`${base}/${name}`);
     await refresh();
@@ -142,7 +144,7 @@ export default function Tree({
 
   async function newFile(base: string) {
     const { template, ext } = suggestTemplate(base);
-    const name = prompt(`File name (${template}${ext}):`);
+    const name = prompt(t("tree.filePrompt", { t: template, e: ext }));
     if (!name) return;
     const withExt = /\.[a-z]+$/i.test(name) ? name : `${name}${ext}`;
     await api.createFile(`${base}/${withExt}`, template);
@@ -183,7 +185,7 @@ export default function Tree({
   }
 
   async function doDelete(path: string) {
-    if (!confirm(`Delete ${path.split("/").slice(-1)}? This cannot be undone.`)) return;
+    if (!confirm(t("tree.deleteConfirm", { n: path.split("/").pop() ?? path }))) return;
     await api.deletePath(path);
     await refresh();
   }
@@ -198,7 +200,7 @@ export default function Tree({
         <div key={n.path}>
           <div
             className="tnode"
-            style={{ paddingLeft: 6 + depth * 14 }}
+            style={{ paddingInlineStart: 6 + depth * 14 }}
             title={n.path}
             draggable
             onDragStart={(e) => e.dataTransfer.setData("text/easyrf-move", n.path)}
@@ -219,7 +221,7 @@ export default function Tree({
             </span>{" "}
             📁 {n.name}
           </div>
-          {open && <div style={{ marginLeft: 11 + depth * 14, borderLeft: "1px solid var(--border)", paddingLeft: 4 }}>{kids}</div>}
+          {open && <div style={{ marginInlineStart: 11 + depth * 14, borderInlineStart: "1px solid var(--border)", paddingInlineStart: 4 }}>{kids}</div>}
         </div>
       );
     }
@@ -227,7 +229,7 @@ export default function Tree({
     const b = badge(n.path);
     if (renaming === n.path) {
       return (
-        <div key={n.path} style={{ paddingLeft: 22 + depth * 14 }}>
+        <div key={n.path} style={{ paddingInlineStart: 22 + depth * 14 }}>
           <input
             autoFocus
             value={renameVal}
@@ -246,7 +248,7 @@ export default function Tree({
       <div
         key={n.path}
         className={`tnode file${activeFile === n.path ? " active" : ""}`}
-        style={{ paddingLeft: 22 + depth * 14 }}
+        style={{ paddingInlineStart: 22 + depth * 14 }}
         onClick={() => onOpen(n.path)}
         draggable
         onDragStart={(e) => e.dataTransfer.setData("text/easyrf-move", n.path)}
@@ -264,12 +266,12 @@ export default function Tree({
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <div className="tools" style={{ padding: 8, display: "flex", gap: 4 }}>
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter files…" style={{ flex: 1, minWidth: 0 }} />
-        <button title="Expand all" onClick={expandAll}>⤢</button>
-        <button title="Collapse all" onClick={collapseAll}>⤡</button>
-        <button title="New file in project root" onClick={() => newFile(root).catch((e) => alert(String(e)))}>+F</button>
-        <button title="New folder in project root" onClick={() => newFolder(root).catch((e) => alert(String(e)))}>+D</button>
-        <button title="Refresh" onClick={() => refresh()}>↻</button>
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("tree.filter")} style={{ flex: 1, minWidth: 0 }} />
+        <button title={t("tree.expand")} onClick={expandAll}>⤢</button>
+        <button title={t("tree.collapse")} onClick={collapseAll}>⤡</button>
+        <button title={t("tree.newFileRoot")} onClick={() => newFile(root).catch((e) => alert(String(e)))}>+F</button>
+        <button title={t("tree.newFolderRoot")} onClick={() => newFolder(root).catch((e) => alert(String(e)))}>+D</button>
+        <button title={t("tree.refresh")} onClick={() => refresh()}>↻</button>
       </div>
       <div className="tree" onClick={() => setMenu(null)}>
         {renderNode(tree)}
@@ -285,59 +287,59 @@ export default function Tree({
           </div>
           {menu.isDir && (
             <>
-              <button style={{ width: "100%", textAlign: "left" }} onClick={() => newFile(menu.path).catch((e) => alert(String(e)))}>+ New File…</button>
-              <button style={{ width: "100%", textAlign: "left" }} onClick={() => newFolder(menu.path).catch((e) => alert(String(e)))}>+ New Folder…</button>
-              <button style={{ width: "100%", textAlign: "left" }} onClick={() => { setSubtree(menu.path, true); setMenu(null); }}>⤢ Expand subtree</button>
-              <button style={{ width: "100%", textAlign: "left" }} onClick={() => { setSubtree(menu.path, false); setMenu(null); }}>⤡ Collapse subtree</button>
-              <button style={{ width: "100%", textAlign: "left" }} onClick={() => {
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFile(menu.path).catch((e) => alert(String(e)))}>{t("tree.newFile")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFolder(menu.path).catch((e) => alert(String(e)))}>{t("tree.newFolder")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, true); setMenu(null); }}>{t("tree.expandSub")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, false); setMenu(null); }}>{t("tree.collapseSub")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => {
                 const node = findNode(tree, menu.path);
                 const files = node ? filesUnder(node).map(rel) : [];
                 onCopy(files.join("\n"));
                 setMenu(null);
-              }}>📋 Copy recursive paths ({(() => { const n = findNode(tree, menu.path); return n ? filesUnder(n).length : 0; })()})</button>
+              }}>{t("tree.copyRecursive")} ({(() => { const n = findNode(tree, menu.path); return n ? filesUnder(n).length : 0; })()})</button>
             </>
           )}
           <button
-            style={{ width: "100%", textAlign: "left" }}
+            style={{ width: "100%", textAlign: "start" }}
             onClick={() => {
               setRenameVal(menu.path.split("/").slice(-1)[0]);
               setRenaming(menu.path);
               setMenu(null);
             }}
           >
-            ✎ Rename…
+            {t("tree.rename")}
           </button>
-          <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onCopy(menu.path); setMenu(null); }}>
-            📋 Copy path
+          <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onCopy(menu.path); setMenu(null); }}>
+            {t("tree.copyPath")}
           </button>
-          <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onCopy(rel(menu.path)); setMenu(null); }}>
-            📋 Copy relative path
+          <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onCopy(rel(menu.path)); setMenu(null); }}>
+            {t("tree.copyRel")}
           </button>
           {!menu.isDir && (
-            <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onCopy(menu.path.split("/").slice(-1)[0]); setMenu(null); }}>
-              📋 Copy file name
+            <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onCopy(menu.path.split("/").slice(-1)[0]); setMenu(null); }}>
+              {t("tree.copyName")}
             </button>
           )}
-          <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onReveal(menu.path); setMenu(null); }}>
-            📂 Reveal in file manager
+          <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onReveal(menu.path); setMenu(null); }}>
+            {t("tree.reveal")}
           </button>
           {!menu.isDir && (
-            <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onDuplicate(menu.path); setMenu(null); }}>
-              ⧉ Duplicate
+            <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onDuplicate(menu.path); setMenu(null); }}>
+              {t("tree.duplicate")}
             </button>
           )}
           {!menu.isDir && menu.path.endsWith(".resource") && (
-            <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onNewKeyword(menu.path); setMenu(null); }}>
-              🧩 Keyword here…
+            <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onNewKeyword(menu.path); setMenu(null); }}>
+              {t("tree.kwHere")}
             </button>
           )}
           {!menu.isDir && menu.path.endsWith(".robot") && (
-            <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onNewTest(menu.path); setMenu(null); }}>
-              🧪 Test here…
+            <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onNewTest(menu.path); setMenu(null); }}>
+              {t("tree.testHere")}
             </button>
           )}
-          <button style={{ width: "100%", textAlign: "left", color: "var(--red)" }} onClick={() => doDelete(menu.path).catch((e) => alert(String(e)))}>
-            🗑 Delete…
+          <button style={{ width: "100%", textAlign: "start", color: "var(--red)" }} onClick={() => doDelete(menu.path).catch((e) => alert(String(e)))}>
+            {t("tree.delete")}
           </button>
         </div>
       )}

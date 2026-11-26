@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { VarDef } from "./api";
+import { useT } from "./i18n";
 
 const ENUM_OPTIONS: Record<string, string[]> = {
   BROWSER: ["chrome", "firefox", "edge", "headlesschrome", "headlessfirefox"],
@@ -60,6 +61,7 @@ export default function VariablePicker({ vars, onInsert, onSetDefault, targets, 
   const [newTarget, setNewTarget] = useState("");
   const [newNote, setNewNote] = useState("");
   const [adding, setAdding] = useState(false);
+  const { t } = useT();
 
   async function submitNew() {
     let nm = newName.trim();
@@ -104,10 +106,10 @@ export default function VariablePicker({ vars, onInsert, onSetDefault, targets, 
 
   return (
     <div>
-      <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter variables or values…" style={{ width: "100%", marginBottom: 6 }} />
+      <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("varpicker.filter")} style={{ width: "100%", marginBottom: 6 }} />
       <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 4 }}>
-        <div className="muted" style={{ flex: 1 }}>{vars.length} variables · click a name to insert · pick an option, then ⚙ to save it as the project default</div>
-        {onAdd && <button onClick={() => { setShowNew((s) => !s); setNewNote(""); }} title="Create a new variable">+ New</button>}
+        <div className="muted" style={{ flex: 1 }}>{t("varpicker.hint", { n: vars.length })}</div>
+        {onAdd && <button onClick={() => { setShowNew((s) => !s); setNewNote(""); }} title="Create a new variable">{t("varpicker.new")}</button>}
       </div>
       {showNew && onAdd && (
         <div className="var-card" style={{ marginBottom: 8 }}>
@@ -174,7 +176,7 @@ export default function VariablePicker({ vars, onInsert, onSetDefault, targets, 
           </div>
         </details>
       ))}
-      {!groups.length && <div className="muted">No variables match.</div>}
+      {!groups.length && <div className="muted">{t("varpicker.empty")}</div>}
     </div>
   );
 }
