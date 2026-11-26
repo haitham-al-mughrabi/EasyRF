@@ -252,6 +252,15 @@ fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
 
 #[tauri::command]
 fn scaffold_new_project(dest: String) -> Result<(), String> {
+    let dst = PathBuf::from(&dest);
+    if dst.exists() {
+        let non_empty = std::fs::read_dir(&dst)
+            .map(|mut r| r.any(|e| e.map(|x| x.file_name() != ".DS_Store").unwrap_or(true)))
+            .unwrap_or(true);
+        if non_empty {
+            return Err(format!("exists and is not empty: {dest} — open it instead, or pick an empty folder"));
+        }
+    }
     let exe_template = std::env::current_exe()
         .ok()
         .and_then(|e| find_project_root(&e))
@@ -532,6 +541,7 @@ fn results_summary(output_xml: String) -> Result<ResultsSummary, String> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             list_tree, read_file, write_file, parse_file, validate_layer,
             resolve_import, apply_import, scaffold_new_project,
