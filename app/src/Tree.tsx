@@ -89,9 +89,10 @@ export default function Tree({
       if (f && !n.path.toLowerCase().includes(f) && kids.every((k) => k == null)) return null;
       return (
         <div key={n.path}>
-          <details open={depth < 3}>
+          <details open={depth < 2}>
             <summary
               className="tnode"
+              style={{ paddingLeft: 6 + depth * 14 }}
               title={n.path}
               draggable
               onDragStart={(e) => e.dataTransfer.setData("text/easyrf-move", n.path)}
@@ -108,7 +109,7 @@ export default function Tree({
             >
               📁 {n.name}
             </summary>
-            <div>{kids}</div>
+            <div style={{ marginLeft: 11 + depth * 14, borderLeft: "1px solid var(--border)", paddingLeft: 4 }}>{kids}</div>
           </details>
         </div>
       );
@@ -117,7 +118,7 @@ export default function Tree({
     const b = badge(n.path);
     if (renaming === n.path) {
       return (
-        <div key={n.path} style={{ paddingLeft: 8 + depth * 4 }}>
+        <div key={n.path} style={{ paddingLeft: 22 + depth * 14 }}>
           <input
             autoFocus
             value={renameVal}
@@ -136,7 +137,7 @@ export default function Tree({
       <div
         key={n.path}
         className={`tnode file${activeFile === n.path ? " active" : ""}`}
-        style={{ paddingLeft: 8 + depth * 4 }}
+        style={{ paddingLeft: 22 + depth * 14 }}
         onClick={() => onOpen(n.path)}
         draggable
         onDragStart={(e) => e.dataTransfer.setData("text/easyrf-move", n.path)}

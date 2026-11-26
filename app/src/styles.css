@@ -32,6 +32,8 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .explorer .tools { padding: 8px; display: flex; gap: 4px; flex-wrap: wrap; }
 .tree { overflow: auto; padding: 4px 8px 16px; flex: 1; }
 .tnode { cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 1px 4px; border-radius: 4px; font-family: var(--mono); font-size: 12px; }
+.tree details > summary { cursor: pointer; }
+.tree details > summary::marker { color: var(--muted); }
 .tnode:hover { background: var(--panel2); }
 .tnode.file.active { background: var(--panel2); border-left: 2px solid var(--accent); }
 .badge { display: inline-block; font-size: 9px; padding: 0 5px; border-radius: 4px; margin-left: 6px; vertical-align: middle; border: 1px solid var(--border); color: var(--muted); }
