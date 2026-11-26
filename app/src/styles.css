@@ -69,5 +69,12 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .card b { font-size: 20px; display: block; }
 .modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; width: 480px; max-width: 90vw; }
+.modal input, .modal select, .modal textarea { font-size: 13px; }
+.settings-modal { width: 640px; }
+.settings-layout { display: flex; gap: 12px; min-height: 260px; }
+.settings-side { display: flex; flex-direction: column; gap: 4px; min-width: 170px; }
+.settings-side button { text-align: left; }
+.settings-side button.active { border-color: var(--accent); color: var(--text); }
+.settings-body { flex: 1; min-width: 0; }
 .modal input, .modal select { width: 100%; margin: 6px 0; }
 .row { display: flex; gap: 6px; align-items: center; }

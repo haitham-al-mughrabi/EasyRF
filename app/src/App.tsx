@@ -10,9 +10,11 @@ import Results from "./Results";
 import SearchPanel from "./SearchPanel";
 import NewKeywordModal from "./NewKeywordModal";
 import ProjectWizard from "./ProjectWizard";
+import ProjectSetupModal from "./ProjectSetupModal";
 import AiPanel from "./AiPanel";
 import SettingsModal from "./SettingsModal";
 import { loadSettings, saveSettings, type Settings } from "./settings";
+import type { ProjectConfig } from "./api";
 
 export default function App() {
   const [root, setRoot] = useState("");
@@ -29,7 +31,9 @@ export default function App() {
   const [showNew, setShowNew] = useState(false);
   const [showWizard, setShowWizard] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showEnv, setShowEnv] = useState(false);
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
+  const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(null);
   const editorRef = useRef<any>(null);
   const pendingLine = useRef<number | null>(null);
   const dirty = content !== savedContent;
@@ -88,6 +92,11 @@ export default function App() {
     setTree(await api.listTree(path));
     setOpenFiles([]);
     setFile("");
+    try {
+      setProjectConfig(await api.readProjectConfig(path));
+    } catch {
+      setProjectConfig(null);
+    }
     void refreshIndex(path);
   }
 
@@ -210,6 +219,7 @@ export default function App() {
         <button onClick={() => setShowWizard(true)}>New</button>
         <button onClick={save} disabled={!file || !dirty}>{dirty ? "● Save" : "Save"}</button>
         <button onClick={() => setShowNew(true)} disabled={!file}>+ Keyword</button>
+        <button onClick={() => setShowEnv(true)} disabled={!root} title="Python, variables, env, Robot config">🧪 Env</button>
         <button onClick={() => setShowSettings(true)} title="Settings">⚙</button>
       </div>
 
@@ -263,7 +273,7 @@ export default function App() {
               <button className={bottom === "problems" ? "active" : ""} onClick={() => setBottom("problems")}>Problems ({diagnostics.length})</button>
             </div>
             <div className="bottombody">
-              {bottom === "run" && <Runner root={root} settings={settings} />}
+              {bottom === "run" && <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} />}
               {bottom === "results" && <Results root={root} />}
               {bottom === "search" && <SearchPanel root={root} onJump={openAt} />}
               {bottom === "problems" && (diagnostics.length ? diagnostics.map((d, i) => <div key={i} style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12 }}>⚠ {d}</div>) : <div style={{ color: "var(--muted)" }}>No layer violations in this file.</div>)}
@@ -284,6 +294,11 @@ export default function App() {
 
       {showNew && <NewKeywordModal file={file} content={content} onClose={() => setShowNew(false)} onInserted={openFile} />}
       {showWizard && <ProjectWizard onClose={() => setShowWizard(false)} onCreated={openRoot} />}
+      {showEnv && projectConfig && (
+        <ProjectSetupModal root={root} config={projectConfig}
+          onSaved={setProjectConfig} onClose={() => setShowEnv(false)}
+          onOpenFile={(p) => { setShowEnv(false); openFile(p); }} />
+      )}
       {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)} />}
     </div>
   );

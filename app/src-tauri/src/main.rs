@@ -408,6 +408,7 @@ async fn run_tests(
     extra_vars: Vec<String>,
     log_level: Option<String>,
     python: Option<String>,
+    output_dir: Option<String>,
 ) -> Result<String, String> {
     let py = match python {
         Some(p) if !p.trim().is_empty() => p,
@@ -418,7 +419,7 @@ async fn run_tests(
         .arg("-m").arg("robot")
         .arg("--pythonpath").arg(".")
         .arg("--loglevel").arg(log_level.unwrap_or_else(|| "INFO".into()))
-        .arg("--outputdir").arg("Results/Reports");
+        .arg("--outputdir").arg(output_dir.unwrap_or_else(|| "Results/Reports".into()));
     for s in &suites {
         cmd.arg(s);
     }
@@ -590,6 +591,325 @@ fn results_summary(output_xml: String) -> Result<ResultsSummary, String> {
     Ok(ResultsSummary { passed, failed, skipped, suites })
 }
 
+// ---------- Python / environment / project configuration ----------
+
+#[derive(Serialize)]
+struct PythonEntry {
+    path: String,
+    version: String,
+}
+
+async fn probe_python(cmd: &str) -> Option<PythonEntry> {
+    let out = tokio::process::Command::new(cmd).arg("--version").output().await.ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let mut v = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if v.is_empty() {
+        v = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    }
+    Some(PythonEntry { path: cmd.to_string(), version: v })
+}
+
+#[tauri::command]
+async fn list_pythons(project_root: String) -> Result<Vec<PythonEntry>, String> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    #[cfg(windows)]
+    let venv_py = PathBuf::from(&project_root).join(".venv").join("Scripts").join("python.exe");
+    #[cfg(not(windows))]
+    let venv_py = PathBuf::from(&project_root).join(".venv").join("bin").join("python");
+    if venv_py.exists() {
+        let s = venv_py.to_string_lossy().to_string();
+        if let Some(p) = probe_python(&s).await {
+            seen.insert(s.clone());
+            out.push(p);
+        }
+    }
+    for cand in ["python3", "python", "py"] {
+        if seen.contains(cand) {
+            continue;
+        }
+        if let Some(p) = probe_python(cand).await {
+            seen.insert(cand.to_string());
+            out.push(p);
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+async fn create_venv(project_root: String, python: String) -> Result<String, String> {
+    let py = if python.trim().is_empty() { "python3".to_string() } else { python };
+    let out = tokio::process::Command::new(&py)
+        .current_dir(&project_root)
+        .arg("-m")
+        .arg("venv")
+        .arg(".venv")
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(format!("venv failed: {}", String::from_utf8_lossy(&out.stderr)));
+    }
+    #[cfg(windows)]
+    let venv_py = PathBuf::from(&project_root).join(".venv").join("Scripts").join("python.exe");
+    #[cfg(not(windows))]
+    let venv_py = PathBuf::from(&project_root).join(".venv").join("bin").join("python");
+    Ok(venv_py.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn pip_install(python: String, packages: Vec<String>) -> Result<String, String> {
+    if packages.is_empty() {
+        return Err("no packages given".into());
+    }
+    let out = tokio::process::Command::new(&python)
+        .arg("-m")
+        .arg("pip")
+        .arg("install")
+        .args(&packages)
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut s = String::from_utf8_lossy(&out.stdout).to_string();
+    s.push_str(&String::from_utf8_lossy(&out.stderr));
+    if !out.status.success() {
+        return Err(format!("pip failed:\n{s}"));
+    }
+    Ok(s.chars().rev().take(6000).collect::<String>().chars().rev().collect())
+}
+
+#[tauri::command]
+async fn robot_version(python: String) -> Result<String, String> {
+    let out = tokio::process::Command::new(&python)
+        .args(["-m", "robot", "--version"])
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err("robot not installed for this interpreter".into());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+#[tauri::command]
+async fn rfbrowser_init(python: String) -> Result<String, String> {
+    // Prefer the rfbrowser console script next to the interpreter, else PATH.
+    let sibling = PathBuf::from(&python).parent().map(|d| {
+        #[cfg(windows)]
+        let n = "rfbrowser.exe";
+        #[cfg(not(windows))]
+        let n = "rfbrowser";
+        d.join(n).to_string_lossy().to_string()
+    });
+    let mut tried: Vec<String> = Vec::new();
+    if let Some(s) = sibling {
+        tried.push(s);
+    }
+    tried.push("rfbrowser".to_string());
+    let mut last_err = String::new();
+    for bin in tried {
+        match tokio::process::Command::new(&bin).arg("init").output().await {
+            Ok(out) if out.status.success() => {
+                let mut s = String::from_utf8_lossy(&out.stdout).to_string();
+                s.push_str(&String::from_utf8_lossy(&out.stderr));
+                return Ok(s.chars().rev().take(4000).collect::<String>().chars().rev().collect());
+            }
+            Ok(out) => {
+                last_err = format!("{bin} init failed: {}", String::from_utf8_lossy(&out.stderr));
+            }
+            Err(e) => {
+                last_err = format!("{bin} not runnable: {e}");
+            }
+        }
+    }
+    Err(last_err)
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct VarSet {
+    name: String,
+    vars: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct EasyRun {
+    log_level: String,
+    output_dir: String,
+    env: String,
+    variable_set: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct EasyPython {
+    path: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct EasyrfFile {
+    python: EasyPython,
+    run: EasyRun,
+    variable_sets: Vec<VarSet>,
+}
+
+impl Default for EasyrfFile {
+    fn default() -> Self {
+        Self {
+            python: EasyPython { path: String::new() },
+            run: EasyRun {
+                log_level: "INFO".into(),
+                output_dir: "Results/Reports".into(),
+                env: "uat".into(),
+                variable_set: "local".into(),
+            },
+            variable_sets: vec![VarSet {
+                name: "local".into(),
+                vars: vec![
+                    "DEVELOPMENT_ENVIRONMENT:uat".into(),
+                    "EXECUTION_ENV:local".into(),
+                    "HEADLESS:False".into(),
+                ],
+            }],
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Clone, Default)]
+struct RobotTomlView {
+    pythonpath: Vec<String>,
+    loglevel: Option<String>,
+    logtitle: Option<String>,
+    outputdir: Option<String>,
+    variables: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct ProjectConfig {
+    easyrf: EasyrfFile,
+    easyrf_exists: bool,
+    robot_toml: Option<RobotTomlView>,
+    robot_toml_path: Option<String>,
+}
+
+fn read_easyrf(root: &Path) -> (EasyrfFile, bool) {
+    let p = root.join("easyrf.toml");
+    let content = match std::fs::read_to_string(&p) {
+        Ok(c) => c,
+        Err(_) => return (EasyrfFile::default(), false),
+    };
+    let v: toml::Value = match toml::from_str(&content) {
+        Ok(v) => v,
+        Err(_) => return (EasyrfFile::default(), true),
+    };
+    let get = |table: &str, key: &str, dflt: &str| {
+        v.get(table)
+            .and_then(|t| t.get(key))
+            .and_then(|x| x.as_str())
+            .unwrap_or(dflt)
+            .to_string()
+    };
+    let sets = v
+        .get("variable_sets")
+        .and_then(|x| x.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|e| {
+                    Some(VarSet {
+                        name: e.get("name")?.as_str()?.to_string(),
+                        vars: e
+                            .get("vars")?
+                            .as_array()?
+                            .iter()
+                            .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                            .collect(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_else(|| EasyrfFile::default().variable_sets);
+    (
+        EasyrfFile {
+            python: EasyPython { path: get("python", "path", "") },
+            run: EasyRun {
+                log_level: get("run", "log_level", "INFO"),
+                output_dir: get("run", "output_dir", "Results/Reports"),
+                env: get("run", "env", "uat"),
+                variable_set: get("run", "variable_set", "local"),
+            },
+            variable_sets: sets,
+        },
+        true,
+    )
+}
+
+#[tauri::command]
+fn read_project_config(project_root: String) -> Result<ProjectConfig, String> {
+    let root = PathBuf::from(&project_root);
+    let (easyrf, easyrf_exists) = read_easyrf(&root);
+    let mut robot_toml: Option<RobotTomlView> = None;
+    let mut robot_toml_path: Option<String> = None;
+    for name in ["robot.toml", "pyproject.toml"] {
+        let p = root.join(name);
+        let content = match std::fs::read_to_string(&p) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        let v: toml::Value = match toml::from_str(&content) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        // [robot] table (robot.toml) or [tool.robot] (pyproject.toml).
+        let t = v
+            .get("robot")
+            .or_else(|| v.get("tool").and_then(|x| x.get("robot")));
+        if let Some(t) = t {
+            let strs = |k: &str| {
+                t.get(k)
+                    .and_then(|x| x.as_array())
+                    .map(|a| a.iter().filter_map(|e| e.as_str().map(|s| s.to_string())).collect())
+                    .unwrap_or_default()
+            };
+            let s = |k: &str| t.get(k).and_then(|x| x.as_str()).map(|x| x.to_string());
+            robot_toml = Some(RobotTomlView {
+                pythonpath: strs("pythonpath"),
+                loglevel: s("loglevel"),
+                logtitle: s("logtitle"),
+                outputdir: s("outputdir"),
+                variables: strs("variable"),
+            });
+            robot_toml_path = Some(p.to_string_lossy().to_string());
+            break;
+        }
+    }
+    Ok(ProjectConfig { easyrf, easyrf_exists, robot_toml, robot_toml_path })
+}
+
+#[tauri::command]
+fn write_easyrf_config(project_root: String, config: serde_json::Value) -> Result<(), String> {
+    let root = PathBuf::from(&project_root);
+    let p = root.join("easyrf.toml");
+    // Merge into existing file to preserve user-managed tables.
+    // NOTE: `str::parse::<toml::Value>()` silently yields an empty table on
+    // toml 1.x, so use `toml::from_str` explicitly.
+    let mut doc: toml::Value = std::fs::read_to_string(&p)
+        .ok()
+        .and_then(|c| toml::from_str(&c).ok())
+        .unwrap_or(toml::Value::Table(toml::map::Map::new()));
+    let incoming: toml::Value =
+        toml::Value::try_from(&config).map_err(|e| format!("bad config: {e}"))?;
+    let table = doc
+        .as_table_mut()
+        .ok_or("easyrf.toml root must be a table")?;
+    for key in ["python", "run", "variable_sets"] {
+        if let Some(t) = incoming.get(key) {
+            table.insert(key.to_string(), t.clone());
+        }
+    }
+    std::fs::write(&p, toml::to_string_pretty(&doc).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
@@ -599,7 +919,9 @@ fn main() {
             resolve_import, apply_import, scaffold_new_project,
             keyword_template, detect_python, run_tests, index_workspace,
             list_results, results_summary, search_text,
-            create_dir, create_file, rename_path, move_path, delete_path
+            create_dir, create_file, rename_path, move_path, delete_path,
+            list_pythons, create_venv, pip_install, robot_version, rfbrowser_init,
+            read_project_config, write_easyrf_config
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
@@ -623,5 +945,28 @@ mod tests {
         assert!(test.contains("POM/Keywords/API/Actions/Health.resource"));
         assert!(!test.contains("Calls/"));
         assert!(!test.contains("Pages/"));
+    }
+
+    #[test]
+    fn easyrf_config_roundtrip_preserves_other_tables() {
+        let dir = std::env::temp_dir().join(format!("easyrf-cfg-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("easyrf.toml"), "[custom]\nkeep_me = true\n").unwrap();
+        let cfg = serde_json::json!({
+            "python": {"path": "/tmp/py"},
+            "run": {"log_level": "DEBUG", "output_dir": "Results/Out", "env": "stage", "variable_set": "stage"},
+            "variable_sets": [{"name": "stage", "vars": ["DEVELOPMENT_ENVIRONMENT:stage"]}]
+        });
+        write_easyrf_config(dir.to_string_lossy().to_string(), cfg).unwrap();
+        let (back, exists) = read_easyrf(&dir);
+        assert!(exists);
+        assert_eq!(back.python.path, "/tmp/py");
+        assert_eq!(back.run.env, "stage");
+        assert_eq!(back.variable_sets.len(), 1);
+        // custom table preserved
+        let raw = std::fs::read_to_string(dir.join("easyrf.toml")).unwrap();
+        assert!(raw.contains("keep_me"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

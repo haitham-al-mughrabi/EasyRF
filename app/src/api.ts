@@ -6,6 +6,19 @@ export type ImportKind = "Resource" | "Library" | "Variables";
 export type KwDef = { name: string; source: string; docType?: string; line: number };
 export type VarDef = { name: string; source: string; line: number };
 
+export type VarSet = { name: string; vars: string[] };
+export type EasyrfConfig = {
+  python: { path: string };
+  run: { log_level: string; output_dir: string; env: string; variable_set: string };
+  variable_sets: VarSet[];
+};
+export type ProjectConfig = {
+  easyrf: EasyrfConfig;
+  easyrf_exists: boolean;
+  robot_toml: { pythonpath: string[]; loglevel?: string; logtitle?: string; outputdir?: string; variables: string[] } | null;
+  robot_toml_path?: string;
+};
+
 export const api = {
   listTree: (root: string) => invoke<TreeNode>("list_tree", { root }),
   readFile: (path: string) => invoke<string>("read_file", { path }),
@@ -18,8 +31,8 @@ export const api = {
     invoke<string>("apply_import", { targetFile, source, hint }),
   scaffoldNewProject: (dest: string) => invoke<void>("scaffold_new_project", { dest }),
   detectPython: () => invoke<{ python: string; robot: boolean }>("detect_python"),
-  runTests: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string) =>
-    invoke<string>("run_tests", { projectRoot, suites, extraVars, logLevel, python }),
+  runTests: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string, outputDir: string) =>
+    invoke<string>("run_tests", { projectRoot, suites, extraVars, logLevel, python, outputDir }),
   keywordTemplate: (layer: string, name: string) =>
     invoke<string>("keyword_template", { layer, name }),
   indexWorkspace: (projectRoot: string) =>
@@ -34,6 +47,13 @@ export const api = {
   renamePath: (old: string, next: string) => invoke<void>("rename_path", { old, new: next }),
   movePath: (src: string, destDir: string) => invoke<string>("move_path", { src, destDir }),
   deletePath: (path: string) => invoke<void>("delete_path", { path }),
+  listPythons: (projectRoot: string) => invoke<{ path: string; version: string }[]>("list_pythons", { projectRoot }),
+  createVenv: (projectRoot: string, python: string) => invoke<string>("create_venv", { projectRoot, python }),
+  pipInstall: (python: string, packages: string[]) => invoke<string>("pip_install", { python, packages }),
+  robotVersion: (python: string) => invoke<string>("robot_version", { python }),
+  rfbrowserInit: (python: string) => invoke<string>("rfbrowser_init", { python }),
+  readProjectConfig: (projectRoot: string) => invoke<ProjectConfig>("read_project_config", { projectRoot }),
+  writeEasyrfConfig: (projectRoot: string, config: EasyrfConfig) => invoke<void>("write_easyrf_config", { projectRoot, config }),
 };
 
 // Re-export settings provider type for convenience.

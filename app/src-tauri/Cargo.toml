@@ -14,6 +14,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["process", "rt-multi-thread", "macros"] }
 quick-xml = "0.42"
+toml = "1"
 easyrf-core = { path = "../../crates/easyrf-core" }
 
 [features]
