@@ -22,4 +22,7 @@ export const api = {
     invoke<string>("keyword_template", { layer, name }),
   indexWorkspace: (projectRoot: string) =>
     invoke<{ keywords: { name: string; source: string; docType?: string }[]; variables: { name: string; source: string }[] }>("index_workspace", { projectRoot }),
+  listResults: (projectRoot: string) => invoke<string[]>("list_results", { projectRoot }),
+  resultsSummary: (outputXml: string) =>
+    invoke<{ passed: number; failed: number; skipped: number; suites: { name: string; passed: number; failed: number }[] }>("results_summary", { outputXml }),
 };

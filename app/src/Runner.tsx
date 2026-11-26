@@ -1,18 +1,44 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "./api";
 
 export default function Runner({ root }: { root: string }) {
-  const [log, setLog] = useState("runner output…");
+  const [suites, setSuites] = useState<string[]>(["Tests/Smoke.robot"]);
+  const [available, setAvailable] = useState<string[]>([]);
+  const [vars, setVars] = useState("DEVELOPMENT_ENVIRONMENT:uat");
+  const [log, setLog] = useState("Pick suites and ▶ Run.");
   const [busy, setBusy] = useState(false);
 
-  async function run() {
+  useEffect(() => {
     if (!root) return;
+    api.listTree(root).then((t: any) => {
+      const found: string[] = [];
+      const walk = (n: any) => {
+        if (!n.is_dir && n.path.endsWith(".robot") && n.path.includes("Tests")) {
+          found.push(n.path.replace(root, "").replace(/^[/\\]/, ""));
+        }
+        (n.children ?? []).forEach(walk);
+      };
+      walk(t);
+      if (found.length) {
+        setAvailable(found);
+        setSuites([found[0]]);
+      }
+    }).catch(() => {});
+  }, [root]);
+
+  function toggle(s: string) {
+    setSuites((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
+  }
+
+  async function run() {
+    if (!root || !suites.length) return;
     setBusy(true);
     try {
       const py = await api.detectPython();
-      setLog(`using ${py.python} (robot=${py.robot})\nrunning Smoke…`);
-      const out = await api.runTests(root, ["Tests/Smoke.robot"], []);
-      setLog(out.slice(-8000));
+      const extraVars = vars.split("\n").map((v) => v.trim()).filter(Boolean);
+      setLog(`using ${py.python} (robot=${py.robot})\n$ robot ${suites.join(" ")} ${extraVars.map((v) => `--variable ${v}`).join(" ")}\n…`);
+      const out = await api.runTests(root, suites, extraVars);
+      setLog(out.slice(-12000) || "(no output)");
     } catch (e: any) {
       setLog(String(e));
     } finally {
@@ -21,9 +47,20 @@ export default function Runner({ root }: { root: string }) {
   }
 
   return (
-    <div style={{ borderTop: "1px solid #ddd", padding: 6 }}>
-      <button onClick={run} disabled={!root || busy}>{busy ? "Running…" : "▶ Run Smoke"}</button>
-      <pre style={{ maxHeight: 140, overflow: "auto", fontSize: 11, background: "#111", color: "#cfc", padding: 6 }}>{log}</pre>
+    <div>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        {available.map((s) => (
+          <label key={s} style={{ display: "flex", gap: 4, alignItems: "center", fontFamily: "var(--mono)", fontSize: 12 }}>
+            <input type="checkbox" checked={suites.includes(s)} onChange={() => toggle(s)} /> {s}
+          </label>
+        ))}
+        {!available.length && <span style={{ color: "var(--muted)", fontSize: 12 }}>suites: {suites.join(", ")}</span>}
+      </div>
+      <div className="row" style={{ margin: "6px 0" }}>
+        <input value={vars} onChange={(e) => setVars(e.target.value)} placeholder="VAR:value, one per line (use newline)" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} title="Extra --variable values, newline separated" />
+        <button className="primary" onClick={run} disabled={!root || !suites.length || busy}>{busy ? "Running…" : "▶ Run"}</button>
+      </div>
+      <pre className="log">{log}</pre>
     </div>
   );
 }

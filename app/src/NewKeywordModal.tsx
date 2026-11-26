@@ -20,8 +20,8 @@ export default function NewKeywordModal({ file, content, onClose, onInserted }: 
   }
 
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.4)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div style={{ background: "#fff", padding: 16, width: 420 }}>
+    <div className="modal-back">
+      <div className="modal">
         <h3>New Keyword → {layer}</h3>
         <div style={{ fontSize: 12, color: "#666" }}>{file}</div>
         <input value={name} onChange={(e) => setName(e.target.value)} style={{ width: "100%", margin: "8px 0" }} />

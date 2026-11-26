@@ -1,0 +1,71 @@
+:root {
+  --bg: #0f1420;
+  --panel: #161d2e;
+  --panel2: #1c2440;
+  --border: #2a3352;
+  --text: #dbe2f4;
+  --muted: #8b94b3;
+  --accent: #5b8cff;
+  --green: #3ecf8e;
+  --yellow: #e5b567;
+  --red: #ef6461;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font-family: Inter, system-ui, sans-serif; font-size: 13px; }
+button, input, select, textarea { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+.topbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.brand { font-weight: 800; letter-spacing: 0.5px; }
+.brand span { color: var(--accent); }
+.pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
+.pill.ok { color: var(--green); border-color: var(--green); }
+.pill.bad { color: var(--red); border-color: var(--red); }
+
+.workbench { display: flex; height: calc(100% - 45px); }
+.explorer { width: 280px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+.explorer .tools { padding: 8px; display: flex; gap: 4px; flex-wrap: wrap; }
+.tree { overflow: auto; padding: 4px 8px 16px; flex: 1; }
+.tnode { cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 1px 4px; border-radius: 4px; font-family: var(--mono); font-size: 12px; }
+.tnode:hover { background: var(--panel2); }
+.tnode.file.active { background: var(--panel2); border-left: 2px solid var(--accent); }
+.badge { display: inline-block; font-size: 9px; padding: 0 5px; border-radius: 4px; margin-left: 6px; vertical-align: middle; border: 1px solid var(--border); color: var(--muted); }
+.badge.gen { color: var(--accent); border-color: var(--accent); }
+.badge.page { color: var(--green); border-color: var(--green); }
+.badge.mod { color: var(--yellow); border-color: var(--yellow); }
+.badge.call { color: #b388ff; border-color: #b388ff; }
+.badge.act { color: #ff8fb3; border-color: #ff8fb3; }
+
+.center { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.tabs { display: flex; gap: 2px; background: var(--panel); border-bottom: 1px solid var(--border); padding: 4px 8px 0; overflow-x: auto; }
+.tab { padding: 5px 10px; border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; cursor: pointer; font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.tab.active { background: var(--bg); color: var(--text); border-color: var(--border); }
+.diagbar { display: flex; gap: 12px; align-items: center; padding: 3px 12px; font-size: 11px; background: var(--panel); border-bottom: 1px solid var(--border); color: var(--muted); }
+.diagbar .warn { color: var(--yellow); }
+.diagbar .ok { color: var(--green); }
+.editorwrap { flex: 1; min-height: 0; }
+.bottom { height: 230px; border-top: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; }
+.bottomtabs { display: flex; gap: 4px; padding: 6px 8px 0; }
+.bottomtabs button.active { border-color: var(--accent); color: var(--text); }
+.bottombody { flex: 1; overflow: auto; padding: 8px 12px; }
+.log { font-family: var(--mono); font-size: 11px; background: #0a0e18; border: 1px solid var(--border); border-radius: 6px; padding: 8px; white-space: pre-wrap; max-height: 150px; overflow: auto; }
+
+.side { width: 340px; background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.sidetabs { display: flex; gap: 4px; padding: 8px 8px 0; }
+.sidetabs button.active { border-color: var(--accent); color: var(--text); }
+.sidebody { flex: 1; overflow: auto; padding: 8px; }
+.kwrow { cursor: grab; padding: 4px 6px; border-bottom: 1px solid var(--border); border-radius: 4px; }
+.kwrow:hover { background: var(--panel2); }
+.kwrow .src { font-size: 10px; color: var(--muted); font-family: var(--mono); }
+.cards { display: flex; gap: 8px; margin: 8px 0; }
+.card { flex: 1; background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 8px; text-align: center; }
+.card b { font-size: 20px; display: block; }
+.modal-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.modal { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; width: 480px; max-width: 90vw; }
+.modal input, .modal select { width: 100%; margin: 6px 0; }
+.row { display: flex; gap: 6px; align-items: center; }

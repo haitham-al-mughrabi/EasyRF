@@ -207,8 +207,7 @@ struct VarEntry {
     source: String,
 }
 
-fn collect_index_files(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usize) {
-    if out.len() >= cap {
+fn collect_index_files(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usize) {    if out.len() >= cap {
         return;
     }
     let rd = match std::fs::read_dir(dir) {
@@ -314,13 +313,130 @@ async fn run_tests(project_root: String, suites: Vec<String>, extra_vars: Vec<St
     Ok(s)
 }
 
+#[derive(Serialize)]
+struct ResultsSummary {
+    passed: u32,
+    failed: u32,
+    skipped: u32,
+    suites: Vec<SuiteStat>,
+}
+
+#[derive(Serialize)]
+struct SuiteStat {
+    name: String,
+    passed: u32,
+    failed: u32,
+}
+
+#[tauri::command]
+fn list_results(project_root: String) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for sub in ["Results/Reports", "Results"] {
+        let d = PathBuf::from(&project_root).join(sub);
+        let rd = match std::fs::read_dir(&d) {
+            Ok(r) => r,
+            Err(_) => continue,
+        };
+        for e in rd.filter_map(|e| e.ok()) {
+            let p = e.path();
+            if p.is_file() {
+                if let Some(n) = p.file_name().and_then(|s| s.to_str()) {
+                    if n.ends_with(".xml") || n.ends_with(".html") {
+                        out.push(p.to_string_lossy().to_string());
+                    }
+                }
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+#[tauri::command]
+fn results_summary(output_xml: String) -> Result<ResultsSummary, String> {
+    use quick_xml::events::Event;
+    use quick_xml::reader::Reader;
+    let mut reader = Reader::from_file(&output_xml).map_err(|e| e.to_string())?;
+    reader.config_mut().trim_text(true);
+    let mut buf = Vec::new();
+    let mut passed = 0u32;
+    let mut failed = 0u32;
+    let mut skipped = 0u32;
+    let mut suites = Vec::new();
+    let mut stack: Vec<(String, u32, u32)> = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Empty(ref e)) | Ok(Event::Start(ref e)) => {
+                match e.name().as_ref() {
+                    "stat" => {
+                        let mut p = 0u32;
+                        let mut f = 0u32;
+                        let mut s = 0u32;
+                        for a in e.attributes().filter_map(|a| a.ok()) {
+                            let k = a.key.as_ref().to_string();
+                            let v = a.value.to_string();
+                            match k.as_str() {
+                                "pass" => p = v.parse().unwrap_or(0),
+                                "fail" => f = v.parse().unwrap_or(0),
+                                "skip" => s = v.parse().unwrap_or(0),
+                                _ => {}
+                            }
+                        }
+                        passed += p;
+                        failed += f;
+                        skipped += s;
+                    }
+                    "suite" => {
+                        let mut name = String::new();
+                        for a in e.attributes().filter_map(|a| a.ok()) {
+                            if a.key.as_ref() == "name" {
+                                name = a.value.to_string();
+                            }
+                        }
+                        stack.push((name, 0, 0));
+                    }
+                    "status" => {
+                        let mut status = String::new();
+                        for a in e.attributes().filter_map(|a| a.ok()) {
+                            if a.key.as_ref() == "status" {
+                                status = a.value.to_string();
+                            }
+                        }
+                        if let Some(top) = stack.last_mut() {
+                            if status == "PASS" {
+                                top.1 += 1;
+                            } else if status == "FAIL" {
+                                top.2 += 1;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Ok(Event::End(ref e)) if e.name().as_ref() == "suite" => {
+                if let Some((name, p, f)) = stack.pop() {
+                    if !name.is_empty() {
+                        suites.push(SuiteStat { name, passed: p, failed: f });
+                    }
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(e.to_string()),
+            _ => {}
+        }
+        buf.clear();
+    }
+    Ok(ResultsSummary { passed, failed, skipped, suites })
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .invoke_handler(tauri::generate_handler![
             list_tree, read_file, write_file, parse_file, validate_layer,
             resolve_import, apply_import, scaffold_new_project,
-            keyword_template, detect_python, run_tests, index_workspace
+            keyword_template, detect_python, run_tests, index_workspace,
+            list_results, results_summary
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");

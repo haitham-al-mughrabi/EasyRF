@@ -758,6 +758,7 @@ name = "easyrf-app"
 version = "0.1.0"
 dependencies = [
  "easyrf-core",
+ "quick-xml",
  "serde",
  "serde_json",
  "tauri",
