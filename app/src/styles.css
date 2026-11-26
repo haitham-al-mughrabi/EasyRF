@@ -101,3 +101,6 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 .status-item.ok { color: var(--green); }
 .status-item.warn { color: var(--yellow); }
 .status-item.bad { color: var(--red); }
+.builder-grid { display: grid; grid-template-columns: 1fr 320px; gap: 12px; }
+.builder-browser { border-left: 1px solid var(--border); padding-left: 12px; min-width: 0; }
+@media (max-width: 900px) { .builder-grid { grid-template-columns: 1fr; } .builder-browser { border-left: none; padding-left: 0; } }

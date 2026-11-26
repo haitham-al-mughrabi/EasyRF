@@ -3,7 +3,7 @@ import type { AiProvider } from "./settings";
 
 export type TreeNode = { path: string; name: string; is_dir: boolean; children?: TreeNode[] };
 export type ImportKind = "Resource" | "Library" | "Variables";
-export type KwDef = { name: string; source: string; docType?: string; line: number };
+export type KwDef = { name: string; source: string; docType?: string; line: number; args: string[] };
 export type VarDef = { name: string; source: string; line: number };
 
 export type VarSet = { name: string; vars: string[] };
@@ -23,7 +23,7 @@ export const api = {
   listTree: (root: string) => invoke<TreeNode>("list_tree", { root }),
   readFile: (path: string) => invoke<string>("read_file", { path }),
   writeFile: (path: string, content: string) => invoke<void>("write_file", { path, content }),
-  parseFile: (path: string) => invoke<{ keywords: { name: string; docType?: string; line: number }[]; imports: { kind: ImportKind; path: string }[] }>("parse_file", { path }),
+  parseFile: (path: string) => invoke<{ keywords: { name: string; docType?: string; line: number; args: string[] }[]; imports: { kind: ImportKind; path: string }[] }>("parse_file", { path }),
   validateLayer: (file: string) => invoke<string[]>("validate_layer", { file }),
   resolveImport: (source: string, hint?: string) =>
     invoke<{ kind: ImportKind; statement: string }>("resolve_import", { source, hint }),
@@ -55,6 +55,15 @@ export const api = {
   readProjectConfig: (projectRoot: string) => invoke<ProjectConfig>("read_project_config", { projectRoot }),
   writeEasyrfConfig: (projectRoot: string, config: EasyrfConfig) => invoke<void>("write_easyrf_config", { projectRoot, config }),
   runShell: (projectRoot: string, command: string) => invoke<{ code: number; output: string }>("run_shell", { projectRoot, command }),
+  keywordBlock: (layer: string, name: string, doc: string, args: string, steps: { keyword: string; args: string }[], returns: string) =>
+    invoke<string>("keyword_block", { layer, name, doc, args, steps, returns }),
+  getKeywordBlock: (path: string, name: string) => invoke<string | null>("get_keyword_block", { path, name }),
+  upsertKeywordInFile: (path: string, target: string | null, block: string) =>
+    invoke<void>("upsert_keyword_in_file", { path, target, block }),
+  importsForBody: (projectRoot: string, targetFile: string, body: string) =>
+    invoke<string[]>("imports_for_body", { projectRoot, targetFile, body }),
+  applyImportStatements: (targetFile: string, statements: string[]) =>
+    invoke<string[]>("apply_import_statements", { targetFile, statements }),
 };
 
 // Re-export settings provider type for convenience.

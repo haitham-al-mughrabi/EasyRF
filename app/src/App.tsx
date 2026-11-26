@@ -12,7 +12,7 @@ import Terminal from "./Terminal";
 import StatusBar from "./StatusBar";
 import Welcome from "./Welcome";
 import CommandPalette, { type PaletteCommand } from "./CommandPalette";
-import NewKeywordModal from "./NewKeywordModal";
+import KeywordBuilder from "./KeywordBuilder";
 import ProjectWizard from "./ProjectWizard";
 import ProjectSetupModal from "./ProjectSetupModal";
 import AiPanel from "./AiPanel";
@@ -34,11 +34,12 @@ export default function App() {
   const [outline, setOutline] = useState<{ name: string; docType?: string; line: number }[]>([]);
   const [bottom, setBottom] = useState<"run" | "results" | "search" | "terminal" | "problems">("run");
   const [side, setSide] = useState<"kw" | "ai">("kw");
-  const [showNew, setShowNew] = useState(false);
   const [showWizard, setShowWizard] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showEnv, setShowEnv] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [builderFile, setBuilderFile] = useState("");
   const [recents, setRecents] = useState<RecentProject[]>(loadRecents);
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
   const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(null);
@@ -66,7 +67,7 @@ export default function App() {
     }
   }, [content]);
   const [index, setIndex] = useState<{
-    keywords: { name: string; source: string; docType?: string; line: number }[];
+    keywords: { name: string; source: string; docType?: string; line: number; args: string[] }[];
     variables: { name: string; source: string; line: number }[];
   } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -160,7 +161,15 @@ export default function App() {
   }
 
   function newKeywordHere(f: string) {
-    openFile(f).then(() => setShowNew(true));
+    openFile(f).then(() => {
+      setBuilderFile(f);
+      setShowBuilder(true);
+    });
+  }
+
+  function openBuilder(f?: string) {
+    setBuilderFile(f ?? file);
+    setShowBuilder(true);
   }
 
   async function refreshTree() {
@@ -256,7 +265,7 @@ export default function App() {
       const n = prompt("File name:");
       if (n && root) { await api.createFile(`${root}/${n}`); await refreshTree(); }
     } },
-    { id: "new-kw", title: "New keyword in current file…", run: () => file && setShowNew(true) },
+    { id: "new-kw", title: "Keyword Builder…", hint: "name, doc, args, returns", run: () => file && openBuilder() },
     { id: "run", title: "Run tests", hint: "suites", run: () => setBottom("run") },
     { id: "results", title: "Show results", run: () => setBottom("results") },
     { id: "search", title: "Search in files", run: () => setBottom("search") },
@@ -331,7 +340,7 @@ export default function App() {
         <button onClick={browseOpen}>Open</button>
         <button onClick={() => setShowWizard(true)}>New</button>
         <button onClick={save} disabled={!file || !dirty}>{dirty ? "● Save" : "Save"}</button>
-        <button onClick={() => setShowNew(true)} disabled={!file}>+ Keyword</button>
+        <button onClick={() => openBuilder()} disabled={!file} title="Keyword Builder: name, doc, args, steps, returns">+ Keyword</button>
         <button onClick={() => setShowEnv(true)} disabled={!root} title="Python, variables, env, Robot config">🧪 Env</button>
         <button onClick={() => setShowSettings(true)} title="Settings">⚙</button>
         <button onClick={() => setShowPalette(true)} title="Command palette (⌘K)">⌘K</button>
@@ -436,7 +445,11 @@ export default function App() {
         <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws}
           onOpenFile={openFile} onGoto={openAt} onClose={() => setShowPalette(false)} />
       )}
-      {showNew && <NewKeywordModal file={file} content={content} onClose={() => setShowNew(false)} onInserted={openFile} />}
+      {showBuilder && (
+        <KeywordBuilder root={root} file={builderFile || file} index={index} onReloadIndex={() => refreshIndex()}
+          onClose={() => setShowBuilder(false)}
+          onSaved={(f) => { refreshTree(); openFile(f); setShowBuilder(false); }} />
+      )}
       {showWizard && <ProjectWizard onClose={() => setShowWizard(false)} onCreated={openRoot} />}
       {showEnv && projectConfig && (
         <ProjectSetupModal root={root} config={projectConfig}

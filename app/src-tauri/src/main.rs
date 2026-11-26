@@ -66,6 +66,7 @@ struct ParsedKw {
     #[serde(rename = "docType")]
     doc_type: Option<String>,
     line: usize,
+    args: Vec<String>,
 }
 #[derive(Serialize)]
 struct ParsedImport {
@@ -77,7 +78,7 @@ struct ParsedImport {
 fn parse_file(path: String) -> Result<ParsedFile, String> {
     let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
     Ok(ParsedFile {
-        keywords: parser::parse_keywords(&content).into_iter().map(|k| ParsedKw { name: k.name, doc_type: k.doc_type, line: k.line }).collect(),
+        keywords: parser::parse_keywords(&content).into_iter().map(|k| ParsedKw { name: k.name, doc_type: k.doc_type, line: k.line, args: k.args }).collect(),
         imports: parser::parse_imports(&content).into_iter().map(|i| ParsedImport {
             kind: match i.kind { parser::ImportKind::Resource => "Resource".into(), parser::ImportKind::Library => "Library".into(), parser::ImportKind::Variables => "Variables".into() },
             path: i.path,
@@ -274,21 +275,176 @@ fn scaffold_new_project(dest: String) -> Result<(), String> {
     copy_dir_all(&template, &PathBuf::from(&dest)).map_err(|e| e.to_string())
 }
 
+fn layer_type_tag(layer: &str) -> &'static str {
+    let l = layer.to_lowercase();
+    if l.contains("generic") || l.contains("pages") {
+        "Single-Action-Keyword"
+    } else if l.contains("modules") {
+        "Module-Keyword"
+    } else if l.contains("calls") {
+        "Single-Action Keyword"
+    } else if l.contains("db") && l.contains("command") {
+        "Single-Action Keyword"
+    } else if l.contains("db") {
+        "DB-Action Keyword"
+    } else if l.contains("test") {
+        "Test"
+    } else {
+        "API-Action Keyword"
+    }
+}
+
 #[tauri::command]
 fn keyword_template(layer: String, name: String) -> Result<String, String> {
     let l = layer.to_lowercase();
-    let (rtype, body) = if l.contains("generic") {
-        ("Single-Action-Keyword", "    Generic Click Element\n    ...    element_locator=${LOCATOR}")
+    let body = if l.contains("generic") {
+        "    Generic Click Element\n    ...    element_locator=${LOCATOR}"
     } else if l.contains("pages") {
-        ("Single-Action-Keyword", "    Generic Click Element\n    ...    element_locator=${LOCATOR}")
+        "    Generic Click Element\n    ...    element_locator=${LOCATOR}"
     } else if l.contains("modules") {
-        ("Module-Keyword", "    # compose Page keywords here")
+        "    # compose Page keywords here"
     } else if l.contains("calls") {
-        ("Single-Action Keyword", "    Send API Request    alias=${ALIAS}\n    ...    method=GET\n    ...    endpoint=${ENDPOINT}")
+        "    Send API Request    alias=${ALIAS}\n    ...    method=GET\n    ...    endpoint=${ENDPOINT}"
     } else {
-        ("API-Action Keyword", "    # compose Calls keywords here")
+        "    # compose Calls keywords here"
     };
+    let rtype = layer_type_tag(&layer);
     Ok(format!("{name}\n    [Documentation]    Name: {name}\n    ...    Type: [{rtype}]\n    [Arguments]    ${{args}}\n{body}\n"))
+}
+
+#[derive(serde::Deserialize)]
+struct BuilderStep {
+    keyword: String,
+    args: String,
+}
+
+/// Build a complete keyword block from structured builder input.
+#[tauri::command]
+fn keyword_block(
+    layer: String,
+    name: String,
+    doc: String,
+    args: String,
+    steps: Vec<BuilderStep>,
+    returns: String,
+) -> Result<String, String> {
+    if name.trim().is_empty() {
+        return Err("keyword name is empty".into());
+    }
+    let rtype = layer_type_tag(&layer);
+    let doc_line = if doc.trim().is_empty() {
+        format!("    [Documentation]    Name: {name}\n    ...    Type: [{rtype}]")
+    } else {
+        // Extra doc lines become `...` continuations so the block stays valid.
+        let mut d = doc.trim().split('\n');
+        let first = d.next().unwrap_or("").trim();
+        let mut s = format!("    [Documentation]    {first}");
+        for rest in d {
+            s.push_str(&format!("\n    ...    {}", rest.trim()));
+        }
+        s
+    };
+    let mut out = format!("{name}\n{doc_line}\n");
+    if !args.trim().is_empty() {
+        out.push_str(&format!("    [Arguments]    {}\n", args.trim()));
+    }
+    if steps.is_empty() {
+        out.push_str("    No Operation\n");
+    } else {
+        for s in steps {
+            if s.keyword.trim().is_empty() {
+                continue;
+            }
+            if s.args.trim().is_empty() {
+                out.push_str(&format!("    {}\n", s.keyword.trim()));
+            } else {
+                out.push_str(&format!("    {}    {}\n", s.keyword.trim(), s.args.trim()));
+            }
+        }
+    }
+    if !returns.trim().is_empty() {
+        out.push_str(&format!("    RETURN    {}\n", returns.trim()));
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+fn get_keyword_block(path: String, name: String) -> Result<Option<String>, String> {
+    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    Ok(parser::get_keyword_block(&content, &name))
+}
+
+#[tauri::command]
+fn upsert_keyword_in_file(path: String, target: Option<String>, block: String) -> Result<(), String> {
+    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    let next = parser::upsert_keyword(&content, target.as_deref(), &block);
+    if let Some(parent) = PathBuf::from(&path).parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let normalized = next.replace("\r\n", "\n");
+    std::fs::write(&path, normalized).map_err(|e| e.to_string())
+}
+
+fn to_root_rel(root: &Path, abs_or_rel: &str) -> String {
+    let s = abs_or_rel.replace('\\', "/");
+    let r = root.to_string_lossy().replace('\\', "/");
+    let rt = r.trim_end_matches('/');
+    if let Some(stripped) = s.strip_prefix(&format!("{rt}/")) {
+        return stripped.to_string();
+    }
+    s.trim_start_matches("./").to_string()
+}
+
+/// All root-relative import statements needed by `body`: one per distinct
+/// source file providing a used keyword or variable. The target file itself
+/// is excluded.
+#[tauri::command]
+fn imports_for_body(project_root: String, target_file: String, body: String) -> Result<Vec<String>, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let target_rel = to_root_rel(&root, &target_file);
+    let idx = build_workspace_index(&root);
+    let known_kw: Vec<String> = idx.keywords.iter().map(|k| k.name.clone()).collect();
+    let used_kw = parser::find_used_keywords(&body, &known_kw);
+    let tokens = parser::extract_var_tokens(&body);
+    let mut sources: Vec<String> = Vec::new();
+    for k in used_kw {
+        if let Some(e) = idx.keywords.iter().find(|x| x.name == *k) {
+            if e.source != target_rel && !sources.contains(&e.source) {
+                sources.push(e.source.clone());
+            }
+        }
+    }
+    for t in tokens {
+        for v in idx.variables.iter().filter(|x| x.name == t) {
+            if v.source != target_rel && !sources.contains(&v.source) {
+                sources.push(v.source.clone());
+            }
+        }
+    }
+    let mut stmts: Vec<String> = sources
+        .iter()
+        .map(|s| {
+            let kind = imports::import_kind_for_source(s, None);
+            imports::import_statement(&kind, s)
+        })
+        .collect();
+    stmts.sort();
+    stmts.dedup();
+    Ok(stmts)
+}
+
+#[tauri::command]
+fn apply_import_statements(target_file: String, statements: Vec<String>) -> Result<Vec<String>, String> {
+    let content = std::fs::read_to_string(&target_file).map_err(|e| e.to_string())?;
+    let mut next = content;
+    for s in &statements {
+        next = imports::ensure_import(&next, s);
+    }
+    std::fs::write(&target_file, next).map_err(|e| e.to_string())?;
+    Ok(statements)
 }
 
 #[derive(Serialize)]
@@ -304,6 +460,7 @@ struct KwEntry {
     #[serde(rename = "docType")]
     doc_type: Option<String>,
     line: usize,
+    args: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -350,18 +507,13 @@ fn collect_index_files(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usi
     }
 }
 
-#[tauri::command]
-fn index_workspace(project_root: String) -> Result<WorkspaceIndex, String> {
-    let root = PathBuf::from(&project_root);
-    if !root.is_dir() {
-        return Err(format!("not a directory: {project_root}"));
-    }
+fn build_workspace_index(root: &Path) -> WorkspaceIndex {
     let mut files = Vec::new();
-    collect_index_files(&root, &root, &mut files, 2000);
+    collect_index_files(root, root, &mut files, 2000);
     let mut keywords = Vec::new();
     let mut variables = Vec::new();
     for f in files {
-        let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+        let rel = f.strip_prefix(root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
         let content = match std::fs::read_to_string(&f) {
             Ok(c) => c,
             Err(_) => continue,
@@ -369,7 +521,7 @@ fn index_workspace(project_root: String) -> Result<WorkspaceIndex, String> {
         let ext = f.extension().and_then(|s| s.to_str()).unwrap_or("");
         if ext == "resource" || ext == "robot" {
             for k in parser::parse_keywords(&content) {
-                keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: k.doc_type, line: k.line });
+                keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: k.doc_type, line: k.line, args: k.args });
             }
             for v in parser::parse_variables(&content) {
                 variables.push(VarEntry { name: v.name, source: rel.clone(), line: v.line });
@@ -380,13 +532,22 @@ fn index_workspace(project_root: String) -> Result<WorkspaceIndex, String> {
                 variables.push(VarEntry { name: format!("${{{}}}", v.name), source: rel.clone(), line: v.line });
             }
             for k in syms.keywords {
-                keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: Some("Library-Keyword".into()), line: k.line });
+                keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: Some("Library-Keyword".into()), line: k.line, args: Vec::new() });
             }
         }
     }
     keywords.sort_by(|a, b| a.name.cmp(&b.name));
     variables.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(WorkspaceIndex { keywords, variables })
+    WorkspaceIndex { keywords, variables }
+}
+
+#[tauri::command]
+fn index_workspace(project_root: String) -> Result<WorkspaceIndex, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    Ok(build_workspace_index(&root))
 }
 
 #[tauri::command]
@@ -956,7 +1117,9 @@ fn main() {
             list_results, results_summary, search_text,
             create_dir, create_file, rename_path, move_path, delete_path,
             list_pythons, create_venv, pip_install, robot_version, rfbrowser_init,
-            read_project_config, write_easyrf_config, run_shell
+            read_project_config, write_easyrf_config, run_shell,
+            keyword_block, get_keyword_block, upsert_keyword_in_file,
+            imports_for_body, apply_import_statements
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
@@ -1011,5 +1174,35 @@ mod tests {
         assert!(r.output.contains("hello-easyrf"));
         let err = run_shell(".".to_string(), "   ".to_string()).await;
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn imports_for_body_finds_all_needed_imports() {
+        let dir = std::env::temp_dir().join(format!("easyrf-imports-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.resource"),
+            "*** Keywords ***\nHelper Kw\n    Log    hi\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("vars.py"), "LOGIN_DIV = \"//div\"\n").unwrap();
+        std::fs::write(
+            dir.join("b.resource"),
+            "*** Settings ***\n\n*** Keywords ***\nMain Kw\n    No Operation\n",
+        )
+        .unwrap();
+        let body = "Main Kw\n    Helper Kw\n    ...    element_locator=${LOGIN_DIV}\n";
+        let stmts = imports_for_body(
+            dir.to_string_lossy().to_string(),
+            dir.join("b.resource").to_string_lossy().to_string(),
+            body.to_string(),
+        )
+        .unwrap();
+        // a.resource keywords -> Resource, vars.py data -> Variables. b.resource itself excluded.
+        assert!(stmts.iter().any(|s| s == "Resource    a.resource"), "got: {stmts:?}");
+        assert!(stmts.iter().any(|s| s == "Variables   vars.py"), "got: {stmts:?}");
+        assert!(!stmts.iter().any(|s| s.contains("b.resource")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

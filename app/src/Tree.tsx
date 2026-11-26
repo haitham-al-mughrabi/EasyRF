@@ -12,8 +12,7 @@ function badge(path: string): { label: string; cls: string } | null {
   return null;
 }
 
-function suggestTemplate(dir: string): { template: string; ext: string } {
-  const p = dir.replace(/\\/g, "/");
+export function suggestTemplate(dir: string): { template: string; ext: string } {  const p = dir.replace(/\\/g, "/");
   if (p.includes("UI/Pages")) return { template: "page", ext: ".resource" };
   if (p.includes("UI/Modules")) return { template: "module", ext: ".resource" };
   if (p.includes("API/Calls")) return { template: "calls", ext: ".resource" };
