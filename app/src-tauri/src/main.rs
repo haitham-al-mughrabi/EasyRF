@@ -1,0 +1,236 @@
+use easyrf_core::{imports, layers, parser};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Serialize, Deserialize)]
+struct TreeNode {
+    path: String,
+    name: String,
+    is_dir: bool,
+    children: Option<Vec<TreeNode>>,
+}
+
+fn build_tree(path: &Path, depth: usize) -> TreeNode {
+    let name = path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string_lossy().to_string());
+    let is_dir = path.is_dir();
+    let children = if is_dir && depth < 6 {
+        let mut v = Vec::new();
+        if let Ok(rd) = std::fs::read_dir(path) {
+            let mut entries: Vec<_> = rd.filter_map(|e| e.ok()).collect();
+            entries.sort_by_key(|e| e.file_name());
+            for e in entries {
+                let p = e.path();
+                if let Some(n) = p.file_name().and_then(|s| s.to_str()) {
+                    if n == "__pycache__" || n == ".git" || n == "node_modules" || n == "target" || n == ".DS_Store" {
+                        continue;
+                    }
+                }
+                v.push(build_tree(&p, depth + 1));
+            }
+        }
+        Some(v)
+    } else {
+        None
+    };
+    TreeNode { path: path.to_string_lossy().to_string(), name, is_dir, children }
+}
+
+#[tauri::command]
+fn list_tree(root: String) -> Result<TreeNode, String> {
+    let p = PathBuf::from(&root);
+    if !p.exists() {
+        return Err(format!("not found: {root}"));
+    }
+    Ok(build_tree(&p, 0))
+}
+
+#[tauri::command]
+fn read_file(path: String) -> Result<String, String> {
+    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn write_file(path: String, content: String) -> Result<(), String> {
+    let normalized = content.replace("\r\n", "\n");
+    std::fs::write(&path, normalized).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct ParsedFile {
+    keywords: Vec<ParsedKw>,
+    imports: Vec<ParsedImport>,
+}
+#[derive(Serialize)]
+struct ParsedKw {
+    name: String,
+    #[serde(rename = "docType")]
+    doc_type: Option<String>,
+}
+#[derive(Serialize)]
+struct ParsedImport {
+    kind: String,
+    path: String,
+}
+
+#[tauri::command]
+fn parse_file(path: String) -> Result<ParsedFile, String> {
+    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    Ok(ParsedFile {
+        keywords: parser::parse_keywords(&content).into_iter().map(|k| ParsedKw { name: k.name, doc_type: k.doc_type }).collect(),
+        imports: parser::parse_imports(&content).into_iter().map(|i| ParsedImport {
+            kind: match i.kind { parser::ImportKind::Resource => "Resource".into(), parser::ImportKind::Library => "Library".into(), parser::ImportKind::Variables => "Variables".into() },
+            path: i.path,
+        }).collect(),
+    })
+}
+
+#[tauri::command]
+fn validate_layer(file: String) -> Result<Vec<String>, String> {
+    let content = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let mut diags = Vec::new();
+    for imp in parser::parse_imports(&content) {
+        if let Some(err) = layers::validate_import(&file, &imp.path) {
+            diags.push(format!("{} -> {}", imp.path, err));
+        }
+    }
+    Ok(diags)
+}
+
+#[tauri::command]
+fn resolve_import(source: String, hint: Option<String>) -> Result<serde_json::Value, String> {
+    // source may be absolute; rebase to root-rel using project-root heuristic:
+    // find ancestor containing robot.toml, else keep as-is.
+    let p = PathBuf::from(&source);
+    let root = find_project_root(&p).unwrap_or_else(|| PathBuf::from("."));
+    let rel = imports::to_root_import(&root.to_string_lossy(), &source.replace('\\', "/"));
+    let kind = imports::import_kind_for_source(&rel, hint.as_deref());
+    let kind_s = match kind { parser::ImportKind::Resource => "Resource", parser::ImportKind::Library => "Library", parser::ImportKind::Variables => "Variables" };
+    let stmt = imports::import_statement(&kind, &rel);
+    Ok(serde_json::json!({ "kind": kind_s, "statement": stmt }))
+}
+
+#[tauri::command]
+fn apply_import(target_file: String, source: String, hint: Option<String>) -> Result<String, String> {
+    let v = resolve_import(source, hint)?;
+    let stmt = v["statement"].as_str().unwrap_or("").to_string();
+    let content = std::fs::read_to_string(&target_file).map_err(|e| e.to_string())?;
+    let next = imports::ensure_import(&content, &stmt);
+    std::fs::write(&target_file, &next).map_err(|e| e.to_string())?;
+    Ok(stmt)
+}
+
+fn find_project_root(p: &Path) -> Option<PathBuf> {
+    let mut cur = if p.is_file() { p.parent()?.to_path_buf() } else { p.to_path_buf() };
+    loop {
+        if cur.join("robot.toml").exists() || cur.join("easyrf.toml").exists() {
+            return Some(cur);
+        }
+        if !cur.pop() {
+            return None;
+        }
+    }
+}
+
+fn copy_dir_all(src: &Path, dst: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for e in std::fs::read_dir(src)? {
+        let e = e?;
+        let name = e.file_name();
+        if name == "__pycache__" || name == "target" || name == ".git" || name == ".DS_Store" {
+            continue;
+        }
+        let s = e.path();
+        let d = dst.join(name);
+        if s.is_dir() {
+            copy_dir_all(&s, &d)?;
+        } else {
+            std::fs::copy(&s, &d)?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn scaffold_new_project(dest: String) -> Result<(), String> {
+    let exe_template = std::env::current_exe()
+        .ok()
+        .and_then(|e| find_project_root(&e))
+        .map(|r| r.join("templates/new_project"));
+    // Dev fallback: relative to CARGO_MANIFEST_DIR at compile time.
+    let template = exe_template.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../templates/new_project"));
+    if !template.exists() {
+        return Err(format!("template not found at {}", template.display()));
+    }
+    copy_dir_all(&template, &PathBuf::from(&dest)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn keyword_template(layer: String, name: String) -> Result<String, String> {
+    let l = layer.to_lowercase();
+    let (rtype, body) = if l.contains("generic") {
+        ("Single-Action-Keyword", "    Generic Click Element\n    ...    element_locator=${LOCATOR}")
+    } else if l.contains("pages") {
+        ("Single-Action-Keyword", "    Generic Click Element\n    ...    element_locator=${LOCATOR}")
+    } else if l.contains("modules") {
+        ("Module-Keyword", "    # compose Page keywords here")
+    } else if l.contains("calls") {
+        ("Single-Action Keyword", "    Send API Request    alias=${ALIAS}\n    ...    method=GET\n    ...    endpoint=${ENDPOINT}")
+    } else {
+        ("API-Action Keyword", "    # compose Calls keywords here")
+    };
+    Ok(format!("{name}\n    [Documentation]    Name: {name}\n    ...    Type: [{rtype}]\n    [Arguments]    ${{args}}\n{body}\n"))
+}
+
+#[derive(Serialize)]
+struct PythonInfo {
+    python: String,
+    robot: bool,
+}
+
+#[tauri::command]
+async fn detect_python() -> Result<PythonInfo, String> {
+    for cand in ["python3", "python", "py"] {
+        let probe = tokio::process::Command::new(cand).arg("--version").output().await;
+        if probe.is_ok() {
+            let robot = tokio::process::Command::new(cand).args(["-c", "import robot"]).output().await.map(|o| o.status.success()).unwrap_or(false);
+            return Ok(PythonInfo { python: cand.to_string(), robot });
+        }
+    }
+    Err("no python found".into())
+}
+
+#[tauri::command]
+async fn run_tests(project_root: String, suites: Vec<String>, extra_vars: Vec<String>) -> Result<String, String> {
+    let (python, _) = {
+        let info = detect_python().await?;
+        (info.python, info.robot)
+    };
+    let mut cmd = tokio::process::Command::new(python);
+    cmd.current_dir(&project_root)
+        .arg("-m").arg("robot")
+        .arg("--pythonpath").arg(".")
+        .arg("--outputdir").arg("Results/Reports");
+    for s in &suites {
+        cmd.arg(s);
+    }
+    for v in &extra_vars {
+        cmd.arg("--variable").arg(v);
+    }
+    let out = cmd.output().await.map_err(|e| e.to_string())?;
+    let mut s = String::new();
+    s.push_str(&String::from_utf8_lossy(&out.stdout));
+    s.push_str(&String::from_utf8_lossy(&out.stderr));
+    Ok(s)
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .invoke_handler(tauri::generate_handler![
+            list_tree, read_file, write_file, parse_file, validate_layer,
+            resolve_import, apply_import, scaffold_new_project,
+            keyword_template, detect_python, run_tests
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running EasyRF");
+}
