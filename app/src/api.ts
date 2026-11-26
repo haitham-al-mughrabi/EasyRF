@@ -75,6 +75,13 @@ export const api = {
     invoke<string[]>("imports_for_body", { projectRoot, targetFile, body }),
   applyImportStatements: (targetFile: string, statements: string[]) =>
     invoke<string[]>("apply_import_statements", { targetFile, statements }),
+  testBlock: (layer: string, name: string, doc: string, tags: string[], timeout: string, setup: string, steps: { keyword: string; args: string }[], teardown: string) =>
+    invoke<string>("test_block", { layer, name, doc, tags, timeout, setup, steps, teardown }),
+  getTestBlock: (path: string, name: string) => invoke<string | null>("get_test_block", { path, name }),
+  upsertTestInFile: (path: string, target: string | null, block: string) =>
+    invoke<void>("upsert_test_in_file", { path, target, block }),
+  listTests: (path: string) => invoke<{ name: string; line: number }[]>("list_tests", { path }),
+  stopRun: () => invoke<string>("stop_run"),
 };
 
 // Re-export settings provider type for convenience.

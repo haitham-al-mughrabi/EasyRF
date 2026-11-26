@@ -46,6 +46,7 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
             <span><kbd>⌘K</kbd> commands</span>
             <span><kbd>⌘S</kbd> save</span>
             <span><kbd>drag</kbd> keywords → editor</span>
+            <span><kbd>ctrl/cmd+click</kbd> jump to definition</span>
           </div>
         </div>
 

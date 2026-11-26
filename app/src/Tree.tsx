@@ -36,6 +36,7 @@ export default function Tree({
   onCopy,
   onDuplicate,
   onNewKeyword,
+  onNewTest,
 }: {
   root: string;
   tree: TreeNode;
@@ -46,6 +47,7 @@ export default function Tree({
   onCopy: (text: string) => void;
   onDuplicate: (path: string) => void;
   onNewKeyword: (file: string) => void;
+  onNewTest: (file: string) => void;
 }) {
   const [filter, setFilter] = useState("");
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -302,6 +304,11 @@ export default function Tree({
           {!menu.isDir && menu.path.endsWith(".resource") && (
             <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onNewKeyword(menu.path); setMenu(null); }}>
               🧩 Keyword here…
+            </button>
+          )}
+          {!menu.isDir && menu.path.endsWith(".robot") && (
+            <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onNewTest(menu.path); setMenu(null); }}>
+              🧪 Test here…
             </button>
           )}
           <button style={{ width: "100%", textAlign: "left", color: "var(--red)" }} onClick={() => doDelete(menu.path).catch((e) => alert(String(e)))}>

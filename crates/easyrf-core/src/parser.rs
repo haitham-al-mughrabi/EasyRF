@@ -228,10 +228,11 @@ fn is_header_line(line: &str) -> bool {
     line.trim_start().starts_with("***")
 }
 
-/// Line span (start, end-exclusive) of a keyword block inside `*** Keywords ***`.
-pub fn keyword_span(content: &str, name: &str) -> Option<(usize, usize)> {
+/// Line span (start, end-exclusive) of a named block inside a section
+/// (`"keywords"` for `*** Keywords ***`, `"tests"` for `*** Test Cases ***`).
+pub fn section_block_span(content: &str, section: &str, name: &str) -> Option<(usize, usize)> {
     let lines: Vec<&str> = content.lines().collect();
-    let mut in_kw = false;
+    let mut in_target = false;
     let mut start: Option<usize> = None;
     for (i, raw) in lines.iter().enumerate() {
         let t = raw.trim();
@@ -239,10 +240,10 @@ pub fn keyword_span(content: &str, name: &str) -> Option<(usize, usize)> {
             if start.is_some() {
                 return Some((start.unwrap(), i));
             }
-            in_kw = current_section(t).unwrap_or("") == "keywords";
+            in_target = current_section(t).unwrap_or("") == section;
             continue;
         }
-        if !in_kw {
+        if !in_target {
             continue;
         }
         let indented = raw.starts_with(' ') || raw.starts_with('\t');
@@ -265,18 +266,43 @@ pub fn keyword_span(content: &str, name: &str) -> Option<(usize, usize)> {
     })
 }
 
-/// Raw text of one keyword block, if present.
-pub fn get_keyword_block(content: &str, name: &str) -> Option<String> {
-    keyword_span(content, name).map(|(s, e)| content.lines().collect::<Vec<_>>()[s..e].join("\n"))
+/// Line span of a keyword block.
+pub fn keyword_span(content: &str, name: &str) -> Option<(usize, usize)> {
+    section_block_span(content, "keywords", name)
 }
 
-/// Insert `block` as a new keyword, or replace the block of `target` when given
-/// and found. Creates `*** Keywords ***` when missing.
-pub fn upsert_keyword(content: &str, target: Option<&str>, block: &str) -> String {
+/// Line span of a test case block.
+pub fn test_span(content: &str, name: &str) -> Option<(usize, usize)> {
+    section_block_span(content, "tests", name)
+}
+
+fn get_span_block(content: &str, span: Option<(usize, usize)>) -> Option<String> {
+    span.map(|(s, e)| content.lines().collect::<Vec<_>>()[s..e].join("\n"))
+}
+
+/// Raw text of one keyword block, if present.
+pub fn get_keyword_block(content: &str, name: &str) -> Option<String> {
+    get_span_block(content, keyword_span(content, name))
+}
+
+/// Raw text of one test case block, if present.
+pub fn get_test_block(content: &str, name: &str) -> Option<String> {
+    get_span_block(content, test_span(content, name))
+}
+
+/// Insert `block` into a section, replacing `target` when given and found.
+/// Creates the section (titled `section_header`, e.g. `*** Keywords ***`) when missing.
+pub fn upsert_section_block(
+    content: &str,
+    target: Option<&str>,
+    block: &str,
+    section: &str,
+    section_header: &str,
+) -> String {
     let block = block.trim_matches('\n');
     let mut lines: Vec<String> = content.lines().map(|l| l.to_string()).collect();
     if let Some(name) = target {
-        if let Some((s, e)) = keyword_span(content, name) {
+        if let Some((s, e)) = section_block_span(content, section, name) {
             lines.splice(s..e, block.lines().map(|l| l.to_string()));
             let mut out = lines.join("\n");
             if content.ends_with('\n') {
@@ -285,19 +311,19 @@ pub fn upsert_keyword(content: &str, target: Option<&str>, block: &str) -> Strin
             return out;
         }
     }
-    // Append inside existing Keywords section, else create it.
+    // Append inside existing section, else create it.
     let mut section_idx: Option<usize> = None;
     let mut insert_at = lines.len();
-    let mut in_kw = false;
+    let mut in_target = false;
     for (i, raw) in lines.iter().enumerate() {
         let t = raw.trim();
         if is_header_line(t) {
-            if in_kw {
+            if in_target {
                 insert_at = i;
                 break;
             }
-            in_kw = current_section(t).unwrap_or("") == "keywords";
-            if in_kw {
+            in_target = current_section(t).unwrap_or("") == section;
+            if in_target {
                 section_idx = Some(i);
             }
         }
@@ -306,7 +332,7 @@ pub fn upsert_keyword(content: &str, target: Option<&str>, block: &str) -> Strin
         if !lines.is_empty() && !lines.last().map(|l| l.trim().is_empty()).unwrap_or(true) {
             lines.push(String::new());
         }
-        lines.push("*** Keywords ***".to_string());
+        lines.push(section_header.to_string());
         lines.push(String::new());
         lines.extend(block.lines().map(|l| l.to_string()));
     } else {
@@ -322,6 +348,99 @@ pub fn upsert_keyword(content: &str, target: Option<&str>, block: &str) -> Strin
     let mut out = lines.join("\n");
     if content.ends_with('\n') || !content.is_empty() {
         out.push('\n');
+    }
+    out
+}
+
+/// Insert `block` as a new keyword, or replace the block of `target` when given
+/// and found. Creates `*** Keywords ***` when missing.
+pub fn upsert_keyword(content: &str, target: Option<&str>, block: &str) -> String {
+    upsert_section_block(content, target, block, "keywords", "*** Keywords ***")
+}
+
+/// Insert `block` as a new test case, or replace `target` when given and found.
+/// Creates `*** Test Cases ***` when missing.
+pub fn upsert_test(content: &str, target: Option<&str>, block: &str) -> String {
+    upsert_section_block(content, target, block, "tests", "*** Test Cases ***")
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct TestCase {
+    pub name: String,
+    pub line: usize,
+    pub doc: String,
+    pub tags: Vec<String>,
+    pub setup: Option<String>,
+    pub teardown: Option<String>,
+    pub timeout: Option<String>,
+}
+
+/// Test cases from a `*** Test Cases ***` section, with header metadata.
+pub fn parse_tests(content: &str) -> Vec<TestCase> {
+    let mut out = Vec::new();
+    let mut section = String::new();
+    let mut current: Option<TestCase> = None;
+    let mut in_setting: Option<&str> = None;
+    for (idx, raw) in content.lines().enumerate() {
+        let lineno = idx + 1;
+        let line = raw.trim_end();
+        if line.trim().starts_with("***") {
+            if let Some(t) = current.take() {
+                out.push(t);
+            }
+            section = current_section(line.trim()).unwrap_or("").to_string();
+            in_setting = None;
+            continue;
+        }
+        if section != "tests" {
+            continue;
+        }
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            continue;
+        }
+        let is_continuation = line.trim_start().starts_with("...");
+        let is_indented = raw.starts_with(' ') || raw.starts_with('\t');
+        if !is_continuation && !is_indented {
+            if let Some(t) = current.take() {
+                out.push(t);
+            }
+            current = Some(TestCase { name: line.trim().to_string(), line: lineno, ..Default::default() });
+            in_setting = None;
+            continue;
+        }
+        let Some(t) = current.as_mut() else { continue };
+        let body = line.trim().trim_start_matches("...").trim();
+        if !is_continuation {
+            let low = body.to_lowercase();
+            if low.starts_with("[documentation]") {
+                t.doc = body["[documentation]".len()..].trim().to_string();
+                in_setting = Some("doc");
+            } else if low.starts_with("[tags]") {
+                t.tags = body["[tags]".len()..].split_whitespace().map(|x| x.to_string()).collect();
+                in_setting = None;
+            } else if low.starts_with("[setup]") {
+                t.setup = Some(body["[setup]".len()..].trim().to_string());
+                in_setting = None;
+            } else if low.starts_with("[teardown]") {
+                t.teardown = Some(body["[teardown]".len()..].trim().to_string());
+                in_setting = None;
+            } else if low.starts_with("[timeout]") {
+                t.timeout = Some(body["[timeout]".len()..].trim().to_string());
+                in_setting = None;
+            } else if low.starts_with('[') && body.ends_with(']') {
+                in_setting = None;
+            } else {
+                in_setting = None;
+            }
+        } else if in_setting == Some("doc") {
+            if !t.doc.is_empty() {
+                t.doc.push('\n');
+            }
+            t.doc.push_str(body);
+        }
+    }
+    if let Some(t) = current.take() {
+        out.push(t);
     }
     out
 }
@@ -459,6 +578,24 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
         let created = upsert_keyword("*** Settings ***\n", None, "Solo\n    Log    s\n");
         assert!(created.contains("*** Keywords ***"));
         assert!(get_keyword_block(&created, "Solo").unwrap().contains("Log    s"));
+    }
+
+    #[test]
+    fn parses_tests_and_upserts_them() {
+        let src = "*** Test Cases ***\nSmoke Login\n    [Documentation]    quick smoke\n    [Tags]    smoke    fast\n    [Timeout]    5m\n    [Setup]    Open App\n    Login As User\n        ...    user=bob\n    [Teardown]    Close App\n\nSecond\n    No Operation\n";
+        let tests = parse_tests(src);
+        assert_eq!(tests.len(), 2);
+        assert_eq!(tests[0].name, "Smoke Login");
+        assert_eq!(tests[0].tags, vec!["smoke", "fast"]);
+        assert_eq!(tests[0].timeout.as_deref(), Some("5m"));
+        assert_eq!(tests[0].setup.as_deref(), Some("Open App"));
+        assert_eq!(tests[0].teardown.as_deref(), Some("Close App"));
+        let upd = upsert_test(src, Some("Second"), "Second\n    [Tags]    reg\n    Do Thing\n");
+        assert!(upd.contains("[Tags]    reg") && upd.contains("Do Thing"));
+        assert_eq!(parse_tests(&upd).len(), 2);
+        let app = upsert_test("*** Settings ***\n", None, " Brand New\n    Log    hi\n".trim_start_matches(' '));
+        assert!(app.contains("*** Test Cases ***"));
+        assert_eq!(parse_tests(&app).len(), 1);
     }
 
     #[test]

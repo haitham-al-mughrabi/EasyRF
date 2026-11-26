@@ -570,6 +570,7 @@ async fn run_tests(
     python: Option<String>,
     output_dir: Option<String>,
     tests: Vec<String>,
+    state: tauri::State<'_, RunState>,
 ) -> Result<String, String> {
     let py = match python {
         Some(p) if !p.trim().is_empty() => p,
@@ -578,6 +579,11 @@ async fn run_tests(
     let log_level_s = log_level.clone().unwrap_or_else(|| "INFO".into());
     let out_dir_s = output_dir.clone().unwrap_or_else(|| "Results/Reports".into());
     let mut cmd = tokio::process::Command::new(py);
+    #[cfg(not(windows))]
+    {
+        // Own process group so Stop kills the whole tree (robot + browsers).
+        cmd.process_group(0);
+    }
     cmd.current_dir(&project_root)
         .arg("-m").arg("robot")
         .arg("--pythonpath").arg(".")
@@ -594,7 +600,12 @@ async fn run_tests(
     for v in &extra_vars {
         cmd.arg("--variable").arg(v);
     }
-    let out = cmd.output().await.map_err(|e| e.to_string())?;
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    if let Some(pid) = child.id() {
+        *state.0.lock().await = Some(pid);
+    }
+    let out = child.wait_with_output().await.map_err(|e| e.to_string())?;
+    *state.0.lock().await = None;
     let mut s = String::new();
     s.push_str(&String::from_utf8_lossy(&out.stdout));
     s.push_str(&String::from_utf8_lossy(&out.stderr));
@@ -981,6 +992,44 @@ struct RobotTomlView {
 struct ShellResult {
     code: i32,
     output: String,
+}
+
+// PID of the currently running `robot` child, if any. Killing is done by
+// pid so `stop_run` never blocks on the runner's locks.
+#[derive(Debug, Default)]
+struct RunState(tokio::sync::Mutex<Option<u32>>);
+
+#[tauri::command]
+async fn stop_run(state: tauri::State<'_, RunState>) -> Result<String, String> {
+    let pid = state.0.lock().await.take();
+    let pid = match pid {
+        Some(p) => p,
+        None => return Ok("no run in progress".into()),
+    };
+    kill_tree(pid).await
+}
+
+async fn kill_tree(pid: u32) -> Result<String, String> {
+    #[cfg(windows)]
+    let killer = tokio::process::Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .output()
+        .await
+        .map_err(|e| format!("stop failed: {e}"))?;
+    #[cfg(not(windows))]
+    let killer = tokio::process::Command::new("kill")
+        .args(["-9", &format!("-{pid}")])
+        .output()
+        .await
+        .map_err(|e| format!("stop failed: {e}"))?;
+    if killer.status.success() {
+        Ok(format!("stopped run (pid {pid})"))
+    } else {
+        Err(format!(
+            "stop failed: {}",
+            String::from_utf8_lossy(&killer.stderr).trim()
+        ))
+    }
 }
 
 #[tauri::command]
@@ -1522,6 +1571,90 @@ fn report_tree(output_xml: String, cap: Option<usize>) -> Result<ReportTree, Str
     Ok(ReportTree { root: root.unwrap_or_default(), total_tests, truncated })
 }
 
+#[derive(serde::Deserialize)]
+struct TestStep {
+    keyword: String,
+    args: String,
+}
+
+#[tauri::command]
+fn test_block(
+    name: String,
+    doc: String,
+    tags: Vec<String>,
+    timeout: String,
+    setup: String,
+    steps: Vec<TestStep>,
+    teardown: String,
+) -> Result<String, String> {
+    if name.trim().is_empty() {
+        return Err("test name is empty".into());
+    }
+    let mut out = format!("{}\n", name.trim());
+    let doc = doc.trim();
+    out.push_str(&format!("    [Documentation]    {}\n", if doc.is_empty() { name.trim() } else { doc }));
+    let tags: Vec<String> = tags.into_iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
+    if !tags.is_empty() {
+        out.push_str(&format!("    [Tags]    {}\n", tags.join("    ")));
+    }
+    if !timeout.trim().is_empty() {
+        out.push_str(&format!("    [Timeout]    {}\n", timeout.trim()));
+    }
+    if !setup.trim().is_empty() {
+        out.push_str(&format!("    [Setup]    {}\n", setup.trim()));
+    }
+    if steps.iter().all(|s| s.keyword.trim().is_empty()) {
+        out.push_str("    No Operation\n");
+    } else {
+        for s in steps {
+            if s.keyword.trim().is_empty() {
+                continue;
+            }
+            if s.args.trim().is_empty() {
+                out.push_str(&format!("    {}\n", s.keyword.trim()));
+            } else {
+                out.push_str(&format!("    {}    {}\n", s.keyword.trim(), s.args.trim()));
+            }
+        }
+    }
+    if !teardown.trim().is_empty() {
+        out.push_str(&format!("    [Teardown]    {}\n", teardown.trim()));
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+fn get_test_block(path: String, name: String) -> Result<Option<String>, String> {
+    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    Ok(parser::get_test_block(&content, &name))
+}
+
+#[tauri::command]
+fn upsert_test_in_file(path: String, target: Option<String>, block: String) -> Result<(), String> {
+    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    let next = parser::upsert_test(&content, target.as_deref(), &block);
+    if let Some(parent) = PathBuf::from(&path).parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let normalized = next.replace("\r\n", "\n");
+    std::fs::write(&path, normalized).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct TestListEntry {
+    name: String,
+    line: usize,
+}
+
+#[tauri::command]
+fn list_tests(path: String) -> Result<Vec<TestListEntry>, String> {
+    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    Ok(parser::parse_tests(&content)
+        .into_iter()
+        .map(|t| TestListEntry { name: t.name, line: t.line })
+        .collect())
+}
+
 #[derive(Debug, Serialize, Clone, serde::Deserialize)]
 struct RunRecord {
     ts: i64,
@@ -1694,6 +1827,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
+        .manage(RunState::default())
         .invoke_handler(tauri::generate_handler![
             list_tree, read_file, write_file, parse_file, validate_layer,
             resolve_import, apply_import, scaffold_new_project,
@@ -1705,7 +1839,8 @@ fn main() {
             keyword_block, get_keyword_block, upsert_keyword_in_file,
             imports_for_body, apply_import_statements,
             find_usages, project_stats, report_tree, list_runs,
-            git_init
+            test_block, get_test_block, upsert_test_in_file, list_tests,
+            git_init, stop_run
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
@@ -1956,6 +2091,49 @@ mod tests {
         assert!(log.contains("initial commit"), "got: {log}");
         assert!(dir.join(".git").exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_block_builds_and_upserts_roundtrip() {
+        let steps = vec![
+            TestStep { keyword: "Login As User".into(), args: "user=bob".into() },
+            TestStep { keyword: "".into(), args: "".into() },
+        ];
+        let b = test_block(
+            "Smoke Login".into(),
+            "quick smoke".into(),
+            vec!["smoke".into(), "fast".into()],
+            "5m".into(),
+            "Open App".into(),
+            steps,
+            "Close App".into(),
+        )
+        .unwrap();
+        assert!(b.starts_with("Smoke Login\n"));
+        assert!(b.contains("[Tags]    smoke    fast"));
+        assert!(b.contains("[Timeout]    5m"));
+        assert!(b.contains("[Setup]    Open App"));
+        assert!(b.contains("Login As User    user=bob"));
+        assert!(b.contains("[Teardown]    Close App"));
+        let f = parser::upsert_test("*** Settings ***\n", None, &b);
+        assert!(f.contains("*** Test Cases ***"));
+        assert_eq!(parser::parse_tests(&f).len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn kill_tree_stops_a_spawned_group() {
+        use std::os::unix::process::CommandExt;
+        let mut child = tokio::process::Command::new("sleep")
+            .arg("60")
+            .process_group(0)
+            .spawn()
+            .expect("sleep must exist");
+        let pid = child.id().expect("child has pid");
+        let msg = kill_tree(pid).await.expect("kill must succeed");
+        assert!(msg.contains(&pid.to_string()), "got: {msg}");
+        let status = child.wait().await.expect("reap child");
+        assert!(!status.success());
     }
 
     #[test]

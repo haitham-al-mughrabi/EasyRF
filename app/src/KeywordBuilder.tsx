@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type KwDef, type ProjectConfig, type VarDef } from "./api";
 import { suggestTemplate } from "./Tree";
-import VariablePicker from "./VariablePicker";
+import BrowserPanel from "./BrowserPanel";
 
 export type Index = { keywords: KwDef[]; variables: VarDef[] } | null;
 
@@ -14,21 +14,6 @@ function layerOf(path: string): string {
   if (p.includes("API/Actions")) return "API/Actions";
   if (p.includes("Keywords/DB")) return "DB";
   if (p.includes("/Tests") || p.endsWith(".robot")) return "Tests";
-  return "Other";
-}
-
-const GROUP_ORDER = ["UI · Generic", "UI · Pages", "UI · Modules", "API · Calls", "API · Actions", "DB", "Libraries", "Utilities", "Other"];
-
-function groupOf(source: string, docType?: string): string {
-  const p = source.replace(/\\/g, "/");
-  if (p.includes("UI/Generic")) return "UI · Generic";
-  if (p.includes("UI/Pages")) return "UI · Pages";
-  if (p.includes("UI/Modules")) return "UI · Modules";
-  if (p.includes("API/Calls")) return "API · Calls";
-  if (p.includes("API/Actions")) return "API · Actions";
-  if (p.includes("Keywords/DB")) return "DB";
-  if (p.includes("Libraries/") || docType === "Library-Keyword") return "Libraries";
-  if (p.includes("Utilities/")) return "Utilities";
   return "Other";
 }
 
@@ -103,8 +88,6 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
   const [returns, setReturns] = useState("");
   const [rows, setRows] = useState<string[]>([]);
   const [selRow, setSelRow] = useState(-1);
-  const [btab, setBtab] = useState<"kw" | "vars">("kw");
-  const [bfilter, setBfilter] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [savedNote, setSavedNote] = useState("");
@@ -204,19 +187,6 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
 
   const preview = useMemo(() => localPreview(layer, name, doc, args, rows, returns), [layer, name, doc, args, rows, returns]);
 
-  const kwGroups = useMemo(() => {
-    const f = bfilter.toLowerCase();
-    const list = (f ? kws.filter((k) => k.name.toLowerCase().includes(f)) : kws).slice(0, 400);
-    const m = new Map<string, KwDef[]>();
-    for (const k of list) {
-      const g = groupOf(k.source, k.docType);
-      if (!m.has(g)) m.set(g, []);
-      m.get(g)!.push(k);
-    }
-    return [...GROUP_ORDER.filter((g) => m.has(g)).map((g) => [g, m.get(g)!] as const),
-      ...[...m.entries()].filter(([g]) => !GROUP_ORDER.includes(g))];
-  }, [kws, bfilter]);
-
   async function save() {
     if (!name.trim()) {
       setError("Keyword name is required.");
@@ -314,31 +284,15 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
           </div>
 
           <div className="builder-browser">
-            <div className="row">
-              <button className={btab === "kw" ? "active" : ""} onClick={() => setBtab("kw")}>Keywords ({kws.length})</button>
-              <button className={btab === "vars" ? "active" : ""} onClick={() => setBtab("vars")}>Variables ({vars.length})</button>
-              <button onClick={onReloadIndex} title="Re-scan">↻</button>
-            </div>
-            <input value={bfilter} onChange={(e) => setBfilter(e.target.value)} placeholder="filter…" style={{ width: "100%", margin: "4px 0" }} />
-            {!index && <div className="muted">Open a project to load the index.</div>}
-            <div style={{ overflow: "auto", maxHeight: 380 }}>
-              {btab === "kw" && kwGroups.map(([g, list]) => (
-                <details key={g} open={!!bfilter}>
-                  <summary className="tnode">{g} ({list.length})</summary>
-                  {list.map((k) => (
-                    <div key={`${k.source}${k.name}`} className="kwrow" onClick={() => addStep(k)}
-                      title={`${k.source}:${k.line} — click to add as step`}>
-                      🔧 {k.name}
-                      <div className="src">{k.args.length ? `[${k.args.join(", ")}] · ` : ""}{k.source.split("/").slice(-1)[0]}:{k.line}</div>
-                    </div>
-                  ))}
-                </details>
-              ))}
-              {btab === "vars" && (
-                <VariablePicker vars={vars} onInsert={addVar} onSetDefault={setDefaultVar} />
-              )}
-            </div>
-            <div className="muted" style={{ fontSize: 11 }}>Stdlib (Browser, Collections…) needs no import.</div>
+            <BrowserPanel
+              kws={kws}
+              vars={vars}
+              hasIndex={!!index}
+              onAddKeyword={addStep}
+              onAddVar={addVar}
+              onSetDefaultVar={setDefaultVar}
+              onReload={onReloadIndex}
+            />
           </div>
         </div>
 

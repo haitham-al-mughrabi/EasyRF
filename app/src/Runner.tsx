@@ -79,6 +79,15 @@ export default function Runner({ root, settings, config, onManage }: { root: str
     return parts.join(" ");
   }
 
+  async function stop() {
+    try {
+      const msg = await api.stopRun();
+      setLog((l) => `${l}\n${msg}`);
+    } catch (e: any) {
+      setLog((l) => `${l}\nstop failed: ${e}`);
+    }
+  }
+
   async function run() {
     if (!root || !suites.length) return;
     setBusy(true);
@@ -128,6 +137,7 @@ export default function Runner({ root, settings, config, onManage }: { root: str
         <button onClick={onManage} title="Manage Python, variables, env, Robot config">Env…</button>
         <button onClick={copyCmd} title="Copy the exact robot command">{copied ? "✓ copied" : "⧉ Copy cmd"}</button>
         <button className="primary" onClick={run} disabled={!root || !suites.length || busy}>{busy ? "Running…" : "▶ Run"}</button>
+        {busy && <button onClick={stop} title="Kill the running robot process tree">■ Stop</button>}
       </div>
       <pre className="log">{log}</pre>
     </div>

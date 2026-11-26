@@ -13,6 +13,7 @@ import StatusBar from "./StatusBar";
 import Welcome from "./Welcome";
 import CommandPalette, { type PaletteCommand } from "./CommandPalette";
 import KeywordBuilder from "./KeywordBuilder";
+import TestBuilder from "./TestBuilder";
 import StatsPanel from "./StatsPanel";
 import UsagesModal from "./UsagesModal";
 import ProjectWizard from "./ProjectWizard";
@@ -42,6 +43,13 @@ export default function App() {
   const [showPalette, setShowPalette] = useState(false);
   const [showBuilder, setShowBuilder] = useState(false);
   const [builderFile, setBuilderFile] = useState("");
+  const [showTestBuilder, setShowTestBuilder] = useState(false);
+  const [builderTestFile, setBuilderTestFile] = useState("");
+  const monacoRef = useRef<any>(null);
+  const lookupRef = useRef<{ root: string; index: {
+    keywords: { name: string; source: string; docType?: string; line: number; args: string[] }[];
+    variables: { name: string; source: string; line: number; value: string }[];
+  } | null }>({ root: "", index: null });
   const [usages, setUsages] = useState<{ name: string; hits: { file: string; line: number; preview: string }[] } | null>(null);
   const [recents, setRecents] = useState<RecentProject[]>(loadRecents);
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
@@ -89,6 +97,7 @@ export default function App() {
     }
     indexing.current = false;
   }, [root]);
+  lookupRef.current = { root, index };
 
   function indexSoon() {
     if (indexTimer.current) clearTimeout(indexTimer.current);
@@ -168,6 +177,16 @@ export default function App() {
       setBuilderFile(f);
       setShowBuilder(true);
     });
+  }
+
+  function openTestBuilder(f?: string) {
+    const target = f ?? (file.endsWith(".robot") ? file : "");
+    setBuilderTestFile(target);
+    setShowTestBuilder(true);
+  }
+
+  function newTestHere(f: string) {
+    openFile(f).then(() => openTestBuilder(f));
   }
 
   function openBuilder(f?: string) {
@@ -269,6 +288,7 @@ export default function App() {
       if (n && root) { await api.createFile(`${root}/${n}`); await refreshTree(); }
     } },
     { id: "new-kw", title: "Keyword Builder…", hint: "name, doc, args, returns", run: () => file && openBuilder() },
+    { id: "new-test", title: "Test Case Builder…", hint: "docs, tags, setup, steps, teardown", run: () => root && openTestBuilder() },
     { id: "run", title: "Run tests", hint: "suites", run: () => setBottom("run") },
     { id: "results", title: "Show results", run: () => setBottom("results") },
     { id: "search", title: "Search in files", run: () => setBottom("search") },
@@ -357,6 +377,7 @@ export default function App() {
         <span className="topbar-sep" />
         <button onClick={save} disabled={!file || !dirty} title="Save current file (⌘S — autosave is on)">{dirty ? "● Save" : "Save"}</button>
         <button onClick={() => openBuilder()} disabled={!file} title="Keyword Builder: name, doc, args, steps, returns">+ Keyword</button>
+        <button onClick={() => openTestBuilder()} disabled={!root} title="Test Case Builder: docs, tags, setup, steps, teardown">+ Test</button>
         <span className="topbar-sep" />
         <button onClick={() => setShowEnv(true)} disabled={!root} title="Python, variables, env, Robot config">🧪 Env</button>
         <button onClick={() => setShowSettings(true)} title="Settings">⚙</button>
@@ -380,7 +401,7 @@ export default function App() {
         <div className="explorer">
           {tree ? (
             <Tree root={root} tree={tree} activeFile={file} onOpen={openFile} onRefresh={refreshTree}
-              onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} />
+              onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} />
           ) : (
             <div style={{ color: "var(--muted)", padding: 8 }}>Open a project, or New from the musaned template.</div>
           )}
@@ -415,7 +436,36 @@ export default function App() {
                 theme="vs-dark"
                 language={file.endsWith(".py") ? "python" : "robotframework"}
                 value={content}
-                onMount={(e) => { editorRef.current = e; }}
+                onMount={(e) => {
+                  editorRef.current = e;
+                  e.onMouseDown((ev: any) => {
+                    if (!(ev.event?.altKey || ev.event?.metaKey || ev.event?.ctrlKey)) return;
+                    const pos = ev.target?.position;
+                    const model = e.getModel?.();
+                    if (!pos || !model) return;
+                    const { root: r, index: idx } = lookupRef.current;
+                    if (!r || !idx) return;
+                    const line = model.getLineContent(pos.lineNumber);
+                    const varRe = /[$@&%]\{[^}]*\}/g;
+                    let m: RegExpExecArray | null;
+                    while ((m = varRe.exec(line))) {
+                      const s = m.index + 1;
+                      const en = s + m[0].length;
+                      if (pos.column >= s && pos.column <= en) {
+                        const v = idx.variables.find((x) => x.name === m![0]);
+                        if (v) {
+                          openAt(`${r}/${v.source}`.replace(/\/\//g, "/"), v.line);
+                          return;
+                        }
+                      }
+                    }
+                    const low = line.toLowerCase();
+                    const hit = idx.keywords
+                      .filter((k) => k.name && low.includes(k.name.toLowerCase()))
+                      .sort((a, b) => b.name.length - a.name.length)[0];
+                    if (hit) openAt(`${r}/${hit.source}`.replace(/\/\//g, "/"), hit.line);
+                  });
+                }}
                 onChange={(v) => setContent(v ?? "")}
                 options={{ minimap: { enabled: settings.editor.minimap }, wordWrap: settings.editor.wordWrap ? "on" : "off", fontSize: settings.editor.fontSize }}
               />
@@ -423,7 +473,7 @@ export default function App() {
               <div className="empty-editor">
                 <img className="brand-icon big" src="/app-icon.png" alt="EasyRF" />
                 <div className="empty-title">No file open</div>
-                <div className="muted">Pick a file from the explorer, or press <kbd>⌘K</kbd> to jump anywhere.</div>
+                <div className="muted">Pick a file from the explorer, or press <kbd>⌘K</kbd> to jump anywhere. <kbd>Ctrl/Cmd+Click</kbd> a keyword to jump to its definition.</div>
                 <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
                   <button onClick={() => setBottom("search")}>Search files</button>
                   <button onClick={() => setShowPalette(true)}>⌘K palette</button>
@@ -483,6 +533,12 @@ export default function App() {
         <KeywordBuilder root={root} file={builderFile || file} index={index} onReloadIndex={() => refreshIndex()}
           onClose={() => setShowBuilder(false)}
           onSaved={(f) => { refreshTree(); openFile(f); setShowBuilder(false); }}
+          onConfigSaved={setProjectConfig} />
+      )}
+      {showTestBuilder && (
+        <TestBuilder root={root} defaultFile={builderTestFile} index={index} onReloadIndex={() => refreshIndex()}
+          onClose={() => setShowTestBuilder(false)}
+          onSaved={(f) => { refreshTree(); openFile(f); setShowTestBuilder(false); }}
           onConfigSaved={setProjectConfig} />
       )}
       {showWizard && <ProjectWizard onClose={() => setShowWizard(false)} onCreated={openRoot} />}
