@@ -51,7 +51,7 @@ function Row({ label, sub, line, kind, onInsert, onGoto, onUsages, onRename }: {
   return (
     <div className="kwrow" draggable onDragEnd={onInsert} title={sub ? `${sub} (line ${line}) — drag to insert, ⌖ jump, ⌕ usages` : `line ${line} — drag to insert, ⌖ jump, ⌕ usages`}>
       <span onClick={onGoto} style={{ cursor: "pointer" }} title="Jump to definition">⌖</span>
-      {onUsages && kind === "kw" && <span onClick={onUsages} style={{ cursor: "pointer" }} title="Find usages across the project"> ⌕</span>}
+      {onUsages && <span onClick={onUsages} style={{ cursor: "pointer" }} title="Find usages across the project"> ⌕</span>}
       {onRename && kind === "kw" && <span onClick={onRename} style={{ cursor: "pointer" }} title="Rename across the project"> ✎</span>}
       {kind === "kw" ? " 🔧 " : " 📦 "}{label}
       {sub && <div className="src">{sub} · :{line}</div>}

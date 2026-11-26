@@ -1303,6 +1303,195 @@ fn remove_block(path: String, kind: String, name: String) -> Result<bool, String
     Ok(removed)
 }
 
+#[derive(Debug, Serialize, Clone)]
+struct ImportRewrite {
+    file: String,
+    replacements: usize,
+}
+
+/// Lexically normalize a path (resolve `.`/`..` without touching the fs).
+fn clean_path(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for comp in p.components() {
+        use std::path::Component::*;
+        match comp {
+            CurDir => {}
+            ParentDir => {
+                out.pop();
+            }
+            _ => out.push(comp.as_os_str()),
+        }
+    }
+    out
+}
+
+/// Rewrite import paths that pointed at `old_path` to `new_path`
+/// (both absolute or project-root-relative). Matching is resolved the way
+/// Robot resolves it: relative to the importing file, then project root.
+/// New paths are stored root-relative, per project convention.
+#[tauri::command]
+fn update_imports(project_root: String, old_path: String, new_path: String) -> Result<Vec<ImportRewrite>, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let absolutize = |p: &str| -> PathBuf {
+        let q = PathBuf::from(p);
+        if q.is_absolute() {
+            q
+        } else {
+            root.join(q)
+        }
+    };
+    let old_abs = clean_path(&absolutize(&old_path.replace('\\', "/")));
+    let new_rel = clean_path(&absolutize(&new_path.replace('\\', "/")))
+        .strip_prefix(&root)
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| new_path.replace('\\', "/"));
+    let mut out = Vec::new();
+    let mut files = Vec::new();
+    collect_index_files(&root, &root, &mut files, 2000);
+    for f in files {
+        let ext = f.extension().and_then(|s| s.to_str()).unwrap_or("");
+        if ext != "resource" && ext != "robot" {
+            continue;
+        }
+        let content = match std::fs::read_to_string(&f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        let mut count = 0;
+        let mut changed = false;
+        let mut next_lines: Vec<String> = Vec::new();
+        let mut in_settings = false;
+        for raw in content.lines() {
+            let t = raw.trim();
+            if t.starts_with("***") {
+                in_settings = t.to_lowercase().contains("setting");
+                next_lines.push(raw.to_string());
+                continue;
+            }
+            let mut replaced = raw.to_string();
+            if in_settings && !t.is_empty() && !t.starts_with('#') && !t.starts_with("...") {
+                let mut parts = t.split_whitespace();
+                if let (Some(kind), Some(path)) = (parts.next(), parts.next()) {
+                    let kl = kind.to_lowercase();
+                    if (kl == "resource" || kl == "library" || kl == "variables")
+                        && !path.contains('$')
+                        && !path.starts_with('/')
+                        && !path.contains("://")
+                    {
+                        let cand = PathBuf::from(&path);
+                        let resolved = if cand.is_absolute() {
+                            Some(clean_path(&cand))
+                        } else if let Some(d) = f.parent() {
+                            let p = clean_path(&d.join(&cand));
+                            if p.exists() || p == old_abs {
+                                Some(p)
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        };
+                        let resolved = resolved.or_else(|| {
+                            let p = clean_path(&root.join(&PathBuf::from(path)));
+                            if p.exists() || p == old_abs {
+                                Some(p)
+                            } else {
+                                None
+                            }
+                        });
+                        if let Some(r) = resolved {
+                            let same = r == old_abs;
+                            if same && path.replace('\\', "/") != new_rel {
+                                replaced = raw.replacen(path, &new_rel, 1);
+                                count += 1;
+                                changed = true;
+                            }
+                        }
+                    }
+                }
+            }
+            next_lines.push(replaced);
+        }
+        if changed {
+            let mut out_text = next_lines.join("\n");
+            if content.ends_with('\n') {
+                out_text.push('\n');
+            }
+            std::fs::write(&f, out_text).map_err(|e| e.to_string())?;
+            out.push(ImportRewrite {
+                file: f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/"),
+                replacements: count,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.file.cmp(&b.file));
+    Ok(out)
+}
+
+/// Append a variable to a file: `NAME    value` under `*** Variables ***`
+/// for .resource files (section created if needed), `NAME = value` for .py.
+#[tauri::command]
+fn add_variable(path: String, name: String, value: String) -> Result<(), String> {
+    let name = name.trim();
+    let value = value.trim();
+    if !(name.starts_with("${") || name.starts_with("@{") || name.starts_with("&{")) || !name.ends_with('}') {
+        return Err("variable name must look like ${NAME} (or @{..} / &{..})".into());
+    }
+    let inner: String = name[2..name.len() - 1].trim().to_string();
+    if inner.is_empty() {
+        return Err("variable name is empty".into());
+    }
+    let p = PathBuf::from(&path);
+    if let Some(parent) = p.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+    }
+    let is_py = path.to_lowercase().ends_with(".py");
+    if is_py {
+        let mut content = std::fs::read_to_string(&p).unwrap_or_default();
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+        content.push_str(&format!("{inner} = {value}\n"));
+        return std::fs::write(&p, content).map_err(|e| e.to_string());
+    }
+    let content = std::fs::read_to_string(&p).unwrap_or_default();
+    let mut lines: Vec<String> = content.lines().map(|l| l.to_string()).collect();
+    let mut header_at: Option<usize> = None;
+    let mut in_vars = false;
+    for (i, raw) in lines.iter().enumerate() {
+        let t = raw.trim();
+        if t.starts_with("***") {
+            if in_vars {
+                break;
+            }
+            in_vars = t.to_lowercase().contains("variable");
+            if in_vars {
+                header_at = Some(i);
+            }
+        }
+    }
+    let entry = if value.is_empty() { name.to_string() } else { format!("{name}    {value}") };
+    if let Some(h) = header_at {
+        lines.insert(h + 1, entry);
+    } else {
+        if !lines.is_empty() && !lines.last().map(|l| l.trim().is_empty()).unwrap_or(true) {
+            lines.push(String::new());
+        }
+        lines.push("*** Variables ***".to_string());
+        lines.push(entry);
+    }
+    let mut out = lines.join("\n");
+    if content.ends_with('\n') || content.is_empty() {
+        out.push('\n');
+    }
+    std::fs::write(&p, out).map_err(|e| e.to_string())
+}
+
 #[derive(Debug, Serialize, Default)]
 struct ProjectStats {
     files: std::collections::BTreeMap<String, usize>,
@@ -1673,7 +1862,6 @@ struct TestStep {
     keyword: String,
     args: String,
 }
-
 #[tauri::command]
 fn test_block(
     name: String,
@@ -2211,7 +2399,8 @@ fn main() {
             find_usages, project_stats, report_tree, list_runs,
             test_block, get_test_block, upsert_test_in_file, list_tests,
             git_init, stop_run, rename_keyword, organize_imports, find_unused,
-            failed_tests, remove_block, resolve_import_file
+            failed_tests, remove_block, resolve_import_file,
+            update_imports, add_variable
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
@@ -2648,6 +2837,66 @@ mod tests {
         assert!(resolve_import_file(me.clone(), "nope.resource".into()).is_none());
         assert!(resolve_import_file(me.clone(), "Browser".into()).is_none());
         assert!(resolve_import_file(me, "${DIR}/x.resource".into()).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn update_imports_rewrites_old_paths() {
+        let dir = std::env::temp_dir().join(format!("easyrf-update-imp-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("sub").join("old.resource"), "*** Keywords ***\nK\n    No Operation\n").unwrap();
+        // one root-relative importer, one file-relative importer
+        std::fs::write(
+            dir.join("a.resource"),
+            "*** Settings ***\nResource    sub/old.resource\n\n*** Keywords ***\nA\n    K\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("sub").join("user.resource"),
+            "*** Settings ***\nResource    old.resource\n\n*** Keywords ***\nU\n    K\n",
+        )
+        .unwrap();
+        // simulate the move: old gone, new present
+        std::fs::rename(dir.join("sub").join("old.resource"), dir.join("sub").join("new.resource")).unwrap();
+        let hits = update_imports(
+            dir.to_string_lossy().to_string(),
+            dir.join("sub").join("old.resource").to_string_lossy().to_string(),
+            dir.join("sub").join("new.resource").to_string_lossy().to_string(),
+        )
+        .unwrap();
+        assert_eq!(hits.len(), 2, "got: {hits:?}");
+        let a = std::fs::read_to_string(dir.join("a.resource")).unwrap();
+        assert!(a.contains("Resource    sub/new.resource"), "got:\n{a}");
+        let u = std::fs::read_to_string(dir.join("sub").join("user.resource")).unwrap();
+        // rewritten root-relative, per project convention (was file-relative before)
+        assert!(u.contains("Resource    sub/new.resource"), "got:\n{u}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn add_variable_appends_to_both_kinds() {
+        let dir = std::env::temp_dir().join(format!("easyrf-addvar-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // .resource with existing section
+        let r = dir.join("v.resource");
+        std::fs::write(&r, "*** Settings ***\n\n*** Variables ***\n${A}    1\n").unwrap();
+        add_variable(r.to_string_lossy().to_string(), "${B}".into(), "2".into()).unwrap();
+        let c = std::fs::read_to_string(&r).unwrap();
+        assert!(c.contains("${B}    2"), "got:\n{c}");
+        // .resource creating the section
+        let r2 = dir.join("w.resource");
+        std::fs::write(&r2, "*** Settings ***\n").unwrap();
+        add_variable(r2.to_string_lossy().to_string(), "@{LIST}".into(), "a    b".into()).unwrap();
+        let c2 = std::fs::read_to_string(&r2).unwrap();
+        assert!(c2.contains("*** Variables ***") && c2.contains("@{LIST}"), "got:\n{c2}");
+        // .py append + validation
+        let p = dir.join("vals.py");
+        std::fs::write(&p, "X = 1\n").unwrap();
+        add_variable(p.to_string_lossy().to_string(), "${Y}".into(), "{'k': 1}".into()).unwrap();
+        assert!(std::fs::read_to_string(&p).unwrap().contains("Y = {'k': 1}"));
+        assert!(add_variable(p.to_string_lossy().to_string(), "nope".into(), "1".into()).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

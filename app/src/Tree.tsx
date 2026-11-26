@@ -37,6 +37,7 @@ export default function Tree({
   onDuplicate,
   onNewKeyword,
   onNewTest,
+  onNotify,
 }: {
   root: string;
   tree: TreeNode;
@@ -48,6 +49,7 @@ export default function Tree({
   onDuplicate: (path: string) => void;
   onNewKeyword: (file: string) => void;
   onNewTest: (file: string) => void;
+  onNotify: (msg: string) => void;
 }) {
   const [filter, setFilter] = useState("");
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -153,8 +155,31 @@ export default function Tree({
     const next = `${dir}/${renameVal}`;
     await api.renamePath(old, next);
     setRenaming(null);
+    try {
+      const fixed = await api.updateImports(root, old, next);
+      const total = fixed.reduce((a, f) => a + f.replacements, 0);
+      if (total > 0) onNotify(`Updated ${total} import(s) in ${fixed.length} file(s).`);
+    } catch (e: any) {
+      onNotify(`Moved, but import update failed: ${e}`);
+    }
     await refresh();
     if (!next.includes(".") || /\.(resource|robot|py)$/.test(next)) onOpen(next);
+  }
+
+  async function moveWithImports(src: string, destDir: string) {
+    try {
+      const dest = await api.movePath(src, destDir);
+      try {
+        const fixed = await api.updateImports(root, src, dest);
+        const total = fixed.reduce((a, f) => a + f.replacements, 0);
+        if (total > 0) onNotify(`Updated ${total} import(s) in ${fixed.length} file(s).`);
+      } catch (e: any) {
+        onNotify(`Moved, but import update failed: ${e}`);
+      }
+      await refresh();
+    } catch (e: any) {
+      alert(String(e));
+    }
   }
 
   async function doDelete(path: string) {
@@ -181,7 +206,7 @@ export default function Tree({
             onDrop={(e) => {
               e.preventDefault();
               const src = e.dataTransfer.getData("text/easyrf-move");
-              if (src && src !== n.path) api.movePath(src, n.path).then(refresh).catch((err) => alert(String(err)));
+              if (src && src !== n.path) void moveWithImports(src, n.path);
             }}
             onClick={() => toggle(n.path)}
             onContextMenu={(e) => {

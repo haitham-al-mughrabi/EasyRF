@@ -44,13 +44,49 @@ function optionsFor(v: VarDef): string[] | null {
   return null;
 }
 
-export default function VariablePicker({ vars, onInsert, onSetDefault }: {
+export default function VariablePicker({ vars, onInsert, onSetDefault, targets, defaultTarget, onAdd }: {
   vars: VarDef[];
   onInsert: (name: string) => void;
   onSetDefault?: (key: string, value: string) => void;
+  targets?: string[];
+  defaultTarget?: string;
+  onAdd?: (name: string, value: string, targetRel: string) => Promise<string | void> | string | void;
 }) {
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<Record<string, string>>({});
+  const [showNew, setShowNew] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newValue, setNewValue] = useState("");
+  const [newTarget, setNewTarget] = useState("");
+  const [newNote, setNewNote] = useState("");
+  const [adding, setAdding] = useState(false);
+
+  async function submitNew() {
+    let nm = newName.trim();
+    if (!nm) {
+      setNewNote("Name is required (e.g. ${MY_VAR}).");
+      return;
+    }
+    if (!/^[$@&%]/.test(nm)) nm = `\${${nm}}`;
+    if (!/^.+\}$/.test(nm)) nm = `${nm}}`;
+    const tgt = newTarget || defaultTarget || (targets ?? [])[0] || "";
+    if (!tgt) {
+      setNewNote("Pick a target file first.");
+      return;
+    }
+    setAdding(true);
+    try {
+      const msg = await onAdd?.(nm, newValue.trim(), tgt);
+      setNewNote(typeof msg === "string" && msg ? msg : `Added ${nm}${newValue.trim() ? ` = ${newValue.trim()}` : ""} → ${tgt}`);
+      onInsert(nm);
+      setNewName("");
+      setNewValue("");
+    } catch (e: any) {
+      setNewNote(String(e));
+    } finally {
+      setAdding(false);
+    }
+  }
 
   const groups = useMemo(() => {
     const f = filter.toLowerCase();
@@ -69,7 +105,29 @@ export default function VariablePicker({ vars, onInsert, onSetDefault }: {
   return (
     <div>
       <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter variables or values…" style={{ width: "100%", marginBottom: 6 }} />
-      <div className="muted" style={{ marginBottom: 4 }}>{vars.length} variables · click a name to insert · pick an option, then ⚙ to save it as the project default</div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 4 }}>
+        <div className="muted" style={{ flex: 1 }}>{vars.length} variables · click a name to insert · pick an option, then ⚙ to save it as the project default</div>
+        {onAdd && <button onClick={() => { setShowNew((s) => !s); setNewNote(""); }} title="Create a new variable">+ New</button>}
+      </div>
+      {showNew && onAdd && (
+        <div className="var-card" style={{ marginBottom: 8 }}>
+          <div className="row">
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="${MY_VAR}"
+              title="Variable name (braces added automatically)" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+            <input value={newValue} onChange={(e) => setNewValue(e.target.value)} placeholder="default value (optional)"
+              title="Default value" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+          </div>
+          <div className="row" style={{ marginTop: 6 }}>
+            <select value={newTarget || defaultTarget || (targets ?? [])[0] || ""} onChange={(e) => setNewTarget(e.target.value)} title="Target file" style={{ flex: 1, fontSize: 12 }}>
+              {[...new Set([...(defaultTarget ? [defaultTarget] : []), ...(targets ?? [])])].map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+            <button className="primary" disabled={adding} onClick={submitNew}>{adding ? "Adding…" : "Add"}</button>
+          </div>
+          {newNote && <div className="muted" style={{ marginTop: 4 }}>{newNote}</div>}
+        </div>
+      )}
       {groups.map(([g, list]) => (
         <details key={g} open={!!filter}>
           <summary className="tnode">{g} <span style={{ color: "var(--muted)" }}>({list.length})</span></summary>

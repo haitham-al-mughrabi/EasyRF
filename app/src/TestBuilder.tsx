@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, type KwDef } from "./api";
 import BrowserPanel from "./BrowserPanel";
 
@@ -89,6 +89,14 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
 
   const kws = index?.keywords ?? [];
   const vars = index?.variables ?? [];
+
+  const varTargets = useMemo(() => {
+    const seen = new Set<string>();
+    for (const v of vars) {
+      if (v.source.endsWith(".resource") || v.source.endsWith(".py")) seen.add(v.source);
+    }
+    return [...seen];
+  }, [vars]);
 
   useEffect(() => {
     if (!targetFile || newFileMode) {
@@ -185,6 +193,14 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
     } catch (e: any) {
       setError(String(e));
     }
+  }
+
+  async function addNewVariable(name: string, value: string, targetRel: string) {
+    const abs = `${root.replace(/\/$/, "")}/${targetRel.replace(/^[/\\]/, "")}`;
+    await api.addVariable(abs, name, value);
+    onReloadIndex();
+    setSavedNote(`Added ${name}${value ? ` = ${value}` : ""} → ${targetRel}`);
+    return `Added ${name} → ${targetRel}`;
   }
 
   const layerWarnings = computeLayerWarnings();
@@ -333,6 +349,9 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
               onAddKeyword={addStep}
               onAddVar={addVar}
               onSetDefaultVar={setDefaultVar}
+              varTargets={varTargets}
+              varDefaultTarget={varTargets[0] ?? ""}
+              onAddVariable={addNewVariable}
               onReload={onReloadIndex}
             />
           </div>

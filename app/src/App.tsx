@@ -286,6 +286,29 @@ export default function App() {
     }
   }
 
+  async function duplicateTest(testName: string) {
+    if (!root || !file.endsWith(".robot")) return;
+    if (dirty) await persist(file, content);
+    try {
+      const block = await api.getTestBlock(file, testName);
+      if (!block) {
+        showToast(`Test "${testName}" not found.`);
+        return;
+      }
+      const existing = new Set(outline.filter((o) => o.kind === "test").map((o) => o.name));
+      let copy = `${testName} Copy`;
+      for (let i = 2; existing.has(copy); i++) copy = `${testName} Copy ${i}`;
+      const lines = block.split("\n");
+      lines[0] = copy;
+      await api.upsertTestInFile(file, null, lines.join("\n"));
+      await refreshTree();
+      await openFile(file);
+      showToast(`Duplicated as "${copy}".`);
+    } catch (e: any) {
+      showToast(String(e));
+    }
+  }
+
   function runSingleTest(testName: string, suiteFile?: string) {
     const target = suiteFile ?? (file.endsWith(".robot") ? file : "");
     if (!root || !target) return;
@@ -557,7 +580,7 @@ export default function App() {
         <div className="explorer">
           {tree ? (
             <Tree root={root} tree={tree} activeFile={file} onOpen={openFile} onRefresh={refreshTree}
-              onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} />
+              onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNotify={showToast} />
           ) : (
             <div style={{ color: "var(--muted)", padding: 8 }}>Open a project, or New from the musaned template.</div>
           )}
@@ -568,8 +591,10 @@ export default function App() {
                 <div key={`${k.kind}${k.name}${k.line}`} className="tnode" title={k.docType ?? (k.kind === "test" ? "Test case" : "")} onClick={() => reveal(k.line)}>
                   {k.kind === "test" ? "🧪" : "◈"} {k.name}
                   {k.kind === "test" && (
-                    <span title={`Run "${k.name}"`} style={{ marginLeft: 6, opacity: 0.7 }}
-                      onClick={(e) => { e.stopPropagation(); runSingleTest(k.name); }}>▶</span>
+                    <span style={{ marginLeft: 6, opacity: 0.7 }}>
+                        <span title={`Run "${k.name}"`} style={{ cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); runSingleTest(k.name); }}>▶</span>
+                        <span title={`Duplicate "${k.name}"`} style={{ cursor: "pointer", marginLeft: 4 }} onClick={(e) => { e.stopPropagation(); duplicateTest(k.name); }}>⧉</span>
+                      </span>
                   )}
                 </div>
               ))}

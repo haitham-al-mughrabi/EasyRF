@@ -94,6 +94,19 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
 
   const kws = index?.keywords ?? [];
   const vars = index?.variables ?? [];
+
+  const varTargets = useMemo(() => {
+    const seen = new Set<string>();
+    for (const v of vars) {
+      if (v.source.endsWith(".resource") || v.source.endsWith(".py")) seen.add(v.source);
+    }
+    const curRaw = newFileMode ? newPath.trim() : targetFile.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
+    const cur = curRaw.replace(/\\/g, "/");
+    if (cur && (cur.endsWith(".resource") || cur.endsWith(".py"))) {
+      return [cur, ...[...seen].filter((s) => s !== cur)];
+    }
+    return [...seen];
+  }, [vars, targetFile, newFileMode, newPath, root]);
   const layer = layerOf(newFileMode ? newPath : targetFile);
 
   useEffect(() => {
@@ -172,6 +185,14 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     } catch (e: any) {
       setError(String(e));
     }
+  }
+
+  async function addNewVariable(name: string, value: string, targetRel: string) {
+    const abs = `${root.replace(/\/$/, "")}/${targetRel.replace(/^[/\\]/, "")}`;
+    await api.addVariable(abs, name, value);
+    onReloadIndex();
+    setSavedNote(`Added ${name}${value ? ` = ${value}` : ""} → ${targetRel}`);
+    return `Added ${name} → ${targetRel}`;
   }
 
   function moveRow(i: number, dir: -1 | 1) {
@@ -291,6 +312,9 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
               onAddKeyword={addStep}
               onAddVar={addVar}
               onSetDefaultVar={setDefaultVar}
+              varTargets={varTargets}
+              varDefaultTarget={varTargets[0] ?? ""}
+              onAddVariable={addNewVariable}
               onReload={onReloadIndex}
             />
           </div>

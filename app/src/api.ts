@@ -56,6 +56,9 @@ export const api = {
     invoke<{ file: string; line: number; preview: string }[]>("find_usages", { projectRoot, name }),
   findUnused: (projectRoot: string) =>
     invoke<{ kind: string; name: string; source: string; line: number; occurrences: number }[]>("find_unused", { projectRoot }),
+  updateImports: (projectRoot: string, oldPath: string, newPath: string) =>
+    invoke<{ file: string; replacements: number }[]>("update_imports", { projectRoot, oldPath, newPath }),
+  addVariable: (path: string, name: string, value: string) => invoke<void>("add_variable", { path, name, value }),
   failedTests: (outputXml: string) => invoke<string[]>("failed_tests", { outputXml, cap: null }),
   removeBlock: (path: string, kind: string, name: string) => invoke<boolean>("remove_block", { path, kind, name }),
   renameKeyword: (projectRoot: string, oldName: string, newName: string, dryRun?: boolean) =>

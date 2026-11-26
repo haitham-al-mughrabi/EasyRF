@@ -18,13 +18,16 @@ export function groupOf(source: string, docType?: string): string {
 }
 
 /** Shared keyword/variable browser used by the Keyword and Test builders. */
-export default function BrowserPanel({ kws, vars, hasIndex, onAddKeyword, onAddVar, onSetDefaultVar, onReload }: {
+export default function BrowserPanel({ kws, vars, hasIndex, onAddKeyword, onAddVar, onSetDefaultVar, varTargets, varDefaultTarget, onAddVariable, onReload }: {
   kws: KwDef[];
   vars: VarDef[];
   hasIndex: boolean;
   onAddKeyword: (kw: KwDef) => void;
   onAddVar: (name: string) => void;
   onSetDefaultVar?: (key: string, value: string) => void;
+  varTargets: string[];
+  varDefaultTarget: string;
+  onAddVariable: (name: string, value: string, targetRel: string) => Promise<string | void> | string | void;
   onReload: () => void;
 }) {
   const [tab, setTab] = useState<"kw" | "vars">("kw");
@@ -66,7 +69,7 @@ export default function BrowserPanel({ kws, vars, hasIndex, onAddKeyword, onAddV
           </details>
         ))}
         {tab === "vars" && (
-          <VariablePicker vars={vars} onInsert={onAddVar} onSetDefault={onSetDefaultVar} />
+          <VariablePicker vars={vars} onInsert={onAddVar} onSetDefault={onSetDefaultVar} targets={varTargets} defaultTarget={varDefaultTarget} onAdd={onAddVariable} />
         )}
       </div>
       <div className="muted" style={{ fontSize: 11 }}>Stdlib (Browser, Collections…) needs no import.</div>
