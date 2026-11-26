@@ -339,8 +339,7 @@ pub fn extract_var_tokens(text: &str) -> Vec<String> {
     out
 }
 
-fn bounded_contains(hay_lower: &str, needle_lower: &str) -> bool {
-    if needle_lower.is_empty() {
+fn bounded_contains(hay_lower: &str, needle_lower: &str) -> bool {    if needle_lower.is_empty() {
         return false;
     }
     let h: Vec<char> = hay_lower.chars().collect();
@@ -372,6 +371,15 @@ pub fn find_used_keywords<'a>(body: &str, known: &'a [String]) -> Vec<&'a String
         .iter()
         .filter(|k| bounded_contains(&low, &k.to_lowercase()))
         .collect()
+}
+
+/// True when a single file line mentions `name` as a whole token
+/// (case-insensitive): start-of-call, assignment target, or argument.
+pub fn line_mentions_keyword(line: &str, name: &str) -> bool {
+    if name.trim().is_empty() {
+        return false;
+    }
+    bounded_contains(&line.to_lowercase(), &name.to_lowercase())
 }
 
 #[cfg(test)]
@@ -447,6 +455,9 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
         // word-bounded: "Log" must not match inside "Login"
         let known2 = vec!["Log".to_string()];
         assert!(find_used_keywords("    Login As Training Provider\n", &known2).is_empty());
+        assert!(line_mentions_keyword("    Generic Click Element    ${X}", "Generic Click Element"));
+        assert!(line_mentions_keyword("    ${r}    Convert Date Format    ${d}", "Convert Date Format"));
+        assert!(!line_mentions_keyword("    Login As Training Provider", "Log"));
         let toks = extract_var_tokens(body);
         assert!(toks.contains(&"${LOGIN_DIV}".to_string()));
     }

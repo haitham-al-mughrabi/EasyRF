@@ -83,7 +83,7 @@ export default function Terminal({ root, onChanged }: { root: string; onChanged:
       const suites = arg ? arg.split(/\s+/) : ["Tests/Smoke.robot"];
       print(`$ robot ${suites.join(" ")}`);
       try {
-        const out = await api.runTests(root, suites, [], "INFO", "", "Results/Reports");
+        const out = await api.runTests(root, suites, [], "INFO", "", "Results/Reports", []);
         print(out.slice(-6000) || "(no output)");
       } catch (e: any) {
         print(String(e));
@@ -97,7 +97,7 @@ export default function Terminal({ root, onChanged }: { root: string; onChanged:
       } else {
         print(`$ robot ${arg}`);
         try {
-          const out = await api.runTests(root, arg.split(/\s+/), [], "INFO", "", "Results/Reports");
+          const out = await api.runTests(root, arg.split(/\s+/), [], "INFO", "", "Results/Reports", []);
           print(out.slice(-6000) || "(no output)");
         } catch (e: any) {
           print(String(e));

@@ -89,13 +89,7 @@ fn parse_file(path: String) -> Result<ParsedFile, String> {
 #[tauri::command]
 fn validate_layer(file: String) -> Result<Vec<String>, String> {
     let content = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
-    let mut diags = Vec::new();
-    for imp in parser::parse_imports(&content) {
-        if let Some(err) = layers::validate_import(&file, &imp.path) {
-            diags.push(format!("{} -> {}", imp.path, err));
-        }
-    }
-    Ok(diags)
+    Ok(validate_content(&file, &content))
 }
 
 #[tauri::command]
@@ -570,6 +564,7 @@ async fn run_tests(
     log_level: Option<String>,
     python: Option<String>,
     output_dir: Option<String>,
+    tests: Vec<String>,
 ) -> Result<String, String> {
     let py = match python {
         Some(p) if !p.trim().is_empty() => p,
@@ -583,6 +578,11 @@ async fn run_tests(
         .arg("--outputdir").arg(output_dir.unwrap_or_else(|| "Results/Reports".into()));
     for s in &suites {
         cmd.arg(s);
+    }
+    for t in &tests {
+        if !t.trim().is_empty() {
+            cmd.arg("--test").arg(t);
+        }
     }
     for v in &extra_vars {
         cmd.arg("--variable").arg(v);
@@ -981,6 +981,125 @@ async fn run_shell(project_root: String, command: String) -> Result<ShellResult,
 }
 
 #[derive(Debug, Serialize)]
+struct UsageHit {
+    file: String,
+    line: usize,
+    preview: String,
+}
+
+#[tauri::command]
+fn find_usages(project_root: String, name: String, cap: Option<usize>) -> Result<Vec<UsageHit>, String> {
+    if name.trim().is_empty() {
+        return Ok(vec![]);
+    }
+    let root = PathBuf::from(&project_root);
+    let mut files = Vec::new();
+    collect_index_files(&root, &root, &mut files, 2000);
+    let mut hits = Vec::new();
+    let limit = cap.unwrap_or(200);
+    for f in files {
+        if hits.len() >= limit {
+            break;
+        }
+        let ext = f.extension().and_then(|s| s.to_str()).unwrap_or("");
+        if ext != "resource" && ext != "robot" {
+            continue;
+        }
+        let content = match std::fs::read_to_string(&f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        for (idx, line) in content.lines().enumerate() {
+            if hits.len() >= limit {
+                break;
+            }
+            if parser::line_mentions_keyword(line, &name) {
+                hits.push(UsageHit {
+                    file: f.to_string_lossy().to_string(),
+                    line: idx + 1,
+                    preview: line.trim().chars().take(160).collect(),
+                });
+            }
+        }
+    }
+    Ok(hits)
+}
+
+fn validate_content(file: &str, content: &str) -> Vec<String> {
+    parser::parse_imports(content)
+        .into_iter()
+        .filter_map(|imp| layers::validate_import(file, &imp.path).map(|err| format!("{} -> {}", imp.path, err)))
+        .collect()
+}
+
+#[derive(Debug, Serialize, Default)]
+struct ProjectStats {
+    files: std::collections::BTreeMap<String, usize>,
+    keywords_by_layer: std::collections::BTreeMap<String, usize>,
+    variables: usize,
+    violation_total: usize,
+    violations: Vec<Violation>,
+}
+
+#[derive(Debug, Serialize)]
+struct Violation {
+    file: String,
+    message: String,
+}
+
+fn layer_label(path: &str) -> &'static str {
+    match layers::classify(path) {
+        layers::Layer::UiGeneric => "UI · Generic",
+        layers::Layer::UiPages => "UI · Pages",
+        layers::Layer::UiModules => "UI · Modules",
+        layers::Layer::ApiCalls => "API · Calls",
+        layers::Layer::ApiActions => "API · Actions",
+        layers::Layer::DbCommands | layers::Layer::DbActions | layers::Layer::DbLegacy => "DB",
+        layers::Layer::Libraries => "Libraries",
+        layers::Layer::Tests => "Tests",
+        _ => "Other",
+    }
+}
+
+#[tauri::command]
+fn project_stats(project_root: String) -> Result<ProjectStats, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let idx = build_workspace_index(&root);
+    let mut stats = ProjectStats::default();
+    let mut files = Vec::new();
+    collect_index_files(&root, &root, &mut files, 2000);
+    for f in &files {
+        let ext = f.extension().and_then(|s| s.to_str()).unwrap_or("").to_string();
+        *stats.files.entry(if ext.is_empty() { "?".into() } else { ext }).or_insert(0) += 1;
+    }
+    for k in &idx.keywords {
+        *stats.keywords_by_layer.entry(layer_label(&k.source).to_string()).or_insert(0) += 1;
+    }
+    stats.variables = idx.variables.len();
+    for f in files {
+        let ext = f.extension().and_then(|s| s.to_str()).unwrap_or("");
+        if ext != "resource" && ext != "robot" {
+            continue;
+        }
+        let content = match std::fs::read_to_string(&f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+        for msg in validate_content(&f.to_string_lossy(), &content) {
+            stats.violation_total += 1;
+            if stats.violations.len() < 100 {
+                stats.violations.push(Violation { file: rel.clone(), message: msg });
+            }
+        }
+    }
+    Ok(stats)
+}
+
+#[derive(Debug, Serialize)]
 struct ProjectConfig {
     easyrf: EasyrfFile,
     easyrf_exists: bool,
@@ -1119,7 +1238,8 @@ fn main() {
             list_pythons, create_venv, pip_install, robot_version, rfbrowser_init,
             read_project_config, write_easyrf_config, run_shell,
             keyword_block, get_keyword_block, upsert_keyword_in_file,
-            imports_for_body, apply_import_statements
+            imports_for_body, apply_import_statements,
+            find_usages, project_stats
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");

@@ -13,6 +13,8 @@ import StatusBar from "./StatusBar";
 import Welcome from "./Welcome";
 import CommandPalette, { type PaletteCommand } from "./CommandPalette";
 import KeywordBuilder from "./KeywordBuilder";
+import StatsPanel from "./StatsPanel";
+import UsagesModal from "./UsagesModal";
 import ProjectWizard from "./ProjectWizard";
 import ProjectSetupModal from "./ProjectSetupModal";
 import AiPanel from "./AiPanel";
@@ -32,7 +34,7 @@ export default function App() {
   const [savedContent, setSavedContent] = useState("");
   const [diagnostics, setDiagnostics] = useState<string[]>([]);
   const [outline, setOutline] = useState<{ name: string; docType?: string; line: number }[]>([]);
-  const [bottom, setBottom] = useState<"run" | "results" | "search" | "terminal" | "problems">("run");
+  const [bottom, setBottom] = useState<"run" | "results" | "search" | "terminal" | "stats" | "problems">("run");
   const [side, setSide] = useState<"kw" | "ai">("kw");
   const [showWizard, setShowWizard] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -40,6 +42,7 @@ export default function App() {
   const [showPalette, setShowPalette] = useState(false);
   const [showBuilder, setShowBuilder] = useState(false);
   const [builderFile, setBuilderFile] = useState("");
+  const [usages, setUsages] = useState<{ name: string; hits: { file: string; line: number; preview: string }[] } | null>(null);
   const [recents, setRecents] = useState<RecentProject[]>(loadRecents);
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
   const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(null);
@@ -272,6 +275,7 @@ export default function App() {
     { id: "terminal", title: "Open terminal", run: () => setBottom("terminal") },
     { id: "problems", title: "Show problems", run: () => setBottom("problems") },
     { id: "reindex", title: "Re-index workspace", run: () => refreshIndex() },
+    { id: "stats", title: "Project stats dashboard", run: () => setBottom("stats") },
     { id: "env", title: "Project environment…", hint: "easyrf.toml", run: () => setShowEnv(true) },
     { id: "settings", title: "Settings…", run: () => setShowSettings(true) },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -327,6 +331,16 @@ export default function App() {
           reveal(line);
         }
       }, 50);
+    }
+  }
+
+  async function showUsages(name: string) {
+    if (!root || !name.trim()) return;
+    try {
+      const hits = await api.findUsages(root, name.trim());
+      setUsages({ name: name.trim(), hits });
+    } catch (e: any) {
+      alert(String(e));
     }
   }
 
@@ -408,6 +422,7 @@ export default function App() {
               <button className={bottom === "results" ? "active" : ""} onClick={() => setBottom("results")}>Results</button>
               <button className={bottom === "search" ? "active" : ""} onClick={() => setBottom("search")}>Search</button>
               <button className={bottom === "terminal" ? "active" : ""} onClick={() => setBottom("terminal")}>Terminal</button>
+              <button className={bottom === "stats" ? "active" : ""} onClick={() => setBottom("stats")}>Stats</button>
               <button className={bottom === "problems" ? "active" : ""} onClick={() => setBottom("problems")}>Problems ({diagnostics.length})</button>
             </div>
             <div className="bottombody">
@@ -415,6 +430,7 @@ export default function App() {
               {bottom === "results" && <Results root={root} />}
               {bottom === "search" && <SearchPanel root={root} onJump={openAt} />}
               {bottom === "terminal" && <Terminal root={root} onChanged={() => refreshTree()} />}
+              {bottom === "stats" && <StatsPanel root={root} onJump={openAt} />}
               {bottom === "problems" && (diagnostics.length ? diagnostics.map((d, i) => <div key={i} style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12 }}>⚠ {d}</div>) : <div style={{ color: "var(--muted)" }}>No layer violations in this file.</div>)}
             </div>
           </div>
@@ -426,7 +442,7 @@ export default function App() {
             <button className={side === "ai" ? "active" : ""} onClick={() => setSide("ai")}>AI</button>
           </div>
           <div className="sidebody">
-            {side === "kw" ? <RightPanel projectRoot={root} index={index} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} /> : <AiPanel settings={settings} currentFile={file} currentContent={content} />}
+            {side === "kw" ? <RightPanel projectRoot={root} index={index} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} /> : <AiPanel settings={settings} currentFile={file} currentContent={content} />}
           </div>
         </div>
       </div>
@@ -444,6 +460,9 @@ export default function App() {
       {showPalette && (
         <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws}
           onOpenFile={openFile} onGoto={openAt} onClose={() => setShowPalette(false)} />
+      )}
+      {usages && (
+        <UsagesModal name={usages.name} hits={usages.hits} onJump={openAt} onClose={() => setUsages(null)} />
       )}
       {showBuilder && (
         <KeywordBuilder root={root} file={builderFile || file} index={index} onReloadIndex={() => refreshIndex()}

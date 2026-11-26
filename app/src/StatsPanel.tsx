@@ -1,0 +1,69 @@
+import { useEffect, useState } from "react";
+import { api } from "./api";
+
+type Stats = {
+  files: Record<string, number>;
+  keywords_by_layer: Record<string, number>;
+  variables: number;
+  violation_total: number;
+  violations: { file: string; message: string }[];
+};
+
+const LAYER_ORDER = ["UI · Generic", "UI · Pages", "UI · Modules", "API · Calls", "API · Actions", "DB", "Libraries", "Tests", "Other"];
+
+export default function StatsPanel({ root, onJump }: { root: string; onJump: (file: string, line: number) => void }) {
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    if (!root) return;
+    api.projectStats(root).then(setStats).catch((e) => setErr(String(e)));
+  }, [root]);
+
+  if (err) return <div style={{ color: "var(--red)" }}>{err}</div>;
+  if (!stats) return <div className="muted">Computing project stats…</div>;
+
+  const kwTotal = Object.values(stats.keywords_by_layer).reduce((a, b) => a + b, 0);
+  const fileTotal = Object.values(stats.files).reduce((a, b) => a + b, 0);
+  const maxKw = Math.max(1, ...Object.values(stats.keywords_by_layer));
+  const abs = (rel: string) => `${root.replace(/\/$/, "")}/${rel}`;
+
+  return (
+    <div>
+      <div className="cards" style={{ maxWidth: 760 }}>
+        <div className="card"><b>{fileTotal}</b>files</div>
+        <div className="card"><b>{kwTotal}</b>keywords</div>
+        <div className="card"><b>{stats.variables}</b>variables</div>
+        <div className="card"><b style={{ color: stats.violation_total ? "var(--red)" : "var(--green)" }}>{stats.violation_total}</b>layer violations</div>
+      </div>
+      <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+        <div style={{ flex: 1, minWidth: 240 }}>
+          <strong>Keywords by layer</strong>
+          {LAYER_ORDER.filter((l) => stats.keywords_by_layer[l]).map((l) => (
+            <div key={l} style={{ display: "flex", alignItems: "center", gap: 8, margin: "3px 0", fontSize: 12 }}>
+              <span style={{ width: 110 }}>{l}</span>
+              <div style={{ flex: 1, background: "var(--panel2)", borderRadius: 4, height: 10 }}>
+                <div style={{ width: `${(stats.keywords_by_layer[l] / maxKw) * 100}%`, background: "var(--accent)", height: "100%", borderRadius: 4 }} />
+              </div>
+              <span className="src">{stats.keywords_by_layer[l]}</span>
+            </div>
+          ))}
+          <div className="muted" style={{ marginTop: 6 }}>Files: {Object.entries(stats.files).map(([k, v]) => `.${k}×${v}`).join(" · ")}</div>
+        </div>
+        <div style={{ flex: 1, minWidth: 240 }}>
+          <strong>Layer violations ({stats.violation_total})</strong>
+          {!stats.violations.length && <div className="muted">None — layers are clean. 🎉</div>}
+          {stats.violations.slice(0, 50).map((v, i) => (
+            <div key={`${v.file}${i}`} className="kwrow" onClick={() => onJump(abs(v.file), 1)} title="Open file">
+              🔴 <span style={{ fontFamily: "var(--mono)", fontSize: 11 }}>{v.message}</span>
+              <div className="src">{v.file}</div>
+            </div>
+          ))}
+          {stats.violation_total > stats.violations.length && (
+            <div className="muted">…and {stats.violation_total - stats.violations.length} more (see Problems per file).</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -44,24 +44,26 @@ function countItems(n: DirNode): number {
   );
 }
 
-function Row({ label, sub, line, kind, onInsert, onGoto }: {
+function Row({ label, sub, line, kind, onInsert, onGoto, onUsages }: {
   label: string; sub?: string; line: number; kind: "kw" | "var";
-  onInsert: () => void; onGoto: () => void;
+  onInsert: () => void; onGoto: () => void; onUsages?: () => void;
 }) {
   return (
-    <div className="kwrow" draggable onDragEnd={onInsert} title={sub ? `${sub} (line ${line}) — drag to insert, ⌖ to jump` : `line ${line} — drag to insert, ⌖ to jump`}>
-      <span onClick={onGoto} style={{ cursor: "pointer" }} title="Jump to definition">⌖ </span>
-      {kind === "kw" ? "🔧 " : "📦 "}{label}
+    <div className="kwrow" draggable onDragEnd={onInsert} title={sub ? `${sub} (line ${line}) — drag to insert, ⌖ jump, ⌕ usages` : `line ${line} — drag to insert, ⌖ jump, ⌕ usages`}>
+      <span onClick={onGoto} style={{ cursor: "pointer" }} title="Jump to definition">⌖</span>
+      {onUsages && kind === "kw" && <span onClick={onUsages} style={{ cursor: "pointer" }} title="Find usages across the project"> ⌕</span>}
+      {kind === "kw" ? " 🔧 " : " 📦 "}{label}
       {sub && <div className="src">{sub} · :{line}</div>}
       {!sub && <div className="src">:{line}</div>}
     </div>
   );
 }
 
-function FileTree({ node, depth, kind, onInsert, onGoto }: {
+function FileTree({ node, depth, kind, onInsert, onGoto, onUsages }: {
   node: DirNode; depth: number; kind: "kw" | "var";
   onInsert: (text: string, absSource: string) => void;
   onGoto: (absSource: string, line: number) => void;
+  onUsages?: (name: string) => void;
 }) {
   return (
     <>
@@ -71,7 +73,7 @@ function FileTree({ node, depth, kind, onInsert, onGoto }: {
             📁 {d.name} <span style={{ color: "var(--muted)" }}>({countItems(d)})</span>
           </summary>
           <div style={{ borderLeft: "1px solid var(--border)", paddingLeft: 4 }}>
-            <FileTree node={d} depth={depth + 1} kind={kind} onInsert={onInsert} onGoto={onGoto} />
+            <FileTree node={d} depth={depth + 1} kind={kind} onInsert={onInsert} onGoto={onGoto} onUsages={onUsages} />
           </div>
         </details>
       ))}
@@ -83,7 +85,8 @@ function FileTree({ node, depth, kind, onInsert, onGoto }: {
           <div style={{ borderLeft: "1px solid var(--border)", paddingLeft: 4 }}>
             {f.items.map((it, i) => (
               <Row key={`${it.label}${i}`} label={it.label} sub={it.sub} line={it.line} kind={kind}
-                onInsert={() => onInsert(it.label, f.path)} onGoto={() => onGoto(f.path, it.line)} />
+                onInsert={() => onInsert(it.label, f.path)} onGoto={() => onGoto(f.path, it.line)}
+                onUsages={onUsages ? () => onUsages(it.label) : undefined} />
             ))}
           </div>
         </details>
@@ -92,12 +95,13 @@ function FileTree({ node, depth, kind, onInsert, onGoto }: {
   );
 }
 
-export default function RightPanel({ projectRoot, index, onReload, onInsert, onGoto }: {
+export default function RightPanel({ projectRoot, index, onReload, onInsert, onGoto, onUsages }: {
   projectRoot: string;
   index: { keywords: KwDef[]; variables: VarDef[] } | null;
   onReload: () => void;
   onInsert: (text: string, source?: string) => void;
   onGoto: (absPath: string, line: number) => void;
+  onUsages: (name: string) => void;
 }) {
   const [tab, setTab] = useState<"kw" | "vars">("kw");
   const [filter, setFilter] = useState("");
@@ -133,11 +137,11 @@ export default function RightPanel({ projectRoot, index, onReload, onInsert, onG
         Auto-indexed on every save. Drag to insert · ⌖ jumps to definition.
       </div>
       {!loaded && <div style={{ fontSize: 12, color: "var(--muted)" }}>Open a project to auto-index {projectRoot || ""}.</div>}
-      {loaded && !f && tab === "kw" && <FileTree node={kwTree} depth={0} kind="kw" onInsert={insert} onGoto={goto} />}
+      {loaded && !f && tab === "kw" && <FileTree node={kwTree} depth={0} kind="kw" onInsert={insert} onGoto={goto} onUsages={onUsages} />}
       {loaded && !f && tab === "vars" && <FileTree node={varTree} depth={0} kind="var" onInsert={insert} onGoto={goto} />}
       {loaded && !!f && tab === "kw" && flatKw.map((k, i) => (
         <Row key={`${k.source}${k.name}${i}`} label={k.name} sub={k.docType} line={k.line} kind="kw"
-          onInsert={() => insert(k.name, k.source)} onGoto={() => goto(k.source, k.line)} />
+          onInsert={() => insert(k.name, k.source)} onGoto={() => goto(k.source, k.line)} onUsages={() => onUsages(k.name)} />
       ))}
       {loaded && !!f && tab === "vars" && flatVars.map((v, i) => (
         <Row key={`${v.source}${v.name}${i}`} label={v.name} line={v.line} kind="var"

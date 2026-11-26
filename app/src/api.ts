@@ -31,8 +31,8 @@ export const api = {
     invoke<string>("apply_import", { targetFile, source, hint }),
   scaffoldNewProject: (dest: string) => invoke<void>("scaffold_new_project", { dest }),
   detectPython: () => invoke<{ python: string; robot: boolean }>("detect_python"),
-  runTests: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string, outputDir: string) =>
-    invoke<string>("run_tests", { projectRoot, suites, extraVars, logLevel, python, outputDir }),
+  runTests: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string, outputDir: string, tests: string[]) =>
+    invoke<string>("run_tests", { projectRoot, suites, extraVars, logLevel, python, outputDir, tests }),
   keywordTemplate: (layer: string, name: string) =>
     invoke<string>("keyword_template", { layer, name }),
   indexWorkspace: (projectRoot: string) =>
@@ -42,6 +42,10 @@ export const api = {
     invoke<{ passed: number; failed: number; skipped: number; suites: { name: string; passed: number; failed: number }[] }>("results_summary", { outputXml }),
   searchText: (projectRoot: string, query: string) =>
     invoke<{ file: string; line: number; preview: string }[]>("search_text", { projectRoot, query }),
+  findUsages: (projectRoot: string, name: string) =>
+    invoke<{ file: string; line: number; preview: string }[]>("find_usages", { projectRoot, name }),
+  projectStats: (projectRoot: string) =>
+    invoke<{ files: Record<string, number>; keywords_by_layer: Record<string, number>; variables: number; violation_total: number; violations: { file: string; message: string }[] }>("project_stats", { projectRoot }),
   createDir: (path: string) => invoke<void>("create_dir", { path }),
   createFile: (path: string, template?: string) => invoke<void>("create_file", { path, template }),
   renamePath: (old: string, next: string) => invoke<void>("rename_path", { old, new: next }),
