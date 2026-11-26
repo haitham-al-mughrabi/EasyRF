@@ -56,6 +56,8 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
   const [gitInit, setGitInit] = useState(true);
   const [gitRemote, setGitRemote] = useState("");
   const [setupLog, setSetupLog] = useState<string[]>([]);
+  const [step, setStep] = useState(0);
+  const [maxStep, setMaxStep] = useState(0);
 
   useEffect(() => {
     if (preset !== "custom") setPkgs(PRESETS[library][preset]);
@@ -181,9 +183,25 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
     }
   }
 
-  const stepsDone = [!!dest, true, true, installDeps, gitInit];
-  const activeStep = stepsDone.findIndex((d) => !d);
-  const stepLabels = ["Project", "Library", "Python", "Dependencies", "Repository"];
+  const stepsDone = [!!dest, true, true, installDeps, gitInit, scaffoldDone || !!dest];
+  const stepLabels = ["Project", "Library", "Python", "Dependencies", "Repository", "Review"];
+
+  function phaseValid(p: number) {
+    if (p === 0) return !!dest;
+    return true;
+  }
+
+  function goTo(p: number) {
+    const clamped = Math.max(0, Math.min(5, p));
+    if (clamped > maxStep + 1) return;
+    if (clamped > step && !phaseValid(step)) return;
+    setStep(clamped);
+    setMaxStep((m) => Math.max(m, clamped));
+  }
+
+  function next() {
+    if (phaseValid(step)) goTo(step + 1);
+  }
 
   return (
     <div className="modal-back">
@@ -199,16 +217,24 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
         </div>
 
         <div className="wizard-steps">
-          {stepLabels.map((label, i) => (
-            <span key={label} className={`step-pill${stepsDone[i] ? " done" : ""}${activeStep === i ? " active" : ""}`}>
-              {i + 1} · {label}
-            </span>
-          ))}
+          {stepLabels.map((label, i) => {
+            const reachable = i <= maxStep + 1;
+            return (
+              <span
+                key={label}
+                onClick={() => reachable && goTo(i)}
+                title={reachable ? `Go to step ${i + 1}` : "Complete earlier steps first"}
+                className={`step-pill${stepsDone[i] ? " done" : ""}${step === i ? " active" : ""}${reachable ? " clickable" : " locked"}`}
+              >
+                {i + 1} · {label}
+              </span>
+            );
+          })}
         </div>
 
         <div className="wizard-grid">
           <div className="wizard-main">
-        <div className="form-section"><h4>1 · Project</h4>
+        <div className="form-section" style={step !== 0 ? { display: "none" } : undefined}><h4>1 · Project</h4>
           <label style={{ fontSize: 12 }}>Project name</label>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="my-automation" style={{ width: "100%" }} />
           <label style={{ fontSize: 12 }}>Location (parent folder)</label>
@@ -221,7 +247,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
           </div>
         </div>
 
-        <div className="form-section"><h4>2 · UI library</h4>
+        <div className="form-section" style={step !== 1 ? { display: "none" } : undefined}><h4>2 · UI library</h4>
           <div className="lib-cards">
             <button className={`lib-card${library === "browser" ? " active" : ""}`} onClick={() => setLibrary("browser")}>
               <b>🌐 Browser</b><span className="pill ok">recommended</span>
@@ -234,7 +260,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
           </div>
         </div>
 
-        <div className="form-section"><h4>3 · Python environment</h4>
+        <div className="form-section" style={step !== 2 ? { display: "none" } : undefined}><h4>3 · Python environment</h4>
           <div className="row">
             <label style={{ fontSize: 12 }}>Interpreter</label>
             <select value={pythonSel} onChange={(e) => setPythonSel(e.target.value)} style={{ flex: 1 }} title="Used for venv creation and installs (blank = auto)">
@@ -249,7 +275,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
           </div>
         </div>
 
-        <div className="form-section"><h4>4 · Dependencies</h4>
+        <div className="form-section" style={step !== 3 ? { display: "none" } : undefined}><h4>4 · Dependencies</h4>
           <div className="row">
             <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
               <input type="checkbox" checked={installDeps} onChange={(e) => setInstallDeps(e.target.checked)} /> pip install
@@ -276,7 +302,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
           </div>
         </div>
 
-        <div className="form-section"><h4>5 · Repository</h4>
+        <div className="form-section" style={step !== 4 ? { display: "none" } : undefined}><h4>5 · Repository</h4>
           <div className="row">
             <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
               <input type="checkbox" checked={gitInit} onChange={(e) => setGitInit(e.target.checked)} /> git init + initial commit
@@ -288,6 +314,21 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
           )}
           <div className="muted">A .gitignore (venv, outputs, IDE files) ships with the template.</div>
         </div>
+        {step === 5 && (
+        <div className="form-section"><h4>6 · Review & create</h4>
+          <div className="muted">Check everything — creating runs these steps in order:</div>
+          <ol style={{ fontSize: 13, margin: "6px 0 6px 18px", padding: 0, display: "grid", gap: 4 }}>
+            <li>Scaffold <span style={{ fontFamily: "var(--mono)" }}>{library}</span> template → <span style={{ fontFamily: "var(--mono)" }}>{dest || "…"}</span></li>
+            {envMode === "venv" && mkVenv && <li>Create project .venv</li>}
+            {installDeps && <li>pip install {pkgs.split(/\s+/).filter(Boolean).length} package(s)</li>}
+            {library === "browser" && initBrowser && <li>rfbrowser init (downloads browsers)</li>}
+            <li>Write easyrf.toml (python + {library})</li>
+            {gitInit && <li>git init + initial commit{gitRemote.trim() ? " + remote origin" : ""}</li>}
+            <li>Open the project</li>
+          </ol>
+          <div className="muted">Browser downloads and pip installs can take several minutes on first run.</div>
+        </div>
+        )}
           </div>
 
           <div className="wizard-side">
@@ -320,11 +361,16 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
           </div>
         )}
 
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 10 }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
           <button onClick={onClose} disabled={busy}>Cancel</button>
-          <button className="primary" disabled={!dest || busy} onClick={create}>
-            {busy ? phase || "Working…" : "Scaffold, set up & Open"}
-          </button>
+          <span className="muted" style={{ marginRight: "auto" }}>Step {step + 1} of 6</span>
+          {step > 0 && <button onClick={() => goTo(step - 1)} disabled={busy}>← Back</button>}
+          {step < 5 && <button className="primary" onClick={next} disabled={!phaseValid(step) || busy}>Next →</button>}
+          {step === 5 && (
+            <button className="primary" disabled={busy || !dest} onClick={create}>
+              {busy ? phase || "Working…" : "Scaffold, set up & Open"}
+            </button>
+          )}
         </div>
       </div>
     </div>

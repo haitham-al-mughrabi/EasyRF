@@ -336,6 +336,9 @@ kbd { background: var(--panel2); border: 1px solid var(--border-strong); border-
 .step-pill { font-size: 11px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--faint); background: var(--panel2); }
 .step-pill.done { color: var(--green); border-color: rgba(52, 211, 153, 0.4); }
 .step-pill.active { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
+.step-pill.clickable { cursor: pointer; }
+.step-pill.clickable:hover { border-color: var(--accent); color: var(--text); }
+.step-pill.locked { opacity: 0.45; }
 .wizard-grid { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 16px; margin-top: 8px; }
 .wizard-main { min-width: 0; }
 .wizard-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
