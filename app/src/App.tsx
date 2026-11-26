@@ -35,7 +35,7 @@ export default function App() {
   const [savedContent, setSavedContent] = useState("");
   const [diagnostics, setDiagnostics] = useState<Diag[]>([]);
   const [outline, setOutline] = useState<{ kind: "kw" | "test"; name: string; docType?: string; line: number }[]>([]);
-  const [runRequest, setRunRequest] = useState<{ suites: string[]; tests: string[]; nonce: number } | null>(null);
+  const [runRequest, setRunRequest] = useState<{ suites: string[]; tests: string[]; vars: string[]; nonce: number } | null>(null);
   const [bottom, setBottom] = useState<"run" | "results" | "search" | "terminal" | "stats" | "problems">("run");
   const [side, setSide] = useState<"kw" | "ai">("kw");
   const [showWizard, setShowWizard] = useState(false);
@@ -52,6 +52,7 @@ export default function App() {
     variables: { name: string; source: string; line: number; value: string }[];
   } | null }>({ root: "", file: "", index: null });
   const [usages, setUsages] = useState<{ name: string; hits: { file: string; line: number; preview: string }[] } | null>(null);
+  const [renamePreview, setRenamePreview] = useState<{ oldName: string; newName: string; hits: { file: string; replacements: number }[] } | null>(null);
   const [toast, setToast] = useState("");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -129,6 +130,16 @@ export default function App() {
       setProjectConfig(null);
     }
     void refreshIndex(path);
+    // Background health check: layer violations + dead code (quiet when clean).
+    api.projectStats(path).then(async (s) => {
+      try {
+        const unused = await api.findUnused(path);
+        const problems = (s.violation_total ?? 0) + unused.length;
+        if (problems > 0) {
+          showToast(`Project health: ${s.violation_total} layer issue(s), ${unused.length} unused symbol(s) — see Stats.`);
+        }
+      } catch { /* stats optional */ }
+    }).catch(() => {});
   }
 
   function closeProject() {
@@ -278,7 +289,13 @@ export default function App() {
     const target = suiteFile ?? (file.endsWith(".robot") ? file : "");
     if (!root || !target) return;
     const rel = target.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
-    setRunRequest({ suites: [rel], tests: [testName], nonce: Date.now() });
+    setRunRequest({ suites: [rel], tests: [testName], vars: [], nonce: Date.now() });
+    setBottom("run");
+  }
+
+  function rerunHistory(r: { suites: string[]; vars: string[] }) {
+    if (!root) return;
+    setRunRequest({ suites: r.suites.length ? r.suites : ["Tests"], tests: [], vars: r.vars ?? [], nonce: Date.now() });
     setBottom("run");
   }
 
@@ -398,13 +415,26 @@ export default function App() {
     const next = prompt(`Rename "${name.trim()}" to:`, name.trim());
     if (!next || !next.trim() || next.trim() === name.trim()) return;
     try {
-      const hits = await api.renameKeyword(root, name.trim(), next.trim());
+      const hits = await api.renameKeyword(root, name.trim(), next.trim(), true);
       const total = hits.reduce((a, h) => a + h.replacements, 0);
       if (!hits.length) {
         showToast(`No occurrences of "${name.trim()}" found.`);
         return;
       }
-      showToast(`Renamed to "${next.trim()}": ${total} occurrence(s) in ${hits.length} file(s).`);
+      setRenamePreview({ oldName: name.trim(), newName: next.trim(), hits });
+    } catch (e: any) {
+      showToast(String(e));
+    }
+  }
+
+  async function confirmRename() {
+    if (!renamePreview) return;
+    const { oldName, newName } = renamePreview;
+    setRenamePreview(null);
+    try {
+      const hits = await api.renameKeyword(root, oldName, newName, false);
+      const total = hits.reduce((a, h) => a + h.replacements, 0);
+      showToast(`Renamed to "${newName}": ${total} occurrence(s) in ${hits.length} file(s).`);
       await refreshTree();
       if (file) {
         try {
@@ -679,7 +709,7 @@ export default function App() {
             </div>
             <div className="bottombody">
               {bottom === "run" && <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} />}
-              {bottom === "results" && <Results root={root} />}
+              {bottom === "results" && <Results root={root} onRerun={(r) => rerunHistory(r)} />}
               {bottom === "search" && <SearchPanel root={root} onJump={openAt} />}
               {bottom === "terminal" && <Terminal root={root} onChanged={() => refreshTree()} />}
               {bottom === "stats" && <StatsPanel root={root} onJump={openAt} />}
@@ -720,6 +750,27 @@ export default function App() {
       )}
       {usages && (
         <UsagesModal name={usages.name} hits={usages.hits} onJump={openAt} onClose={() => setUsages(null)} />
+      )}
+      {renamePreview && (
+        <div className="modal-back" onClick={() => setRenamePreview(null)}>
+          <div className="modal" style={{ width: 520 }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: "0 0 4px" }}>Rename “{renamePreview.oldName}” → “{renamePreview.newName}”</h3>
+            <div className="muted" style={{ marginBottom: 8 }}>
+              {renamePreview.hits.reduce((a, h) => a + h.replacements, 0)} occurrence(s) in {renamePreview.hits.length} file(s). Whole-token matches only.
+            </div>
+            <div style={{ maxHeight: 260, overflow: "auto" }}>
+              {renamePreview.hits.map((h) => (
+                <div key={h.file} className="kwrow" onClick={() => { setRenamePreview(null); openAt(`${root}/${h.file}`, 1); }} title="Open file">
+                  📄 {h.file} <span className="src">{h.replacements}×</span>
+                </div>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
+              <button onClick={() => setRenamePreview(null)}>Cancel</button>
+              <button className="primary" onClick={confirmRename}>Rename {renamePreview.hits.reduce((a, h) => a + h.replacements, 0)}×</button>
+            </div>
+          </div>
+        </div>
       )}
       {toast && (
         <div className="toast" onClick={() => setToast("")} title="Dismiss">{toast}</div>

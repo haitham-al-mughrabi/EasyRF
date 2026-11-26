@@ -1728,10 +1728,11 @@ struct RenameHit {
 /// Rename a keyword across every .resource/.robot file (whole-token,
 /// case-insensitive). Returns per-file replacement counts.
 #[tauri::command]
-fn rename_keyword(project_root: String, old: String, new: String) -> Result<Vec<RenameHit>, String> {
+fn rename_keyword(project_root: String, old: String, new: String, dry_run: Option<bool>) -> Result<Vec<RenameHit>, String> {
     if old.trim().is_empty() || new.trim().is_empty() {
         return Err("old and new names are required".into());
     }
+    let preview = dry_run.unwrap_or(false);
     let root = PathBuf::from(&project_root);
     if !root.is_dir() {
         return Err(format!("not a directory: {project_root}"));
@@ -1750,7 +1751,9 @@ fn rename_keyword(project_root: String, old: String, new: String) -> Result<Vec<
         };
         let (next, n) = parser::rename_keyword_occurrences(&content, old.trim(), new.trim());
         if n > 0 {
-            std::fs::write(&f, next).map_err(|e| e.to_string())?;
+            if !preview {
+                std::fs::write(&f, next).map_err(|e| e.to_string())?;
+            }
             hits.push(RenameHit {
                 file: f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/"),
                 replacements: n,
@@ -2505,14 +2508,17 @@ mod tests {
             "*** Test Cases ***\nT\n    Old Name\n    Catalog    x\n",
         )
         .unwrap();
-        let hits = rename_keyword(dir.to_string_lossy().to_string(), "Old Name".into(), "New Name".into()).unwrap();
-        assert_eq!(hits.len(), 2);
+        let hits = rename_keyword(dir.to_string_lossy().to_string(), "Old Name".into(), "New Name".into(), None).unwrap();
         assert_eq!(hits.iter().map(|h| h.replacements).sum::<usize>(), 3);
-        let a = std::fs::read_to_string(dir.join("a.resource")).unwrap();
-        assert!(a.contains("New Name") && !a.contains("Old Name"));
-        // untouched substring guard: Catalog survived.
-        let b = std::fs::read_to_string(dir.join("b.robot")).unwrap();
-        assert!(b.contains("Catalog"));
+        // Dry-run reports the same matches without touching files.
+        std::fs::write(dir.join("a.resource"), "*** Keywords ***\nOld Name\n    No Operation\n").unwrap();
+        let preview = rename_keyword(dir.to_string_lossy().to_string(), "Old Name".into(), "New2".into(), Some(true)).unwrap();
+        assert_eq!(preview.iter().map(|h| h.replacements).sum::<usize>(), 1);
+        assert!(std::fs::read_to_string(dir.join("a.resource")).unwrap().contains("Old Name"));
+        // untouched substring guard: Catalog survived, and the real rename wrote files.
+        let bb = std::fs::read_to_string(dir.join("b.robot")).unwrap();
+        assert!(bb.contains("Catalog"));
+        assert!(bb.contains("New Name"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

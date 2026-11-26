@@ -7,7 +7,7 @@ function quote(s: string) {
   return /\s/.test(s) ? `"${s}"` : s;
 }
 
-export default function Runner({ root, settings, config, onManage, runRequest, onConsumedRun }: { root: string; settings: Settings; config: ProjectConfig | null; onManage: () => void; runRequest?: { suites: string[]; tests: string[]; nonce: number } | null; onConsumedRun: () => void }) {
+export default function Runner({ root, settings, config, onManage, runRequest, onConsumedRun }: { root: string; settings: Settings; config: ProjectConfig | null; onManage: () => void; runRequest?: { suites: string[]; tests: string[]; vars: string[]; nonce: number } | null; onConsumedRun: () => void }) {
   const [suites, setSuites] = useState<string[]>(["Tests/Smoke.robot"]);
   const [available, setAvailable] = useState<string[]>([]);
   const [adhoc, setAdhoc] = useState(settings.robot.defaultVars);
@@ -94,16 +94,23 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
   }
 
   const consumedNonce = useRef(0);
+  const logRef = useRef<HTMLPreElement | null>(null);
   useEffect(() => {
     if (runRequest && runRequest.nonce !== consumedNonce.current) {
       consumedNonce.current = runRequest.nonce;
       setSuites(runRequest.suites);
       setTestFilter(runRequest.tests.join(", "));
+      if (runRequest.vars.length) setAdhoc(runRequest.vars.join("\n"));
       onConsumedRun();
-      void run(false, runRequest.suites, runRequest.tests);
+      void run(false, runRequest.suites, runRequest.tests, runRequest.vars);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runRequest?.nonce, root]);
+
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [log]);
 
   async function stop() {
     try {
@@ -114,13 +121,14 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
     }
   }
 
-  async function run(dry = false, suitesOverride?: string[], testsOverride?: string[]) {
+  async function run(dry = false, suitesOverride?: string[], testsOverride?: string[], adhocOverride?: string[]) {
     const runSuites = suitesOverride ?? suites;
     const runTests = testsOverride ?? testList();
+    const runAdhoc = adhocOverride ?? adhoc.split("\n").map((v) => v.trim()).filter(Boolean);
     if (!root || !runSuites.length) return;
     setBusy(true);
     try {
-      const vars = effectiveVars();
+      const vars = mergeVars(env, [...(activeSet?.vars ?? []), ...runAdhoc]);
       const inc = tagList(includeTags);
       const exc = tagList(excludeTags);
       const py = effectivePy() || (await api.detectPython()).python;
@@ -175,7 +183,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
         <button className="primary" onClick={() => run(false)} disabled={!root || !suites.length || busy}>{busy ? "Running…" : "▶ Run"}</button>
         {busy && <button onClick={stop} title="Kill the running robot process tree">■ Stop</button>}
       </div>
-      <pre className="log">{log}</pre>
+      <pre className="log" ref={logRef}>{log}</pre>
     </div>
   );
 }
