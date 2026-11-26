@@ -51,10 +51,10 @@ export default function App() {
   }
   const [root, setRoot] = useState("");
   const [tree, setTree] = useState<TreeNode | null>(null);
-  const [pyInfo, setPyInfo] = useState("no python check yet");
+  const [pyInfo, setPyInfo] = useState(t("topbar.pyCheck"));
   const [openFiles, setOpenFiles] = useState<string[]>([]);
   const [file, setFile] = useState("");
-  const [content, setContent] = useState("// Open a project, then a file.");
+  const [content, setContent] = useState(t("editor.placeholder"));
   const [savedContent, setSavedContent] = useState("");
   const [diagnostics, setDiagnostics] = useState<Diag[]>([]);
   const [outline, setOutline] = useState<{ kind: "kw" | "test"; name: string; docType?: string; line: number }[]>([]);
@@ -74,11 +74,13 @@ export default function App() {
   const [builderTestFile, setBuilderTestFile] = useState("");
   const providersRef = useRef(false);
   const lookupRef = useRef<{ root: string; file: string; index: {
-    keywords: { name: string; source: string; docType?: string; line: number; args: string[] }[];
+    keywords: { name: string; source: string; docType?: string; line: number; args: string[]; doc?: string }[];
     variables: { name: string; source: string; line: number; value: string }[];
   } | null }>({ root: "", file: "", index: null });
   const [usages, setUsages] = useState<{ name: string; hits: { file: string; line: number; preview: string }[] } | null>(null);
-  const [renamePreview, setRenamePreview] = useState<{ oldName: string; newName: string; hits: { file: string; replacements: number }[] } | null>(null);
+  const [projectDiags, setProjectDiags] = useState<{ file: string; diagnostics: Diag[] }[] | null>(null);
+  const [validating, setValidating] = useState(false);
+  const [renamePreview, setRenamePreview] = useState<{ oldName: string; newName: string; kind: "keyword" | "variable"; hits: { file: string; replacements: number }[] } | null>(null);
   const [toast, setToast] = useState("");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -90,6 +92,8 @@ export default function App() {
   const [recents, setRecents] = useState<RecentProject[]>(loadRecents);
   const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(null);
   const editorRef = useRef<any>(null);
+  const cursorDisp = useRef<any>(null);
+  const [cursorLine, setCursorLine] = useState(1);
   const pendingLine = useRef<number | null>(null);
   const dirty = content !== savedContent;
 
@@ -108,7 +112,7 @@ export default function App() {
     }
   }, [content]);
   const [index, setIndex] = useState<{
-    keywords: { name: string; source: string; docType?: string; line: number; args: string[] }[];
+    keywords: { name: string; source: string; docType?: string; line: number; args: string[]; doc?: string }[];
     variables: { name: string; source: string; line: number; value: string }[];
   } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -169,8 +173,8 @@ export default function App() {
     setTree(null);
     setOpenFiles([]);
     setFile("");
-    setContent("// Open a project, then a file.");
-    setSavedContent("// Open a project, then a file.");
+    setContent(t("editor.placeholder"));
+    setSavedContent(t("editor.placeholder"));
     setIndex(null);
     setProjectConfig(null);
     setDiagnostics([]);
@@ -182,7 +186,7 @@ export default function App() {
       const dir = await pickDir({ directory: true, multiple: false, title: "Open project folder" }).catch(() => null);
       if (typeof dir === "string" && dir) openRoot(dir);
     } else {
-      const p = prompt("Project root path:");
+      const p = prompt(t("dlg.projectRoot"));
       if (p) openRoot(p);
     }
   }
@@ -200,7 +204,7 @@ export default function App() {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      prompt("Copy path:", text);
+      prompt(t("dlg.copyPath"), text);
     }
   }
 
@@ -246,7 +250,7 @@ export default function App() {
         setOpenFiles((o) => o.filter((x) => x !== p));
         if (file === p) {
           setFile("");
-          setContent("// Open a file from the explorer.");
+          setContent(t("editor.openFile"));
         }
       }
     }
@@ -285,8 +289,9 @@ export default function App() {
     const text = await api.readFile(path);
     setContent(text);
     setSavedContent(text);
-    if (path.endsWith(".resource") || path.endsWith(".robot")) {
-      setDiagnostics(await api.validateLayer(path));
+    if (path.endsWith(".resource") || path.endsWith(".robot") || path.endsWith(".py")) {
+      const isRobot = path.endsWith(".resource") || path.endsWith(".robot");
+      setDiagnostics(isRobot ? await api.validateLayer(path) : []);
       const parsed = await api.parseFile(path);
       setFileImports(parsed.imports.map((i) => i.path.replace(/\\/g, "/")));
       const kws = parsed.keywords.map((k) => ({ kind: "kw" as const, name: k.name, docType: k.docType, line: k.line }));
@@ -330,6 +335,48 @@ export default function App() {
     }
   }
 
+  async function duplicateKeyword(kwName: string) {
+    if (!root || file.endsWith(".py")) return;
+    if (dirty) await persist(file, content);
+    try {
+      const block = await api.getKeywordBlock(file, kwName);
+      if (!block) {
+        showToast(t("toast.testNotFound", { n: kwName }));
+        return;
+      }
+      const existing = new Set(outline.filter((o) => o.kind === "kw").map((o) => o.name));
+      let copy = `${kwName} Copy`;
+      for (let i = 2; existing.has(copy); i++) copy = `${kwName} Copy ${i}`;
+      const lines = block.split("\n");
+      lines[0] = copy;
+      await api.upsertKeywordInFile(file, null, lines.join("\n"));
+      await refreshTree();
+      await openFile(file);
+      showToast(t("toast.duplicated", { n: copy }));
+    } catch (e: any) {
+      showToast(String(e));
+    }
+  }
+
+  function runCurrentFile() {
+    if (!root || !file.endsWith(".robot")) return;
+    const rel = file.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
+    setRunRequest({ suites: [rel], tests: [], vars: [], nonce: Date.now() });
+    setBottom("run");
+  }
+
+  // Test containing the cursor (outline order defines block extents).
+  const cursorTest = useMemo(() => {
+    if (!file.endsWith(".robot")) return null;
+    const sorted = [...outline].sort((a, b) => a.line - b.line);
+    let cur: string | null = null;
+    for (const o of sorted) {
+      if (o.line > cursorLine) break;
+      cur = o.kind === "test" ? o.name : null;
+    }
+    return cur;
+  }, [outline, cursorLine, file]);
+
   function runSingleTest(testName: string, suiteFile?: string) {
     const target = suiteFile ?? (file.endsWith(".robot") ? file : "");
     if (!root || !target) return;
@@ -341,6 +388,30 @@ export default function App() {
   function rerunHistory(r: { suites: string[]; vars: string[] }) {
     if (!root) return;
     setRunRequest({ suites: r.suites.length ? r.suites : ["Tests"], tests: [], vars: r.vars ?? [], nonce: Date.now() });
+    setBottom("run");
+  }
+
+  function rerunSuite(suiteName: string) {
+    if (!root || !suiteName.trim() || !tree) return;
+    const base = root.replace(/\/$/, "");
+    const matches: { rel: string; depth: number }[] = [];
+    const visit = (n: TreeNode, depth: number) => {
+      const rel = n.path.startsWith(base) ? n.path.slice(base.length).replace(/^[/\\]/, "") : n.path;
+      if (n.is_dir) {
+        if (n.name === suiteName) matches.push({ rel, depth });
+        for (const c of n.children ?? []) visit(c, depth + 1);
+      } else if (n.name.endsWith(".robot") && n.name.slice(0, -".robot".length) === suiteName) {
+        matches.push({ rel, depth });
+      }
+    };
+    visit(tree, 0);
+    matches.sort((a, b) => a.depth - b.depth);
+    const hit = matches[0];
+    if (!hit) {
+      showToast(t("toast.suiteNotFound", { n: suiteName }));
+      return;
+    }
+    setRunRequest({ suites: [hit.rel], tests: [], vars: [], nonce: Date.now() });
     setBottom("run");
   }
 
@@ -381,9 +452,24 @@ export default function App() {
     }
   }
 
+  async function validateWholeProject() {
+    if (!root || validating) return;
+    setValidating(true);
+    try {
+      const out = await api.validateProject(root);
+      setProjectDiags(out);
+      if (!out.length) showToast(t("toast.projectClean"));
+      else setBottom("problems");
+    } catch (e: any) {
+      showToast(String(e));
+    } finally {
+      setValidating(false);
+    }
+  }
+
   async function removeUnused(kind: string, name: string, relSource: string) {
     if (!root) return;
-    if (!confirm(`Delete ${kind} "${name}" from ${relSource}? This cannot be undone.`)) return;
+    if (!confirm(t("dlg.deleteBlock", { kind, name, src: relSource }))) return;
     try {
       const removed = await api.removeBlock(`${root}/${relSource}`, kind, name);
       if (!removed) {
@@ -434,7 +520,7 @@ export default function App() {
     { id: "close", title: t("cmd.close"), run: () => closeProject() },
     { id: "save", title: t("cmd.save"), hint: "⌘S", run: () => save() },
     { id: "palette-new-file", title: t("cmd.newFile"), run: async () => {
-      const n = prompt("File name:");
+      const n = prompt(t("dlg.fileName"));
       if (n && root) { await api.createFile(`${root}/${n}`); await refreshTree(); }
     } },
     { id: "new-kw", title: t("cmd.newKw"), hint: "name, doc, args, returns", run: () => file && openBuilder() },
@@ -448,9 +534,11 @@ export default function App() {
     { id: "organize", title: t("cmd.organize"), hint: "dedupe + drop unused", run: () => organizeCurrentFile() },
     { id: "stats", title: t("cmd.stats"), run: () => setBottom("stats") },
     { id: "env", title: t("cmd.env"), hint: "easyrf.toml", run: () => setShowEnv(true) },
+    { id: "theme", title: theme === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark"), hint: "theme", run: () => toggleTheme() },
+    { id: "lang", title: lang === "en" ? t("topbar.lang.title") : t("topbar.lang.title.ar"), hint: lang === "en" ? "عربي" : "EN", run: () => setLang(lang === "en" ? "ar" : "en") },
     { id: "settings", title: t("cmd.settings"), run: () => setShowSettings(true) },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [root, file, content, lang]);
+  ], [root, file, content, lang, theme]);
 
   // ⌘K / Ctrl+K palette, ⌘S save.
   useEffect(() => {
@@ -476,7 +564,7 @@ export default function App() {
       if (rest.length) openFile(rest[rest.length - 1]);
       else {
         setFile("");
-        setContent("// Open a file from the explorer.");
+        setContent(t("editor.openFile"));
       }
     }
   }
@@ -534,16 +622,31 @@ export default function App() {
 
   async function renameKeyword(name: string) {
     if (!root || !name.trim()) return;
-    const next = prompt(`Rename "${name.trim()}" to:`, name.trim());
+    const next = prompt(t("dlg.renameTo", { n: name.trim() }), name.trim());
     if (!next || !next.trim() || next.trim() === name.trim()) return;
     try {
       const hits = await api.renameKeyword(root, name.trim(), next.trim(), true);
-      const total = hits.reduce((a, h) => a + h.replacements, 0);
       if (!hits.length) {
         showToast(t("toast.noOccur", { n: name.trim() }));
         return;
       }
-      setRenamePreview({ oldName: name.trim(), newName: next.trim(), hits });
+      setRenamePreview({ oldName: name.trim(), newName: next.trim(), kind: "keyword", hits });
+    } catch (e: any) {
+      showToast(String(e));
+    }
+  }
+
+  async function renameVariable(name: string) {
+    if (!root || !name.trim()) return;
+    const next = prompt(t("dlg.renameTo", { n: name.trim() }), name.trim());
+    if (!next || !next.trim() || next.trim() === name.trim()) return;
+    try {
+      const hits = await api.renameVariable(root, name.trim(), next.trim(), true);
+      if (!hits.length) {
+        showToast(t("toast.noOccur", { n: name.trim() }));
+        return;
+      }
+      setRenamePreview({ oldName: name.trim(), newName: next.trim(), kind: "variable", hits });
     } catch (e: any) {
       showToast(String(e));
     }
@@ -551,10 +654,12 @@ export default function App() {
 
   async function confirmRename() {
     if (!renamePreview) return;
-    const { oldName, newName } = renamePreview;
+    const { oldName, newName, kind } = renamePreview;
     setRenamePreview(null);
     try {
-      const hits = await api.renameKeyword(root, oldName, newName, false);
+      const hits = kind === "variable"
+        ? await api.renameVariable(root, oldName, newName, false)
+        : await api.renameKeyword(root, oldName, newName, false);
       const total = hits.reduce((a, h) => a + h.replacements, 0);
       showToast(t("toast.renamed", { n: newName, c: total, f: hits.length }));
       await refreshTree();
@@ -587,28 +692,28 @@ export default function App() {
   return (
     <I18nProvider value={{ lang, t }}>
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-      <div className="topbar">
+      <div className="topbar" data-tauri-drag-region>
         <img className="brand-icon" src="/app-icon.png" alt="EasyRF" />
         <div className="brand">Easy<span>RF</span></div>
-        <span className="pill" title="project root">{root || t("topbar.noProject")}</span>
+        <span className="pill" title={t("tip.projectRoot")}>{root || t("topbar.noProject")}</span>
         <span className={`pill ${pyInfo.includes("MISSING") ? "bad" : "ok"}`} title="python">{pyInfo}</span>
         <span style={{ flex: 1 }} />
-        <button onClick={browseOpen} title="Open a project folder (native dialog)">{t("topbar.open")}</button>
-        <button onClick={() => setShowWizard(true)} title="Scaffold a new project from the template">{t("topbar.new")}</button>
+        <button onClick={browseOpen} title={t("tip.openFolder")}>{t("topbar.open")}</button>
+        <button onClick={() => setShowWizard(true)} title={t("tip.newProject")}>{t("topbar.new")}</button>
         <span className="topbar-sep" />
-        <button onClick={save} disabled={!file || !dirty} title="Save current file (⌘S — autosave is on)">{dirty ? t("topbar.save.dot") : t("topbar.save")}</button>
-        <button onClick={() => openBuilder()} disabled={!file} title="Keyword Builder: name, doc, args, steps, returns">{t("topbar.newKeyword")}</button>
-        <button onClick={() => openTestBuilder()} disabled={!root} title="Test Case Builder: docs, tags, setup, steps, teardown">{t("topbar.newTest")}</button>
+        <button onClick={save} disabled={!file || !dirty} title={t("tip.saveFile")}>{dirty ? t("topbar.save.dot") : t("topbar.save")}</button>
+        <button onClick={() => openBuilder()} disabled={!file} title={t("tip.kwBuilder")}>{t("topbar.newKeyword")}</button>
+        <button onClick={() => openTestBuilder()} disabled={!root} title={t("tip.testBuilder")}>{t("topbar.newTest")}</button>
         <span className="topbar-sep" />
-        <button onClick={() => setShowEnv(true)} disabled={!root} title="Python, variables, env, Robot config">{t("topbar.env")}</button>
+        <button onClick={() => setShowEnv(true)} disabled={!root} title={t("tip.envPanel")}>{t("topbar.env")}</button>
         <button onClick={toggleTheme} title={theme === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark")}>{theme === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark")}</button>
         <span className="seg" role="group" aria-label="Language">
           <button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")} title="English (LTR)">EN</button>
           <button className={lang === "ar" ? "on" : ""} onClick={() => setLang("ar")} title={lang === "ar" ? t("topbar.lang.title.ar") : t("topbar.lang.title")}>عربي</button>
         </span>
-        <button onClick={() => setShowSettings(true)} title="Settings">⚙</button>
-        <button onClick={() => setShowPalette(true)} title="Command palette (⌘K)">⌘K</button>
-        {root && <button onClick={closeProject} title="Close project (welcome screen)">✕</button>}
+        <button onClick={() => setShowSettings(true)} title={t("tip.settings")}>⚙</button>
+        <button onClick={() => setShowPalette(true)} title={t("tip.palette")}>⌘K</button>
+        {root && <button onClick={closeProject} title={t("tip.closeProject")}>✕</button>}
       </div>
 
       {!root ? (
@@ -639,8 +744,13 @@ export default function App() {
                   {k.kind === "test" ? "🧪" : "◈"} {k.name}
                   {k.kind === "test" && (
                     <span style={{ marginInlineStart: 6, opacity: 0.7 }}>
-                        <span title={`Run "${k.name}"`} style={{ cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); runSingleTest(k.name); }}>▶</span>
-                        <span title={`Duplicate "${k.name}"`} style={{ cursor: "pointer", marginInlineStart: 4 }} onClick={(e) => { e.stopPropagation(); duplicateTest(k.name); }}>⧉</span>
+                        <span title={t("tip.runTest", { n: k.name })} style={{ cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); runSingleTest(k.name); }}>▶</span>
+                        <span title={t("tip.duplicateTest", { n: k.name })} style={{ cursor: "pointer", marginInlineStart: 4 }} onClick={(e) => { e.stopPropagation(); duplicateTest(k.name); }}>⧉</span>
+                      </span>
+                  )}
+                  {k.kind === "kw" && !file.endsWith(".py") && (
+                    <span style={{ marginInlineStart: 6, opacity: 0.7 }}>
+                        <span title={t("tip.duplicateKeyword", { n: k.name })} style={{ cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); duplicateKeyword(k.name); }}>⧉</span>
                       </span>
                   )}
                 </div>
@@ -659,9 +769,15 @@ export default function App() {
           </div>
           <div className="diagbar">
             <span>{file || t("diag.noFile")}</span>
+            {file.endsWith(".robot") && (
+              <button onClick={runCurrentFile} title={t("tip.runFile", { n: file.split("/").pop() ?? file })} style={{ marginInlineStart: 6 }}>▶</button>
+            )}
+            {cursorTest && (
+              <button onClick={() => runSingleTest(cursorTest)} title={t("tip.runCursorTest", { n: cursorTest })} style={{ marginInlineStart: 4 }}>▶🧪</button>
+            )}
             {diagnostics.length === 0 ? <span className="ok">{t("diag.layersOk")}</span> : <span className="warn">⚠ {diagnostics.length} {t("diag.layerIssues")}</span>}
             <span style={{ flex: 1 }} />
-            <span title="Auto-save (Settings ⚙)">{saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}</span>
+            <span title={t("tip.autosave")}>{saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}</span>
           </div>
           <div className="editorwrap">
             {file ? (
@@ -672,6 +788,10 @@ export default function App() {
                 value={content}
                 onMount={(e, mon) => {
                   editorRef.current = e;
+                  try { cursorDisp.current?.dispose?.(); } catch { /* ignore */ }
+                  cursorDisp.current = e.onDidChangeCursorPosition?.((ev: any) => {
+                    if (ev?.position?.lineNumber) setCursorLine(ev.position.lineNumber);
+                  });
                   if (!providersRef.current) {
                     providersRef.current = true;
                     // Keyword + variable completions (cell-aware: replaces the current cell only).
@@ -717,7 +837,7 @@ export default function App() {
                               insertText: k.name,
                               range,
                               detail: `${k.docType ?? "Keyword"} · ${k.source}`,
-                              documentation: k.args?.length ? `Arguments: ${k.args.join("  ")}` : k.source,
+                              documentation: [k.doc, k.args?.length ? `Arguments: ${k.args.join("  ")}` : "", k.source].filter(Boolean).join("\n\n"),
                             });
                           }
                         }
@@ -767,9 +887,10 @@ export default function App() {
                         }
                         if (!best || !bestSpan) return null;
                         const args = best.args?.length ? `\n\nArguments: \`${best.args.join("  ")}\`` : "";
+                        const doc = best.doc ? `\n\n${best.doc}` : "";
                         return {
                           range: new mon.Range(position.lineNumber, bestSpan[0], position.lineNumber, bestSpan[1]),
-                          contents: [{ value: `**${best.name}**\n\n${best.docType ?? "Keyword"}${args}\n\n${best.source}:${best.line}\n\n\u2318/\u231d+Click to jump` }],
+                          contents: [{ value: `**${best.name}**\n\n${best.docType ?? "Keyword"}${args}${doc}\n\n${best.source}:${best.line}\n\n\u2318/\u231d+Click to jump` }],
                         };
                       },
                     });
@@ -835,25 +956,51 @@ export default function App() {
               <button className={bottom === "search" ? "active" : ""} onClick={() => setBottom("search")}>{t("tabs.search")}</button>
               <button className={bottom === "terminal" ? "active" : ""} onClick={() => setBottom("terminal")}>{t("tabs.terminal")}</button>
               <button className={bottom === "stats" ? "active" : ""} onClick={() => setBottom("stats")}>{t("tabs.stats")}</button>
-              <button className={bottom === "problems" ? "active" : ""} onClick={() => setBottom("problems")}>{t("tabs.problems")} ({diagnostics.length})</button>
+              <button className={bottom === "problems" ? "active" : ""} onClick={() => setBottom("problems")}>{t("tabs.problems")} ({diagnostics.length + (projectDiags?.reduce((a, g) => a + g.diagnostics.length, 0) ?? 0)})</button>
             </div>
             <div className="bottombody">
-              {bottom === "run" && <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} />}
-              {bottom === "results" && <Results root={root} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} />}
+              {bottom === "run" && <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} onFinished={(s) => {
+                if (s) {
+                  showToast(t("toast.runDone", { p: s.passed, f: s.failed, s: s.skipped }));
+                  setBottom("results");
+                }
+              }} />}
+              {bottom === "results" && <Results root={root} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunSuite={rerunSuite} />}
               {bottom === "search" && <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const t = await api.readFile(file); setContent(t); setSavedContent(t); setDiagnostics(await api.validateLayer(file)); } catch { /* ignore */ } } }} />}
               {bottom === "terminal" && <Terminal root={root} onChanged={() => refreshTree()} />}
               {bottom === "stats" && <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />}
-              {bottom === "problems" && (diagnostics.length ? (<>
-                <div style={{ marginBottom: 6 }}>
-                  <button onClick={fixMissingImports} disabled={!file} title="Add missing Resource/Library/Variables imports for used keywords and variables">{t("bottom.problems.fix")}</button>
+              {bottom === "problems" && (<>
+                <div style={{ marginBottom: 6, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <button onClick={fixMissingImports} disabled={!file} title={t("tip.fixImports")}>{t("bottom.problems.fix")}</button>
+                  <button onClick={validateWholeProject} disabled={!root || validating} title={t("tip.validateProject")}>
+                    {validating ? t("bottom.problems.validating") : t("bottom.problems.validate")}
+                  </button>
                 </div>
                 {diagnostics.map((d, i) => (
-                  <div key={i} onClick={() => reveal(d.line)} title={`Jump to line ${d.line}`}
+                  <div key={`cur${i}`} onClick={() => reveal(d.line)} title={t("tip.jumpToLine", { n: d.line })}
                     style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
                     ⚠ L{d.line}: {d.message}
                   </div>
                 ))}
-              </>) : <div className="muted">{t("bottom.problems.none")}</div>)}
+                {projectDiags && (
+                  projectDiags.length === 0 ? (
+                    <div className="muted">{t("bottom.problems.projectClean")}</div>
+                  ) : (
+                    projectDiags.map((g) => (
+                      <div key={g.file} style={{ marginTop: 4 }}>
+                        <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 12 }}>📄 {g.file} ({g.diagnostics.length})</div>
+                        {g.diagnostics.map((d, i) => (
+                          <div key={i} onClick={() => openAt(`${root.replace(/\/$/, "")}/${g.file}`, d.line)} title={t("tip.jumpToLine", { n: d.line })}
+                            style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", marginInlineStart: 12 }}>
+                            ⚠ L{d.line}: {d.message}
+                          </div>
+                        ))}
+                      </div>
+                    ))
+                  )
+                )}
+                {!diagnostics.length && !projectDiags && <div className="muted">{t("bottom.problems.none")}</div>}
+              </>)}
             </div>
           </div>
         </div>
@@ -864,7 +1011,7 @@ export default function App() {
             <button className={side === "ai" ? "active" : ""} onClick={() => setSide("ai")}>{t("side.ai")}</button>
           </div>
           <div className="sidebody">
-            {side === "kw" ? <RightPanel projectRoot={root} index={index} importedSources={fileImports} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} /> : <AiPanel settings={settings} currentFile={file} currentContent={content} />}
+            {side === "kw" ? <RightPanel projectRoot={root} index={index} importedSources={fileImports} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} onRenameVar={renameVariable} /> : <AiPanel settings={settings} currentFile={file} currentContent={content} diagnostics={diagnostics.map((d) => `L${d.line}: ${d.message}`)} />}
           </div>
         </div>
       </div>
@@ -895,7 +1042,7 @@ export default function App() {
             </div>
             <div style={{ maxHeight: 260, overflow: "auto" }}>
               {renamePreview.hits.map((h) => (
-                <div key={h.file} className="kwrow" onClick={() => { setRenamePreview(null); openAt(`${root}/${h.file}`, 1); }} title="Open file">
+                <div key={h.file} className="kwrow" onClick={() => { setRenamePreview(null); openAt(`${root}/${h.file}`, 1); }} title={t("tip.openFile")}>
                   📄 {h.file} <span className="src">{h.replacements}×</span>
                 </div>
               ))}
@@ -908,7 +1055,7 @@ export default function App() {
         </div>
       )}
       {toast && (
-        <div className="toast" onClick={() => setToast("")} title="Dismiss">{toast}</div>
+        <div className="toast" onClick={() => setToast("")} title={t("tip.dismiss")}>{toast}</div>
       )}
       {showBuilder && (
         <KeywordBuilder root={root} file={builderFile || file} index={index} onReloadIndex={() => refreshIndex()}

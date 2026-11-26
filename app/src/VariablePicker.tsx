@@ -66,20 +66,20 @@ export default function VariablePicker({ vars, onInsert, onSetDefault, targets, 
   async function submitNew() {
     let nm = newName.trim();
     if (!nm) {
-      setNewNote("Name is required (e.g. ${MY_VAR}).");
+      setNewNote(t("err.varNameRequired"));
       return;
     }
     if (!/^[$@&%]/.test(nm)) nm = `\${${nm}}`;
     if (!/^.+\}$/.test(nm)) nm = `${nm}}`;
     const tgt = newTarget || defaultTarget || (targets ?? [])[0] || "";
     if (!tgt) {
-      setNewNote("Pick a target file first.");
+      setNewNote(t("err.varTargetRequired"));
       return;
     }
     setAdding(true);
     try {
       const msg = await onAdd?.(nm, newValue.trim(), tgt);
-      setNewNote(typeof msg === "string" && msg ? msg : `Added ${nm}${newValue.trim() ? ` = ${newValue.trim()}` : ""} → ${tgt}`);
+      setNewNote(typeof msg === "string" && msg ? msg : t("note.varAdded", { n: nm + (newValue.trim() ? ` = ${newValue.trim()}` : ""), t: tgt }));
       onInsert(nm);
       setNewName("");
       setNewValue("");
@@ -109,23 +109,23 @@ export default function VariablePicker({ vars, onInsert, onSetDefault, targets, 
       <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("varpicker.filter")} style={{ width: "100%", marginBottom: 6 }} />
       <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 4 }}>
         <div className="muted" style={{ flex: 1 }}>{t("varpicker.hint", { n: vars.length })}</div>
-        {onAdd && <button onClick={() => { setShowNew((s) => !s); setNewNote(""); }} title="Create a new variable">{t("varpicker.new")}</button>}
+        {onAdd && <button onClick={() => { setShowNew((s) => !s); setNewNote(""); }} title={t("tip.varCreate")}>{t("varpicker.new")}</button>}
       </div>
       {showNew && onAdd && (
         <div className="var-card" style={{ marginBottom: 8 }}>
           <div className="row">
-            <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="${MY_VAR}"
-              title="Variable name (braces added automatically)" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-            <input value={newValue} onChange={(e) => setNewValue(e.target.value)} placeholder="default value (optional)"
-              title="Default value" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t("varpicker.namePh")}
+              title={t("tip.varName")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+            <input value={newValue} onChange={(e) => setNewValue(e.target.value)} placeholder={t("varpicker.newValuePh")}
+              title={t("tip.varDefault")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
           </div>
           <div className="row" style={{ marginTop: 6 }}>
-            <select value={newTarget || defaultTarget || (targets ?? [])[0] || ""} onChange={(e) => setNewTarget(e.target.value)} title="Target file" style={{ flex: 1, fontSize: 12 }}>
-              {[...new Set([...(defaultTarget ? [defaultTarget] : []), ...(targets ?? [])])].map((t) => (
-                <option key={t} value={t}>{t}</option>
+            <select value={newTarget || defaultTarget || (targets ?? [])[0] || ""} onChange={(e) => setNewTarget(e.target.value)} title={t("tip.varTarget")} style={{ flex: 1, fontSize: 12 }}>
+              {[...new Set([...(defaultTarget ? [defaultTarget] : []), ...(targets ?? [])])].map((tg) => (
+                <option key={tg} value={tg}>{tg}</option>
               ))}
             </select>
-            <button className="primary" disabled={adding} onClick={submitNew}>{adding ? "Adding…" : "Add"}</button>
+            <button className="primary" disabled={adding} onClick={submitNew}>{adding ? t("common.adding") : t("common.add")}</button>
           </div>
           {newNote && <div className="muted" style={{ marginTop: 4 }}>{newNote}</div>}
         </div>
@@ -141,13 +141,13 @@ export default function VariablePicker({ vars, onInsert, onSetDefault, targets, 
               return (
                 <div key={`${v.source}${v.name}`} className="var-card">
                   <div className="row">
-                    <code className="var-name" onClick={() => onInsert(v.name)} title={`Insert ${v.name}`}>{v.name}</code>
-                    {v.value && <span className="pill" title="Default value">= {v.value}</span>}
+                    <code className="var-name" onClick={() => onInsert(v.name)} title={t("tip.varInsert", { n: v.name })}>{v.name}</code>
+                    {v.value && <span className="pill" title={t("tip.varDefaultValue")}>= {v.value}</span>}
                     <span style={{ flex: 1 }} />
-                    <button title={`Insert ${v.name}`} onClick={() => onInsert(v.name)}>＋</button>
+                    <button title={t("tip.varInsert", { n: v.name })} onClick={() => onInsert(v.name)}>＋</button>
                     {opts && onSetDefault && (
                       <button
-                        title={pick ? `Save ${key} default = ${pick}` : "Pick an option first, then save as project default"}
+                        title={pick ? t("tip.varSaveDefault", { k: key, v: pick }) : t("tip.varPickSave")}
                         disabled={!pick}
                         onClick={() => pick && onSetDefault(key, pick)}
                       >
@@ -162,7 +162,7 @@ export default function VariablePicker({ vars, onInsert, onSetDefault, targets, 
                         <button
                           key={o}
                           className={`opt-chip${pick === o ? " sel" : ""}${!pick && v.value && normVal(v.value) === o.toLowerCase() ? " cur" : ""}`}
-                          title={`Use ${o}${!pick ? " (click to pick, ⚙ to save as default)" : ""}`}
+                          title={t("tip.varUse", { o }) + (!pick ? t("tip.varUsePick") : "")}
                           onClick={() => { setPicked((p) => ({ ...p, [v.name]: o })); onInsert(v.name); }}
                         >
                           {o}

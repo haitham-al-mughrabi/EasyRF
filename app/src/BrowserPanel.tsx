@@ -63,7 +63,7 @@ export default function BrowserPanel({ kws, vars, hasIndex, onAddKeyword, onAddV
             <summary className="tnode">{g} ({list.length})</summary>
             {list.map((k) => (
               <div key={`${k.source}${k.name}`} className="kwrow" onClick={() => onAddKeyword(k)}
-                title={`${k.source}:${k.line} — click to add as step`}>
+                title={`${k.source}:${k.line}${k.doc ? `\n\n${k.doc}` : ""} — click to add as step`}>
                 🔧 {k.name}
                 <div className="src">{k.args.length ? `[${k.args.join(", ")}] · ` : ""}{k.source.split("/").slice(-1)[0]}:{k.line}</div>
               </div>

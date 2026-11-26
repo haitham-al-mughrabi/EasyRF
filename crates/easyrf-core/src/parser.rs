@@ -20,6 +20,7 @@ pub struct Keyword {
     pub doc_type: Option<String>,
     pub line: usize,
     pub args: Vec<String>,
+    pub doc: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -82,6 +83,7 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
     let mut section = String::new();
     let mut current: Option<Keyword> = None;
     let mut in_args = false;
+    let mut in_doc = false;
     for (idx, raw) in content.lines().enumerate() {
         let lineno = idx + 1;
         let line = raw.trim_end();
@@ -91,6 +93,7 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
             }
             section = current_section(line.trim()).unwrap_or("").to_string();
             in_args = false;
+            in_doc = false;
             continue;
         }
         if section != "keywords" {
@@ -106,21 +109,38 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
             if let Some(k) = current.take() {
                 out.push(k);
             }
-            current = Some(Keyword { name: line.trim().to_string(), doc_type: None, line: lineno, args: Vec::new() });
+            current = Some(Keyword { name: line.trim().to_string(), doc_type: None, line: lineno, args: Vec::new(), doc: String::new() });
             in_args = false;
+            in_doc = false;
         } else if let Some(k) = current.as_mut() {
             let t = line.trim().trim_start_matches("...").trim();
             if t.to_lowercase().starts_with("type:") {
                 k.doc_type = Some(t.to_string());
                 in_args = false;
+                in_doc = false;
+            } else if t.to_lowercase().starts_with("[documentation]") {
+                let rest = t["[documentation]".len()..].trim();
+                k.doc = rest.chars().take(300).collect();
+                in_args = false;
+                in_doc = true;
             } else if t.to_lowercase().starts_with("[arguments]") {
                 let rest = t["[arguments]".len()..].trim();
                 k.args = rest.split_whitespace().map(|s| s.to_string()).collect();
                 in_args = true;
             } else if t.starts_with('[') && t.ends_with(']') {
                 in_args = false;
+                in_doc = false;
             } else if in_args && is_continuation {
                 k.args.extend(t.split_whitespace().map(|s| s.to_string()));
+            } else if in_doc && is_continuation {
+                if !k.doc.is_empty() {
+                    k.doc.push(' ');
+                }
+                k.doc.push_str(t);
+                if k.doc.len() > 300 {
+                    k.doc = format!("{}…", k.doc.chars().take(300).collect::<String>());
+                    in_doc = false;
+                }
             } else if !is_continuation {
                 in_args = false;
             }
@@ -161,18 +181,53 @@ pub fn parse_variables(content: &str) -> Vec<SymDef> {
 #[derive(Debug, Default)]
 pub struct PySymbols {
     pub variables: Vec<SymDef>,
-    pub keywords: Vec<SymDef>,
+    pub keywords: Vec<PyKeyword>,
+}
+
+/// A Python keyword with its call signature and docstring.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PyKeyword {
+    pub name: String,
+    pub line: usize,
+    pub args: Vec<String>,
+    pub doc: String,
+}
+
+/// Split a `def` parameter list into argument names, dropping `self`,
+/// type annotations and defaults (`timeout: int = 30` -> `timeout`).
+fn py_sig_args(params: &str) -> Vec<String> {
+    params
+        .split(',')
+        .filter_map(|p| {
+            let p = p.trim().trim_start_matches('*');
+            if p.is_empty() || p == "/" {
+                return None;
+            }
+            let name = p.split(':').next().unwrap_or("").trim();
+            let name = name.split('=').next().unwrap_or("").trim();
+            let name = name.trim_end_matches(',');
+            if name.is_empty() || name == "self" || name == "cls" {
+                return None;
+            }
+            if name.starts_with('*') || name.chars().all(|c| c == '*') {
+                return None;
+            }
+            Some(name.to_string())
+        })
+        .collect()
 }
 
 /// Heuristic Python scan (no interpreter): UPPER_CASE assignments are
 /// variables; `@keyword("Name")` decorators (or `def` in a `@library` file)
-/// are keywords.
+/// are keywords, with signature args and the leading docstring captured.
 pub fn parse_py_symbols(content: &str) -> PySymbols {
+    let lines: Vec<&str> = content.lines().collect();
     let mut syms = PySymbols::default();
     let mut pending_keyword: Option<String> = None;
-    for (idx, raw) in content.lines().enumerate() {
-        let lineno = idx + 1;
-        let line = raw.trim();
+    let mut i = 0;
+    while i < lines.len() {
+        let lineno = i + 1;
+        let line = lines[i].trim();
         // @keyword or @keyword("Explicit Name")
         if let Some(rest) = line.strip_prefix("@keyword") {
             let rest = rest.trim();
@@ -182,29 +237,69 @@ pub fn parse_py_symbols(content: &str) -> PySymbols {
                 if quote == '"' || quote == '\'' {
                     if let Some(end) = inner[1..].find(quote) {
                         pending_keyword = Some(inner[1..1 + end].to_string());
+                        i += 1;
                         continue;
                     }
                 }
             }
             pending_keyword = Some(String::new()); // bare @keyword -> use def name
+            i += 1;
             continue;
         }
         if let Some(rest) = line.strip_prefix("def ") {
             let fname = rest.split('(').next().unwrap_or("").trim().to_string();
+            let args = rest
+                .find('(')
+                .and_then(|s| rest.rfind(')').map(|e| py_sig_args(&rest[s + 1..e])))
+                .unwrap_or_default();
             if let Some(explicit) = pending_keyword.take() {
-                if !explicit.is_empty() {
-                    syms.keywords.push(SymDef { name: explicit, line: lineno, value: String::new() });
-                } else if !fname.is_empty() && !fname.starts_with('_') {
-                    syms.keywords.push(SymDef { name: fname, line: lineno, value: String::new() });
+                let name = if !explicit.is_empty() { explicit } else { fname.clone() };
+                if !name.is_empty() && !fname.starts_with('_') {
+                    // Leading docstring: first triple-quoted string after the def.
+                    let mut doc = String::new();
+                    let mut j = i + 1;
+                    while j < lines.len() && lines[j].trim().is_empty() {
+                        j += 1;
+                    }
+                    if j < lines.len() {
+                        let ds = lines[j].trim();
+                        for q in ["\"\"\"", "'''"] {
+                            if let Some(after) = ds.strip_prefix(q) {
+                                if let Some(end) = after.find(q) {
+                                    doc = after[..end].trim().to_string();
+                                } else {
+                                    // Multi-line docstring.
+                                    let mut acc = vec![after];
+                                    j += 1;
+                                    while j < lines.len() {
+                                        let l = lines[j];
+                                        if let Some(end) = l.find(q) {
+                                            acc.push(&l[..end]);
+                                            break;
+                                        }
+                                        acc.push(l);
+                                        j += 1;
+                                    }
+                                    doc = acc.join("\n").trim().to_string();
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    if doc.len() > 300 {
+                        doc = format!("{}…", doc.chars().take(300).collect::<String>());
+                    }
+                    syms.keywords.push(PyKeyword { name, line: lineno, args, doc });
                 }
             }
+            i += 1;
             continue;
         }
         // UPPER_CASE assignment at any indent.
         if let Some((lhs, rhs)) = line.split_once('=') {
             let lhs = lhs.trim().trim_end_matches(':');
             // skip lambdas assigned to lowercase, comparisons (== handled: split_once('=') on '==' gives lhs ending with '='... guard below)
-            if raw.contains("==") {
+            if lines[i].contains("==") {
                 continue;
             }
             let name = lhs.split_whitespace().last().unwrap_or("");
@@ -222,6 +317,7 @@ pub fn parse_py_symbols(content: &str) -> PySymbols {
                 }
             }
         }
+        i += 1;
     }
     syms
 }
@@ -598,6 +694,97 @@ pub fn rename_keyword_occurrences(content: &str, old: &str, new: &str) -> (Strin
     (out, count)
 }
 
+/// Strip `${...}` / `@{...}` / `&{...}` / `%{...}` decoration, returning the
+/// inner name. Bare names pass through unchanged.
+pub fn var_inner(name: &str) -> &str {
+    let t = name.trim();
+    if (t.starts_with("${") || t.starts_with("@{") || t.starts_with("&{") || t.starts_with("%{"))
+        && t.ends_with('}')
+        && t.len() >= 4
+    {
+        &t[2..t.len() - 1]
+    } else {
+        t
+    }
+}
+
+/// A variable name is valid when non-empty and free of whitespace/braces.
+pub fn is_valid_var_name(name: &str) -> bool {
+    let t = var_inner(name);
+    !t.is_empty() && !t.chars().any(|c| c.is_whitespace() || c == '{' || c == '}' || c == '$' || c == '@' || c == '&' || c == '%')
+}
+
+/// Replace whole-variable occurrences of `${OLD}` (plus `@{OLD}` / `&{OLD}`
+/// keeping their sigil, incl. extended `${OLD.attr}` / `${OLD}[0]` forms) with
+/// the new inner name. Matching is case-SENSITIVE (RF variables are).
+/// `%{...}` environment variables are never touched.
+/// Returns the rewritten text plus the number of replacements.
+pub fn rename_variable_occurrences(content: &str, old: &str, new: &str) -> (String, usize) {
+    let old_inner = var_inner(old);
+    let new_inner = var_inner(new);
+    if old_inner.is_empty() || new_inner.is_empty() || !is_valid_var_name(new_inner) {
+        return (content.to_string(), 0);
+    }
+    let mut out = String::with_capacity(content.len());
+    let mut count = 0;
+    for line in content.split_inclusive('\n') {
+        let chars: Vec<char> = line.chars().collect();
+        let mut i = 0;
+        while i < chars.len() {
+            let c = chars[i];
+            if (c == '$' || c == '@' || c == '&') && chars.get(i + 1) == Some(&'{') {
+                // Read inner name up to the closing brace.
+                let mut j = i + 2;
+                while j < chars.len() && chars[j] != '}' {
+                    j += 1;
+                }
+                if j < chars.len() {
+                    let inner: String = chars[i + 2..j].iter().collect();
+                    // Extended syntax: match the base before `.` or `[`.
+                    let base_end = inner.find(|ch| ch == '.' || ch == '[').unwrap_or(inner.len());
+                    if inner[..base_end] == *old_inner {
+                        out.push(c);
+                        out.push('{');
+                        out.push_str(new_inner);
+                        out.push_str(&inner[base_end..]);
+                        out.push('}');
+                        count += 1;
+                        i = j + 1;
+                        continue;
+                    }
+                }
+            }
+            out.push(c);
+            i += 1;
+        }
+    }
+    (out, count)
+}
+
+/// Rename a top-level `OLD = ...` assignment in a Python variables file.
+/// Only matches at column 0 (the variable definition), not indented uses.
+pub fn rename_py_assignment(content: &str, old_inner: &str, new_inner: &str) -> (String, usize) {
+    let mut out = String::new();
+    let mut count = 0;
+    for line in content.split_inclusive('\n') {
+        if line.starts_with(old_inner) {
+            let rest = &line[old_inner.len()..];
+            // Boundary: optional whitespace then `=` (but not `==`).
+            let rest_trim = rest.trim_start();
+            if let Some(after_eq) = rest_trim.strip_prefix('=') {
+                if !after_eq.starts_with('=') {
+                    out.push_str(new_inner);
+                    out.push_str(rest);
+                    count += 1;
+                    continue;
+                }
+            }
+        }
+        out.push_str(line);
+    }
+    (out, count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -628,6 +815,15 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
     }
 
     #[test]
+    fn parses_keyword_documentation_with_continuation() {
+        let src = "*** Keywords ***\nDo Thing\n    [Documentation]    First line.\n    ...    Second line.\n    [Arguments]    ${x}\n    No Operation\nBare\n    No Operation\n";
+        let kws = parse_keywords(src);
+        assert_eq!(kws.len(), 2);
+        assert_eq!(kws[0].doc, "First line. Second line.", "got: {}", kws[0].doc);
+        assert!(kws[1].doc.is_empty());
+    }
+
+    #[test]
     fn parses_variables_section() {
         let src = "*** Variables ***\n${GET_TRAINING_PROVIDER_ENDPOINT}    api/v1/user\n@{FRUITS}    apple\n";
         let vars = parse_variables(src);
@@ -643,9 +839,43 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
         let names = |v: &[SymDef]| v.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
         assert!(names(&syms.variables).contains(&"LOGIN_LOGIN_AS_COORDINATOR_DIV".to_string()));
         assert!(names(&syms.variables).contains(&"SYSTEM_ROLES".to_string()));
-        assert!(names(&syms.keywords).contains(&"Convert Date Format".to_string()));
+        assert!(syms.keywords.iter().any(|k| k.name == "Convert Date Format"));
         let sys = syms.variables.iter().find(|s| s.name == "SYSTEM_ROLES").unwrap();
         assert!(sys.value.starts_with('{'), "got: {}", sys.value);
+    }
+
+    #[test]
+    fn py_keyword_args_and_docstring() {
+        let src = "@keyword(\"Do Thing\")\ndef do_thing(self, url: str, timeout: int = 30, *extra):\n    \"\"\"Do the thing.\n\n    Details here.\n    \"\"\"\n    pass\n\n@keyword\ndef bare(one, two):\n    pass\n";
+        let syms = parse_py_symbols(src);
+        let kw = syms.keywords.iter().find(|k| k.name == "Do Thing").unwrap();
+        assert_eq!(kw.args, vec!["url", "timeout", "extra"], "got: {:?}", kw.args);
+        assert!(kw.doc.starts_with("Do the thing."), "got: {}", kw.doc);
+        assert!(kw.doc.contains("Details here."));
+        let bare = syms.keywords.iter().find(|k| k.name == "bare").unwrap();
+        assert_eq!(bare.args, vec!["one", "two"]);
+        assert!(bare.doc.is_empty());
+    }
+
+    #[test]
+    fn rename_variable_handles_sigils_and_extended_forms() {
+        let src = "*** Variables ***\n${URL}    https://x\n\n*** Test Cases ***\nT\n    Log    ${URL}\n    Log    ${URL}/path ${URL}[0] @{URL} &{URL}\n    Log    %{URL} ${URLX} ${url}\n";
+        let (next, n) = rename_variable_occurrences(src, "${URL}", "BASE_URL");
+        // definition + 5 real uses; env/pre/suffix/case variants untouched
+        assert_eq!(n, 6, "got:\n{next}");
+        assert!(next.contains("${BASE_URL}"));
+        assert!(next.contains("${BASE_URL}/path"));
+        assert!(next.contains("@{BASE_URL}") && next.contains("&{BASE_URL}"));
+        assert!(next.contains("%{URL}") && next.contains("${URLX}") && next.contains("${url}"));
+    }
+
+    #[test]
+    fn rename_py_assignment_only_top_level() {
+        let src = "URL = \"a\"\nURLX = \"b\"\nif True:\n    URL = \"c\"\nX = URL == \"d\"\n";
+        let (next, n) = rename_py_assignment(src, "URL", "BASE_URL");
+        assert_eq!(n, 1, "got:\n{next}");
+        assert!(next.contains("BASE_URL = \"a\""));
+        assert!(next.contains("URLX = \"b\"") && next.contains("URL = \"c\"") && next.contains("URL == \"d\""));
     }
 
     #[test]

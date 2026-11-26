@@ -181,7 +181,7 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
       const cfg = await api.readProjectConfig(root);
       const set = cfg.easyrf.variable_sets.find((x) => x.name === cfg.easyrf.run.variable_set) ?? cfg.easyrf.variable_sets[0];
       if (!set) {
-        setSavedNote("No variable set yet — create one in the Env panel first.");
+        setSavedNote(t("note.noVarSet"));
         return;
       }
       const entry = `${key}:${value}`;
@@ -191,7 +191,7 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
       };
       await api.writeEasyrfConfig(root, next);
       onConfigSaved(await api.readProjectConfig(root));
-      setSavedNote(`${key} default → ${value} (variable set "${set.name}")`);
+      setSavedNote(t("note.varDefault", { k: key, v: value, s: set.name }));
     } catch (e: any) {
       setError(String(e));
     }
@@ -201,8 +201,8 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
     const abs = `${root.replace(/\/$/, "")}/${targetRel.replace(/^[/\\]/, "")}`;
     await api.addVariable(abs, name, value);
     onReloadIndex();
-    setSavedNote(`Added ${name}${value ? ` = ${value}` : ""} → ${targetRel}`);
-    return `Added ${name} → ${targetRel}`;
+    setSavedNote(t("note.varAdded", { n: name + (value ? ` = ${value}` : ""), t: targetRel }));
+    return t("note.varAdded", { n: name, t: targetRel });
   }
 
   const layerWarnings = computeLayerWarnings();
@@ -226,7 +226,7 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
 
   async function save() {
     if (!name.trim()) {
-      setError("Test name is required.");
+      setError(t("err.testNameRequired"));
       return;
     }
     setBusy(true);
@@ -235,7 +235,7 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
     try {
       let target = targetFile;
       if (newFileMode) {
-        if (!newPath.trim()) throw new Error("New file path is required.");
+        if (!newPath.trim()) throw new Error(t("err.newFileRequired"));
         target = newPath.trim().startsWith("/") || /^[A-Za-z]:/.test(newPath) ? newPath.trim() : `${root.replace(/\/$/, "")}/${newPath.trim()}`;
         try {
           await api.readFile(target);
@@ -252,7 +252,7 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
       const stmts = await api.importsForBody(root, target, `${block}\n${tags}\n${doc}`);
       let applied: string[] = [];
       if (stmts.length) applied = await api.applyImportStatements(target, stmts);
-      setSavedNote(applied.length ? `saved + ${applied.length} import(s): ${applied.join(", ")}` : "saved (no new imports needed)");
+      setSavedNote(applied.length ? t("note.kwSaved", { n: applied.length, l: applied.join(", ") }) : t("note.kwSavedClean"));
       onSaved(target);
     } catch (e: any) {
       setError(String(e));
@@ -264,7 +264,7 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
   return (
     <div className="modal-back">
       <div className="modal" style={{ width: 860, maxWidth: "94vw", maxHeight: "92vh", overflow: "auto" }}>
-        <h3 style={{ margin: "0 0 4px" }}>{t("test.title")} <span className="pill">Tests ← Modules/Actions</span></h3>
+        <h3 style={{ margin: "0 0 4px" }}>{t("test.title")} <span className="pill">{t("test.layerPill")}</span></h3>
         <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("test.sub")}</div>
         {layerWarnings.length > 0 && (
           <div style={{ fontSize: 12, color: "var(--yellow)", marginTop: 4 }}>
@@ -284,7 +284,7 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
               <div className="row">
                 <input value={targetFile} onChange={(e) => setTargetFile(e.target.value)} title="Target .robot suite"
                   style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-                <select value={editName} onChange={(e) => { e.target.value ? setEditName(e.target.value) : startNew(); }} title="Edit existing or create new">
+                <select value={editName} onChange={(e) => { e.target.value ? setEditName(e.target.value) : startNew(); }} title={t("common.editExisting")}>
                   <option value="">{t("test.newTest")}</option>
                   {fileTests.map((x) => <option key={x} value={x}>✎ {x}</option>)}
                 </select>
@@ -293,7 +293,7 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
 
             <label style={{ fontSize: 12 }}>{t("test.name")}</label>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("test.namePh")} style={{ width: "100%" }} />
-            <label style={{ fontSize: 12 }}>Documentation</label>
+            <label style={{ fontSize: 12 }}>{t("test.doc")}</label>
             <textarea value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("test.docPh")} style={{ width: "100%", height: 40 }} />
             <div className="row">
               <div style={{ flex: 1 }}>
@@ -309,7 +309,7 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
             <div className="row" style={{ marginTop: 6 }}>
               <label style={{ fontSize: 12, flex: 1 }}>{t("test.pickTarget")}</label>
               {(["steps", "setup", "teardown"] as Target[]).map((x) => (
-                <button key={x} className={pickTarget === x ? "active" : ""} onClick={() => setPickTarget(x)} title={x === "steps" ? "Add picked keywords as test steps" : `Fill the [${x === "setup" ? "Setup" : "Teardown"}] keyword`}>
+                <button key={x} className={pickTarget === x ? "active" : ""} onClick={() => setPickTarget(x)} title={x === "steps" ? t("tip.pickSteps") : x === "setup" ? t("tip.pickSetup") : t("tip.pickTeardown")}>
                   {x}
                 </button>
               ))}
@@ -326,9 +326,9 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
               <div key={i} className="row" style={{ marginBottom: 2 }}>
                 <input value={r} onChange={(e) => setRows((all) => all.map((x, j) => (j === i ? e.target.value : x)))}
                   onFocus={() => { setSelStep(i); setPickTarget("steps"); }} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12, borderColor: selStep === i ? "var(--accent)" : undefined }} />
-                <button title="Move up" onClick={() => moveRow(i, -1)}>↑</button>
-                <button title="Move down" onClick={() => moveRow(i, 1)}>↓</button>
-                <button title="Delete" onClick={() => setRows((all) => all.filter((_, j) => j !== i))}>✕</button>
+                <button title={t("common.moveUp")} onClick={() => moveRow(i, -1)}>↑</button>
+                <button title={t("common.moveDown")} onClick={() => moveRow(i, 1)}>↓</button>
+                <button title={t("common.delete")} onClick={() => setRows((all) => all.filter((_, j) => j !== i))}>✕</button>
               </div>
             ))}
             {!rows.length && <div className="muted">{t("test.noSteps")}</div>}

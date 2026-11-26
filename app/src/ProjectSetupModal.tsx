@@ -22,15 +22,20 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
   onOpenFile: (path: string) => void;
 }) {
   const [tab, setTab] = useState<"python" | "vars" | "robot">("python");
+  const { t } = useT();
   const [draft, setDraft] = useState<EasyrfConfig>(() => JSON.parse(JSON.stringify(config.easyrf)));
   const [pythons, setPythons] = useState<{ path: string; version: string }[]>([]);
   const [robotVer, setRobotVer] = useState("");
   const [pkgs, setPkgs] = useState(BASE_DEPS);
-  const [log, setLog] = useState("Pick an interpreter, or create a project .venv.");
+  const [log, setLog] = useState("");
   const [busy, setBusy] = useState(false);
   const [editVars, setEditVars] = useState("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(config.easyrf);
-  const { t } = useT();
+
+  useEffect(() => {
+    setLog(t("env.logPick"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const activeSet = draft.variable_sets.find((s) => s.name === draft.run.variable_set) ?? draft.variable_sets[0];
 
@@ -49,7 +54,7 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
       const list = await api.listPythons(root);
       setPythons(list);
       const sel = draft.python.path || list[0]?.path || "";
-      if (sel) setRobotVer(await api.robotVersion(sel).catch(() => "robot: not installed"));
+      if (sel) setRobotVer(await api.robotVersion(sel).catch(() => t("env.logNoRobot")));
     } catch (e: any) {
       setLog(String(e));
     }
@@ -119,26 +124,26 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
               <>
                 <label style={{ fontSize: 12 }}>{t("env.interp")}</label>
                 <div className="row">
-                  <select value={sel} onChange={async (e) => { set("python.path", e.target.value); setRobotVer(await api.robotVersion(e.target.value).catch(() => "robot: not installed")); }} style={{ flex: 1 }}>
+                  <select value={sel} onChange={async (e) => { set("python.path", e.target.value); setRobotVer(await api.robotVersion(e.target.value).catch(() => t("env.logNoRobot"))); }} style={{ flex: 1 }}>
                     {pythons.map((p) => <option key={p.path} value={p.path}>{p.version} — {p.path}</option>)}
-                    {!pythons.length && <option value="">none found</option>}
+                    {!pythons.length && <option value="">{t("env.noPython")}</option>}
                   </select>
-                  <button onClick={refreshPythons} title="Re-scan interpreters">↻</button>
+                  <button onClick={refreshPythons} title={t("tip.envRescan")}>↻</button>
                 </div>
                 <input value={draft.python.path} onChange={(e) => set("python.path", e.target.value)}
                   placeholder={t("env.customPh")} style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)", fontSize: 12 }} />
                 <div style={{ fontSize: 12, margin: "4px 0" }}>{robotVer}</div>
                 <div className="row" style={{ flexWrap: "wrap" }}>
-                  <button disabled={busy} onClick={() => runOp("Creating .venv", async () => {
+                  <button disabled={busy} onClick={() => runOp(t("env.opVenv"), async () => {
                     const venvPy = await api.createVenv(root, sel || "python3");
                     set("python.path", venvPy);
                     await refreshPythons();
-                    return `venv ready: ${venvPy}\nNow install deps below.`;
+                    return t("env.logVenvReady", { p: venvPy });
                   })}>{t("env.createVenv")}</button>
                   <button disabled={busy || !sel} onClick={() => runOp("pip install", () => api.pipInstall(sel, pkgs.split(/\s+/).filter(Boolean)))}>{t("env.install")}</button>
                   <button disabled={busy || !sel} onClick={() => runOp("rfbrowser init", () => api.rfbrowserInit(sel))}>{t("env.rfbrowser")}</button>
                 </div>
-                <input value={pkgs} onChange={(e) => setPkgs(e.target.value)} title="pip packages"
+                <input value={pkgs} onChange={(e) => setPkgs(e.target.value)} title={t("tip.envPipPkgs")}
                   style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)", fontSize: 12 }} />
                 <pre className="log" style={{ maxHeight: 120 }}>{log}</pre>
               </>
@@ -154,11 +159,11 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
                   <select value={draft.run.variable_set} onChange={(e) => set("run.variable_set", e.target.value)}>
                     {draft.variable_sets.map((s) => <option key={s.name}>{s.name}</option>)}
                   </select>
-                  <button title="Add set" onClick={() => {
-                    const n = prompt("New set name:");
+                  <button title={t("tip.envAddSet")} onClick={() => {
+                    const n = prompt(t("dlg.newSet"));
                     if (n) setDraft((d) => ({ ...d, variable_sets: [...d.variable_sets, { name: n, vars: [] }], run: { ...d.run, variable_set: n } }));
                   }}>+</button>
-                  <button title="Delete active set" onClick={() => {
+                  <button title={t("tip.envDelSet")} onClick={() => {
                     if (draft.variable_sets.length <= 1) return;
                     setDraft((d) => {
                       const rest = d.variable_sets.filter((s) => s.name !== d.run.variable_set);
@@ -176,8 +181,8 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
             {tab === "robot" && (
               <>
                 <div style={{ fontSize: 12 }}>
-                  <div><b>robot.toml:</b> {config.robot_toml_path ?? "not found"}</div>
-                  <div><b>main library:</b> {config.easyrf.run.main_library === "selenium" ? "🧪 Selenium" : "🌐 Browser"} <span className="muted">(set at project creation)</span></div>
+                  <div><b>robot.toml:</b> {config.robot_toml_path ?? t("env.notFound")}</div>
+                  <div><b>{t("env.mainLib")}:</b> {config.easyrf.run.main_library === "selenium" ? "🧪 Selenium" : "🌐 Browser"} <span className="muted">({t("env.setAtCreation")})</span></div>
                   {config.robot_toml && (
                     <div style={{ color: "var(--muted)", margin: "4px 0" }}>
                       pythonpath: {config.robot_toml.pythonpath.join(", ") || "—"}<br />

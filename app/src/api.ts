@@ -4,13 +4,13 @@ import type { AiProvider } from "./settings";
 export type TreeNode = { path: string; name: string; is_dir: boolean; children?: TreeNode[] };
 export type ImportKind = "Resource" | "Library" | "Variables";
 export type Diag = { message: string; line: number };
-export type KwDef = { name: string; source: string; docType?: string; line: number; args: string[] };
+export type KwDef = { name: string; source: string; docType?: string; line: number; args: string[]; doc?: string };
 export type VarDef = { name: string; source: string; line: number; value: string };
 
 export type ReportTest = { name: string; status: string; elapsed_ms: number; message: string; tags: string[]; doc: string };
 export type ReportSuite = { name: string; tests: ReportTest[]; suites: ReportSuite[] };
 export type ReportTree = { root: ReportSuite; total_tests: number; truncated: boolean };
-export type RunRecord = { ts: number; suites: string[]; vars: string[]; log_level: string; passed: number; failed: number; skipped: number; output_xml: string; code: number };
+export type RunRecord = { ts: number; suites: string[]; vars: string[]; log_level: string; passed: number; failed: number; skipped: number; elapsed_secs: number; output_xml: string; code: number };
 export type VarSet = { name: string; vars: string[] };
 export type EasyrfConfig = {
   python: { path: string };
@@ -28,8 +28,9 @@ export const api = {
   listTree: (root: string) => invoke<TreeNode>("list_tree", { root }),
   readFile: (path: string) => invoke<string>("read_file", { path }),
   writeFile: (path: string, content: string) => invoke<void>("write_file", { path, content }),
-  parseFile: (path: string) => invoke<{ keywords: { name: string; docType?: string; line: number; args: string[] }[]; imports: { kind: ImportKind; path: string; line: number }[] }>("parse_file", { path }),
+  parseFile: (path: string) => invoke<{ keywords: { name: string; docType?: string; line: number; args: string[]; doc?: string }[]; imports: { kind: ImportKind; path: string; line: number }[] }>("parse_file", { path }),
   validateLayer: (file: string) => invoke<Diag[]>("validate_layer", { file }),
+  validateProject: (projectRoot: string) => invoke<{ file: string; diagnostics: Diag[] }[]>("validate_project", { projectRoot }),
   resolveImportFile: (importingFile: string, importPath: string) => invoke<string | null>("resolve_import_file", { importingFile, importPath }),
   resolveImport: (source: string, hint?: string) =>
     invoke<{ kind: ImportKind; statement: string }>("resolve_import", { source, hint }),
@@ -42,6 +43,8 @@ export const api = {
     invoke<string>("run_tests", { projectRoot, suites, extraVars, logLevel, python, outputDir, tests, tagsInclude, tagsExclude, dryRun, parallel }),
   searchReplace: (projectRoot: string, query: string, replacement: string, caseSensitive: boolean, wholeWord: boolean, dryRun: boolean) =>
     invoke<{ file: string; line: number; before: string; after: string }[]>("search_replace", { projectRoot, query, replacement, caseSensitive, wholeWord, dryRun }),
+  aiAsk: (provider: string, endpoint: string, model: string, key: string, system: string, prompt: string) =>
+    invoke<string>("ai_ask", { provider, endpoint, model, key, system, prompt }),
   stopRun: () => invoke<string>("stop_run"),
   keywordTemplate: (layer: string, name: string) =>
     invoke<string>("keyword_template", { layer, name }),
@@ -65,6 +68,8 @@ export const api = {
   removeBlock: (path: string, kind: string, name: string) => invoke<boolean>("remove_block", { path, kind, name }),
   renameKeyword: (projectRoot: string, oldName: string, newName: string, dryRun?: boolean) =>
     invoke<{ file: string; replacements: number }[]>("rename_keyword", { projectRoot, old: oldName, new: newName, dryRun: dryRun ?? false }),
+  renameVariable: (projectRoot: string, oldName: string, newName: string, dryRun?: boolean) =>
+    invoke<{ file: string; replacements: number }[]>("rename_variable", { projectRoot, old: oldName, new: newName, dryRun: dryRun ?? false }),
   organizeImports: (projectRoot: string, path: string) =>
     invoke<{ kept: string[]; removed: string[] }>("organize_imports", { projectRoot, path }),
   projectStats: (projectRoot: string) =>

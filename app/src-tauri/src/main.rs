@@ -67,6 +67,8 @@ struct ParsedKw {
     doc_type: Option<String>,
     line: usize,
     args: Vec<String>,
+    #[serde(default)]
+    doc: String,
 }
 #[derive(Serialize)]
 struct ParsedImport {
@@ -78,8 +80,22 @@ struct ParsedImport {
 #[tauri::command]
 fn parse_file(path: String) -> Result<ParsedFile, String> {
     let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    if path.ends_with(".py") {
+        // Library/variables files: outline + hover from the symbol scan.
+        let syms = parser::parse_py_symbols(&content);
+        return Ok(ParsedFile {
+            keywords: syms.keywords.into_iter().map(|k| ParsedKw {
+                name: k.name,
+                doc_type: Some("Library-Keyword".into()),
+                line: k.line,
+                args: k.args,
+                doc: k.doc,
+            }).collect(),
+            imports: Vec::new(),
+        });
+    }
     Ok(ParsedFile {
-        keywords: parser::parse_keywords(&content).into_iter().map(|k| ParsedKw { name: k.name, doc_type: k.doc_type, line: k.line, args: k.args }).collect(),
+        keywords: parser::parse_keywords(&content).into_iter().map(|k| ParsedKw { name: k.name, doc_type: k.doc_type, line: k.line, args: k.args, doc: k.doc }).collect(),
         imports: parser::parse_imports(&content).into_iter().map(|i| ParsedImport {
             kind: match i.kind { parser::ImportKind::Resource => "Resource".into(), parser::ImportKind::Library => "Library".into(), parser::ImportKind::Variables => "Variables".into() },
             path: i.path,
@@ -92,6 +108,45 @@ fn parse_file(path: String) -> Result<ParsedFile, String> {
 fn validate_layer(file: String) -> Result<Vec<Diag>, String> {
     let content = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
     Ok(validate_content(&file, &content))
+}
+
+#[derive(Debug, Serialize)]
+struct FileDiags {
+    file: String,
+    diagnostics: Vec<Diag>,
+}
+
+/// Project-wide health check: layer violations + missing import targets in
+/// every `.robot`/`.resource` file (current-file diagnostics miss unopened
+/// files). Returns only files that have issues, sorted by path.
+#[tauri::command]
+fn validate_project(project_root: String) -> Result<Vec<FileDiags>, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let mut files = Vec::new();
+    collect_index_files(&root, &root, &mut files, 2000);
+    let mut out = Vec::new();
+    for f in files {
+        let ext = f.extension().and_then(|s| s.to_str()).unwrap_or("");
+        if ext != "resource" && ext != "robot" {
+            continue;
+        }
+        let content = match std::fs::read_to_string(&f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        let diags = validate_content(&f.to_string_lossy(), &content);
+        if !diags.is_empty() {
+            out.push(FileDiags {
+                file: f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/"),
+                diagnostics: diags,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.file.cmp(&b.file));
+    Ok(out)
 }
 
 fn resolve_import_stmt(source: &str, hint: Option<&str>) -> Result<(String, String), String> {
@@ -574,6 +629,8 @@ struct KwEntry {
     doc_type: Option<String>,
     line: usize,
     args: Vec<String>,
+    #[serde(default)]
+    doc: String,
 }
 
 #[derive(Serialize)]
@@ -609,6 +666,17 @@ fn collect_index_files(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usi
         }
         let p = e.path();
         if p.is_dir() {
+            // Skip virtualenvs / tool state: they contain thousands of
+            // third-party .py files that would flood the keyword index and
+            // search results. Hidden dirs (.venv, .tox, ...) likewise.
+            let lower = name.to_lowercase();
+            if name.starts_with('.')
+                || lower == "site-packages"
+                || lower == ".venv" || lower == "venv" || lower == "env"
+                || lower == ".tox" || lower == "__pypackages__"
+            {
+                continue;
+            }
             collect_index_files(&p, root, out, cap);
         } else {
             let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
@@ -635,7 +703,7 @@ fn build_workspace_index(root: &Path) -> WorkspaceIndex {
         let ext = f.extension().and_then(|s| s.to_str()).unwrap_or("");
         if ext == "resource" || ext == "robot" {
             for k in parser::parse_keywords(&content) {
-                keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: k.doc_type, line: k.line, args: k.args });
+                keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: k.doc_type, line: k.line, args: k.args, doc: k.doc });
             }
             for v in parser::parse_variables(&content) {
                 variables.push(VarEntry { name: v.name, source: rel.clone(), line: v.line, value: v.value });
@@ -646,7 +714,7 @@ fn build_workspace_index(root: &Path) -> WorkspaceIndex {
                 variables.push(VarEntry { name: format!("${{{}}}", v.name), source: rel.clone(), line: v.line, value: v.value });
             }
             for k in syms.keywords {
-                keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: Some("Library-Keyword".into()), line: k.line, args: Vec::new() });
+                keywords.push(KwEntry { name: k.name, source: rel.clone(), doc_type: Some("Library-Keyword".into()), line: k.line, args: k.args, doc: k.doc });
             }
         }
     }
@@ -742,7 +810,9 @@ async fn run_tests(
     if let Some(pid) = child.id() {
         *state.0.lock().await = Some(pid);
     }
+    let t0 = std::time::Instant::now();
     let out = child.wait_with_output().await.map_err(|e| e.to_string())?;
+    let elapsed_secs = t0.elapsed().as_secs_f64();
     *state.0.lock().await = None;
     let mut s = String::new();
     s.push_str(&String::from_utf8_lossy(&out.stdout));
@@ -768,6 +838,7 @@ async fn run_tests(
                 passed,
                 failed,
                 skipped,
+                elapsed_secs,
                 output_xml: xml.to_string_lossy().to_string(),
                 code: out.status.code().unwrap_or(-1),
             },
@@ -1214,6 +1285,117 @@ async fn kill_tree(pid: u32) -> Result<String, String> {
             String::from_utf8_lossy(&killer.stderr).trim()
         ))
     }
+}
+
+/// Build the (url, headers, json body) for an AI chat call.
+/// Pure: unit-tested without network.
+fn ai_request_parts(provider: &str, endpoint: &str, model: &str, key: &str, system: &str, prompt: &str) -> Result<(String, Vec<String>, String), String> {
+    let ep = endpoint.trim().trim_end_matches('/');
+    match provider {
+        "ollama" => {
+            let url = if ep.is_empty() { "http://localhost:11434/api/generate".into() } else { format!("{ep}/api/generate") };
+            let body = serde_json::json!({ "model": model, "prompt": format!("{system}\n\n{prompt}"), "stream": false });
+            Ok((url, vec!["Content-Type: application/json".into()], body.to_string()))
+        }
+        "openai" | "custom" => {
+            if key.trim().is_empty() {
+                return Err("an API key is required (enter it in the AI panel — it stays in memory, never saved)".into());
+            }
+            let base = if ep.is_empty() { "https://api.openai.com".into() } else { ep.to_string() };
+            let url = format!("{base}/v1/chat/completions");
+            let body = serde_json::json!({
+                "model": model,
+                "temperature": 0.2,
+                "messages": [
+                    { "role": "system", "content": system },
+                    { "role": "user", "content": prompt },
+                ],
+            });
+            Ok((url, vec!["Content-Type: application/json".into(), format!("Authorization: Bearer {}", key.trim())], body.to_string()))
+        }
+        "anthropic" => {
+            if key.trim().is_empty() {
+                return Err("an API key is required (enter it in the AI panel — it stays in memory, never saved)".into());
+            }
+            let url = if ep.is_empty() { "https://api.anthropic.com/v1/messages".into() } else { format!("{ep}/v1/messages") };
+            let body = serde_json::json!({
+                "model": model,
+                "max_tokens": 1024,
+                "system": system,
+                "messages": [{ "role": "user", "content": prompt }],
+            });
+            Ok((url, vec![
+                "Content-Type: application/json".into(),
+                format!("x-api-key: {}", key.trim()),
+                "anthropic-version: 2023-06-01".into(),
+            ], body.to_string()))
+        }
+        other => Err(format!("unknown AI provider: {other}")),
+    }
+}
+
+/// Extract the assistant text from a provider response. Pure: unit-tested.
+fn ai_extract_response(provider: &str, raw: &str) -> Result<String, String> {
+    let v: serde_json::Value = serde_json::from_str(raw).map_err(|_| {
+        let snippet: String = raw.chars().take(300).collect();
+        format!("provider returned non-JSON: {snippet}")
+    })?;
+    if let Some(e) = v.get("error") {
+        let msg = e.get("message").and_then(|m| m.as_str()).map(|s| s.to_string())
+            .or_else(|| e.as_str().map(|s| s.to_string()));
+        if let Some(msg) = msg {
+            return Err(msg);
+        }
+    }
+    let text = match provider {
+        "ollama" => v.get("response").and_then(|r| r.as_str()).unwrap_or("").to_string(),
+        "openai" | "custom" => v.pointer("/choices/0/message/content").and_then(|c| c.as_str()).unwrap_or("").to_string(),
+        "anthropic" => v.get("content").and_then(|c| c.as_array())
+            .map(|blocks| blocks.iter().filter_map(|b| b.get("text").and_then(|t| t.as_str())).collect::<Vec<_>>().join("\n"))
+            .unwrap_or_default(),
+        _ => String::new(),
+    };
+    if text.trim().is_empty() {
+        let snippet: String = raw.chars().take(300).collect();
+        return Err(format!("empty response from provider: {snippet}"));
+    }
+    // Cap so a runaway answer can't blow up the UI.
+    let clipped: String = text.chars().take(6000).collect();
+    Ok(if clipped.len() < text.len() { format!("{clipped}\n…(truncated)") } else { clipped })
+}
+
+#[tauri::command]
+async fn ai_ask(provider: String, endpoint: String, model: String, key: String, system: String, prompt: String) -> Result<String, String> {
+    if prompt.trim().is_empty() {
+        return Err("prompt is empty".into());
+    }
+    let (url, headers, body) = ai_request_parts(&provider, &endpoint, &model, &key, &system, &prompt)?;
+    // System curl: no new dependencies, no browser CORS issues (notably Anthropic).
+    let mut cmd = tokio::process::Command::new("curl");
+    cmd.arg("-sS").arg("-m").arg("120").arg("-X").arg("POST").arg(&url);
+    for h in &headers {
+        cmd.arg("-H").arg(h);
+    }
+    cmd.arg("--data-binary").arg("@-")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| format!("could not start curl (is it installed?): {e}"))?;
+    use tokio::io::AsyncWriteExt;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(body.as_bytes()).await.map_err(|e| e.to_string())?;
+    }
+    let out = tokio::time::timeout(std::time::Duration::from_secs(150), child.wait_with_output())
+        .await
+        .map_err(|_| "AI request timed out after 150s".to_string())?
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let body_out = String::from_utf8_lossy(&out.stdout);
+        let detail = if !body_out.trim().is_empty() { body_out.to_string() } else { err.to_string() };
+        return Err(format!("request failed: {}", detail.chars().take(500).collect::<String>()));
+    }
+    ai_extract_response(&provider, &String::from_utf8_lossy(&out.stdout))
 }
 
 #[tauri::command]
@@ -2312,6 +2494,55 @@ fn rename_keyword(project_root: String, old: String, new: String, dry_run: Optio
     Ok(hits)
 }
 
+#[tauri::command]
+fn rename_variable(project_root: String, old: String, new: String, dry_run: Option<bool>) -> Result<Vec<RenameHit>, String> {
+    if !parser::is_valid_var_name(&new) {
+        return Err("new name must be a plain variable name like BASE_URL or ${BASE_URL}".into());
+    }
+    let preview = dry_run.unwrap_or(false);
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let old_inner = parser::var_inner(old.trim()).to_string();
+    let new_inner = parser::var_inner(new.trim()).to_string();
+    if old_inner.is_empty() {
+        return Err("old and new names are required".into());
+    }
+    let mut files = Vec::new();
+    collect_index_files(&root, &root, &mut files, 2000);
+    let mut hits = Vec::new();
+    for f in files {
+        let ext = f.extension().and_then(|s| s.to_str()).unwrap_or("");
+        if ext != "resource" && ext != "robot" && ext != "py" {
+            continue;
+        }
+        let content = match std::fs::read_to_string(&f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        let (next, n) = if ext == "py" {
+            // .py variables files: braced uses + the top-level definition.
+            let (step1, n1) = parser::rename_variable_occurrences(&content, &old_inner, &new_inner);
+            let (step2, n2) = parser::rename_py_assignment(&step1, &old_inner, &new_inner);
+            (step2, n1 + n2)
+        } else {
+            parser::rename_variable_occurrences(&content, &old_inner, &new_inner)
+        };
+        if n > 0 {
+            if !preview {
+                std::fs::write(&f, next).map_err(|e| e.to_string())?;
+            }
+            hits.push(RenameHit {
+                file: f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/"),
+                replacements: n,
+            });
+        }
+    }
+    hits.sort_by(|a, b| a.file.cmp(&b.file));
+    Ok(hits)
+}
+
 #[derive(Debug, Serialize, Clone, Default)]
 struct OrganizeResult {
     kept: Vec<String>,
@@ -2548,6 +2779,8 @@ struct RunRecord {
     passed: u32,
     failed: u32,
     skipped: u32,
+    #[serde(default)]
+    elapsed_secs: f64,
     output_xml: String,
     code: i32,
 }
@@ -2714,6 +2947,7 @@ fn main() {
         .manage(RunState::default())
         .invoke_handler(tauri::generate_handler![
             list_tree, read_file, write_file, parse_file, validate_layer,
+            validate_project,
             resolve_import, prepare_insert, scaffold_new_project,
             keyword_template, detect_python, run_tests, index_workspace,
             list_results, results_summary, search_text,
@@ -2724,7 +2958,7 @@ fn main() {
             imports_for_body, apply_import_statements,
             find_usages, project_stats, report_tree, list_runs,
             test_block, get_test_block, upsert_test_in_file, list_tests,
-            git_init, stop_run, rename_keyword, organize_imports, find_unused,
+            git_init, stop_run, rename_keyword, rename_variable, organize_imports, find_unused, ai_ask,
             failed_tests, remove_block, resolve_import_file,
             update_imports, add_variable, search_replace
         ])
@@ -2800,11 +3034,39 @@ mod tests {
         // run-history roundtrip
         record_run("/nonexistent-proj-xyz", &RunRecord {
             ts: 1, suites: vec!["Tests".into()], vars: vec![], log_level: "INFO".into(),
-            passed: 1, failed: 1, skipped: 0,
+            passed: 1, failed: 1, skipped: 0, elapsed_secs: 12.5,
             output_xml: xml.to_string_lossy().to_string(), code: 1,
         });
+        // legacy lines without elapsed_secs still parse (default 0)
+        let legacy = r#"{"ts":1,"suites":[],"vars":[],"log_level":"INFO","passed":1,"failed":0,"skipped":0,"output_xml":"x","code":0}"#;
+        let rec: RunRecord = serde_json::from_str(legacy).unwrap();
+        assert_eq!(rec.elapsed_secs, 0.0);
         // list_runs on missing file is empty, not an error
         assert!(list_runs("/nonexistent-proj-xyz".into()).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn report_tree_keeps_skip_status_and_reason() {
+        let dir = std::env::temp_dir().join(format!("easyrf-skip-report-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let xml = dir.join("output.xml");
+        std::fs::write(&xml, r#"<?xml version="1.0" encoding="UTF-8"?>
+<robot generator="test" generated="20261126 10:00:00.000">
+<suite name="Root" source="/x">
+<test name="Skipped one">
+<status status="SKIP" starttime="20261126 10:00:00.000" endtime="20261126 10:00:00.100">not ready yet</status>
+</test>
+</suite>
+<statistics><total><stat pass="0" fail="0" skip="1">All Tests</stat></total></statistics>
+</robot>"#).unwrap();
+        let tree = report_tree(xml.to_string_lossy().to_string(), None).unwrap();
+        let t = tree.root.tests.iter().find(|t| t.name == "Skipped one").unwrap();
+        assert_eq!(t.status, "SKIP");
+        assert_eq!(t.message, "not ready yet");
+        let sum = results_summary(xml.to_string_lossy().to_string()).unwrap();
+        assert_eq!((sum.passed, sum.failed, sum.skipped), (0, 0, 1));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3268,6 +3530,117 @@ mod tests {
         let on_disk = std::fs::read_to_string(&f).unwrap();
         assert_eq!(on_disk.matches("POM/A.resource").count(), 1);
         assert!(on_disk.contains("POM/B.resource"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ai_builders_cover_all_providers() {
+        // OpenAI-shaped.
+        let (url, headers, body) = ai_request_parts("openai", "", "gpt-4o-mini", "sk-x", "sys", "hi").unwrap();
+        assert_eq!(url, "https://api.openai.com/v1/chat/completions");
+        assert!(headers.iter().any(|h| h.starts_with("Authorization: Bearer sk-x")));
+        assert!(body.contains("gpt-4o-mini"));
+        // Missing key is a clean error, not a doomed request.
+        assert!(ai_request_parts("openai", "", "m", "", "s", "p").is_err());
+        // Anthropic shape + extraction.
+        let (url, headers, _) = ai_request_parts("anthropic", "", "claude-x", "k", "sys", "hi").unwrap();
+        assert!(url.contains("anthropic.com/v1/messages"));
+        assert!(headers.iter().any(|h| h == "anthropic-version: 2023-06-01"));
+        let text = ai_extract_response("anthropic", r#"{"content":[{"type":"text","text":"hello"}]}"#).unwrap();
+        assert_eq!(text, "hello");
+        // OpenAI error envelope surfaces the message.
+        let err = ai_extract_response("openai", r#"{"error":{"message":"bad key"}}"#).unwrap_err();
+        assert!(err.contains("bad key"), "got: {err}");
+        // Ollama happy path.
+        let (_, _, _) = ai_request_parts("ollama", "http://h:11434", "llama3.1", "", "s", "p").unwrap();
+        assert_eq!(ai_extract_response("ollama", r#"{"response":"yo"}"#).unwrap(), "yo");
+        assert!(ai_request_parts("nope", "", "m", "", "s", "p").is_err());
+    }
+
+    #[test]
+    fn rename_variable_updates_robot_and_py() {
+        let dir = std::env::temp_dir().join(format!("easyrf-renamevar-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("v.robot"), "*** Variables ***\n${URL}    x\n\n*** Test Cases ***\nT\n    Log    ${URL} and %{URL}\n").unwrap();
+        std::fs::write(dir.join("consts.py"), "URL = \"x\"\nOTHER = URL\n").unwrap();
+        // dry run first: reports, writes nothing
+        let hits = rename_variable(dir.to_string_lossy().to_string(), "${URL}".into(), "BASE_URL".into(), Some(true)).unwrap();
+        assert_eq!(hits.len(), 2, "got: {hits:?}");
+        let untouched = std::fs::read_to_string(dir.join("v.robot")).unwrap();
+        assert!(untouched.contains("${URL}"));
+        // real run
+        let hits = rename_variable(dir.to_string_lossy().to_string(), "URL".into(), "${BASE_URL}".into(), Some(false)).unwrap();
+        assert!(hits.iter().map(|h| h.replacements).sum::<usize>() == 3, "got: {hits:?}");
+        let robot = std::fs::read_to_string(dir.join("v.robot")).unwrap();
+        assert!(robot.contains("${BASE_URL}") && robot.contains("%{URL}") && !robot.contains("${URL}    "));
+        let py = std::fs::read_to_string(dir.join("consts.py")).unwrap();
+        assert!(py.contains("BASE_URL = \"x\""), "got:\n{py}");
+        // invalid new name rejected
+        assert!(rename_variable(dir.to_string_lossy().to_string(), "URL".into(), "has space".into(), Some(true)).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn validate_project_flags_only_broken_files() {
+        let dir = std::env::temp_dir().join(format!("easyrf-validateproj-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("robot.toml"), "[robot]\n").unwrap();
+        std::fs::write(dir.join("good.resource"), "*** Keywords ***\nGood Kw\n    No Operation\n").unwrap();
+        std::fs::write(dir.join("bad.resource"), "*** Settings ***\nResource    POM/Missing.resource\n").unwrap();
+        let out = validate_project(dir.to_string_lossy().to_string()).unwrap();
+        assert_eq!(out.len(), 1, "got: {out:?}");
+        assert_eq!(out[0].file, "bad.resource");
+        assert!(out[0].diagnostics.iter().any(|d| d.message.contains("not found")), "got: {:?}", out[0].diagnostics);
+        // missing dir is an error, not an empty list
+        assert!(validate_project("/nonexistent-proj-xyz".into()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parse_file_handles_py_libraries() {
+        let dir = std::env::temp_dir().join(format!("easyrf-parsepy-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("kw.py");
+        std::fs::write(&f, "@keyword(\"Do Thing\")\ndef do_thing(url):\n    \"\"\"Does it.\"\"\"\n    pass\n").unwrap();
+        let parsed = parse_file(f.to_string_lossy().to_string()).unwrap();
+        assert_eq!(parsed.keywords.len(), 1);
+        assert_eq!(parsed.keywords[0].name, "Do Thing");
+        assert_eq!(parsed.keywords[0].args, vec!["url"]);
+        assert_eq!(parsed.keywords[0].doc, "Does it.");
+        assert!(parsed.imports.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn workspace_index_carries_py_signature_and_doc() {
+        let dir = std::env::temp_dir().join(format!("easyrf-pydoc-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("kw.py"), "@keyword(\"Do Thing\")\ndef do_thing(url, timeout=30):\n    \"\"\"Do the thing.\"\"\"\n    pass\n").unwrap();
+        let idx = build_workspace_index(&dir);
+        let kw = idx.keywords.iter().find(|k| k.name == "Do Thing").unwrap();
+        assert_eq!(kw.args, vec!["url", "timeout"]);
+        assert_eq!(kw.doc, "Do the thing.");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn workspace_index_skips_venvs_and_hidden_dirs() {
+        let dir = std::env::temp_dir().join(format!("easyrf-skip-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".venv").join("lib")).unwrap();
+        std::fs::create_dir_all(dir.join("node_modules")).unwrap();
+        std::fs::write(dir.join(".venv").join("lib").join("junk.py"), "def junk_kw():\n    pass\n").unwrap();
+        std::fs::write(dir.join("real.resource"), "*** Keywords ***\nReal Kw\n    No Operation\n").unwrap();
+        let mut files = Vec::new();
+        collect_index_files(&dir, &dir, &mut files, 2000);
+        assert_eq!(files.len(), 1, "got: {files:?}");
+        let idx = build_workspace_index(&dir);
+        assert!(idx.keywords.iter().any(|k| k.name == "Real Kw"));
+        assert!(!idx.keywords.iter().any(|k| k.name == "junk_kw"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

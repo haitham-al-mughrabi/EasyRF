@@ -10,7 +10,7 @@
     "beforeBuildCommand": "npm run build"
   },
   "app": {
-    "windows": [{ "title": "EasyRF", "width": 1400, "height": 900 }],
+    "windows": [{ "title": "EasyRF", "width": 1400, "height": 900, "titleBarStyle": "Overlay", "hiddenTitle": true, "trafficLightPosition": { "x": 12, "y": 14 } }],
     "security": { "csp": null }
   },
   "bundle": {

@@ -46,11 +46,11 @@ export default function SearchPanel({ root, onJump, onChanged }: {
 
   async function applyReplace() {
     if (!root || !q.trim() || !preview?.length) return;
-    if (!confirm(`Replace in ${preview.length} place(s)? This edits files on disk.`)) return;
+    if (!confirm(t("dlg.replacePlaces", { n: preview.length }))) return;
     setBusy(true);
     try {
       const done = await api.searchReplace(root, q, repl, caseSensitive, wholeWord, false);
-      setNote(`Replaced ${done.length} occurrence(s).`);
+      setNote(t("note.replaced", { n: done.length }));
       setPreview(null);
       onChanged?.();
     } catch (e: any) {
@@ -64,7 +64,7 @@ export default function SearchPanel({ root, onJump, onChanged }: {
     <div>
       <div className="row" style={{ marginBottom: 6 }}>
         <button className={mode === "find" ? "active" : ""} onClick={() => setMode("find")}>{t("search.find")}</button>
-        <button className={mode === "replace" ? "active" : ""} onClick={() => setMode("replace")} title="Project-wide search & replace with preview">{t("search.replace")}</button>
+        <button className={mode === "replace" ? "active" : ""} onClick={() => setMode("replace")} title={t("tip.searchReplaceAll")}>{t("search.replace")}</button>
       </div>
       <div className="row">
         <input
@@ -76,7 +76,7 @@ export default function SearchPanel({ root, onJump, onChanged }: {
         {mode === "find" ? (
           <button className="primary" onClick={() => run()} disabled={!root || busy}>{busy ? t("search.busy") : t("common.search")}</button>
         ) : (
-          <button className="primary" onClick={previewReplace} disabled={!root || busy || !q.trim()} title="Preview matches without changing files">{busy ? t("search.busy") : t("search.previewBtn")}</button>
+          <button className="primary" onClick={previewReplace} disabled={!root || busy || !q.trim()} title={t("tip.searchPreview")}>{busy ? t("search.busy") : t("search.previewBtn")}</button>
         )}
       </div>
       {mode === "replace" && (
@@ -101,7 +101,7 @@ export default function SearchPanel({ root, onJump, onChanged }: {
               </div>
               <div style={{ maxHeight: 220, overflow: "auto", marginTop: 4 }}>
                 {preview.map((h, i) => (
-                  <div key={`${h.file}${h.line}${i}`} className="kwrow" onClick={() => onJump(h.file, h.line)} title={`${h.file}:${h.line} — click to inspect`}>
+                  <div key={`${h.file}${h.line}${i}`} className="kwrow" onClick={() => onJump(h.file, h.line)} title={t("tip.searchInspect", { f: h.file, l: h.line })}>
                     <div style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--red)", textDecoration: "line-through" }}>{h.before || "(empty)"}</div>
                     <div style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--green)" }}>→ {h.after || "(empty)"}</div>
                     <div className="src">{h.file.replace(root, "").replace(/^[/\\]/, "")}:{h.line}</div>

@@ -63,7 +63,7 @@ export default function StatsPanel({ root, onJump, onRemove }: {
           <strong>{t("stats.violationsTitle")} ({stats.violation_total})</strong>
           {!stats.violations.length && <div className="muted">{t("stats.clean")}</div>}
           {stats.violations.slice(0, 50).map((v, i) => (
-            <div key={`${v.file}${v.line}${i}`} className="kwrow" onClick={() => onJump(abs(v.file), v.line)} title={`Open file at line ${v.line}`}>
+            <div key={`${v.file}${v.line}${i}`} className="kwrow" onClick={() => onJump(abs(v.file), v.line)} title={t("tip.statsOpenLine", { n: v.line })}>
               🔴 <span style={{ fontFamily: "var(--mono)", fontSize: 11 }}>{v.message}</span>
               <div className="src">{v.file}</div>
             </div>
@@ -76,10 +76,10 @@ export default function StatsPanel({ root, onJump, onRemove }: {
           <strong>{t("stats.unused")} ({unused === null ? "…" : unused.length})</strong>
           <div className="muted">{t("stats.unusedHint")}</div>
           {(unused ?? []).slice(0, 60).map((u, i) => (
-            <div key={`${u.source}${u.name}${i}`} className="kwrow" onClick={() => onJump(abs(u.source), u.line)} title="Jump to definition">
+            <div key={`${u.source}${u.name}${i}`} className="kwrow" onClick={() => onJump(abs(u.source), u.line)} title={t("tip.statsJump")}>
               {u.kind === "keyword" ? "🔧" : u.kind === "test" ? "🧪" : "📦"} {u.name}
               {u.kind !== "variable" && (
-                <span title={`Delete this ${u.kind} (with confirmation)`} style={{ marginInlineStart: 6, opacity: 0.7 }}
+                <span title={t("tip.statsDelete", { kind: u.kind })} style={{ marginInlineStart: 6, opacity: 0.7 }}
                   onClick={(e) => { e.stopPropagation(); onRemove(u.kind, u.name, u.source); }}>🗑</span>
               )}
               <div className="src">{u.source}:{u.line}</div>

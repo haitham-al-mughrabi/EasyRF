@@ -219,14 +219,14 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
 
   async function browse() {
     if (!("__TAURI_INTERNALS__" in window || "__TAURI__" in window)) {
-      setError("Native picker needs the Tauri app (run: cd app && npm run tauri dev) — or type the path manually.");
+      setError(t("wizard.noNativePicker"));
       return;
     }
     try {
-      const dir = await open({ directory: true, multiple: false, title: "Choose project location" });
+      const dir = await open({ directory: true, multiple: false, title: t("wizard.pickLocationTitle") });
       if (typeof dir === "string" && dir) setLocation(dir);
     } catch (e: any) {
-      setError(`Picker failed: ${String(e?.message ?? e)}. Type the path manually.`);
+      setError(t("wizard.pickerFailed", { e: String(e?.message ?? e) }));
     }
   }
 
@@ -237,7 +237,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
         return { cand: c, value: await fn(c) };
       } catch (e: any) {
         lastErr = String(e);
-        log(`${label} with ${c} failed, trying next…`);
+        log(t("wizard.logRetry", { label, c }));
       }
     }
     throw new Error(`${label} failed: ${lastErr}`);
@@ -251,18 +251,18 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
     setSetupLog([]);
     const tail = (s: string) => s.slice(-1500);
     try {
-      setPhase("Scaffolding template…");
+      setPhase(t("wizard.phaseScaffold"));
       const excludes = isFull ? [...new Set(excludedPrefixes)] : [];
       log(`scaffold [${template}] → ${dest}`);
-      if (excludes.length) log(`excluding: ${excludes.join(", ")}`);
+      if (excludes.length) log(t("wizard.logExcluding", { l: excludes.join(", ") }));
       await api.scaffoldNewProject(dest, template === "minimal" ? "minimal" : template === "selenium" ? "selenium" : undefined, excludes);
       setScaffoldDone(true);
 
       try {
         await api.writeFile(`${dest}/README.md`, readmeText());
-        log("README.md written");
+        log(t("wizard.logReadme"));
       } catch (e: any) {
-        log(`README skipped: ${e}`);
+        log(t("wizard.logReadmeSkip", { e: String(e) }));
       }
 
       const cands = pythonSel ? [pythonSel] : ["python3", "python", "py"];
@@ -270,31 +270,31 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
       let venvPy = "";
       const venvDir = venvName.trim() || ".venv";
       if (envMode === "venv" && mkVenv) {
-        setPhase(`Creating ${venvDir}…`);
-        log(`creating ${venvDir} (${cands.join(" → ")})…`);
+        setPhase(t("wizard.phaseVenv", { d: venvDir }));
+        log(t("wizard.logVenv", { d: venvDir, c: cands.join(" → ") }));
         const r = await firstWorking(`create ${venvDir}`, cands, (c) => api.createVenv(dest, c, envMode === "venv" ? venvDir : undefined));
         venvPy = r.value;
         interp = venvPy;
-        log(`venv ready: ${venvPy}`);
+        log(t("wizard.logVenvReady", { p: venvPy }));
       } else if (envMode === "system") {
-        log(`using system interpreter: ${interp} (no venv)`);
+        log(t("wizard.logSystem", { i: interp }));
       }
 
       if (installDeps) {
         const list = pkgs.split(/\s+/).filter(Boolean);
         if (list.length) {
-          setPhase("Installing dependencies…");
-          log(`pip install ${list.join(" ")} … (can take a few minutes)`);
+          setPhase(t("wizard.phaseDeps"));
+          log(t("wizard.logPip", { l: list.join(" ") }));
           log(tail(await api.pipInstall(interp, list)));
         }
       }
       if (mainLib === "browser" && initBrowser) {
-        setPhase("Initializing browsers…");
-        log("rfbrowser init … (downloads browsers on first run)");
+        setPhase(t("wizard.phaseBrowsers"));
+        log(t("wizard.logRf"));
         try {
           log(tail(await api.rfbrowserInit(interp)));
         } catch (e: any) {
-          log(`rfbrowser init failed — retry later from the Env panel: ${e}`);
+          log(t("wizard.logRfFail", { e: String(e) }));
         }
       }
       try {
@@ -305,16 +305,16 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
         await api.writeEasyrfConfig(dest, cfg.easyrf);
         log(`easyrf.toml → python=${venvPy || pythonSel || "(auto)"}, main_library=${mainLib}`);
       } catch (e: any) {
-        log(`could not update easyrf.toml: ${e}`);
+        log(t("wizard.logTomlFail", { e: String(e) }));
       }
       if (gitInit) {
-        setPhase("Initializing git…");
+        setPhase(t("wizard.phaseGit"));
         log("git init + initial commit…");
         try {
           const who = author.trim() || gitAuthor.trim();
           log(tail(await api.gitInit(dest, gitRemote.trim() || undefined, who || undefined, gitEmail.trim() || undefined, gitBranch.trim() || undefined)));
         } catch (e: any) {
-          log(`git setup failed (project still created): ${e}`);
+          log(t("wizard.logGitFail", { e: String(e) }));
         }
       }
       setPhase("");
@@ -373,7 +373,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
                   aria-selected={step === i}
                   onClick={() => reachable && goTo(i)}
                   disabled={!reachable}
-                  title={reachable ? `Go to step ${i + 1}: ${label}` : "Complete earlier steps first"}
+                  title={reachable ? t("tip.wizardStep", { s: i + 1, l: label }) : t("tip.wizardLocked")}
                   className={`step-node ${state}${reachable ? " clickable" : ""}`}
                 >
                   <span className="dot">{state === "done" ? "✓" : i + 1}</span>
@@ -451,7 +451,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
                 <div className="form-section"><h4>{t("wizard.python")}</h4>
                   <div className="row">
                     <label style={{ fontSize: 12 }}>{t("wizard.interp")}</label>
-                    <select value={pythonSel} onChange={(e) => setPythonSel(e.target.value)} style={{ flex: 1, minWidth: 0 }} title="Used for venv creation and installs (blank = auto)">
+                    <select value={pythonSel} onChange={(e) => setPythonSel(e.target.value)} style={{ flex: 1, minWidth: 0 }} title={t("tip.wizardInterp")}>
                       <option value="">{t("wizard.auto")}</option>
                       {pyGroups.pyenv.length > 0 && (
                         <optgroup label="pyenv (managed)">
@@ -459,7 +459,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
                         </optgroup>
                       )}
                       <optgroup label="System">
-                        {pyGroups.system.length ? pyGroups.system.map((p) => <option key={p.path} value={p.path}>{p.version} — {p.path}</option>) : <option value="" disabled>No system python found</option>}
+                        {pyGroups.system.length ? pyGroups.system.map((p) => <option key={p.path} value={p.path}>{p.version} — {p.path}</option>) : <option value="" disabled>{t("wizard.noPython")}</option>}
                       </optgroup>
                       {pyGroups.venv.length > 0 && (
                         <optgroup label="Detected venvs">
@@ -493,14 +493,14 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
                     <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
                       <input type="checkbox" checked={installDeps} onChange={(e) => setInstallDeps(e.target.checked)} /> {t("wizard.pip")}
                     </label>
-                    <select value={preset} onChange={(e) => { const v = e.target.value as typeof preset; setPreset(v); if (v !== "custom") setPkgs(PRESETS[mainLib][v]); }} title="Package set">
+                    <select value={preset} onChange={(e) => { const v = e.target.value as typeof preset; setPreset(v); if (v !== "custom") setPkgs(PRESETS[mainLib][v]); }} title={t("tip.wizardPkgs")}>
                       <option value="full">{t("wizard.full")}</option>
                       <option value="minimal">{t("wizard.minimal")}</option>
                       <option value="custom">{t("wizard.custom")}</option>
                     </select>
                   </div>
                   {(preset === "custom" || installDeps) && (
-                    <input value={pkgs} onChange={(e) => { setPkgs(e.target.value); setPreset("custom"); }} title="pip packages"
+                    <input value={pkgs} onChange={(e) => { setPkgs(e.target.value); setPreset("custom"); }} title={t("tip.wizardPipPkgs")}
                       style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)", fontSize: 12, overflowWrap: "anywhere" }} />
                   )}
                   {mainLib === "browser" && (

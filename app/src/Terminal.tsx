@@ -53,13 +53,13 @@ export default function Terminal({ root, onChanged }: { root: string; onChanged:
     if ((head === "add" && rest[0] === "file" && rest.slice(1).join(" ").trim()) || head === "touch") {
       const name = head === "touch" ? arg : rest.slice(1).join(" ").trim();
       if (!name) {
-        print("usage: add file <path>");
+        print(t("term.usageFile"));
         return true;
       }
       try {
         await api.createFile(`${root}/${name}`);
         onChanged();
-        print(`created ${name}`);
+        print(t("term.createdFile", { n: name }));
       } catch (e: any) {
         print(String(e));
       }
@@ -68,13 +68,13 @@ export default function Terminal({ root, onChanged }: { root: string; onChanged:
     if ((head === "add" && rest[0] === "folder") || head === "mkdir") {
       const name = head === "mkdir" ? arg : rest.slice(1).join(" ").trim();
       if (!name) {
-        print("usage: add folder <path>");
+        print(t("term.usageFolder"));
         return true;
       }
       try {
         await api.createDir(`${root}/${name}`);
         onChanged();
-        print(`created ${name}/`);
+        print(t("term.createdFolder", { n: name }));
       } catch (e: any) {
         print(String(e));
       }
@@ -149,11 +149,11 @@ export default function Terminal({ root, onChanged }: { root: string; onChanged:
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
       <div className="row" style={{ marginBottom: 6, flexWrap: "wrap" }}>
-        <button disabled={busy} onClick={() => promptAdd("file")} title="add file <path>">{t("terminal.file")}</button>
-        <button disabled={busy} onClick={() => promptAdd("folder")} title="add folder <path>">{t("terminal.folder")}</button>
-        <button disabled={busy} onClick={() => run("pwd")} title="print project root">pwd</button>
-        <button disabled={busy} onClick={() => run("rn")} title="rn — run Tests/Smoke.robot now">▶ rn</button>
-        <button disabled={busy} onClick={() => run("rf")} title="rf — robot framework versions">rf</button>
+        <button disabled={busy} onClick={() => promptAdd("file")} title={t("tip.termAddFile")}>{t("terminal.file")}</button>
+        <button disabled={busy} onClick={() => promptAdd("folder")} title={t("tip.termAddFolder")}>{t("terminal.folder")}</button>
+        <button disabled={busy} onClick={() => run("pwd")} title={t("tip.termPwd")}>pwd</button>
+        <button disabled={busy} onClick={() => run("rn")} title={t("tip.termRn")}>▶ rn</button>
+        <button disabled={busy} onClick={() => run("rf")} title={t("tip.termRf")}>rf</button>
         <button disabled={busy} onClick={() => setLines([])}>{t("terminal.clear")}</button>
       </div>
       <pre className="log" style={{ flex: 1, maxHeight: "none" }}>{lines.slice(-300).join("\n")}</pre>

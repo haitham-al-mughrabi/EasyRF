@@ -3,10 +3,10 @@ import type { KwDef, VarDef } from "./api";
 import { useT } from "./i18n";
 
 type DirNode = { name: string; path: string; dirs: DirNode[]; files: FileNode[] };
-type Item = { label: string; sub?: string; line: number };
+type Item = { label: string; sub?: string; line: number; args?: string[] };
 type FileNode = { name: string; path: string; items: Item[] };
 
-function buildTree(entries: { label: string; sub?: string; line: number; source: string }[]): DirNode {
+function buildTree(entries: { label: string; sub?: string; line: number; args?: string[]; source: string }[]): DirNode {
   const root: DirNode = { name: "", path: "", dirs: [], files: [] };
   for (const e of entries) {
     const parts = e.source.split("/");
@@ -27,7 +27,7 @@ function buildTree(entries: { label: string; sub?: string; line: number; source:
       f = { name: file, path: e.source, items: [] };
       node.files.push(f);
     }
-    f.items.push({ label: e.label, sub: e.sub, line: e.line });
+    f.items.push({ label: e.label, sub: e.sub, line: e.line, args: e.args });
   }
   const sort = (n: DirNode) => {
     n.dirs.sort((a, b) => a.name.localeCompare(b.name));
@@ -45,17 +45,27 @@ function countItems(n: DirNode): number {
   );
 }
 
-function Row({ label, sub, line, kind, imported, onInsert, onGoto, onUsages, onRename }: {
-  label: string; sub?: string; line: number; kind: "kw" | "var"; imported?: boolean;
-  onInsert: () => void; onGoto: () => void; onUsages?: () => void; onRename?: () => void;
+function dropText(kind: "kw" | "var", label: string, args?: string[]) {
+  return kind === "kw" && args?.length ? `${label}    ${args.join("    ")}` : label;
+}
+
+function Row({ label, sub, line, kind, args, imported, onInsert, onGoto, onUsages, onRename }: {
+  label: string; sub?: string; line: number; kind: "kw" | "var"; args?: string[]; imported?: boolean;
+  onInsert: (text: string) => void; onGoto: () => void; onUsages?: () => void; onRename?: () => void;
 }) {
   const { t } = useT();
+  // Dropping a keyword inserts its argument placeholders too, so the call is
+  // immediately runnable: `Login With Credentials    ${username}    ${password}`.
+  const insertText = dropText(kind, label, args);
   return (
-    <div className="kwrow" draggable onDragEnd={onInsert} title={sub ? `${sub} (line ${line}) — drag to insert, ⌖ jump, ⌕ usages` : `line ${line} — drag to insert, ⌖ jump, ⌕ usages`}>
-      <span onClick={onGoto} style={{ cursor: "pointer" }} title="Jump to definition">⌖</span>
-      {onUsages && <span onClick={onUsages} style={{ cursor: "pointer" }} title="Find usages across the project"> ⌕</span>}
-      {onRename && kind === "kw" && <span onClick={onRename} style={{ cursor: "pointer" }} title="Rename across the project"> ✎</span>}
+    <div className="kwrow" draggable
+      onDragEnd={() => onInsert(insertText)}
+      title={sub ? `${sub} (line ${line}) — ${t("tip.rowInsert")}` : `line ${line} — ${t("tip.rowInsert")}`}>
+      <span onClick={onGoto} style={{ cursor: "pointer" }} title={t("common.jumpToDef")}>⌖</span>
+      {onUsages && <span onClick={onUsages} style={{ cursor: "pointer" }} title={t("common.findUsages")}> ⌕</span>}
+      {onRename && <span onClick={onRename} style={{ cursor: "pointer" }} title={t("common.renameAcross")}> ✎</span>}
       {kind === "kw" ? " 🔧 " : " 📦 "}{label}
+      {kind === "kw" && !!args?.length && <span className="muted"> ({args.length} arg{args.length === 1 ? "" : "s"})</span>}
       {imported && <span className="pill" title={t("side.importedBadge")}>✓</span>}
       {sub && <div className="src">{sub} · :{line}</div>}
       {!sub && <div className="src">:{line}</div>}
@@ -65,7 +75,7 @@ function Row({ label, sub, line, kind, imported, onInsert, onGoto, onUsages, onR
 
 function FileTree({ node, depth, kind, importedSources, onInsert, onGoto, onUsages, onRename }: {
   node: DirNode; depth: number; kind: "kw" | "var"; importedSources: Set<string>;
-  onInsert: (text: string, absSource: string) => void;
+  onInsert: (text: string, relSource: string) => void;
   onGoto: (absSource: string, line: number) => void;
   onUsages?: (name: string) => void;
   onRename?: (name: string) => void;
@@ -89,8 +99,8 @@ function FileTree({ node, depth, kind, importedSources, onInsert, onGoto, onUsag
           </summary>
           <div style={{ borderInlineStart: "1px solid var(--border)", paddingInlineStart: 4 }}>
             {f.items.map((it, i) => (
-              <Row key={`${it.label}${i}`} label={it.label} sub={it.sub} line={it.line} kind={kind}
-                imported={importedSources.has(f.path)} onInsert={() => onInsert(it.label, f.path)} onGoto={() => onGoto(f.path, it.line)}
+              <Row key={`${it.label}${i}`} label={it.label} sub={it.sub} line={it.line} kind={kind} args={it.args}
+                imported={importedSources.has(f.path)} onInsert={(text) => onInsert(text, f.path)} onGoto={() => onGoto(f.path, it.line)}
                 onUsages={onUsages ? () => onUsages(it.label) : undefined}
                 onRename={onRename ? () => onRename(it.label) : undefined} />
             ))}
@@ -101,7 +111,7 @@ function FileTree({ node, depth, kind, importedSources, onInsert, onGoto, onUsag
   );
 }
 
-export default function RightPanel({ projectRoot, index, importedSources, onReload, onInsert, onGoto, onUsages, onRename }: {
+export default function RightPanel({ projectRoot, index, importedSources, onReload, onInsert, onGoto, onUsages, onRename, onRenameVar }: {
   projectRoot: string;
   index: { keywords: KwDef[]; variables: VarDef[] } | null;
   importedSources: string[];
@@ -110,6 +120,7 @@ export default function RightPanel({ projectRoot, index, importedSources, onRelo
   onGoto: (absPath: string, line: number) => void;
   onUsages: (name: string) => void;
   onRename: (name: string) => void;
+  onRenameVar?: (name: string) => void;
 }) {
   const { t } = useT();
   const [tab, setTab] = useState<"kw" | "vars">("kw");
@@ -128,7 +139,7 @@ export default function RightPanel({ projectRoot, index, importedSources, onRelo
   const insert = (text: string, relSource: string) => onInsert(text, abs(relSource));
   const goto = (relSource: string, line: number) => onGoto(abs(relSource), line);
 
-  const kwTree = useMemo(() => buildTree(kws.map((k) => ({ label: k.name, sub: k.docType, line: k.line, source: k.source }))), [kws]);
+  const kwTree = useMemo(() => buildTree(kws.map((k) => ({ label: k.name, sub: k.docType, line: k.line, args: k.args, source: k.source }))), [kws]);
   const varTree = useMemo(() => buildTree(vars.map((v) => ({ label: v.name, line: v.line, source: v.source }))), [vars]);
 
   const f = filter.toLowerCase();
@@ -148,14 +159,14 @@ export default function RightPanel({ projectRoot, index, importedSources, onRelo
       </div>
       {!loaded && <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("side.openProject")} {projectRoot || ""}.</div>}
       {loaded && !f && tab === "kw" && <FileTree node={kwTree} depth={0} kind="kw" importedSources={imported} onInsert={insert} onGoto={goto} onUsages={onUsages} onRename={onRename} />}
-      {loaded && !f && tab === "vars" && <FileTree node={varTree} depth={0} kind="var" importedSources={imported} onInsert={insert} onGoto={goto} />}
+      {loaded && !f && tab === "vars" && <FileTree node={varTree} depth={0} kind="var" importedSources={imported} onInsert={insert} onGoto={goto} onUsages={onUsages} onRename={onRenameVar} />}
       {loaded && !!f && tab === "kw" && flatKw.map((k, i) => (
-        <Row key={`${k.source}${k.name}${i}`} label={k.name} sub={k.docType} line={k.line} kind="kw" imported={imported.has(k.source.replace(/\\/g, "/"))}
-          onInsert={() => insert(k.name, k.source)} onGoto={() => goto(k.source, k.line)} onUsages={() => onUsages(k.name)} onRename={() => onRename(k.name)} />
+        <Row key={`${k.source}${k.name}${i}`} label={k.name} sub={k.docType} line={k.line} kind="kw" args={k.args} imported={imported.has(k.source.replace(/\\/g, "/"))}
+          onInsert={(text) => insert(text, k.source)} onGoto={() => goto(k.source, k.line)} onUsages={() => onUsages(k.name)} onRename={() => onRename(k.name)} />
       ))}
       {loaded && !!f && tab === "vars" && flatVars.map((v, i) => (
         <Row key={`${v.source}${v.name}${i}`} label={v.name} line={v.line} kind="var" imported={imported.has(v.source.replace(/\\/g, "/"))}
-          onInsert={() => insert(v.name, v.source)} onGoto={() => goto(v.source, v.line)} />
+          onInsert={(text) => insert(text, v.source)} onGoto={() => goto(v.source, v.line)} onUsages={() => onUsages(v.name)} onRename={onRenameVar ? () => onRenameVar(v.name) : undefined} />
       ))}
     </div>
   );

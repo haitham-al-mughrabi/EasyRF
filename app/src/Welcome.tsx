@@ -39,14 +39,14 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
           </div>
           <div className="feat-list">
             <div><b>⌘K</b> {t("welcome.f1")}</div>
-            <div><b>🧩 Builder</b> {t("welcome.f2")}</div>
-            <div><b>🧪 Env</b> {t("welcome.f3")}</div>
-            <div><b>▶ Run</b> {t("welcome.f4")} <b>📊 {t("welcome.f4b")}</b> {t("welcome.f4c")}</div>
+            <div><b>🧩 {t("welcome.tagBuilder")}</b> {t("welcome.f2")}</div>
+            <div><b>🧪 {t("welcome.tagEnv")}</b> {t("welcome.f3")}</div>
+            <div><b>▶ {t("welcome.tagRun")}</b> {t("welcome.f4")} <b>📊 {t("welcome.tagRes")}</b> {t("welcome.f4c")}</div>
           </div>
           <div className="shortcuts">
             <span><kbd>⌘K</kbd> {t("welcome.shortcuts.commands")}</span>
             <span><kbd>⌘S</kbd> {t("welcome.shortcuts.save")}</span>
-            <span><kbd>drag</kbd> {t("welcome.shortcuts.drag")}</span>
+            <span><kbd>{t("welcome.shortcuts.dragKey")}</kbd> {t("welcome.shortcuts.drag")}</span>
             <span><kbd>ctrl/cmd+click</kbd> {t("welcome.shortcuts.jump")}</span>
           </div>
         </div>
@@ -55,7 +55,7 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
           <div className="welcome-card">
             <div className="row" style={{ justifyContent: "space-between" }}>
               <strong>{t("welcome.recent")}</strong>
-              {recents.length > 0 && <button onClick={onClear} title="Clear list">{t("common.clear")}</button>}
+              {recents.length > 0 && <button onClick={onClear} title={t("tip.clearList")}>{t("common.clear")}</button>}
             </div>
             <div className="welcome-scroll">
               {!recents.length && <div className="muted">{t("welcome.recent.empty")}</div>}

@@ -172,7 +172,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
       const setName = cfg.easyrf.run.variable_set;
       const set = cfg.easyrf.variable_sets.find((x) => x.name === setName) ?? cfg.easyrf.variable_sets[0];
       if (!set) {
-        setSavedNote("No variable set yet — create one in the Env panel first.");
+        setSavedNote(t("note.noVarSet"));
         return;
       }
       const entry = `${key}:${value}`;
@@ -184,7 +184,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
       };
       await api.writeEasyrfConfig(root, next);
       onConfigSaved(await api.readProjectConfig(root));
-      setSavedNote(`${key} default → ${value} (variable set "${set.name}")`);
+      setSavedNote(t("note.varDefault", { k: key, v: value, s: set.name }));
     } catch (e: any) {
       setError(String(e));
     }
@@ -194,8 +194,8 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     const abs = `${root.replace(/\/$/, "")}/${targetRel.replace(/^[/\\]/, "")}`;
     await api.addVariable(abs, name, value);
     onReloadIndex();
-    setSavedNote(`Added ${name}${value ? ` = ${value}` : ""} → ${targetRel}`);
-    return `Added ${name} → ${targetRel}`;
+    setSavedNote(t("note.varAdded", { n: name + (value ? ` = ${value}` : ""), t: targetRel }));
+    return t("note.varAdded", { n: name, t: targetRel });
   }
 
   function moveRow(i: number, dir: -1 | 1) {
@@ -213,7 +213,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
 
   async function save() {
     if (!name.trim()) {
-      setError("Keyword name is required.");
+      setError(t("err.nameRequired"));
       return;
     }
     setBusy(true);
@@ -222,7 +222,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     try {
       let target = targetFile;
       if (newFileMode) {
-        if (!newPath.trim()) throw new Error("New file path is required.");
+        if (!newPath.trim()) throw new Error(t("err.newFileRequired"));
         target = `${root}/${newPath.trim()}`;
         try {
           await api.createFile(target, template);
@@ -237,7 +237,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
       const stmts = await api.importsForBody(root, target, `${block}\n${args}`);
       let applied: string[] = [];
       if (stmts.length) applied = await api.applyImportStatements(target, stmts);
-      setSavedNote(applied.length ? `saved + ${applied.length} import(s): ${applied.join(", ")}` : "saved (no new imports needed)");
+      setSavedNote(applied.length ? t("note.kwSaved", { n: applied.length, l: applied.join(", ") }) : t("note.kwSavedClean"));
       onSaved(target);
     } catch (e: any) {
       setError(String(e));
@@ -261,7 +261,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
               <div className="row">
                 <input value={newPath} onChange={(e) => setNewPath(e.target.value)} placeholder={t("kw.newPathPh")}
                   style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-                <select value={template} onChange={(e) => setTemplate(e.target.value)} title="File template">
+                <select value={template} onChange={(e) => setTemplate(e.target.value)} title={t("tip.fileTemplate")}>
                   {["page", "module", "calls", "actions", "db-command", "db-action", "locators", "constants", "test", "blank"].map((x) => <option key={x}>{x}</option>)}
                 </select>
               </div>
@@ -269,7 +269,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
               <div className="row">
                 <input value={targetFile} onChange={(e) => setTargetFile(e.target.value)} title={t("kw.targetTitle")}
                   style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-                <select value={editName} onChange={(e) => { e.target.value ? setEditName(e.target.value) : startNew(); }} title="Edit existing or create new">
+                <select value={editName} onChange={(e) => { e.target.value ? setEditName(e.target.value) : startNew(); }} title={t("common.editExisting")}>
                   <option value="">{t("kw.newKw")}</option>
                   {fileKws.map((k) => <option key={k} value={k}>✎ {k}</option>)}
                 </select>
@@ -296,9 +296,9 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
               <div key={i} className="row" style={{ marginBottom: 2 }}>
                 <input value={r} onChange={(e) => setRows((all) => all.map((x, j) => (j === i ? e.target.value : x)))}
                   onFocus={() => setSelRow(i)} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12, borderColor: selRow === i ? "var(--accent)" : undefined }} />
-                <button title="Move up" onClick={() => moveRow(i, -1)}>↑</button>
-                <button title="Move down" onClick={() => moveRow(i, 1)}>↓</button>
-                <button title="Delete" onClick={() => setRows((all) => all.filter((_, j) => j !== i))}>✕</button>
+                <button title={t("common.moveUp")} onClick={() => moveRow(i, -1)}>↑</button>
+                <button title={t("common.moveDown")} onClick={() => moveRow(i, 1)}>↓</button>
+                <button title={t("common.delete")} onClick={() => setRows((all) => all.filter((_, j) => j !== i))}>✕</button>
               </div>
             ))}
             {!rows.length && <div className="muted">{t("kw.noSteps")}</div>}

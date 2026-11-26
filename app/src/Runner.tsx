@@ -9,7 +9,7 @@ function quote(s: string) {
   return /\s/.test(s) ? `"${s}"` : s;
 }
 
-export default function Runner({ root, settings, config, onManage, runRequest, onConsumedRun }: { root: string; settings: Settings; config: ProjectConfig | null; onManage: () => void; runRequest?: { suites: string[]; tests: string[]; vars: string[]; nonce: number } | null; onConsumedRun: () => void }) {
+export default function Runner({ root, settings, config, onManage, runRequest, onConsumedRun, onFinished }: { root: string; settings: Settings; config: ProjectConfig | null; onManage: () => void; runRequest?: { suites: string[]; tests: string[]; vars: string[]; nonce: number } | null; onConsumedRun: () => void; onFinished?: (summary: { passed: number; failed: number; skipped: number } | null) => void }) {
   const { t } = useT();
   const [suites, setSuites] = useState<string[]>(["Tests/Smoke.robot"]);
   const [available, setAvailable] = useState<string[]>([]);
@@ -142,6 +142,16 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       setLog(`using ${py} · ${runner} · loglevel=${logLevel} · out=${dry ? "(none — dry run)" : outputDir}\n$ ${par > 1 ? "pabot" : "robot"} ${dry ? "--dryrun " : ""}${par > 1 ? `--processes ${par} ` : ""}${runSuites.join(" ")}${runTests.map((t) => ` --test ${t}`).join("")}${inc.map((t) => ` --include ${t}`).join("")}${exc.map((t) => ` --exclude ${t}`).join("")} ${vars.map((v) => `--variable ${v}`).join(" ")}\n…`);
       const out = await api.runTests(root, runSuites, vars, logLevel, settings.robot.python.trim() || easyrf?.python.path.trim() || "", outputDir, runTests, inc, exc, dry, par);
       setLog(out.slice(-12000) || (dry ? "(dry-run passed — no output)" : "(no output)"));
+      if (!dry) {
+        // Best-effort completion summary for toast + auto-open of Results.
+        try {
+          const xml = `${root.replace(/\/$/, "")}/${outputDir}/output.xml`;
+          const s = await api.resultsSummary(xml);
+          onFinished?.({ passed: s.passed, failed: s.failed, skipped: s.skipped });
+        } catch {
+          onFinished?.(null);
+        }
+      }
     } catch (e: any) {
       setLog(String(e));
     } finally {
@@ -156,7 +166,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      prompt("Run command:", cmd);
+      prompt(t("dlg.runCmd"), cmd);
     }
   }
 
@@ -172,25 +182,25 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       </div>
       <div className="row" style={{ margin: "6px 0" }}>
         <input value={testFilter} onChange={(e) => setTestFilter(e.target.value)} placeholder={t("runner.testFilter")}
-          title="Only run tests matching these names" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+          title={t("tip.runnerTests")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
         <input value={includeTags} onChange={(e) => setIncludeTags(e.target.value)} placeholder={t("runner.include")}
-          title="Only run tests with these tags (space/comma separated)" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+          title={t("tip.runnerInclude")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
         <input value={excludeTags} onChange={(e) => setExcludeTags(e.target.value)} placeholder={t("runner.exclude")}
-          title="Skip tests with these tags (space/comma separated)" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-        <label title="Parallel pabot processes (needs: pip install pabot). 0/1 = serial." style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
+          title={t("tip.runnerExclude")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+        <label title={t("tip.runnerParallel")} style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
           ⚡×<input type="number" min={0} max={32} value={parallel} onChange={(e) => setParallel(Math.max(0, Number(e.target.value) || 0))} style={{ width: 52 }} />
         </label>
       </div>
       <div className="row" style={{ margin: "6px 0" }}>
-        <input value={adhoc} onChange={(e) => setAdhoc(e.target.value)} placeholder={t("runner.extraVars")} title="Extra --variable values on top of the active set"
+        <input value={adhoc} onChange={(e) => setAdhoc(e.target.value)} placeholder={t("runner.extraVars")} title={t("tip.runnerAdhoc")}
           style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-        <span className="pill" title="Active variable set + env (Env panel)">🧪 {activeSet?.name ?? "none"} · {env}</span>
-        <span className="pill" title="Settings → Robot & Browser">{logLevel}</span>
-        <button onClick={onManage} title="Manage Python, variables, env, Robot config">{t("runner.env")}</button>
-        <button onClick={copyCmd} title="Copy the exact robot command">{copied ? t("runner.copied") : t("runner.copyCmd")}</button>
-        <button onClick={() => run(true)} disabled={!root || !suites.length || busy} title="Parse-check everything without executing (robot --dryrun)">{t("runner.validate")}</button>
+        <span className="pill" title={t("tip.runnerActiveSet")}>🧪 {activeSet?.name ?? t("tip.noSet")} · {env}</span>
+        <span className="pill" title={t("tip.runnerLogLevel")}>{logLevel}</span>
+        <button onClick={onManage} title={t("tip.runnerManage")}>{t("runner.env")}</button>
+        <button onClick={copyCmd} title={t("tip.runnerCopyCmd")}>{copied ? t("runner.copied") : t("runner.copyCmd")}</button>
+        <button onClick={() => run(true)} disabled={!root || !suites.length || busy} title={t("tip.runnerValidate")}>{t("runner.validate")}</button>
         <button className="primary" onClick={() => run(false)} disabled={!root || !suites.length || busy}>{busy ? t("runner.running") : t("runner.run")}</button>
-        {busy && <button onClick={stop} title="Kill the running robot process tree">{t("runner.stop")}</button>}
+        {busy && <button onClick={stop} title={t("tip.runnerStop")}>{t("runner.stop")}</button>}
       </div>
       <pre className="log" ref={logRef}>{log}</pre>
     </div>
