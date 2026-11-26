@@ -119,8 +119,108 @@ fn apply_import(target_file: String, source: String, hint: Option<String>) -> Re
     Ok(stmt)
 }
 
-fn find_project_root(p: &Path) -> Option<PathBuf> {
-    let mut cur = if p.is_file() { p.parent()?.to_path_buf() } else { p.to_path_buf() };
+#[tauri::command]
+fn create_dir(path: String) -> Result<(), String> {
+    std::fs::create_dir_all(&path).map_err(|e| e.to_string())
+}
+
+fn file_stub(kind: &str, name: &str) -> String {
+    match kind {
+        "page" => format!(
+            "*** Settings ***\nResource    POM/Keywords/UI/Generic/Clickables.resource\nVariables   POM/Locators/Shared/Login.py\n\n\n*** Keywords ***\n{name}\n    [Documentation]    Name: {name}\n    ...    Type: [Single-Action-Keyword]\n    Generic Click Element\n    ...    element_locator=${{LOCATOR}}\n"
+        ),
+        "module" => format!(
+            "*** Settings ***\nResource    POM/Keywords/UI/Pages/Shared/Login.resource\n\n\n*** Keywords ***\n{name}\n    [Documentation]\n    ...    Name: {name}\n    ...    Module: Module\n    ...    Type: [Module-Keyword]\n    # compose Page keywords here\n"
+        ),
+        "calls" => format!(
+            "*** Settings ***\nLibrary    Libraries/Keywords/RobotRequestsManager.py\nResource   Resources/Configurations/RootURLs.resource\nResource   Resources/Configurations/Execution.resource\n\n\n*** Keywords ***\n{name}\n    [Documentation]    Name: {name}\n    ...    Type: [Single-Action Keyword]\n    Send API Request    alias=${{ALIAS}}\n    ...    method=GET\n    ...    endpoint=${{ENDPOINT}}\n"
+        ),
+        "actions" => format!(
+            "*** Settings ***\nLibrary      Collections\nResource     POM/Keywords/API/Calls/Shared/Health.resource\n\n\n*** Keywords ***\n{name}\n    [Documentation]    Name: {name}\n    ...    Type: [API-Action Keyword]\n    # compose Calls keywords here\n"
+        ),
+        "db-command" => format!(
+            "*** Settings ***\nLibrary    DatabaseLibrary\n\n\n*** Keywords ***\n{name}\n    [Documentation]    Name: {name}\n    ...    Type: [Single-Action Keyword]\n    # single DB Query/Insert/Update/Delete here\n"
+        ),
+        "db-action" => format!(
+            "*** Settings ***\nResource     POM/Keywords/DB/Commands/Single.resource\n\n\n*** Keywords ***\n{name}\n    [Documentation]    Name: {name}\n    ...    Type: [DB-Action Keyword]\n    # compose DB Commands here\n"
+        ),
+        "locators" => format!(
+            "# Locators for <Page> — Variables import this file.\n{name}_BUTTON = \"\"\"\n//*[@data-testid=\"example\"]\n\"\"\"\n"
+        ),
+        "constants" => format!("{name} = {{}}\n"),
+        "test" => format!(
+            "*** Settings ***\nDocumentation     {name}\nResource    POM/Keywords/UI/Modules/Login.resource\nResource    POM/Keywords/API/Actions/Health.resource\n\n\n*** Test Cases ***\n{name} Smoke\n    [Documentation]    Smoke test composed from Modules/Actions only\n    Log    TODO: implement\n"
+        ),
+        _ => "*** Settings ***\n\n\n*** Keywords ***\n".to_string(),
+    }
+}
+
+#[tauri::command]
+fn create_file(path: String, template: Option<String>) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    if p.exists() {
+        return Err(format!("already exists: {path}"));
+    }
+    if let Some(parent) = p.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let stem = p
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("New_Keyword")
+        .replace(['-', ' '], "_");
+    let title = stem.replace('_', " ");
+    let content = match template {
+        Some(k) => file_stub(&k, &title),
+        None => {
+            if path.ends_with(".py") {
+                file_stub("constants", &stem)
+            } else if path.ends_with(".robot") {
+                file_stub("test", &title)
+            } else {
+                file_stub("blank", &title)
+            }
+        }
+    };
+    std::fs::write(&p, content).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn rename_path(old: String, new: String) -> Result<(), String> {
+    if PathBuf::from(&new).exists() {
+        return Err(format!("already exists: {new}"));
+    }
+    if let Some(parent) = PathBuf::from(&new).parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::rename(&old, &new).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn move_path(src: String, dest_dir: String) -> Result<String, String> {
+    let name = PathBuf::from(&src)
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .ok_or("bad source name")?;
+    let dest = PathBuf::from(&dest_dir).join(name);
+    if dest.exists() {
+        return Err(format!("already exists: {}", dest.display()));
+    }
+    std::fs::rename(&src, &dest).map_err(|e| e.to_string())?;
+    Ok(dest.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn delete_path(path: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    if p.is_dir() {
+        std::fs::remove_dir_all(&p).map_err(|e| e.to_string())
+    } else {
+        std::fs::remove_file(&p).map_err(|e| e.to_string())
+    }
+}
+
+fn find_project_root(p: &Path) -> Option<PathBuf> {    let mut cur = if p.is_file() { p.parent()?.to_path_buf() } else { p.to_path_buf() };
     loop {
         if cur.join("robot.toml").exists() || cur.join("easyrf.toml").exists() {
             return Some(cur);
@@ -436,8 +536,30 @@ fn main() {
             list_tree, read_file, write_file, parse_file, validate_layer,
             resolve_import, apply_import, scaffold_new_project,
             keyword_template, detect_python, run_tests, index_workspace,
-            list_results, results_summary
+            list_results, results_summary,
+            create_dir, create_file, rename_path, move_path, delete_path
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_stubs_use_root_imports_and_browser() {
+        let page = file_stub("page", "My Page");
+        assert!(page.contains("Resource    POM/Keywords/UI/Generic/Clickables.resource"));
+        assert!(page.contains("Single-Action-Keyword"));
+        assert!(!page.contains("../"));
+        let calls = file_stub("calls", "My Call");
+        assert!(calls.contains("Libraries/Keywords/RobotRequestsManager.py"));
+        assert!(!calls.to_lowercase().contains("selenium"));
+        let test = file_stub("test", "Smoke");
+        assert!(test.contains("POM/Keywords/UI/Modules/Login.resource"));
+        assert!(test.contains("POM/Keywords/API/Actions/Health.resource"));
+        assert!(!test.contains("Calls/"));
+        assert!(!test.contains("Pages/"));
+    }
 }

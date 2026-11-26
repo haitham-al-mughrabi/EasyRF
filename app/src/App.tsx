@@ -1,24 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Editor from "@monaco-editor/react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import RightPanel from "./RightPanel";
+import Tree from "./Tree";
 import Runner from "./Runner";
 import Results from "./Results";
 import NewKeywordModal from "./NewKeywordModal";
 import ProjectWizard from "./ProjectWizard";
 import AiPanel from "./AiPanel";
-
-function badge(path: string): { label: string; cls: string } | null {
-  const p = path.replace(/\\/g, "/");
-  if (p.includes("UI/Generic")) return { label: "GENERIC", cls: "gen" };
-  if (p.includes("UI/Pages")) return { label: "PAGE", cls: "page" };
-  if (p.includes("UI/Modules")) return { label: "MODULE", cls: "mod" };
-  if (p.includes("API/Calls")) return { label: "CALL", cls: "call" };
-  if (p.includes("API/Actions")) return { label: "ACTION", cls: "act" };
-  if (p.includes("/Tests/") || p.endsWith(".robot")) return { label: "TEST", cls: "mod" };
-  return null;
-}
 
 export default function App() {
   const [root, setRoot] = useState("");
@@ -30,7 +20,6 @@ export default function App() {
   const [savedContent, setSavedContent] = useState("");
   const [diagnostics, setDiagnostics] = useState<string[]>([]);
   const [outline, setOutline] = useState<{ name: string; docType?: string }[]>([]);
-  const [filter, setFilter] = useState("");
   const [bottom, setBottom] = useState<"run" | "results" | "problems">("run");
   const [side, setSide] = useState<"kw" | "ai">("kw");
   const [showNew, setShowNew] = useState(false);
@@ -46,6 +35,23 @@ export default function App() {
     setTree(await api.listTree(path));
     setOpenFiles([]);
     setFile("");
+  }
+
+  async function refreshTree() {
+    if (!root) return;
+    setTree(await api.listTree(root));
+    // prune tabs whose files were deleted
+    for (const p of openFiles) {
+      try {
+        await api.readFile(p);
+      } catch {
+        setOpenFiles((o) => o.filter((x) => x !== p));
+        if (file === p) {
+          setFile("");
+          setContent("// Open a file from the explorer.");
+        }
+      }
+    }
   }
 
   async function persist(path: string, text: string) {
@@ -98,37 +104,6 @@ export default function App() {
     setContent(next);
   }
 
-  const visibleTree = useMemo(() => tree, [tree]);
-
-  function renderTree(n: TreeNode, depth = 0): React.ReactNode {
-    const f = filter.toLowerCase();
-    const kids = (n.children ?? []).map((c) => renderTree(c, depth + 1)).filter(Boolean);
-    if (n.is_dir) {
-      if (f && !n.path.toLowerCase().includes(f) && kids.every((k) => k == null)) return null;
-      return (
-        <div key={n.path}>
-          <details open={depth < 3}>
-            <summary className="tnode" title={n.path}>📁 {n.name}</summary>
-            <div>{kids}</div>
-          </details>
-        </div>
-      );
-    }
-    if (f && !n.path.toLowerCase().includes(f)) return null;
-    const b = badge(n.path);
-    return (
-      <div
-        key={n.path}
-        className={`tnode file${file === n.path ? " active" : ""}`}
-        style={{ paddingLeft: 8 + depth * 4 }}
-        onClick={() => openFile(n.path)}
-        title={n.path}
-      >
-        📄 {n.name}{b && <span className={`badge ${b.cls}`}>{b.label}</span>}
-      </div>
-    );
-  }
-
   return (
     <div style={{ height: "100%" }}>
       <div className="topbar">
@@ -144,10 +119,11 @@ export default function App() {
 
       <div className="workbench">
         <div className="explorer">
-          <div className="tools">
-            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="filter files…" style={{ flex: 1, minWidth: 0 }} />
-          </div>
-          <div className="tree">{visibleTree ? renderTree(visibleTree) : <div style={{ color: "var(--muted)" }}>Open a project, or New from the musaned template.</div>}</div>
+          {tree ? (
+            <Tree root={root} tree={tree} activeFile={file} onOpen={openFile} onRefresh={refreshTree} />
+          ) : (
+            <div style={{ color: "var(--muted)", padding: 8 }}>Open a project, or New from the musaned template.</div>
+          )}
           {outline.length > 0 && (
             <div style={{ borderTop: "1px solid var(--border)", padding: 8, maxHeight: 180, overflow: "auto" }}>
               <div style={{ color: "var(--muted)", fontSize: 11 }}>OUTLINE</div>

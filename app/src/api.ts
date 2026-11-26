@@ -25,4 +25,9 @@ export const api = {
   listResults: (projectRoot: string) => invoke<string[]>("list_results", { projectRoot }),
   resultsSummary: (outputXml: string) =>
     invoke<{ passed: number; failed: number; skipped: number; suites: { name: string; passed: number; failed: number }[] }>("results_summary", { outputXml }),
+  createDir: (path: string) => invoke<void>("create_dir", { path }),
+  createFile: (path: string, template?: string) => invoke<void>("create_file", { path, template }),
+  renamePath: (old: string, next: string) => invoke<void>("rename_path", { old, new: next }),
+  movePath: (src: string, destDir: string) => invoke<string>("move_path", { src, destDir }),
+  deletePath: (path: string) => invoke<void>("delete_path", { path }),
 };
