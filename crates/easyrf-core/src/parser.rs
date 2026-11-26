@@ -11,6 +11,7 @@ pub enum ImportKind {
 pub struct Import {
     pub kind: ImportKind,
     pub path: String,
+    pub line: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -47,7 +48,7 @@ fn current_section(header: &str) -> Option<&str> {
 pub fn parse_imports(content: &str) -> Vec<Import> {
     let mut out = Vec::new();
     let mut section = String::new();
-    for raw in content.lines() {
+    for (idx, raw) in content.lines().enumerate() {
         let line = raw.trim();
         if line.starts_with("***") {
             section = current_section(line).unwrap_or("").to_string();
@@ -65,10 +66,11 @@ pub fn parse_imports(content: &str) -> Vec<Import> {
         }
         // Paths may be followed by args (e.g. Library with args); first token is the path.
         let path = rest[0].trim_matches('"').to_string();
+        let line_no = idx + 1;
         match key.as_str() {
-            "resource" => out.push(Import { kind: ImportKind::Resource, path }),
-            "library" => out.push(Import { kind: ImportKind::Library, path }),
-            "variables" => out.push(Import { kind: ImportKind::Variables, path }),
+            "resource" => out.push(Import { kind: ImportKind::Resource, path, line: line_no }),
+            "library" => out.push(Import { kind: ImportKind::Library, path, line: line_no }),
+            "variables" => out.push(Import { kind: ImportKind::Variables, path, line: line_no }),
             _ => {}
         }
     }
@@ -589,6 +591,8 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
 "#;
         let imports = parse_imports(src);
         assert_eq!(imports.len(), 2);
+        assert_eq!(imports[0].line, 2);
+        assert_eq!(imports[1].line, 3);
         assert!(matches!(imports[0].kind, ImportKind::Resource));
     }
 

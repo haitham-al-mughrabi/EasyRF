@@ -22,7 +22,7 @@ import AiPanel from "./AiPanel";
 import SettingsModal from "./SettingsModal";
 import { loadSettings, saveSettings, type Settings } from "./settings";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
-import type { ProjectConfig } from "./api";
+import type { Diag, ProjectConfig } from "./api";
 import { open as openPath } from "@tauri-apps/plugin-shell";
 
 export default function App() {
@@ -33,8 +33,9 @@ export default function App() {
   const [file, setFile] = useState("");
   const [content, setContent] = useState("// Open a project, then a file.");
   const [savedContent, setSavedContent] = useState("");
-  const [diagnostics, setDiagnostics] = useState<string[]>([]);
-  const [outline, setOutline] = useState<{ name: string; docType?: string; line: number }[]>([]);
+  const [diagnostics, setDiagnostics] = useState<Diag[]>([]);
+  const [outline, setOutline] = useState<{ kind: "kw" | "test"; name: string; docType?: string; line: number }[]>([]);
+  const [runRequest, setRunRequest] = useState<{ suites: string[]; tests: string[]; nonce: number } | null>(null);
   const [bottom, setBottom] = useState<"run" | "results" | "search" | "terminal" | "stats" | "problems">("run");
   const [side, setSide] = useState<"kw" | "ai">("kw");
   const [showWizard, setShowWizard] = useState(false);
@@ -45,11 +46,11 @@ export default function App() {
   const [builderFile, setBuilderFile] = useState("");
   const [showTestBuilder, setShowTestBuilder] = useState(false);
   const [builderTestFile, setBuilderTestFile] = useState("");
-  const monacoRef = useRef<any>(null);
-  const lookupRef = useRef<{ root: string; index: {
+  const providersRef = useRef(false);
+  const lookupRef = useRef<{ root: string; file: string; index: {
     keywords: { name: string; source: string; docType?: string; line: number; args: string[] }[];
     variables: { name: string; source: string; line: number; value: string }[];
-  } | null }>({ root: "", index: null });
+  } | null }>({ root: "", file: "", index: null });
   const [usages, setUsages] = useState<{ name: string; hits: { file: string; line: number; preview: string }[] } | null>(null);
   const [toast, setToast] = useState("");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -105,7 +106,7 @@ export default function App() {
     }
     indexing.current = false;
   }, [root]);
-  lookupRef.current = { root, index };
+  lookupRef.current = { root, file, index };
 
   function indexSoon() {
     if (indexTimer.current) clearTimeout(indexTimer.current);
@@ -255,11 +256,30 @@ export default function App() {
     setSavedContent(text);
     if (path.endsWith(".resource") || path.endsWith(".robot")) {
       setDiagnostics(await api.validateLayer(path));
-      setOutline((await api.parseFile(path)).keywords);
+      const parsed = await api.parseFile(path);
+      const kws = parsed.keywords.map((k) => ({ kind: "kw" as const, name: k.name, docType: k.docType, line: k.line }));
+      if (path.endsWith(".robot")) {
+        try {
+          const tests = await api.listTests(path);
+          setOutline([...kws, ...tests.map((t) => ({ kind: "test" as const, name: t.name, docType: undefined as string | undefined, line: t.line }))]);
+        } catch {
+          setOutline(kws);
+        }
+      } else {
+        setOutline(kws);
+      }
     } else {
       setDiagnostics([]);
       setOutline([]);
     }
+  }
+
+  function runSingleTest(testName: string, suiteFile?: string) {
+    const target = suiteFile ?? (file.endsWith(".robot") ? file : "");
+    if (!root || !target) return;
+    const rel = target.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
+    setRunRequest({ suites: [rel], tests: [testName], nonce: Date.now() });
+    setBottom("run");
   }
 
   async function save() {
@@ -455,9 +475,15 @@ export default function App() {
           )}
           {outline.length > 0 && (
             <div style={{ borderTop: "1px solid var(--border)", padding: 8, maxHeight: 180, overflow: "auto" }}>
-              <div style={{ color: "var(--muted)", fontSize: 11 }}>OUTLINE (click to jump)</div>
+              <div style={{ color: "var(--muted)", fontSize: 11 }}>OUTLINE (click to jump{file.endsWith(".robot") ? " · ▶ to run a test" : ""})</div>
               {outline.map((k) => (
-                <div key={`${k.name}${k.line}`} className="tnode" title={k.docType ?? ""} onClick={() => reveal(k.line)}>◈ {k.name}</div>
+                <div key={`${k.kind}${k.name}${k.line}`} className="tnode" title={k.docType ?? (k.kind === "test" ? "Test case" : "")} onClick={() => reveal(k.line)}>
+                  {k.kind === "test" ? "🧪" : "◈"} {k.name}
+                  {k.kind === "test" && (
+                    <span title={`Run "${k.name}"`} style={{ marginLeft: 6, opacity: 0.7 }}
+                      onClick={(e) => { e.stopPropagation(); runSingleTest(k.name); }}>▶</span>
+                  )}
+                </div>
               ))}
             </div>
           )}
@@ -484,22 +510,135 @@ export default function App() {
                 theme="vs-dark"
                 language={file.endsWith(".py") ? "python" : "robotframework"}
                 value={content}
-                onMount={(e) => {
+                onMount={(e, mon) => {
                   editorRef.current = e;
+                  if (!providersRef.current) {
+                    providersRef.current = true;
+                    // Keyword + variable completions (cell-aware: replaces the current cell only).
+                    mon.languages.registerCompletionItemProvider("robotframework", {
+                      triggerCharacters: [" ", "$", "{", "@", "&", "."],
+                      provideCompletionItems: (model: any, position: any) => {
+                        const { index: idx } = lookupRef.current;
+                        if (!model || !idx) return { suggestions: [] };
+                        const lineNo = position.lineNumber;
+                        const before = model.getLineContent(lineNo).slice(0, position.column - 1);
+                        const cellMatch = before.match(/(?:^|(?: {2,}|\t))([^\s].*)$/);
+                        if (!cellMatch) return { suggestions: [] };
+                        const cell = cellMatch[1].replace(/^\.\.\.\s*/, "");
+                        const startCol = before.length - cell.length + 1;
+                        const range = new mon.Range(lineNo, startCol, lineNo, position.column);
+                        const suggestions: any[] = [];
+                        if (/^[$@&%]/.test(cell)) {
+                          const needle = cell.toLowerCase();
+                          for (const v of idx.variables) {
+                            if (suggestions.length >= 60) break;
+                            if (v.name.toLowerCase().startsWith(needle)) {
+                              suggestions.push({
+                                label: v.name,
+                                kind: mon.languages.CompletionItemKind.Variable,
+                                insertText: v.name,
+                                range,
+                                detail: v.source,
+                                documentation: v.value ? `Default: ${v.value}` : v.source,
+                              });
+                            }
+                          }
+                          return { suggestions };
+                        }
+                        const norm = cell.trim();
+                        if (norm.length < 2) return { suggestions: [] };
+                        const low = norm.toLowerCase();
+                        for (const k of idx.keywords) {
+                          if (suggestions.length >= 60) break;
+                          if (k.name && k.name.toLowerCase().startsWith(low)) {
+                            suggestions.push({
+                              label: k.name,
+                              kind: mon.languages.CompletionItemKind.Function,
+                              insertText: k.name,
+                              range,
+                              detail: `${k.docType ?? "Keyword"} · ${k.source}`,
+                              documentation: k.args?.length ? `Arguments: ${k.args.join("  ")}` : k.source,
+                            });
+                          }
+                        }
+                        return { suggestions };
+                      },
+                    });
+                    // Hover docs + go-to-definition hints.
+                    mon.languages.registerHoverProvider("robotframework", {
+                      provideHover: (model: any, position: any) => {
+                        const { index: idx } = lookupRef.current;
+                        if (!model || !idx) return null;
+                        const line = model.getLineContent(position.lineNumber);
+                        const col = position.column;
+                        const varRe = /[$@&%]\{[^}]*\}/g;
+                        let m: RegExpExecArray | null;
+                        while ((m = varRe.exec(line))) {
+                          const vs = m.index + 1;
+                          const ve = vs + m[0].length;
+                          if (col >= vs && col <= ve) {
+                            const v = idx.variables.find((x) => x.name === m![0]);
+                            if (!v) return null;
+                            return {
+                              range: new mon.Range(position.lineNumber, vs, position.lineNumber, ve),
+                              contents: [{ value: `**${v.name}**\n\nDefault: \`${v.value || "\u2014"}\`\n\n${v.source}:${v.line}\n\n\u2318/\u231d+Click to jump` }],
+                            };
+                          }
+                        }
+                        const low = line.toLowerCase();
+                        const isW = (c: string | undefined) => c !== undefined && /[A-Za-z0-9_]/.test(c);
+                        let best: any = null;
+                        let bestLen = -1;
+                        let bestSpan: [number, number] | null = null;
+                        for (const k of idx.keywords) {
+                          if (!k.name) continue;
+                          const n = k.name.toLowerCase();
+                          let i = low.indexOf(n);
+                          while (i !== -1) {
+                            const en = i + n.length;
+                            const ok = (i === 0 || !isW(low[i - 1])) && (en >= low.length || !isW(low[en]));
+                            if (ok && col > i && col <= en && n.length > bestLen) {
+                              best = k;
+                              bestLen = n.length;
+                              bestSpan = [i + 1, en + 1];
+                            }
+                            i = low.indexOf(n, i + 1);
+                          }
+                        }
+                        if (!best || !bestSpan) return null;
+                        const args = best.args?.length ? `\n\nArguments: \`${best.args.join("  ")}\`` : "";
+                        return {
+                          range: new mon.Range(position.lineNumber, bestSpan[0], position.lineNumber, bestSpan[1]),
+                          contents: [{ value: `**${best.name}**\n\n${best.docType ?? "Keyword"}${args}\n\n${best.source}:${best.line}\n\n\u2318/\u231d+Click to jump` }],
+                        };
+                      },
+                    });
+                  }
                   e.onMouseDown((ev: any) => {
                     if (!(ev.event?.altKey || ev.event?.metaKey || ev.event?.ctrlKey)) return;
                     const pos = ev.target?.position;
                     const model = e.getModel?.();
                     if (!pos || !model) return;
-                    const { root: r, index: idx } = lookupRef.current;
+                    const { root: r, index: idx, file: cur } = lookupRef.current;
                     if (!r || !idx) return;
                     const line = model.getLineContent(pos.lineNumber);
+                    // Import paths resolve to the imported file.
+                    const imp = line.match(/^\s*(Resource|Variables|Library)\s+(\S+)/);
+                    if (imp && imp[2] && cur) {
+                      const target = imp[2].replace(/^["']|["']$/g, "");
+                      if (!target.includes("$") && !/^(https?:|\/|([A-Za-z]:))/.test(target)) {
+                        api.resolveImportFile(cur, target).then((abs) => {
+                          if (abs) openAt(abs, 1);
+                        });
+                        return;
+                      }
+                    }
                     const varRe = /[$@&%]\{[^}]*\}/g;
                     let m: RegExpExecArray | null;
                     while ((m = varRe.exec(line))) {
-                      const s = m.index + 1;
-                      const en = s + m[0].length;
-                      if (pos.column >= s && pos.column <= en) {
+                      const vs = m.index + 1;
+                      const ve = vs + m[0].length;
+                      if (pos.column >= vs && pos.column <= ve) {
                         const v = idx.variables.find((x) => x.name === m![0]);
                         if (v) {
                           openAt(`${r}/${v.source}`.replace(/\/\//g, "/"), v.line);
@@ -512,8 +651,8 @@ export default function App() {
                       .filter((k) => k.name && low.includes(k.name.toLowerCase()))
                       .sort((a, b) => b.name.length - a.name.length)[0];
                     if (hit) openAt(`${r}/${hit.source}`.replace(/\/\//g, "/"), hit.line);
-                  });
-                }}
+                    });
+                  }}
                 onChange={(v) => setContent(v ?? "")}
                 options={{ minimap: { enabled: settings.editor.minimap }, wordWrap: settings.editor.wordWrap ? "on" : "off", fontSize: settings.editor.fontSize }}
               />
@@ -539,12 +678,17 @@ export default function App() {
               <button className={bottom === "problems" ? "active" : ""} onClick={() => setBottom("problems")}>Problems ({diagnostics.length})</button>
             </div>
             <div className="bottombody">
-              {bottom === "run" && <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} />}
+              {bottom === "run" && <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} />}
               {bottom === "results" && <Results root={root} />}
               {bottom === "search" && <SearchPanel root={root} onJump={openAt} />}
               {bottom === "terminal" && <Terminal root={root} onChanged={() => refreshTree()} />}
               {bottom === "stats" && <StatsPanel root={root} onJump={openAt} />}
-              {bottom === "problems" && (diagnostics.length ? diagnostics.map((d, i) => <div key={i} style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12 }}>⚠ {d}</div>) : <div style={{ color: "var(--muted)" }}>No layer violations in this file.</div>)}
+              {bottom === "problems" && (diagnostics.length ? diagnostics.map((d, i) => (
+                        <div key={i} onClick={() => reveal(d.line)} title={`Jump to line ${d.line}`}
+                          style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
+                          &#9888; L{d.line}: {d.message}
+                        </div>
+                      )) : <div className="muted">No layer violations in this file.</div>)}
             </div>
           </div>
         </div>

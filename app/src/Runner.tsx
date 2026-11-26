@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type ProjectConfig } from "./api";
 import { mergeVars } from "./ProjectSetupModal";
 import type { Settings } from "./settings";
@@ -7,7 +7,7 @@ function quote(s: string) {
   return /\s/.test(s) ? `"${s}"` : s;
 }
 
-export default function Runner({ root, settings, config, onManage }: { root: string; settings: Settings; config: ProjectConfig | null; onManage: () => void }) {
+export default function Runner({ root, settings, config, onManage, runRequest, onConsumedRun }: { root: string; settings: Settings; config: ProjectConfig | null; onManage: () => void; runRequest?: { suites: string[]; tests: string[]; nonce: number } | null; onConsumedRun: () => void }) {
   const [suites, setSuites] = useState<string[]>(["Tests/Smoke.robot"]);
   const [available, setAvailable] = useState<string[]>([]);
   const [adhoc, setAdhoc] = useState(settings.robot.defaultVars);
@@ -93,6 +93,18 @@ export default function Runner({ root, settings, config, onManage }: { root: str
     return parts.join(" ");
   }
 
+  const consumedNonce = useRef(0);
+  useEffect(() => {
+    if (runRequest && runRequest.nonce !== consumedNonce.current) {
+      consumedNonce.current = runRequest.nonce;
+      setSuites(runRequest.suites);
+      setTestFilter(runRequest.tests.join(", "));
+      onConsumedRun();
+      void run(false, runRequest.suites, runRequest.tests);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runRequest?.nonce, root]);
+
   async function stop() {
     try {
       const msg = await api.stopRun();
@@ -102,18 +114,19 @@ export default function Runner({ root, settings, config, onManage }: { root: str
     }
   }
 
-  async function run(dry = false) {
-    if (!root || !suites.length) return;
+  async function run(dry = false, suitesOverride?: string[], testsOverride?: string[]) {
+    const runSuites = suitesOverride ?? suites;
+    const runTests = testsOverride ?? testList();
+    if (!root || !runSuites.length) return;
     setBusy(true);
     try {
       const vars = effectiveVars();
-      const tests = testList();
       const inc = tagList(includeTags);
       const exc = tagList(excludeTags);
       const py = effectivePy() || (await api.detectPython()).python;
       const mode = dry ? "validate (dry-run)" : "run";
-      setLog(`using ${py} · loglevel=${logLevel} · out=${dry ? "(none — dry run)" : outputDir}\n$ robot ${dry ? "--dryrun " : ""}${suites.join(" ")}${tests.map((t) => ` --test ${t}`).join("")}${inc.map((t) => ` --include ${t}`).join("")}${exc.map((t) => ` --exclude ${t}`).join("")} ${vars.map((v) => `--variable ${v}`).join(" ")}\n…`);
-      const out = await api.runTests(root, suites, vars, logLevel, settings.robot.python.trim() || easyrf?.python.path.trim() || "", outputDir, tests, inc, exc, dry);
+      setLog(`using ${py} · loglevel=${logLevel} · out=${dry ? "(none — dry run)" : outputDir}\n$ robot ${dry ? "--dryrun " : ""}${runSuites.join(" ")}${runTests.map((t) => ` --test ${t}`).join("")}${inc.map((t) => ` --include ${t}`).join("")}${exc.map((t) => ` --exclude ${t}`).join("")} ${vars.map((v) => `--variable ${v}`).join(" ")}\n…`);
+      const out = await api.runTests(root, runSuites, vars, logLevel, settings.robot.python.trim() || easyrf?.python.path.trim() || "", outputDir, runTests, inc, exc, dry);
       setLog(out.slice(-12000) || (dry ? "(dry-run passed — no output)" : "(no output)"));
     } catch (e: any) {
       setLog(String(e));

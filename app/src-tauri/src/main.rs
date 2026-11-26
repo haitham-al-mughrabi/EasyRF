@@ -72,6 +72,7 @@ struct ParsedKw {
 struct ParsedImport {
     kind: String,
     path: String,
+    line: usize,
 }
 
 #[tauri::command]
@@ -82,12 +83,13 @@ fn parse_file(path: String) -> Result<ParsedFile, String> {
         imports: parser::parse_imports(&content).into_iter().map(|i| ParsedImport {
             kind: match i.kind { parser::ImportKind::Resource => "Resource".into(), parser::ImportKind::Library => "Library".into(), parser::ImportKind::Variables => "Variables".into() },
             path: i.path,
+            line: i.line,
         }).collect(),
     })
 }
 
 #[tauri::command]
-fn validate_layer(file: String) -> Result<Vec<String>, String> {
+fn validate_layer(file: String) -> Result<Vec<Diag>, String> {
     let content = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
     Ok(validate_content(&file, &content))
 }
@@ -1187,14 +1189,23 @@ fn find_usages(project_root: String, name: String, cap: Option<usize>) -> Result
     Ok(hits)
 }
 
-fn validate_content(file: &str, content: &str) -> Vec<String> {
-    let mut diags: Vec<String> = parser::parse_imports(content)
+#[derive(Debug, Serialize, Clone)]
+struct Diag {
+    message: String,
+    line: usize,
+}
+
+fn validate_content(file: &str, content: &str) -> Vec<Diag> {
+    let mut diags: Vec<Diag> = parser::parse_imports(content)
         .into_iter()
-        .filter_map(|imp| layers::validate_import(file, &imp.path).map(|err| format!("{} -> {}", imp.path, err)))
+        .filter_map(|imp| {
+            layers::validate_import(file, &imp.path)
+                .map(|err| Diag { message: format!("{} -> {}", imp.path, err), line: imp.line })
+        })
         .collect();
     for imp in parser::parse_imports(content) {
-        if let Some(err) = check_import_target(file, &imp) {
-            diags.push(err);
+        if let Some(msg) = check_import_target(file, &imp) {
+            diags.push(Diag { message: msg, line: imp.line });
         }
     }
     diags
@@ -1204,28 +1215,59 @@ fn validate_content(file: &str, content: &str) -> Vec<String> {
 /// project root, then from the importing file's folder, like Robot does).
 /// Dynamic (`${VAR}/...`), absolute and URL imports are skipped.
 fn check_import_target(file: &str, imp: &parser::Import) -> Option<String> {
-    use parser::ImportKind;
-    let p = &imp.path;
-    if matches!(imp.kind, ImportKind::Library) && !p.contains('/') && !p.contains('\\') && !p.ends_with(".py") {
-        return None; // stdlib / plugin name, resolved via PYTHONPATH
+    match resolve_import_path(file, &imp.path) {
+        Some(_) => None,
+        None => {
+            let p = &imp.path;
+            if is_unresolvable_import(&imp.kind, p) {
+                return None;
+            }
+            Some(format!("{p} -> import target not found (checked project root and this file's folder)"))
+        }
     }
-    if p.contains('$') || p.starts_with('/') || p.contains("://") {
+}
+
+fn is_unresolvable_import(kind: &parser::ImportKind, p: &str) -> bool {
+    use parser::ImportKind;
+    if matches!(kind, ImportKind::Library) && !p.contains('/') && !p.contains('\\') && !p.ends_with(".py") {
+        return true; // stdlib / plugin name, resolved via PYTHONPATH
+    }
+    p.contains('$')
+        || p.starts_with('/')
+        || p.contains("://")
+        || (p.len() > 2 && p.chars().nth(1) == Some(':'))
+}
+
+/// Resolve a static import to an existing file: importing file's folder
+/// first, then the project root. None for dynamic/absolute/missing targets.
+fn resolve_import_path(importing_file: &str, import_path: &str) -> Option<PathBuf> {
+    let looks_like_path = import_path.contains('/')
+        || import_path.contains('\\')
+        || import_path.ends_with(".py")
+        || import_path.ends_with(".resource")
+        || import_path.ends_with(".robot");
+    if !looks_like_path
+        || import_path.contains('$')
+        || import_path.starts_with('/')
+        || import_path.contains("://")
+        || (import_path.len() > 2 && import_path.chars().nth(1) == Some(':'))
+    {
         return None;
     }
-    if p.len() > 2 && p.chars().nth(1) == Some(':') {
-        return None; // Windows absolute path
+    let importing = PathBuf::from(importing_file);
+    let rel = PathBuf::from(import_path);
+    if let Some(d) = importing.parent() {
+        let cand = d.join(&rel);
+        if cand.exists() {
+            return Some(cand);
+        }
     }
-    let importing = PathBuf::from(file);
-    let rel = PathBuf::from(p);
-    let from_file = importing.parent().map(|d| d.join(&rel));
-    let from_root = find_project_root(&importing).map(|r| r.join(&rel));
-    let ok = from_file.map(|x| x.exists()).unwrap_or(false)
-        || from_root.map(|x| x.exists()).unwrap_or(false);
-    if ok {
-        None
-    } else {
-        Some(format!("{p} -> import target not found (checked project root and this file's folder)"))
-    }
+    find_project_root(&importing).map(|r| r.join(&rel)).filter(|p| p.exists())
+}
+
+#[tauri::command]
+fn resolve_import_file(importing_file: String, import_path: String) -> Option<String> {
+    resolve_import_path(&importing_file, &import_path).map(|p| p.to_string_lossy().to_string())
 }
 
 #[derive(Debug, Serialize, Default)]
@@ -1241,6 +1283,7 @@ struct ProjectStats {
 struct Violation {
     file: String,
     message: String,
+    line: usize,
 }
 
 fn layer_label(path: &str) -> &'static str {
@@ -1285,10 +1328,10 @@ fn project_stats(project_root: String) -> Result<ProjectStats, String> {
             Err(_) => continue,
         };
         let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
-        for msg in validate_content(&f.to_string_lossy(), &content) {
+        for d in validate_content(&f.to_string_lossy(), &content) {
             stats.violation_total += 1;
             if stats.violations.len() < 100 {
-                stats.violations.push(Violation { file: rel.clone(), message: msg });
+                stats.violations.push(Violation { file: rel.clone(), message: d.message, line: d.line });
             }
         }
     }
@@ -2132,7 +2175,8 @@ fn main() {
             imports_for_body, apply_import_statements,
             find_usages, project_stats, report_tree, list_runs,
             test_block, get_test_block, upsert_test_in_file, list_tests,
-            git_init, stop_run, rename_keyword, organize_imports, find_unused
+            git_init, stop_run, rename_keyword, organize_imports, find_unused,
+            resolve_import_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
@@ -2438,9 +2482,11 @@ mod tests {
         let f = dir.join("a.resource");
         std::fs::write(&f, "*** Settings ***\nLibrary    Collections\nResource    real.resource\nResource    nope.resource\nVariables    ${DYNAMIC}/x.py\n").unwrap();
         let diags = validate_content(&f.to_string_lossy(), &std::fs::read_to_string(&f).unwrap());
-        assert!(diags.iter().any(|d| d.contains("nope.resource") && d.contains("not found")), "got: {diags:?}");
-        assert!(!diags.iter().any(|d| d.contains("Collections")), "got: {diags:?}");
-        assert!(!diags.iter().any(|d| d.contains("DYNAMIC")), "got: {diags:?}");
+        let msgs: Vec<&str> = diags.iter().map(|d| d.message.as_str()).collect();
+        assert!(msgs.iter().any(|m| m.contains("nope.resource") && m.contains("not found")), "got: {msgs:?}");
+        assert!(!msgs.iter().any(|m| m.contains("Collections")), "got: {msgs:?}");
+        assert!(!msgs.iter().any(|m| m.contains("DYNAMIC")), "got: {msgs:?}");
+        assert!(diags.iter().any(|d| d.message.contains("not found") && d.line == 4), "got: {diags:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2529,6 +2575,25 @@ mod tests {
         assert!(names.contains(&"${DEAD_VAR}".to_string()), "got: {names:?}");
         assert!(!names.iter().any(|n| n == "Used Kw"), "got: {names:?}");
         assert!(!names.iter().any(|n| n == "${USED_VAR}"), "got: {names:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_import_finds_files_both_ways() {
+        let dir = std::env::temp_dir().join(format!("easyrf-resolve-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("robot.toml"), "[robot]\n").unwrap();
+        std::fs::write(dir.join("root.resource"), "*** Keywords ***\nK\n    No Operation\n").unwrap();
+        std::fs::write(dir.join("sub").join("sib.resource"), "*** Keywords ***\nS\n    No Operation\n").unwrap();
+        let me = dir.join("sub").join("here.resource").to_string_lossy().to_string();
+        // sibling first, then project root
+        assert!(resolve_import_file(me.clone(), "sib.resource".into()).is_some());
+        assert!(resolve_import_file(me.clone(), "root.resource".into()).is_some());
+        // missing, stdlib, dynamic and absolute forms resolve to nothing
+        assert!(resolve_import_file(me.clone(), "nope.resource".into()).is_none());
+        assert!(resolve_import_file(me.clone(), "Browser".into()).is_none());
+        assert!(resolve_import_file(me, "${DIR}/x.resource".into()).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

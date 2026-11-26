@@ -3,6 +3,7 @@ import type { AiProvider } from "./settings";
 
 export type TreeNode = { path: string; name: string; is_dir: boolean; children?: TreeNode[] };
 export type ImportKind = "Resource" | "Library" | "Variables";
+export type Diag = { message: string; line: number };
 export type KwDef = { name: string; source: string; docType?: string; line: number; args: string[] };
 export type VarDef = { name: string; source: string; line: number; value: string };
 
@@ -27,8 +28,9 @@ export const api = {
   listTree: (root: string) => invoke<TreeNode>("list_tree", { root }),
   readFile: (path: string) => invoke<string>("read_file", { path }),
   writeFile: (path: string, content: string) => invoke<void>("write_file", { path, content }),
-  parseFile: (path: string) => invoke<{ keywords: { name: string; docType?: string; line: number; args: string[] }[]; imports: { kind: ImportKind; path: string }[] }>("parse_file", { path }),
-  validateLayer: (file: string) => invoke<string[]>("validate_layer", { file }),
+  parseFile: (path: string) => invoke<{ keywords: { name: string; docType?: string; line: number; args: string[] }[]; imports: { kind: ImportKind; path: string; line: number }[] }>("parse_file", { path }),
+  validateLayer: (file: string) => invoke<Diag[]>("validate_layer", { file }),
+  resolveImportFile: (importingFile: string, importPath: string) => invoke<string | null>("resolve_import_file", { importingFile, importPath }),
   resolveImport: (source: string, hint?: string) =>
     invoke<{ kind: ImportKind; statement: string }>("resolve_import", { source, hint }),
   applyImport: (targetFile: string, source: string, hint?: string) =>
@@ -59,7 +61,7 @@ export const api = {
   organizeImports: (projectRoot: string, path: string) =>
     invoke<{ kept: string[]; removed: string[] }>("organize_imports", { projectRoot, path }),
   projectStats: (projectRoot: string) =>
-    invoke<{ files: Record<string, number>; keywords_by_layer: Record<string, number>; variables: number; violation_total: number; violations: { file: string; message: string }[] }>("project_stats", { projectRoot }),
+    invoke<{ files: Record<string, number>; keywords_by_layer: Record<string, number>; variables: number; violation_total: number; violations: { file: string; message: string; line: number }[] }>("project_stats", { projectRoot }),
   createDir: (path: string) => invoke<void>("create_dir", { path }),
   createFile: (path: string, template?: string) => invoke<void>("create_file", { path, template }),
   renamePath: (old: string, next: string) => invoke<void>("rename_path", { old, new: next }),

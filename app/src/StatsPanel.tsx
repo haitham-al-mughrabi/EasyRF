@@ -6,7 +6,8 @@ type Stats = {
   keywords_by_layer: Record<string, number>;
   variables: number;
   violation_total: number;
-  violations: { file: string; message: string }[];
+  violations: { file: string; message: string; line: number }[];
+  unused?: { kind: string; name: string; source: string; line: number }[];
 };
 
 const LAYER_ORDER = ["UI · Generic", "UI · Pages", "UI · Modules", "API · Calls", "API · Actions", "DB", "Libraries", "Tests", "Other"];
@@ -56,7 +57,7 @@ export default function StatsPanel({ root, onJump }: { root: string; onJump: (fi
           <strong>Layer violations ({stats.violation_total})</strong>
           {!stats.violations.length && <div className="muted">None — layers are clean. 🎉</div>}
           {stats.violations.slice(0, 50).map((v, i) => (
-            <div key={`${v.file}${i}`} className="kwrow" onClick={() => onJump(abs(v.file), 1)} title="Open file">
+            <div key={`${v.file}${v.line}${i}`} className="kwrow" onClick={() => onJump(abs(v.file), v.line)} title={`Open file at line ${v.line}`}>
               🔴 <span style={{ fontFamily: "var(--mono)", fontSize: 11 }}>{v.message}</span>
               <div className="src">{v.file}</div>
             </div>
