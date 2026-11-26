@@ -405,7 +405,7 @@ export default function App() {
               {bottom === "run" && <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} />}
               {bottom === "results" && <Results root={root} />}
               {bottom === "search" && <SearchPanel root={root} onJump={openAt} />}
-              {bottom === "terminal" && <Terminal root={root} />}
+              {bottom === "terminal" && <Terminal root={root} onChanged={() => refreshTree()} />}
               {bottom === "problems" && (diagnostics.length ? diagnostics.map((d, i) => <div key={i} style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12 }}>⚠ {d}</div>) : <div style={{ color: "var(--muted)" }}>No layer violations in this file.</div>)}
             </div>
           </div>
