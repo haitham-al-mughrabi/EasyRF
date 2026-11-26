@@ -181,14 +181,33 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
     }
   }
 
+  const stepsDone = [!!dest, true, true, installDeps, gitInit];
+  const activeStep = stepsDone.findIndex((d) => !d);
+  const stepLabels = ["Project", "Library", "Python", "Dependencies", "Repository"];
+
   return (
     <div className="modal-back">
-      <div className="modal settings-modal" style={{ maxHeight: "92vh", overflow: "auto" }}>
-        <h3 style={{ margin: "0 0 4px" }}>New project</h3>
-        <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
-          Template + Python env + dependencies + git, in one flow.
+      <div className="modal wizard-modal" style={{ maxHeight: "92vh", overflow: "auto" }}>
+        <div className="wizard-head">
+          <img src="/app-icon.png" alt="EasyRF" />
+          <div>
+            <h3>New project</h3>
+            <div style={{ fontSize: 12, color: "var(--muted)" }}>
+              Template + Python env + dependencies + git, in one flow.
+            </div>
+          </div>
         </div>
 
+        <div className="wizard-steps">
+          {stepLabels.map((label, i) => (
+            <span key={label} className={`step-pill${stepsDone[i] ? " done" : ""}${activeStep === i ? " active" : ""}`}>
+              {i + 1} · {label}
+            </span>
+          ))}
+        </div>
+
+        <div className="wizard-grid">
+          <div className="wizard-main">
         <div className="form-section"><h4>1 · Project</h4>
           <label style={{ fontSize: 12 }}>Project name</label>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="my-automation" style={{ width: "100%" }} />
@@ -200,10 +219,6 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
           <div style={{ fontSize: 12, margin: "6px 0", fontFamily: "var(--mono)", color: dest ? "var(--text)" : "var(--muted)" }}>
             will create: {dest || "— pick a location —"}
           </div>
-          <details style={{ fontSize: 12, color: "var(--muted)" }}>
-            <summary>Template contents</summary>
-            {TEMPLATE_TREE.map((t) => <div key={t} style={{ fontFamily: "var(--mono)" }}>{t}</div>)}
-          </details>
         </div>
 
         <div className="form-section"><h4>2 · UI library</h4>
@@ -272,6 +287,22 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
               style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)", fontSize: 12 }} />
           )}
           <div className="muted">A .gitignore (venv, outputs, IDE files) ships with the template.</div>
+        </div>
+          </div>
+
+          <div className="wizard-side">
+            <div className="summary-card">
+              <div><span className="k">Template</span><br /><span className="v">{library === "browser" ? "🌐 Browser" : "🧪 Selenium"}</span></div>
+              <div><span className="k">Python</span><br /><span className="v">{envMode === "venv" ? ".venv (project)" : "system"}{pythonSel ? ` · ${pythonSel.split("/").slice(-1)}` : ""}</span></div>
+              <div><span className="k">Packages</span><br /><span className="v">{installDeps ? pkgs.split(/\s+/).filter(Boolean).length : 0} to install</span></div>
+              <div><span className="k">Extras</span><br /><span className="v">{[library === "browser" && initBrowser ? "rfbrowser" : null, gitInit ? "git" : null].filter(Boolean).join(" · ") || "—"}</span></div>
+              <div><span className="k">Destination</span><br /><span className="v">{dest || "—"}</span></div>
+            </div>
+            <details style={{ fontSize: 12, color: "var(--muted)" }}>
+              <summary>Template contents</summary>
+              {TEMPLATE_TREE.map((t) => <div key={t} style={{ fontFamily: "var(--mono)" }}>{t}</div>)}
+            </details>
+          </div>
         </div>
 
         {!!setupLog.length && <pre className="log" style={{ maxHeight: 130, marginTop: 8 }}>{setupLog.join("\n")}</pre>}
