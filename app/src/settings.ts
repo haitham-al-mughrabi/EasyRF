@@ -35,3 +35,37 @@ export function loadSettings(): Settings {
 export function saveSettings(s: Settings) {
   localStorage.setItem(KEY, JSON.stringify(s));
 }
+
+export type RecentProject = { path: string; name: string; openedAt: number };
+const RECENTS_KEY = "easyrf.recents.v1";
+const MAX_RECENTS = 12;
+
+export function loadRecents(): RecentProject[] {
+  try {
+    const raw = localStorage.getItem(RECENTS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.filter((r) => r && typeof r.path === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordRecent(path: string): RecentProject[] {
+  const name = path.replace(/[/\\]+$/, "").split(/[/\\]/).slice(-1)[0] || path;
+  const rest = loadRecents().filter((r) => r.path !== path);
+  const next = [{ path, name, openedAt: Date.now() }, ...rest].slice(0, MAX_RECENTS);
+  localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
+  return next;
+}
+
+export function removeRecent(path: string): RecentProject[] {
+  const next = loadRecents().filter((r) => r.path !== path);
+  localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
+  return next;
+}
+
+export function clearRecents(): RecentProject[] {
+  localStorage.removeItem(RECENTS_KEY);
+  return [];
+}

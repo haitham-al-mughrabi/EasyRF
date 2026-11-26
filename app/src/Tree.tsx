@@ -33,12 +33,20 @@ export default function Tree({
   activeFile,
   onOpen,
   onRefresh,
+  onReveal,
+  onCopy,
+  onDuplicate,
+  onNewKeyword,
 }: {
   root: string;
   tree: TreeNode;
   activeFile: string;
   onOpen: (path: string) => void;
   onRefresh: () => void;
+  onReveal: (path: string) => void;
+  onCopy: (text: string) => void;
+  onDuplicate: (path: string) => void;
+  onNewKeyword: (file: string) => void;
 }) {
   const [filter, setFilter] = useState("");
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -185,6 +193,25 @@ export default function Tree({
           >
             ✎ Rename…
           </button>
+          <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onCopy(menu.path); setMenu(null); }}>
+            📋 Copy path
+          </button>
+          <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onCopy(menu.path.replace(root, "").replace(/^[/\\]/, "")); setMenu(null); }}>
+            📋 Copy relative path
+          </button>
+          <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onReveal(menu.path); setMenu(null); }}>
+            📂 Reveal in file manager
+          </button>
+          {!menu.isDir && (
+            <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onDuplicate(menu.path); setMenu(null); }}>
+              ⧉ Duplicate
+            </button>
+          )}
+          {!menu.isDir && menu.path.endsWith(".resource") && (
+            <button style={{ width: "100%", textAlign: "left" }} onClick={() => { onNewKeyword(menu.path); setMenu(null); }}>
+              + Keyword here…
+            </button>
+          )}
           <button style={{ width: "100%", textAlign: "left", color: "var(--red)" }} onClick={() => doDelete(menu.path).catch((e) => alert(String(e)))}>
             🗑 Delete…
           </button>

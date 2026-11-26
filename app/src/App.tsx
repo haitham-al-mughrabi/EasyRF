@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Editor from "@monaco-editor/react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
@@ -8,13 +8,19 @@ import Tree from "./Tree";
 import Runner from "./Runner";
 import Results from "./Results";
 import SearchPanel from "./SearchPanel";
+import Terminal from "./Terminal";
+import StatusBar from "./StatusBar";
+import Welcome from "./Welcome";
+import CommandPalette, { type PaletteCommand } from "./CommandPalette";
 import NewKeywordModal from "./NewKeywordModal";
 import ProjectWizard from "./ProjectWizard";
 import ProjectSetupModal from "./ProjectSetupModal";
 import AiPanel from "./AiPanel";
 import SettingsModal from "./SettingsModal";
 import { loadSettings, saveSettings, type Settings } from "./settings";
+import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
 import type { ProjectConfig } from "./api";
+import { open as openPath } from "@tauri-apps/plugin-shell";
 
 export default function App() {
   const [root, setRoot] = useState("");
@@ -26,12 +32,14 @@ export default function App() {
   const [savedContent, setSavedContent] = useState("");
   const [diagnostics, setDiagnostics] = useState<string[]>([]);
   const [outline, setOutline] = useState<{ name: string; docType?: string; line: number }[]>([]);
-  const [bottom, setBottom] = useState<"run" | "results" | "search" | "problems">("run");
+  const [bottom, setBottom] = useState<"run" | "results" | "search" | "terminal" | "problems">("run");
   const [side, setSide] = useState<"kw" | "ai">("kw");
   const [showNew, setShowNew] = useState(false);
   const [showWizard, setShowWizard] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showEnv, setShowEnv] = useState(false);
+  const [showPalette, setShowPalette] = useState(false);
+  const [recents, setRecents] = useState<RecentProject[]>(loadRecents);
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
   const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(null);
   const editorRef = useRef<any>(null);
@@ -92,12 +100,67 @@ export default function App() {
     setTree(await api.listTree(path));
     setOpenFiles([]);
     setFile("");
+    setRecents(recordRecent(path));
     try {
       setProjectConfig(await api.readProjectConfig(path));
     } catch {
       setProjectConfig(null);
     }
     void refreshIndex(path);
+  }
+
+  function closeProject() {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (indexTimer.current) clearTimeout(indexTimer.current);
+    setRoot("");
+    setTree(null);
+    setOpenFiles([]);
+    setFile("");
+    setContent("// Open a project, then a file.");
+    setSavedContent("// Open a project, then a file.");
+    setIndex(null);
+    setProjectConfig(null);
+    setDiagnostics([]);
+    setOutline([]);
+  }
+
+  async function browseOpen() {
+    if ("__TAURI_INTERNALS__" in window || "__TAURI__" in window) {
+      const dir = await pickDir({ directory: true, multiple: false, title: "Open project folder" }).catch(() => null);
+      if (typeof dir === "string" && dir) openRoot(dir);
+    } else {
+      const p = prompt("Project root path:");
+      if (p) openRoot(p);
+    }
+  }
+
+  async function revealInManager(path: string) {
+    try {
+      const target = path === root || (tree && path === tree.path) ? path : path.split("/").slice(0, -1).join("/") || root;
+      await openPath(target || root);
+    } catch (e: any) {
+      alert(String(e));
+    }
+  }
+
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      prompt("Copy path:", text);
+    }
+  }
+
+  async function duplicateFile(path: string) {
+    const dot = path.lastIndexOf(".");
+    const next = dot === -1 ? `${path} copy` : `${path.slice(0, dot)} copy${path.slice(dot)}`;
+    await api.writeFile(next, await api.readFile(path));
+    await refreshTree();
+    openFile(next);
+  }
+
+  function newKeywordHere(f: string) {
+    openFile(f).then(() => setShowNew(true));
   }
 
   async function refreshTree() {
@@ -164,6 +227,64 @@ export default function App() {
     if (file) await persist(file, content);
   }
 
+  // ---- command palette data ----
+  const paletteFiles = useMemo(() => {
+    const out: { path: string; name: string }[] = [];
+    const walk = (n: TreeNode) => {
+      if (!n.is_dir) out.push({ path: n.path, name: n.name });
+      (n.children ?? []).forEach(walk);
+    };
+    if (tree) walk(tree);
+    return out.slice(0, 2000);
+  }, [tree]);
+
+  const paletteKws = useMemo(
+    () => (index?.keywords ?? []).map((k) => ({
+      name: k.name,
+      source: `${root}/${k.source}`.replace(/\/\//g, "/"),
+      line: k.line,
+    })),
+    [index, root]
+  );
+
+  const paletteCommands: PaletteCommand[] = useMemo(() => [
+    { id: "open", title: "Open project…", hint: "folder", run: () => browseOpen() },
+    { id: "new-proj", title: "New project from template…", run: () => setShowWizard(true) },
+    { id: "close", title: "Close project", run: () => closeProject() },
+    { id: "save", title: "Save file", hint: "⌘S", run: () => save() },
+    { id: "palette-new-file", title: "New file in project root…", run: async () => {
+      const n = prompt("File name:");
+      if (n && root) { await api.createFile(`${root}/${n}`); await refreshTree(); }
+    } },
+    { id: "new-kw", title: "New keyword in current file…", run: () => file && setShowNew(true) },
+    { id: "run", title: "Run tests", hint: "suites", run: () => setBottom("run") },
+    { id: "results", title: "Show results", run: () => setBottom("results") },
+    { id: "search", title: "Search in files", run: () => setBottom("search") },
+    { id: "terminal", title: "Open terminal", run: () => setBottom("terminal") },
+    { id: "problems", title: "Show problems", run: () => setBottom("problems") },
+    { id: "reindex", title: "Re-index workspace", run: () => refreshIndex() },
+    { id: "env", title: "Project environment…", hint: "easyrf.toml", run: () => setShowEnv(true) },
+    { id: "settings", title: "Settings…", run: () => setShowSettings(true) },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [root, file, content]);
+
+  // ⌘K / Ctrl+K palette, ⌘S save.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setShowPalette((s) => !s);
+      } else if (mod && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (file) void persist(file, content);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file, content]);
+
   function closeTab(path: string) {
     setOpenFiles((o) => o.filter((x) => x !== path));
     if (file === path) {
@@ -201,32 +322,39 @@ export default function App() {
   }
 
   return (
-    <div style={{ height: "100%" }}>
+    <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       <div className="topbar">
         <div className="brand">Easy<span>RF</span></div>
         <span className="pill" title="project root">{root || "no project"}</span>
         <span className={`pill ${pyInfo.includes("MISSING") ? "bad" : "ok"}`} title="python">{pyInfo}</span>
         <span style={{ flex: 1 }} />
-        <button onClick={async () => {
-          if ("__TAURI_INTERNALS__" in window || "__TAURI__" in window) {
-            const dir = await pickDir({ directory: true, multiple: false, title: "Open project folder" }).catch(() => null);
-            if (typeof dir === "string" && dir) openRoot(dir);
-          } else {
-            const p = prompt("Project root path:");
-            if (p) openRoot(p);
-          }
-        }}>Open</button>
+        <button onClick={browseOpen}>Open</button>
         <button onClick={() => setShowWizard(true)}>New</button>
         <button onClick={save} disabled={!file || !dirty}>{dirty ? "● Save" : "Save"}</button>
         <button onClick={() => setShowNew(true)} disabled={!file}>+ Keyword</button>
         <button onClick={() => setShowEnv(true)} disabled={!root} title="Python, variables, env, Robot config">🧪 Env</button>
         <button onClick={() => setShowSettings(true)} title="Settings">⚙</button>
+        <button onClick={() => setShowPalette(true)} title="Command palette (⌘K)">⌘K</button>
+        {root && <button onClick={closeProject} title="Close project (welcome screen)">✕</button>}
       </div>
 
+      {!root ? (
+        <div style={{ flex: 1, minHeight: 0 }}>
+          <Welcome
+            recents={recents}
+            onOpen={openRoot}
+            onBrowse={browseOpen}
+            onNew={() => setShowWizard(true)}
+            onRemove={(p) => setRecents(removeRecent(p))}
+            onClear={() => setRecents(clearRecents())}
+          />
+        </div>
+      ) : (
       <div className="workbench">
         <div className="explorer">
           {tree ? (
-            <Tree root={root} tree={tree} activeFile={file} onOpen={openFile} onRefresh={refreshTree} />
+            <Tree root={root} tree={tree} activeFile={file} onOpen={openFile} onRefresh={refreshTree}
+              onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} />
           ) : (
             <div style={{ color: "var(--muted)", padding: 8 }}>Open a project, or New from the musaned template.</div>
           )}
@@ -270,12 +398,14 @@ export default function App() {
               <button className={bottom === "run" ? "active" : ""} onClick={() => setBottom("run")}>Run</button>
               <button className={bottom === "results" ? "active" : ""} onClick={() => setBottom("results")}>Results</button>
               <button className={bottom === "search" ? "active" : ""} onClick={() => setBottom("search")}>Search</button>
+              <button className={bottom === "terminal" ? "active" : ""} onClick={() => setBottom("terminal")}>Terminal</button>
               <button className={bottom === "problems" ? "active" : ""} onClick={() => setBottom("problems")}>Problems ({diagnostics.length})</button>
             </div>
             <div className="bottombody">
               {bottom === "run" && <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} />}
               {bottom === "results" && <Results root={root} />}
               {bottom === "search" && <SearchPanel root={root} onJump={openAt} />}
+              {bottom === "terminal" && <Terminal root={root} />}
               {bottom === "problems" && (diagnostics.length ? diagnostics.map((d, i) => <div key={i} style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12 }}>⚠ {d}</div>) : <div style={{ color: "var(--muted)" }}>No layer violations in this file.</div>)}
             </div>
           </div>
@@ -291,7 +421,21 @@ export default function App() {
           </div>
         </div>
       </div>
+      )}
 
+      <StatusBar items={[
+        { label: `📁 ${root ? root.split("/").slice(-1)[0] : "no project"}`, title: root || "no project open" },
+        ...(projectConfig ? [{ label: `🧪 ${projectConfig.easyrf.run.env} · ${projectConfig.easyrf.run.variable_set}`, title: "env · variable set (Env panel)" }] : []),
+        ...(projectConfig ? [{ label: `🤖 ${projectConfig.easyrf.run.log_level}`, title: `log level · out: ${projectConfig.easyrf.run.output_dir}` }] : []),
+        { label: `🔧 ${index?.keywords.length ?? 0} 📦 ${index?.variables.length ?? 0}`, title: "indexed keywords / variables" },
+        { label: `🐍 ${pyInfo}`, title: "python" },
+        { label: saving ? "saving…" : dirty ? "● unsaved" : "✓ saved", tone: (saving || dirty ? "warn" : "ok") as "warn" | "ok" },
+      ]} />
+
+      {showPalette && (
+        <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws}
+          onOpenFile={openFile} onGoto={openAt} onClose={() => setShowPalette(false)} />
+      )}
       {showNew && <NewKeywordModal file={file} content={content} onClose={() => setShowNew(false)} onInserted={openFile} />}
       {showWizard && <ProjectWizard onClose={() => setShowWizard(false)} onCreated={openRoot} />}
       {showEnv && projectConfig && (

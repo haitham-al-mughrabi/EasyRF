@@ -785,6 +785,41 @@ struct RobotTomlView {
 }
 
 #[derive(Debug, Serialize)]
+struct ShellResult {
+    code: i32,
+    output: String,
+}
+
+#[tauri::command]
+async fn run_shell(project_root: String, command: String) -> Result<ShellResult, String> {
+    if command.trim().is_empty() {
+        return Err("empty command".into());
+    }
+    #[cfg(windows)]
+    let (sh, flag) = ("cmd", "/C");
+    #[cfg(not(windows))]
+    let (sh, flag) = ("sh", "-c");
+    let out = tokio::process::Command::new(sh)
+        .arg(flag)
+        .arg(&command)
+        .current_dir(&project_root)
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut s = String::from_utf8_lossy(&out.stdout).to_string();
+    let err = String::from_utf8_lossy(&out.stderr);
+    if !err.is_empty() {
+        s.push_str(&err);
+    }
+    // Cap output so a runaway listing can't blow up the UI.
+    if s.len() > 20000 {
+        let skip = s.len() - 20000;
+        s = format!("…(truncated {skip} chars)\n{}", &s[skip..]);
+    }
+    Ok(ShellResult { code: out.status.code().unwrap_or(-1), output: s })
+}
+
+#[derive(Debug, Serialize)]
 struct ProjectConfig {
     easyrf: EasyrfFile,
     easyrf_exists: bool,
@@ -921,7 +956,7 @@ fn main() {
             list_results, results_summary, search_text,
             create_dir, create_file, rename_path, move_path, delete_path,
             list_pythons, create_venv, pip_install, robot_version, rfbrowser_init,
-            read_project_config, write_easyrf_config
+            read_project_config, write_easyrf_config, run_shell
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
@@ -948,8 +983,7 @@ mod tests {
     }
 
     #[test]
-    fn easyrf_config_roundtrip_preserves_other_tables() {
-        let dir = std::env::temp_dir().join(format!("easyrf-cfg-test-{}", std::process::id()));
+    fn easyrf_config_roundtrip_preserves_other_tables() {        let dir = std::env::temp_dir().join(format!("easyrf-cfg-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("easyrf.toml"), "[custom]\nkeep_me = true\n").unwrap();
@@ -968,5 +1002,14 @@ mod tests {
         let raw = std::fs::read_to_string(dir.join("easyrf.toml")).unwrap();
         assert!(raw.contains("keep_me"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn shell_runs_and_caps_output() {
+        let r = run_shell(".".to_string(), "echo hello-easyrf".to_string()).await.unwrap();
+        assert_eq!(r.code, 0);
+        assert!(r.output.contains("hello-easyrf"));
+        let err = run_shell(".".to_string(), "   ".to_string()).await;
+        assert!(err.is_err());
     }
 }

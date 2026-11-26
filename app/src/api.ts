@@ -54,6 +54,7 @@ export const api = {
   rfbrowserInit: (python: string) => invoke<string>("rfbrowser_init", { python }),
   readProjectConfig: (projectRoot: string) => invoke<ProjectConfig>("read_project_config", { projectRoot }),
   writeEasyrfConfig: (projectRoot: string, config: EasyrfConfig) => invoke<void>("write_easyrf_config", { projectRoot, config }),
+  runShell: (projectRoot: string, command: string) => invoke<{ code: number; output: string }>("run_shell", { projectRoot, command }),
 };
 
 // Re-export settings provider type for convenience.
