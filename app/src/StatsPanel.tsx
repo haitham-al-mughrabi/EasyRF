@@ -13,11 +13,13 @@ const LAYER_ORDER = ["UI · Generic", "UI · Pages", "UI · Modules", "API · Ca
 
 export default function StatsPanel({ root, onJump }: { root: string; onJump: (file: string, line: number) => void }) {
   const [stats, setStats] = useState<Stats | null>(null);
+  const [unused, setUnused] = useState<{ kind: string; name: string; source: string; line: number }[] | null>(null);
   const [err, setErr] = useState("");
 
   useEffect(() => {
     if (!root) return;
     api.projectStats(root).then(setStats).catch((e) => setErr(String(e)));
+    api.findUnused(root).then(setUnused).catch(() => setUnused([]));
   }, [root]);
 
   if (err) return <div style={{ color: "var(--red)" }}>{err}</div>;
@@ -62,6 +64,17 @@ export default function StatsPanel({ root, onJump }: { root: string; onJump: (fi
           {stats.violation_total > stats.violations.length && (
             <div className="muted">…and {stats.violation_total - stats.violations.length} more (see Problems per file).</div>
           )}
+        </div>
+        <div style={{ flex: 1, minWidth: 240 }}>
+          <strong>Possibly unused ({unused === null ? "…" : unused.length})</strong>
+          <div className="muted">Defined once, never referenced. Click to inspect before deleting.</div>
+          {(unused ?? []).slice(0, 60).map((u, i) => (
+            <div key={`${u.source}${u.name}${i}`} className="kwrow" onClick={() => onJump(abs(u.source), u.line)} title="Jump to definition">
+              {u.kind === "keyword" ? "🔧" : "📦"} {u.name}
+              <div className="src">{u.source}:{u.line}</div>
+            </div>
+          ))}
+          {unused !== null && !unused.length && <div className="muted">No dead code found. 🎉</div>}
         </div>
       </div>
     </div>

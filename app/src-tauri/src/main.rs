@@ -1866,6 +1866,87 @@ fn organize_imports(project_root: String, path: String) -> Result<OrganizeResult
     Ok(OrganizeResult { kept, removed })
 }
 
+#[derive(Debug, Serialize, Clone)]
+struct UnusedEntry {
+    kind: String,
+    name: String,
+    source: String,
+    line: usize,
+    occurrences: usize,
+}
+
+/// Keywords and variables defined but never used anywhere
+/// (a single occurrence = only its own definition).
+#[tauri::command]
+fn find_unused(project_root: String, cap: Option<usize>) -> Result<Vec<UnusedEntry>, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let limit = cap.unwrap_or(200);
+    let idx = build_workspace_index(&root);
+    let mut files: Vec<(String, String)> = Vec::new();
+    let mut raw_paths = Vec::new();
+    collect_index_files(&root, &root, &mut raw_paths, 2000);
+    for f in raw_paths {
+        let ext = f.extension().and_then(|s| s.to_str()).unwrap_or("");
+        if ext != "resource" && ext != "robot" && ext != "py" {
+            continue;
+        }
+        if let Ok(c) = std::fs::read_to_string(&f) {
+            files.push((f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/"), c));
+        }
+    }
+    let mut out = Vec::new();
+    // Lowered per-line buffers are built once; a symbol counts as used on the
+    // first whole-token hit outside its own definition line.
+    let lowered_lines: Vec<(String, Vec<Vec<char>>)> = files
+        .iter()
+        .map(|(p, c)| (p.clone(), c.to_lowercase().lines().map(|l| l.chars().collect()).collect()))
+        .collect();
+    let has_use_elsewhere = |source: &str, line: usize, name: &str| -> bool {
+        let n: Vec<char> = name.to_lowercase().chars().collect();
+        lowered_lines.iter().any(|(p, lines)| {
+            lines.iter().enumerate().any(|(i, l)| {
+                if p == source && i + 1 == line {
+                    return false;
+                }
+                parser::count_occurrences_chars(l, &n, 1) > 0
+            })
+        })
+    };
+    for k in &idx.keywords {
+        if out.len() >= limit {
+            break;
+        }
+        if !has_use_elsewhere(&k.source, k.line, &k.name) {
+            out.push(UnusedEntry {
+                kind: "keyword".into(),
+                name: k.name.clone(),
+                source: k.source.clone(),
+                line: k.line,
+                occurrences: 0,
+            });
+        }
+    }
+    for v in &idx.variables {
+        if out.len() >= limit {
+            break;
+        }
+        if !has_use_elsewhere(&v.source, v.line, &v.name) {
+            out.push(UnusedEntry {
+                kind: "variable".into(),
+                name: v.name.clone(),
+                source: v.source.clone(),
+                line: v.line,
+                occurrences: 0,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.source.cmp(&b.source).then(a.name.cmp(&b.name)));
+    Ok(out)
+}
+
 #[derive(Debug, Serialize, Clone, serde::Deserialize)]
 struct RunRecord {
     ts: i64,
@@ -2051,7 +2132,7 @@ fn main() {
             imports_for_body, apply_import_statements,
             find_usages, project_stats, report_tree, list_runs,
             test_block, get_test_block, upsert_test_in_file, list_tests,
-            git_init, stop_run, rename_keyword, organize_imports
+            git_init, stop_run, rename_keyword, organize_imports, find_unused
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
@@ -2422,5 +2503,49 @@ mod tests {
         assert_eq!(after.matches("used.resource").count(), 1);
         assert!(after.contains("Used Kw"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn find_unused_flags_dead_code_only() {
+        let dir = std::env::temp_dir().join(format!("easyrf-unused-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.resource"),
+            concat!(
+                "*** Settings ***\n",
+                "Variables    vars.py\n",
+                "*** Keywords ***\n",
+                "Used Kw\n    Log    ${USED_VAR}\n",
+                "Dead Kw\n    No Operation\n",
+            ),
+        )
+        .unwrap();
+        std::fs::write(dir.join("vars.py"), "USED_VAR = 1\nDEAD_VAR = 2\n").unwrap();
+        std::fs::write(dir.join("t.robot"), "*** Test Cases ***\nT\n    Used Kw\n").unwrap();
+        let unused = find_unused(dir.to_string_lossy().to_string(), None).unwrap();
+        let names: Vec<String> = unused.iter().map(|u| u.name.clone()).collect();
+        assert!(names.contains(&"Dead Kw".to_string()), "got: {names:?}");
+        assert!(names.contains(&"${DEAD_VAR}".to_string()), "got: {names:?}");
+        assert!(!names.iter().any(|n| n == "Used Kw"), "got: {names:?}");
+        assert!(!names.iter().any(|n| n == "${USED_VAR}"), "got: {names:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod fixture_tests {
+    #[test]
+    fn find_unused_runs_on_real_fixture() {
+        let root = match std::env::var("EASYRF_FIXTURE_ROOT") {
+            Ok(p) => p,
+            Err(_) => return,
+        };
+        let t0 = std::time::Instant::now();
+        let unused = super::find_unused(root, Some(50)).unwrap();
+        eprintln!("fixture: {} unused entries in {:?}", unused.len(), t0.elapsed());
+        for u in unused.iter().take(10) {
+            eprintln!("  [{}] {} @ {}", u.kind, u.name, u.source);
+        }
     }
 }

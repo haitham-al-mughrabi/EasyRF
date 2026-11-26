@@ -52,6 +52,8 @@ export const api = {
     invoke<{ file: string; line: number; preview: string }[]>("search_text", { projectRoot, query }),
   findUsages: (projectRoot: string, name: string) =>
     invoke<{ file: string; line: number; preview: string }[]>("find_usages", { projectRoot, name }),
+  findUnused: (projectRoot: string) =>
+    invoke<{ kind: string; name: string; source: string; line: number; occurrences: number }[]>("find_unused", { projectRoot }),
   renameKeyword: (projectRoot: string, oldName: string, newName: string) =>
     invoke<{ file: string; replacements: number }[]>("rename_keyword", { projectRoot, old: oldName, new: newName }),
   organizeImports: (projectRoot: string, path: string) =>

@@ -474,26 +474,38 @@ fn bounded_contains(hay_lower: &str, needle_lower: &str) -> bool {
     if needle_lower.is_empty() {
         return false;
     }
-    let h: Vec<char> = hay_lower.chars().collect();
-    let n: Vec<char> = needle_lower.chars().collect();
-    if n.len() > h.len() {
-        return false;
+    bounded_contains_chars(&hay_lower.chars().collect::<Vec<_>>(), &needle_lower.chars().collect::<Vec<_>>())
+}
+
+fn bounded_contains_chars(h: &[char], n: &[char]) -> bool {
+    count_occurrences_chars(h, n, 1) > 0
+}
+
+/// Whole-token occurrences of `needle` in pre-lowered `hay`, stopping
+/// early once `cap` is reached.
+pub fn count_occurrences_chars(hay: &[char], needle: &[char], cap: usize) -> usize {
+    if needle.is_empty() || needle.len() > hay.len() || cap == 0 {
+        return 0;
     }
     let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut count = 0;
     let mut i = 0;
-    while i + n.len() <= h.len() {
-        if h[i..i + n.len()] == n[..] {
-            let before = if i == 0 { None } else { Some(h[i - 1]) };
-            let after = h.get(i + n.len()).copied();
-            let ok_before = before.map(|c| !is_word(c)).unwrap_or(true);
-            let ok_after = after.map(|c| !is_word(c)).unwrap_or(true);
-            if ok_before && ok_after {
-                return true;
+    while i + needle.len() <= hay.len() {
+        if hay[i..i + needle.len()] == needle[..] {
+            let before = if i == 0 { None } else { Some(hay[i - 1]) };
+            let after = hay.get(i + needle.len()).copied();
+            if before.map(|c| !is_word(c)).unwrap_or(true) && after.map(|c| !is_word(c)).unwrap_or(true) {
+                count += 1;
+                if count >= cap {
+                    return count;
+                }
+                i += needle.len();
+                continue;
             }
         }
         i += 1;
     }
-    false
+    count
 }
 
 /// Keyword names (case-insensitive, word-bounded) referenced in a body.
@@ -503,6 +515,16 @@ pub fn find_used_keywords<'a>(body: &str, known: &'a [String]) -> Vec<&'a String
         .iter()
         .filter(|k| bounded_contains(&low, &k.to_lowercase()))
         .collect()
+}
+
+/// Count of whole-token, case-insensitive occurrences of `needle` in `hay`.
+pub fn count_occurrences(hay: &str, needle: &str) -> usize {
+    if needle.trim().is_empty() {
+        return 0;
+    }
+    let low: Vec<char> = hay.to_lowercase().chars().collect();
+    let n: Vec<char> = needle.to_lowercase().chars().collect();
+    count_occurrences_chars(&low, &n, usize::MAX)
 }
 
 /// True when a single file line mentions `name` as a whole token
@@ -673,5 +695,13 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
         // no-op guards
         assert_eq!(rename_keyword_occurrences(src, "", "X").1, 0);
         assert_eq!(rename_keyword_occurrences(src, "Login", "  ").1, 0);
+    }
+
+    #[test]
+    fn count_occurrences_counts_whole_tokens() {
+        assert_eq!(count_occurrences("    Login    x\n    Login As User\n", "Login"), 2);
+        assert_eq!(count_occurrences("    Catalog    x\n", "Log"), 0);
+        assert_eq!(count_occurrences("${VAR} and ${VAR} again", "${VAR}"), 2);
+        assert_eq!(count_occurrences("anything", ""), 0);
     }
 }
