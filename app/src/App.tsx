@@ -16,7 +16,7 @@ import KeywordBuilder from "./KeywordBuilder";
 import TestBuilder from "./TestBuilder";
 import StatsPanel from "./StatsPanel";
 import UsagesModal from "./UsagesModal";
-import ProjectWizard from "./ProjectWizard";
+import ProjectWizard, { type TemplateId } from "./ProjectWizard";
 import ProjectSetupModal from "./ProjectSetupModal";
 import AiPanel from "./AiPanel";
 import SettingsModal from "./SettingsModal";
@@ -65,6 +65,12 @@ export default function App() {
   const [bottom, setBottom] = useState<"run" | "results" | "search" | "terminal" | "stats" | "problems">("run");
   const [side, setSide] = useState<"kw" | "ai">("kw");
   const [showWizard, setShowWizard] = useState(false);
+  const [wizardPreset, setWizardPreset] = useState<TemplateId | null>(null);
+
+  function openWizard(preset?: TemplateId) {
+    setWizardPreset(preset ?? null);
+    setShowWizard(true);
+  }
   const [showSettings, setShowSettings] = useState(false);
   const [showEnv, setShowEnv] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
@@ -516,7 +522,7 @@ export default function App() {
 
   const paletteCommands: PaletteCommand[] = useMemo(() => [
     { id: "open", title: t("cmd.open"), hint: "folder", run: () => browseOpen() },
-    { id: "new-proj", title: t("cmd.new"), run: () => setShowWizard(true) },
+    { id: "new-proj", title: t("cmd.new"), run: () => openWizard() },
     { id: "close", title: t("cmd.close"), run: () => closeProject() },
     { id: "save", title: t("cmd.save"), hint: "⌘S", run: () => save() },
     { id: "palette-new-file", title: t("cmd.newFile"), run: async () => {
@@ -697,7 +703,7 @@ export default function App() {
         <div className="brand">Easy<span>RF</span></div>
         <span style={{ flex: "1 0 auto" }} />
         <button onClick={browseOpen} title={t("tip.openFolder")}>{t("topbar.open")}</button>
-        <button onClick={() => setShowWizard(true)} title={t("tip.newProject")}>{t("topbar.new")}</button>
+        <button onClick={() => openWizard()} title={t("tip.newProject")}>{t("topbar.new")}</button>
         {root && (
           <>
             <span className="topbar-sep" />
@@ -724,7 +730,7 @@ export default function App() {
             recents={recents}
             onOpen={openRoot}
             onBrowse={browseOpen}
-            onNew={() => setShowWizard(true)}
+            onNew={(tpl) => openWizard(tpl)}
             onRemove={(p) => setRecents(removeRecent(p))}
             onClear={() => setRecents(clearRecents())}
           />
@@ -941,12 +947,14 @@ export default function App() {
               />
             ) : (
               <div className="empty-editor">
-                <img className="brand-icon big" src="/app-icon.png" alt="EasyRF" />
-                <div className="empty-title">{t("empty.title")}</div>
-                <div className="muted">{t("empty.hint")}</div>
-                <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
-                  <button onClick={() => setBottom("search")}>{t("empty.search")}</button>
-                  <button onClick={() => setShowPalette(true)}>{t("empty.palette")}</button>
+                <div className="empty-card">
+                  <img className="brand-icon big" src="/app-icon.png" alt="EasyRF" />
+                  <div className="empty-title">{t("empty.title")}</div>
+                  <div className="muted">{t("empty.hint")}</div>
+                  <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
+                    <button onClick={() => setBottom("search")}>{t("empty.search")}</button>
+                    <button onClick={() => setShowPalette(true)}>{t("empty.palette")}</button>
+                  </div>
                 </div>
               </div>
             )}
@@ -1071,7 +1079,7 @@ export default function App() {
           onSaved={(f) => { refreshTree(); openFile(f); setShowTestBuilder(false); }}
           onConfigSaved={setProjectConfig} />
       )}
-      {showWizard && <ProjectWizard onClose={() => setShowWizard(false)} onCreated={openRoot} />}
+      {showWizard && <ProjectWizard onClose={() => setShowWizard(false)} onCreated={openRoot} initialTemplate={wizardPreset ?? "browser"} />}
       {showEnv && projectConfig && (
         <ProjectSetupModal root={root} config={projectConfig}
           onSaved={setProjectConfig} onClose={() => setShowEnv(false)}

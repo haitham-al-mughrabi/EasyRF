@@ -1,0 +1,12 @@
+[robot]
+# Python paths for Robot Framework to discover custom libraries and resources
+pythonpath = [
+    ".",
+    "Libraries",
+    "Resources",
+]
+
+# Output configuration
+loglevel = "TRACE"
+logtitle = "Data-Driven Regression Tests"
+outputdir = "Results"

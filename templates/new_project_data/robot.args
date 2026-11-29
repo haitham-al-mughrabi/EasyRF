@@ -1,0 +1,4 @@
+--loglevel
+TRACE
+--logtitle
+Data-Driven Regression Tests

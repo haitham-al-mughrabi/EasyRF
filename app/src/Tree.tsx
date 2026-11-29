@@ -338,7 +338,7 @@ export default function Tree({
               {t("tree.testHere")}
             </button>
           )}
-          <button style={{ width: "100%", textAlign: "start", color: "var(--red)" }} onClick={() => doDelete(menu.path).catch((e) => alert(String(e)))}>
+          <button className="danger" style={{ width: "100%", textAlign: "start", color: "var(--red)" }} onClick={() => doDelete(menu.path).catch((e) => alert(String(e)))}>
             {t("tree.delete")}
           </button>
         </div>

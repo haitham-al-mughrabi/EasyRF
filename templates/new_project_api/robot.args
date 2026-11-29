@@ -1,0 +1,13 @@
+--listener
+./Resources/Setup/Listeners/KeywordListener.py
+--listener
+./Resources/Setup/Listeners/LocatorFailureListener.py
+--loglevel
+TRACE
+--variable
+DEVELOPMENT_ENVIRONMENT:uat
+--variable
+EXECUTION_ENV:local
+--splitlog
+--logtitle
+API Regression Tests

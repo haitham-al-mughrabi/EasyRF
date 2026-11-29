@@ -1,23 +1,16 @@
 import type { RecentProject } from "./settings";
 import { useT } from "./i18n";
-
-const STRUCTURE = [
-  { dir: "POM/Keywords", kids: ["UI/Generic · UI/Pages · UI/Modules", "API/Calls · API/Actions", "DB/Commands · DB/Actions"] },
-  { dir: "POM/Locators", kids: ["Shared · Training_Provider · …"] },
-  { dir: "Libraries", kids: ["Keywords · Utilities · Variables · Scripts"] },
-  { dir: "Resources", kids: ["Variables/* · Configurations · DataSources · Setup"] },
-  { dir: "Tests · Results · robot.toml · easyrf.toml", kids: [] },
-];
+import { TEMPLATE_ORDER, TEMPLATE_ICONS, TEMPLATE_TITLE_KEYS, TEMPLATE_DESC_KEYS, type TemplateId } from "./ProjectWizard";
 
 export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, onClear }: {
   recents: RecentProject[];
   onOpen: (path: string) => void;
   onBrowse: () => void;
-  onNew: () => void;
+  onNew: (template?: TemplateId) => void;
   onRemove: (path: string) => void;
   onClear: () => void;
 }) {
-  const { t, lang } = useT();
+  const { t } = useT();
   return (
     <div className="welcome">
       <div className="welcome-bg" aria-hidden="true" />
@@ -34,7 +27,7 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
             <code className="term" dir="ltr">Calls → Actions</code>
           </div>
           <div className="welcome-cta">
-            <button className="primary big-btn" onClick={onNew}>{t("welcome.new")}</button>
+            <button className="primary big-btn" onClick={() => onNew()}>{t("welcome.new")}</button>
             <button className="big-btn" onClick={onBrowse}>{t("welcome.open")}</button>
           </div>
           <div className="welcome-chips">
@@ -77,16 +70,18 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
           </div>
 
           <div className="welcome-card">
-            <strong>{t("welcome.structure")}</strong>
-            <div className="muted" style={{ margin: "2px 0 6px" }}>{t("welcome.structure.sub")}</div>
-            <div className="struct-tree">
-              {STRUCTURE.map((s) => (
-                <div key={s.dir}>
-                  <div className="tnode">📁 {s.dir}</div>
-                  {s.kids.map((k) => (
-                    <div key={k} className="tnode" style={{ paddingInlineStart: 26 }}>{lang === "ar" ? "┘" : "└"} {k}</div>
-                  ))}
-                </div>
+            <strong>{t("welcome.templates")}</strong>
+            <div className="muted" style={{ margin: "2px 0 8px" }}>{t("welcome.templatesSub")}</div>
+            <div className="tpl-pick-grid">
+              {TEMPLATE_ORDER.map((id) => (
+                <button key={id} className="tpl-pick-card" onClick={() => onNew(id)} title={t(TEMPLATE_DESC_KEYS[id])}>
+                  <span className="tpl-pick-ic" aria-hidden="true">{TEMPLATE_ICONS[id]}</span>
+                  <span className="tpl-pick-tx">
+                    <b>{t(TEMPLATE_TITLE_KEYS[id])}</b>
+                    <span className="muted">{t(TEMPLATE_DESC_KEYS[id])}</span>
+                  </span>
+                  <span className="tpl-pick-go" aria-hidden="true">→</span>
+                </button>
               ))}
             </div>
           </div>

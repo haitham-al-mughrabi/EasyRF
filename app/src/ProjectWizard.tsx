@@ -1,27 +1,114 @@
 import { useEffect, useMemo, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type AiProvider } from "./api";
-import { useT } from "./i18n";
+import { useT, type TKey } from "./i18n";
 
-type TemplateId = "minimal" | "browser" | "selenium";
+export type TemplateId = "minimal" | "browser" | "selenium" | "api" | "simple" | "data";
+
+// Shared catalogue: the wizard picker and the welcome page render from this.
+export const TEMPLATE_ORDER: TemplateId[] = ["browser", "selenium", "api", "simple", "data", "minimal"];
+export const TEMPLATE_ICONS: Record<TemplateId, string> = {
+  browser: "🌐",
+  selenium: "🧪",
+  api: "🔌",
+  simple: "🗒️",
+  data: "📊",
+  minimal: "🌱",
+};
+export const TEMPLATE_TITLE_KEYS: Record<TemplateId, TKey> = {
+  browser: "wizard.browserTitle",
+  selenium: "wizard.selenTitle",
+  api: "wizard.apiTitle",
+  simple: "wizard.simpleTitle",
+  data: "wizard.dataTitle",
+  minimal: "wizard.minimalTitle",
+};
+export const TEMPLATE_DESC_KEYS: Record<TemplateId, TKey> = {
+  browser: "wizard.browserDesc2",
+  selenium: "wizard.selenDesc2",
+  api: "wizard.apiDesc",
+  simple: "wizard.simpleDesc",
+  data: "wizard.dataDesc",
+  minimal: "wizard.minimalDesc",
+};
+export const TEMPLATE_TAG_KEYS: Record<TemplateId, TKey[]> = {
+  browser: ["wizard.recommended", "wizard.tagPlaywright", "wizard.tagExamples"],
+  selenium: ["wizard.tagGrid", "wizard.tagExamples"],
+  api: ["wizard.tagRequests", "wizard.tagNoBrowser", "wizard.tagExamples"],
+  simple: ["wizard.tagFlat", "wizard.tagNoPom"],
+  data: ["wizard.tagTestTemplate", "wizard.tagNoPom"],
+  minimal: ["wizard.tagBrowserBased", "wizard.tagNoSamples"],
+};
+
+const MAIN_LIBS: Record<TemplateId, string> = {
+  browser: "browser",
+  selenium: "selenium",
+  api: "requests",
+  simple: "stdlib",
+  data: "stdlib",
+  minimal: "browser",
+};
+
+type TreeRow = { path: string; meta?: string; files?: boolean };
 
 // Structured template outline (rendered as a real tree, always LTR so paths
 // never get jumbled inside RTL layouts).
-const TEMPLATE_TREE: { path: string; meta?: string; files?: boolean }[] = [
-  { path: "POM/Locators/Shared/", meta: "+ DynamicLocators" },
-  { path: "POM/Keywords/UI/", meta: "Generic · Pages · Modules" },
-  { path: "POM/Keywords/API/", meta: "Calls · Actions" },
-  { path: "POM/Keywords/DB/" },
-  { path: "Libraries/ · Utilities/" },
-  { path: "Resources/", meta: "Variables · Configurations · DataSources · Setup · Downloads · Uploads" },
-  { path: "Tests/", meta: "Smoke.robot" },
-  { path: "robot.toml · robot.args · easyrf.toml", files: true },
-];
+const TEMPLATE_TREES: Record<TemplateId, TreeRow[]> = {
+  browser: [
+    { path: "POM/Locators/Shared/", meta: "+ DynamicLocators" },
+    { path: "POM/Keywords/UI/", meta: "Generic · Pages · Modules" },
+    { path: "POM/Keywords/API/", meta: "Calls · Actions" },
+    { path: "POM/Keywords/DB/" },
+    { path: "Libraries/ · Utilities/" },
+    { path: "Resources/", meta: "Variables · Configurations · DataSources · Setup · Downloads · Uploads" },
+    { path: "Tests/", meta: "Smoke.robot" },
+    { path: "robot.toml · robot.args · easyrf.toml", files: true },
+  ],
+  selenium: [
+    { path: "POM/Locators/Shared/", meta: "+ DynamicLocators" },
+    { path: "POM/Keywords/UI/", meta: "Generic · Pages · Modules" },
+    { path: "POM/Keywords/API/", meta: "Calls · Actions" },
+    { path: "POM/Keywords/DB/" },
+    { path: "Libraries/ · Utilities/" },
+    { path: "Resources/", meta: "Variables · Configurations · DataSources · Setup · Downloads · Uploads" },
+    { path: "Tests/", meta: "Smoke.robot" },
+    { path: "robot.toml · robot.args · easyrf.toml", files: true },
+  ],
+  minimal: [
+    { path: "POM/Keywords/UI/", meta: "Generic (+ empty Pages/Modules shells)" },
+    { path: "POM/Keywords/DB/" },
+    { path: "POM/Locators/Shared/", meta: "DynamicLocators" },
+    { path: "Libraries/ · Utilities/" },
+    { path: "Resources/", meta: "Variables · Configurations · DataSources · Setup · Downloads · Uploads" },
+    { path: "Tests/", meta: "Smoke.robot (starter)" },
+    { path: "robot.toml · robot.args · easyrf.toml", files: true },
+  ],
+  api: [
+    { path: "POM/Keywords/API/", meta: "Calls · Actions" },
+    { path: "POM/Keywords/DB/" },
+    { path: "Libraries/Keywords/", meta: "requests stack (8 files)" },
+    { path: "Resources/", meta: "Variables · Configurations" },
+    { path: "Tests/", meta: "ApiSmoke.robot" },
+    { path: "robot.toml · robot.args · easyrf.toml", files: true },
+  ],
+  simple: [
+    { path: "Tests/", meta: "Smoke.robot" },
+    { path: "Resources/", meta: "keywords · variables" },
+    { path: "Libraries/", meta: "helpers.py" },
+    { path: "robot.toml · robot.args · easyrf.toml", files: true },
+  ],
+  data: [
+    { path: "Tests/", meta: "LoginCases.robot (test template)" },
+    { path: "Resources/", meta: "keywords" },
+    { path: "Libraries/", meta: "validators.py" },
+    { path: "robot.toml · robot.args · easyrf.toml", files: true },
+  ],
+};
 
-function TemplateTree() {
+function TemplateTree({ template }: { template: TemplateId }) {
   return (
     <div className="tpl-tree" dir="ltr">
-      {TEMPLATE_TREE.map((n) => (
+      {TEMPLATE_TREES[template].map((n) => (
         <div key={n.path} className="tpl-row">
           <span className="tpl-ico" aria-hidden="true">{n.files ? "📄" : "📁"}</span>
           <span className="tpl-path">{n.path}</span>
@@ -31,30 +118,6 @@ function TemplateTree() {
     </div>
   );
 }
-
-const TEMPLATES: { id: TemplateId; title: string; icon: string; blurb: string; tags: string[] }[] = [
-  {
-    id: "minimal",
-    title: "Minimal",
-    icon: "🌱",
-    blurb: "Bare structure + Browser keywords + one passing smoke test. Clean slate.",
-    tags: ["Browser-based", "No samples"],
-  },
-  {
-    id: "browser",
-    title: "Browser",
-    icon: "🌐",
-    blurb: "Full Musaned-style stack on Playwright. Login + API + smoke examples included.",
-    tags: ["recommended", "Playwright", "Examples"],
-  },
-  {
-    id: "selenium",
-    title: "Selenium",
-    icon: "🧪",
-    blurb: "Full stack on SeleniumLibrary + webdriver-manager. Same structure as Browser.",
-    tags: ["Grid-compatible", "Examples"],
-  },
-];
 
 const EXCLUDE_GROUPS: { id: string; label: string; desc: string; prefixes: string[] }[] = [
   {
@@ -97,6 +160,18 @@ const PRESETS: Record<string, Record<string, string>> = {
     full: "robotframework robotframework-browser robotframework-requests tabulate python-dateutil",
     minimal: "robotframework robotframework-browser tabulate python-dateutil",
   },
+  api: {
+    full: "robotframework robotframework-requests robotframework-databaselibrary tabulate python-dateutil",
+    minimal: "robotframework robotframework-requests tabulate python-dateutil",
+  },
+  simple: {
+    full: "robotframework robotframework-requests tabulate python-dateutil",
+    minimal: "robotframework",
+  },
+  data: {
+    full: "robotframework tabulate python-dateutil",
+    minimal: "robotframework",
+  },
 };
 
 function slugify(name: string) {
@@ -105,19 +180,25 @@ function slugify(name: string) {
 
 function readmeFor(name: string, description: string, author: string, template: TemplateId) {
   const desc = description.trim() || "Robot Framework automation project scaffolded with EasyRF.";
+  const pomLayout = `- \`POM/Keywords/UI/{Generic,Pages,Modules}\` — single-action page keywords composed into modules
+- \`POM/Keywords/API/{Calls,Actions}\` — single API calls composed into actions
+- \`POM/Keywords/DB\` — database commands and composed actions
+- \`Libraries/\` — reusable Python keywords and utilities
+- \`Resources/\` — variables, endpoints, configurations, data sources
+- \`Tests/\` — \`.robot\` suites (start here)
+- \`Results/\` — generated reports (git-ignored)`;
+  const flatLayout = `- \`Tests/\` — \`.robot\` suites (start here)
+- \`Resources/\` — shared keywords and variables, imported directly by suites
+- \`Libraries/\` — reusable Python keywords
+- \`Results/\` — generated reports (git-ignored)`;
+  const layout = template === "simple" || template === "data" ? flatLayout : pomLayout;
   return `# ${name.trim() || "my-automation"}
 
 ${desc}
 
 ## Layout
 
-- \`POM/Keywords/UI/{Generic,Pages,Modules}\` — single-action page keywords composed into modules
-- \`POM/Keywords/API/{Calls,Actions}\` — single API calls composed into actions
-- \`POM/Keywords/DB\` — database commands and composed actions
-- \`Libraries/\` — reusable Python keywords and utilities
-- \`Resources/\` — variables, endpoints, configurations, data sources
-- \`Tests/\` — \`.robot\` suites (start here)
-- \`Results/\` — generated reports (git-ignored)
+${layout}
 
 ## Run
 
@@ -145,7 +226,7 @@ export function AiProviderSelect({ value, onChange }: { value: AiProvider; onCha
   }
 }
 
-export default function ProjectWizard({ onClose, onCreated }: { onClose: () => void; onCreated: (p: string) => void }) {
+export default function ProjectWizard({ onClose, onCreated, initialTemplate }: { onClose: () => void; onCreated: (p: string) => void; initialTemplate?: TemplateId }) {
   const [name, setName] = useState("my-automation");
   const [description, setDescription] = useState("");
   const [author, setAuthor] = useState("");
@@ -154,7 +235,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
   const [phase, setPhase] = useState("");
   const [error, setError] = useState("");
   const [scaffoldDone, setScaffoldDone] = useState(false);
-  const [template, setTemplate] = useState<TemplateId>("browser");
+  const [template, setTemplate] = useState<TemplateId>(initialTemplate ?? "browser");
   const [excludedGroups, setExcludedGroups] = useState<string[]>([]);
   const [pythons, setPythons] = useState<{ path: string; version: string; source: string }[]>([]);
   const [pythonSel, setPythonSel] = useState("");
@@ -176,7 +257,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
   const [maxStep, setMaxStep] = useState(0);
   const { t } = useT();
 
-  const mainLib = template === "selenium" ? "selenium" : "browser";
+  const mainLib = MAIN_LIBS[template];
   const isFull = template !== "minimal";
 
   useEffect(() => {
@@ -232,6 +313,19 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
     return parts.length ? parts.join(" · ") : "—";
   }, [mainLib, initBrowser, gitInit, gitBranch]);
 
+  const cardMeta: Record<TemplateId, { icon: string; title: string; desc: string; tags: string[] }> = Object.fromEntries(
+    TEMPLATE_ORDER.map((id) => [
+      id,
+      {
+        icon: TEMPLATE_ICONS[id],
+        title: t(TEMPLATE_TITLE_KEYS[id]),
+        desc: t(TEMPLATE_DESC_KEYS[id]),
+        tags: TEMPLATE_TAG_KEYS[id].map((k) => t(k)),
+      },
+    ])
+  ) as Record<TemplateId, { icon: string; title: string; desc: string; tags: string[] }>;
+  const cardOrder: TemplateId[] = TEMPLATE_ORDER;
+
   function readmeText() {
     return readmeFor(name, description, author || gitAuthor, template);
   }
@@ -274,7 +368,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
       const excludes = isFull ? [...new Set(excludedPrefixes)] : [];
       log(`scaffold [${template}] → ${dest}`);
       if (excludes.length) log(t("wizard.logExcluding", { l: excludes.join(", ") }));
-      await api.scaffoldNewProject(dest, template === "minimal" ? "minimal" : template === "selenium" ? "selenium" : undefined, excludes);
+      await api.scaffoldNewProject(dest, template === "browser" ? undefined : template, excludes);
       setScaffoldDone(true);
 
       try {
@@ -426,23 +520,26 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
               {step === 1 && (
                 <div className="form-section"><h4>{t("wizard.template")}</h4>
                   <div className="lib-cards">
-                    {(["minimal", "browser", "selenium"] as TemplateId[]).map((id) => (
-                      <button key={id} className={`lib-card${template === id ? " active" : ""}`} onClick={() => setTemplate(id)}>
-                        <b>{id === "minimal" ? "🌱" : id === "browser" ? "🌐" : "🧪"} {id === "minimal" ? t("wizard.minimalTitle") : id === "browser" ? t("wizard.browserTitle") : t("wizard.selenTitle")}</b>
-                        <div className="muted">{id === "minimal" ? t("wizard.minimalDesc") : id === "browser" ? t("wizard.browserDesc2") : t("wizard.selenDesc2")}</div>
-                        <div className="lib-tags">{(id === "minimal" ? [t("wizard.tagBrowserBased"), t("wizard.tagNoSamples")] : id === "browser" ? [t("wizard.recommended"), "Playwright", t("wizard.tagExamples")] : [t("wizard.tagGrid"), t("wizard.tagExamples")]).map((g) => <span key={g} className="pill">{g}</span>)}</div>
-                      </button>
-                    ))}
+                    {cardOrder.map((id) => {
+                      const meta = cardMeta[id];
+                      return (
+                        <button key={id} className={`lib-card${template === id ? " active" : ""}`} onClick={() => setTemplate(id)}>
+                          <b>{meta.icon} {meta.title}</b>
+                          <div className="muted">{meta.desc}</div>
+                          <div className="lib-tags">{meta.tags.map((g) => <span key={g} className="pill">{g}</span>)}</div>
+                        </button>
+                      );
+                    })}
                   </div>
                   {isFull && (
                     <>
                       <div className="opt-head"><b>{t("wizard.excludeTitle")}</b> <span className="muted">{t("wizard.excludeNote")}</span></div>
                       <div className="opt-cards">
                       {[
-                        { id: "ui", label: t("wizard.sampleUI"), desc: t("wizard.sampleUIDesc") },
-                        { id: "api", label: t("wizard.sampleAPI"), desc: t("wizard.sampleAPIDesc") },
-                        { id: "tests", label: t("wizard.sampleTests"), desc: t("wizard.sampleTestsDesc") },
-                      ].map((g) => {
+                        { id: "ui", label: t("wizard.sampleUI"), desc: t("wizard.sampleUIDesc"), templates: ["browser", "selenium"] as TemplateId[] },
+                        { id: "api", label: t("wizard.sampleAPI"), desc: t("wizard.sampleAPIDesc"), templates: ["browser", "selenium", "api"] as TemplateId[] },
+                        { id: "tests", label: t("wizard.sampleTests"), desc: template === "data" ? t("wizard.sampleTestsDataDesc") : template === "simple" ? t("wizard.sampleTestsSimpleDesc") : t("wizard.sampleTestsDesc"), templates: ["browser", "selenium", "api", "simple", "data"] as TemplateId[] },
+                      ].filter((g) => g.templates.includes(template)).map((g) => {
                         const excluded = EXCLUDE_GROUPS.filter((x) => x.id === g.id).every((x) => x.prefixes.every((p) => excludedGroups.includes(p)));
                         return (
                           <label key={g.id} className={`opt-card${excluded ? " off" : ""}`}>
@@ -464,7 +561,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
                   {!isFull && <div className="muted">{t("wizard.minimalOnly")}</div>}
                   <details className="tpl-details">
                     <summary>{t("wizard.templateContents")}</summary>
-                    <TemplateTree />
+                    <TemplateTree template={template} />
                   </details>
                 </div>
               )}
@@ -515,7 +612,7 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
                     <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
                       <input type="checkbox" checked={installDeps} onChange={(e) => setInstallDeps(e.target.checked)} /> {t("wizard.pip")}
                     </label>
-                    <select value={preset} onChange={(e) => { const v = e.target.value as typeof preset; setPreset(v); if (v !== "custom") setPkgs(PRESETS[mainLib][v]); }} title={t("tip.wizardPkgs")}>
+                    <select value={preset} onChange={(e) => { const v = e.target.value as typeof preset; setPreset(v); if (v !== "custom") setPkgs(PRESETS[template][v]); }} title={t("tip.wizardPkgs")}>
                       <option value="full">{t("wizard.full")}</option>
                       <option value="minimal">{t("wizard.minimal")}</option>
                       <option value="custom">{t("wizard.custom")}</option>
@@ -588,17 +685,13 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
 
           <div className="wizard-side">
             <div className="summary-card">
-              <div><span className="k">{t("wizard.s2")}</span><br /><span className="v">{template === "browser" ? "🌐 Browser" : template === "selenium" ? "🧪 Selenium" : "🌱 Minimal"}</span></div>
+              <div><span className="k">{t("wizard.s2")}</span><br /><span className="v">{cardMeta[template].icon} {cardMeta[template].title}</span></div>
               {excludedPrefixes.length > 0 && <div><span className="k">{t("wizard.sumExcluded")}</span><br /><span className="v">{excludedPrefixes.length} {t("wizard.sumPaths")}</span></div>}
               <div><span className="k">{t("wizard.s3")}</span><br /><span className="v">{envMode === "venv" ? `${venvName.trim() || ".venv"} (project)` : "system"}{pythonSel ? ` · ${pythonSel.split("/").slice(-1)}` : ""}</span></div>
               <div><span className="k">{t("wizard.sumPackages")}</span><br /><span className="v">{installDeps ? pkgs.split(/\s+/).filter(Boolean).length : 0} {t("wizard.sumToInstall")}</span></div>
               <div><span className="k">{t("wizard.sumExtras")}</span><br /><span className="v">{extrasLabel}</span></div>
               <div><span className="k">{t("wizard.sumDest")}</span><br /><span className="v">{dest || "—"}</span></div>
             </div>
-            <details className="tpl-details">
-              <summary>{t("wizard.templateContents")}</summary>
-              <TemplateTree />
-            </details>
           </div>
         </div>
 

@@ -1,0 +1,17 @@
+# EasyRF project configuration (managed by the app's Env panel; safe to edit).
+[python]
+# Blank = auto-detect (project .venv first, then PATH).
+path = ""
+
+[run]
+log_level = "INFO"
+output_dir = "Results/Reports"
+env = "local"
+variable_set = "local"
+main_library = "stdlib"
+
+[[variable_sets]]
+name = "local"
+vars = [
+  "ENVIRONMENT:local",
+]

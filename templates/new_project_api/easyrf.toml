@@ -1,0 +1,18 @@
+# EasyRF project configuration (managed by the app's Env panel; safe to edit).
+[python]
+# Blank = auto-detect (project .venv first, then PATH).
+path = ""
+
+[run]
+log_level = "INFO"
+output_dir = "Results/Reports"
+env = "uat"
+variable_set = "local"
+main_library = "requests"
+
+[[variable_sets]]
+name = "local"
+vars = [
+  "DEVELOPMENT_ENVIRONMENT:uat",
+  "EXECUTION_ENV:local",
+]

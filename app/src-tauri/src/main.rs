@@ -390,6 +390,9 @@ fn scaffold_new_project(dest: String, template: Option<String>, exclude: Vec<Str
     let folder = match kind {
         "minimal" => "new_project_minimal",
         "selenium" => "new_project_selenium",
+        "api" => "new_project_api",
+        "simple" => "new_project_simple",
+        "data" => "new_project_data",
         _ => "new_project",
     };
     let exe_template = std::env::current_exe()
@@ -417,15 +420,21 @@ fn scaffold_new_project(dest: String, template: Option<String>, exclude: Vec<Str
         .map_err(|e| e.to_string())?;
     // If sample flows were excluded but the sample suite kept, swap it for a
     // self-contained smoke test so the project still runs out of the box.
-    let smoke = PathBuf::from(&dest).join("Tests").join("Smoke.robot");
+    // (The API template names its suite ApiSmoke.robot.)
+    let smoke = ["Tests/Smoke.robot", "Tests/ApiSmoke.robot"]
+        .iter()
+        .map(|s| PathBuf::from(&dest).join(s))
+        .find(|p| p.exists());
     let dropped_samples = skip.iter().any(|x| {
         x == "POM/Keywords/UI/Pages"
             || x == "POM/Keywords/UI/Modules/Login.resource"
             || x == "POM/Keywords/API/Calls"
             || x == "POM/Keywords/API/Actions"
     });
-    if dropped_samples && !skip.iter().any(|x| x == "Tests") && smoke.exists() {
-        std::fs::write(&smoke, MINIMAL_SMOKE).map_err(|e| e.to_string())?;
+    if dropped_samples && !skip.iter().any(|x| x == "Tests") {
+        if let Some(smoke) = smoke {
+            std::fs::write(&smoke, MINIMAL_SMOKE).map_err(|e| e.to_string())?;
+        }
     }
     Ok(())
 }
@@ -3255,6 +3264,77 @@ mod tests {
                 .exists());
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    #[test]
+    fn scaffold_flat_templates_are_valid_and_clean() {
+        // (template, smoke suite, expected passing marker)
+        for (tpl, suite) in [
+            ("simple", "Tests/Smoke.robot"),
+            ("data", "Tests/LoginCases.robot"),
+        ] {
+            let dir = std::env::temp_dir().join(format!("easyrf-scaffold-{tpl}-test-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            scaffold_new_project(dir.to_string_lossy().to_string(), Some(tpl.to_string()), vec![]).unwrap();
+            // Flat: no POM at all.
+            assert!(!dir.join("POM").exists(), "{tpl} must not contain POM");
+            assert!(dir.join(suite).exists(), "{tpl} missing {suite}");
+            // No sample excludes apply; suite untouched (not healed).
+            let body = std::fs::read_to_string(dir.join(suite)).unwrap();
+            assert!(!body.contains("Template Is Alive"), "{tpl} suite was rewritten: {body}");
+            // Declared as stdlib-based.
+            let (cfg, _) = read_easyrf(&dir);
+            assert_eq!(cfg.run.main_library, "stdlib");
+            // Zero diagnostics out of the box.
+            let diags = validate_project(dir.to_string_lossy().to_string()).unwrap();
+            assert!(diags.is_empty(), "{tpl} has diagnostics: {diags:?}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn scaffold_api_variant_is_self_contained() {
+        let dir = std::env::temp_dir().join(format!("easyrf-scaffold-api-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        scaffold_new_project(dir.to_string_lossy().to_string(), Some("api".to_string()), vec![]).unwrap();
+        // No UI layer at all; API stack present.
+        assert!(!dir.join("POM").join("Keywords").join("UI").exists());
+        assert!(!dir.join("POM").join("Locators").exists());
+        assert!(dir.join("POM").join("Keywords").join("API").join("Calls").join("Shared").join("Health.resource").exists());
+        assert!(dir.join("POM").join("Keywords").join("API").join("Actions").join("Health.resource").exists());
+        assert!(dir.join("POM").join("Keywords").join("DB").join("__init__.robot").exists());
+        // Lean library closure: 8 files, no browser libs.
+        let libs: Vec<_> = std::fs::read_dir(dir.join("Libraries").join("Keywords")).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(libs.len(), 8, "got: {libs:?}");
+        assert!(!dir.join("Libraries").join("Keywords").join("BrowserScripting.py").exists());
+        // Config + deps are API-flavored.
+        let (cfg, _) = read_easyrf(&dir);
+        assert_eq!(cfg.run.main_library, "requests");
+        let req = std::fs::read_to_string(dir.join("requirements.txt")).unwrap();
+        assert!(req.contains("robotframework-requests"));
+        assert!(!req.contains("robotframework-browser") && !req.contains("seleniumlibrary"));
+        // Smoke suite exercises the API stack.
+        let smoke = std::fs::read_to_string(dir.join("Tests").join("ApiSmoke.robot")).unwrap();
+        assert!(smoke.contains("Health Check Service Is Up By API"), "got:\n{smoke}");
+        assert!(!dir.join("Resources").join("Setup").join("BrowserSetup").exists());
+        assert!(dir.join("run_tests_local.sh").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scaffold_api_excludes_heal_smoke() {
+        let dir = std::env::temp_dir().join(format!("easyrf-exclude-api-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        scaffold_new_project(
+            dir.to_string_lossy().to_string(),
+            Some("api".to_string()),
+            vec!["POM/Keywords/API/Calls".into(), "POM/Keywords/API/Actions".into()],
+        )
+        .unwrap();
+        assert!(!dir.join("POM").join("Keywords").join("API").join("Calls").join("Shared").join("Health.resource").exists());
+        let smoke = std::fs::read_to_string(dir.join("Tests").join("ApiSmoke.robot")).unwrap();
+        assert!(smoke.contains("Template Is Alive"), "got:\n{smoke}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

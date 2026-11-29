@@ -182,7 +182,7 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
               <>
                 <div style={{ fontSize: 12 }}>
                   <div><b>robot.toml:</b> {config.robot_toml_path ?? t("env.notFound")}</div>
-                  <div><b>{t("env.mainLib")}:</b> {config.easyrf.run.main_library === "selenium" ? "🧪 Selenium" : "🌐 Browser"} <span className="muted">({t("env.setAtCreation")})</span></div>
+                  <div><b>{t("env.mainLib")}:</b> {config.easyrf.run.main_library === "selenium" ? "🧪 Selenium" : config.easyrf.run.main_library === "requests" ? "🔌 API" : config.easyrf.run.main_library === "stdlib" ? "📦 Stdlib" : "🌐 Browser"} <span className="muted">({t("env.setAtCreation")})</span></div>
                   {config.robot_toml && (
                     <div style={{ color: "var(--muted)", margin: "4px 0" }}>
                       pythonpath: {config.robot_toml.pythonpath.join(", ") || "—"}<br />
