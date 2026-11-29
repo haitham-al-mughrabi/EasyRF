@@ -34,11 +34,14 @@ import ProjectSetupModal from "./ProjectSetupModal";
 import AiPanel from "./AiPanel";
 import SettingsModal from "./SettingsModal";
 import EditorPane from "./EditorPane";
-import { isRobotFile } from "./robotLanguage";
+import ReportViewer from "./ReportViewer";
+import { isRobotFile, matchSectionHeader } from "./robotLanguage";
 import {
   API_KEYWORDS,
+  AUTO_VAR_DOCS,
   BROWSER_KEYWORDS,
   BUILTIN_KEYWORDS,
+  CONTROL_DOCS,
   LIBRARY_NAMES,
   ROBOT_BDD,
   ROBOT_CONTROL,
@@ -46,16 +49,19 @@ import {
   ROBOT_SETTINGS,
   ROBOT_SNIPPETS,
   ROBOT_TAGS,
+  SETTING_DOCS,
   fuzzyScore,
   getRobotCell,
   getRobotSection,
+  isSectionHeader,
   keywordInsertText,
 } from "./robotLanguage";
 import { findMisspellings, loadCustomDict, suggestionsFor } from "./spellcheck";
-import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, relativeImportPath, syncRfMarkers, computeRfDiagnostics, formatElapsed } from "./robotEditorFeatures";
+import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, relativeImportPath, syncRfMarkers, computeRfDiagnostics, formatElapsed, getTestAtLine, getKeywordAtLine, collectBufferVariables, findUnclosedOpener, collectLibraryAliases, aliasKeywordLabels, countSectionBlocks, collectFileTags, isRfDefinitionLine } from "./robotEditorFeatures";
 import NewFileDialog, { ConfirmDialog, type NewFileKind } from "./FileDialogs";
 import { I18nProvider, dirFor, makeT } from "./i18n";
 import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
+import { normalizeAppThemeId, themeModeOf, resolveMonacoThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, APP_THEMES, normalizeAccent, accentOverrideVars } from "./themes";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
 import { loadSession, saveSession, clearSession, type SessionState } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
@@ -64,15 +70,36 @@ import { open as openPath } from "@tauri-apps/plugin-shell";
 export default function App() {
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
   const lang = settings.locale.lang;
-  const theme = settings.appearance.theme;
+  const appThemeId = normalizeAppThemeId((settings as any).appearance?.theme);
+  const themeMode = themeModeOf(appThemeId);
+  const editorMonacoId = resolveMonacoThemeId(appThemeId, (settings as any).appearance?.editorTheme);
+  const accentId = normalizeAccent((settings as any).appearance?.accent);
+  // Legacy name kept for minimal downstream churn: "theme" is now the app theme id.
+  const theme = appThemeId;
   const t = makeT(lang);
   const dir = dirFor(lang);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.theme = appThemeId;
+    document.documentElement.dataset.mode = themeMode;
+    // Custom accent override ("auto" = theme default).
+    try {
+      const root = document.documentElement;
+      if (accentId !== "auto") {
+        const vars = accentOverrideVars(accentId);
+        for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+      } else {
+        root.style.removeProperty("--accent");
+        root.style.removeProperty("--accent-deep");
+        root.style.removeProperty("--accent-soft");
+      }
+    } catch { /* ignore */ }
+    if (monacoRef.current) {
+      try { monacoRef.current.editor.setTheme(editorMonacoId); } catch { /* ignore */ }
+    }
     document.documentElement.dir = dir;
     document.documentElement.lang = lang;
-  }, [theme, dir, lang]);
+  }, [appThemeId, themeMode, editorMonacoId, accentId, dir, lang]);
 
   function updateSettings(s: Settings) {
     setSettingsState(s);
@@ -82,7 +109,8 @@ export default function App() {
     else setGitBadges(null);
   }
   function toggleTheme() {
-    updateSettings({ ...settings, appearance: { theme: theme === "dark" ? "light" : "dark" } });
+    const next = themeMode === "dark" ? DEFAULT_LIGHT_THEME : DEFAULT_DARK_THEME;
+    updateSettings({ ...settings, appearance: { ...settings.appearance, theme: next } });
   }
   function setLang(l: "en" | "ar") {
     updateSettings({ ...settings, locale: { ...settings.locale, lang: l } });
@@ -104,6 +132,20 @@ export default function App() {
   const [splitSlot, setSplitSlot] = useState<EditorSlot>({ file: "", content: "", saved: "" });
   const [splitDirection, setSplitDirection] = useState<null | "vertical" | "horizontal">(null);
   const [focusedPane, setFocusedPane] = useState<"main" | "split">("main");
+  // ---- Rendered HTML preview (Robot log.html / report.html) in the main
+  // area instead of raw source. `htmlPreview` is the per-file Preview/Code
+  // toggle (reports default to Preview); `previewOnly` marks files whose
+  // content was never loaded (e.g. too large for the editor) so the viewer
+  // stays contentless and tab switches skip wasted disk re-reads.
+  const [htmlPreview, setHtmlPreview] = useState<Record<string, boolean>>({});
+  const previewOnlyRef = useRef<Set<string>>(new Set());
+  const [previewNonce, setPreviewNonce] = useState<Record<string, number>>({});
+  const isHtmlFile = (p: string) => /\.html?$/i.test(p);
+  const isReportHtml = (p: string) => /(^|[/\\])(log|report)\.html$/i.test(p);
+  function wantPreview(path: string): boolean {
+    const v = htmlPreview[path];
+    return v ?? isReportHtml(path);
+  }
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string; pane: "main" | "split" } | null>(null);
   // Cross-pane tab drag (HTML5 DnD): source tab + highlighted drop target.
   const [dragTab, setDragTab] = useState<{ path: string; from: "main" | "split" } | null>(null);
@@ -449,7 +491,7 @@ export default function App() {
   }, [root]);
   lookupRef.current = { root, file, index };
   // Fresh closures for editor actions / gutter clicks (registered once per mount).
-  actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, organizeCurrentFile, openTestBuilder, openBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings };
+  actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, duplicateKeyword, organizeCurrentFile, openTestBuilder, openBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings };
   slotsRef.current = { mainFile: mainSlot.file, splitFile: splitSlot.file };
   fileImportsRef.current = fileImports;
 
@@ -565,9 +607,9 @@ export default function App() {
         const isSuite = p.f.endsWith(".robot");
         for (let i = 0; i < lines.length; i++) {
           const raw = lines[i] ?? "";
-          const sec = raw.match(/^\s*\*{3}\s*(.+?)\s*\*{3}\s*$/);
-          if (sec) {
-            const n = sec[1].toLowerCase();
+          const secName = matchSectionHeader(raw);
+          if (secName != null) {
+            const n = secName.toLowerCase();
             current = n.includes("task")
               ? "tasks"
               : n.includes("test")
@@ -578,6 +620,20 @@ export default function App() {
             continue;
           }
           const tr = raw.trim();
+          // TODO-style markers inside comments get a standout color.
+          // (`#` only starts a comment at line start or after whitespace.)
+          const hashM = /(^|\s)#/.exec(raw);
+          if (hashM && hashM.index !== undefined && decos.length < 390) {
+            const hashAt = hashM.index + hashM[1].length;
+            const todoM = /\b(TODO|FIXME|XXX|HACK|NOTE|BUG)\b/i.exec(raw.slice(hashAt));
+            if (todoM && todoM.index !== undefined) {
+              const ks = hashAt + todoM.index;
+              decos.push({
+                range: new mon.Range(i + 1, ks + 1, i + 1, ks + 1 + todoM[1].length),
+                options: { isWholeLine: false, inlineClassName: "easyrf-todo", stickiness: 1 },
+              });
+            }
+          }
           if (!tr || tr.startsWith("#")) continue;
           if (!/^[^\s#*|]/.test(raw)) continue;
           const isTest = current === "test cases" || current === "tasks";
@@ -697,7 +753,7 @@ export default function App() {
           continue;
         }
         const owner = parseRobotBlocks(p.c)
-          .filter((b) => b.kind !== "section" && b.line <= p.cursor && p.cursor <= b.endLine)
+          .filter((b) => (b.kind === "test" || b.kind === "keyword") && b.line <= p.cursor && p.cursor <= b.endLine)
           .sort((a, b) => b.line - a.line)[0];
         const decos = owner
           ? [
@@ -878,6 +934,13 @@ export default function App() {
         setPinned(finalPinned);
         setSplitDirection(nextSplitDir);
         setFocusedPane(nextFocus);
+        // Contentless HTML previews survive as tabs without text content.
+        previewOnlyRef.current.clear();
+        for (const p of wantRestore.previewOnly ?? []) {
+          if (typeof p === "string" && p && /\.html?$/i.test(p) && present.has(p) && finalSet.has(p)) {
+            previewOnlyRef.current.add(p);
+          }
+        }
         // Load the active file of each open pane (dirty buffers overlay disk).
         const buffers = wantRestore.dirtyBuffers ?? {};
         let restoredUnsaved = 0;
@@ -890,7 +953,7 @@ export default function App() {
             return;
           }
           try {
-            const opened = await api.openFileFull(target);
+            const opened = await api.openFileFull(target, path || undefined);
             cachePut(target, opened.content);
             const stashed = buffers[target];
             if (typeof stashed === "string" && stashed !== opened.content) {
@@ -901,11 +964,22 @@ export default function App() {
             }
             if (pane === nextFocus) applyMeta(opened, target);
           } catch {
-            // File vanished between tree + read (or unreadable): drop the tab.
-            (pane === "main" ? setMainTabs : setSplitTabs)((prev) => prev.filter((p) => p !== target));
-            setSlot(pane === "main"
-              ? { file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") }
-              : { file: "", content: "", saved: "" });
+            if (/\.html?$/i.test(target)) {
+              // Report preview needs no text: keep the tab, viewer reads disk.
+              previewOnlyRef.current.add(target);
+              setSlot({ file: target, content: "", saved: "" });
+              if (pane === nextFocus) {
+                setDiagnostics([]);
+                setOutline([]);
+                setFileImports([]);
+              }
+            } else {
+              // File vanished between tree + read (or unreadable): drop the tab.
+              (pane === "main" ? setMainTabs : setSplitTabs)((prev) => prev.filter((p) => p !== target));
+              setSlot(pane === "main"
+                ? { file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") }
+                : { file: "", content: "", saved: "" });
+            }
           }
         }
         // Main first so diagnostics/outline reflect the focused pane ordering.
@@ -919,6 +993,7 @@ export default function App() {
         if (missing > 0) showToast(t("toast.sessionTabsMissing", { n: missing }));
         else if (restoredUnsaved > 0) showToast(t("toast.sessionUnsaved", { n: restoredUnsaved }));
       } else {
+        previewOnlyRef.current.clear();
         setMainTabs([]);
         setSplitTabs([]);
         setPinned([]);
@@ -957,6 +1032,7 @@ export default function App() {
     if (splitSaveTimer.current) clearTimeout(splitSaveTimer.current);
     if (indexTimer.current) clearTimeout(indexTimer.current);
     clearSession();
+    previewOnlyRef.current.clear();
     setRoot("");
     setTree(null);
     setMainTabs([]);
@@ -1016,6 +1092,12 @@ export default function App() {
       splitDirection: splitDirectionRef.current,
       updatedAt: Date.now(),
       ...(Object.keys(buffers).length ? { dirtyBuffers: buffers } : {}),
+      ...(() => {
+        const po = [...previewOnlyRef.current].filter(
+          (p) => p && (p === ms.file || p === ss.file || mainTabsRef.current.includes(p) || splitTabsRef.current.includes(p))
+        );
+        return po.length ? { previewOnly: po } : {};
+      })(),
     };
   }
 
@@ -1262,7 +1344,7 @@ export default function App() {
     }
     if (path === file && (path.endsWith(".resource") || path.endsWith(".robot"))) {
       try {
-        setDiagnostics(await api.validateLayer(path));
+        setDiagnostics(await api.validateLayer(path, root || undefined));
       } catch { /* keep old diagnostics */ }
     }
     indexSoon();
@@ -1310,7 +1392,7 @@ export default function App() {
       return;
     }
     try {
-      const opened = await api.openFileFull(path);
+      const opened = await api.openFileFull(path, root || undefined);
       applyMeta(opened, path);
     } catch {
       // File may be binary/too large — clear stale meta, keep editor text.
@@ -1332,13 +1414,24 @@ export default function App() {
     (pane === "main" ? setMainTabs : setSplitTabs)((o) => (o.includes(path) ? o : [...o, path]));
     if (focus && pane !== focusedPane) setFocusedPane(pane);
     const setSlot = pane === "main" ? setMainSlot : setSplitSlot;
+    // Contentless preview (large HTML report): no text to load, the viewer
+    // reads straight from disk. Skip the re-reads below entirely.
+    if (previewOnlyRef.current.has(path) && isHtmlFile(path)) {
+      setSlot({ file: path, content: "", saved: "" });
+      if (focus || pane === focusedPane) {
+        setDiagnostics([]);
+        setOutline([]);
+        setFileImports([]);
+      }
+      return;
+    }
     // Fast path: same file already in memory (tab switch) — no disk read.
     const otherSlot = pane === "main" ? splitSlot : mainSlot;
     if (otherSlot.file === path) {
       setSlot({ file: path, content: otherSlot.content, saved: otherSlot.saved });
       if (focus || pane === focusedPane) {
         try {
-          const opened = await api.openFileFull(path);
+          const opened = await api.openFileFull(path, root || undefined);
           cachePut(path, opened.content);
           // Prefer the fresher in-memory text when the user has unsaved edits
           // in the other pane; meta still comes from disk.
@@ -1349,7 +1442,7 @@ export default function App() {
           }
           applyMeta(opened, path);
         } catch (e: any) {
-          showToast(String(e));
+          if (!previewOnlyRef.current.has(path)) showToast(String(e));
         }
       }
       return;
@@ -1359,7 +1452,7 @@ export default function App() {
     if (cached !== undefined && (focus || pane === focusedPane)) {
       setSlot({ file: path, content: cached, saved: cached });
       try {
-        const opened = await api.openFileFull(path);
+        const opened = await api.openFileFull(path, root || undefined);
         cachePut(path, opened.content);
         // Don't clobber the buffer if the user already typed during the fetch.
         const cur = (pane === "main" ? mainSlot : splitSlot);
@@ -1370,16 +1463,28 @@ export default function App() {
         }
         applyMeta(opened, path);
       } catch (e: any) {
-        showToast(String(e));
+        if (!previewOnlyRef.current.has(path)) showToast(String(e));
       }
       return;
     }
     try {
-      const opened = await api.openFileFull(path);
+      const opened = await api.openFileFull(path, root || undefined);
       cachePut(path, opened.content);
       setSlot({ file: path, content: opened.content, saved: opened.content });
       if (focus || pane === focusedPane) applyMeta(opened, path);
     } catch (e: any) {
+      if (isHtmlFile(path)) {
+        // Rendered preview needs no text content: keep the tab usable even
+        // when the file is too large (or unreadable) for the editor.
+        previewOnlyRef.current.add(path);
+        setSlot({ file: path, content: "", saved: "" });
+        if (focus || pane === focusedPane) {
+          setDiagnostics([]);
+          setOutline([]);
+          setFileImports([]);
+        }
+        return;
+      }
       showToast(String(e));
     }
   }
@@ -1642,7 +1747,7 @@ export default function App() {
       applyFreshText(file, text);
       const addedPaths = added.map((s) => s.split(/\s+/).pop()?.replace(/\\/g, "/") ?? "").filter(Boolean);
       if (addedPaths.length) setFileImports((p) => [...new Set([...p, ...addedPaths])]);
-      setDiagnostics(await api.validateLayer(file));
+      setDiagnostics(await api.validateLayer(file, root || undefined));
       showToast(t("toast.importsAdded", { n: added.length, l: added.join(", ") }));
     } catch (e: any) {
       showToast(String(e));
@@ -1683,7 +1788,7 @@ export default function App() {
       }
       if (file && relSource === file.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "")) {
         try {
-          const opened = await api.openFileFull(file);
+          const opened = await api.openFileFull(file, root || undefined);
           applyFreshText(file, opened.content);
           setDiagnostics(opened.diagnostics);
         } catch { /* ignore */ }
@@ -1803,7 +1908,16 @@ export default function App() {
       { id: "toggle-right", title: t("cmd.toggleRight"), hint: "dock", run: () => toggleDock("right") },
       { id: "toggle-bottom", title: t("cmd.toggleBottom"), hint: "dock", run: () => toggleDock("bottom") },
       { id: "env", title: t("cmd.env"), hint: "easyrf.toml", run: () => setShowEnv(true) },
-      { id: "theme", title: theme === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark"), hint: "theme", run: () => toggleTheme() },
+      { id: "theme", title: themeMode === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark"), hint: "theme", run: () => toggleTheme() },
+      ...APP_THEMES.map((th) => ({
+        id: `theme:${th.id}`,
+        title: `${th.mode === "dark" ? "🌙" : "☀"} ${th.name}`,
+        hint: appThemeId === th.id ? "theme · current" : "theme",
+        run: () => {
+          const s = settingsRef.current;
+          updateSettings({ ...s, appearance: { ...s.appearance, theme: th.id } });
+        },
+      })),
       { id: "lang", title: lang === "en" ? t("topbar.lang.title") : t("topbar.lang.title.ar"), hint: lang === "en" ? "عربي" : "EN", run: () => setLang(lang === "en" ? "ar" : "en") },
       { id: "settings", title: t("cmd.settings"), run: () => setShowSettings(true) },
       ...recents.map((r) => ({
@@ -1815,7 +1929,7 @@ export default function App() {
     ];
     return cmds;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root, file, content, cursorTest, focusedPane, recents, lang, theme]);
+  }, [root, file, content, cursorTest, focusedPane, recents, lang, themeMode, appThemeId]);
 
   // ⌘K / Ctrl+K palette, ⌘S save.
   useEffect(() => {
@@ -2012,7 +2126,7 @@ export default function App() {
       await refreshTree();
       if (file) {
         try {
-          const opened = await api.openFileFull(file);
+          const opened = await api.openFileFull(file, root || undefined);
           cachePut(file, opened.content);
           applyFreshText(file, opened.content);
         } catch { /* file may have been deleted */ }
@@ -2026,7 +2140,7 @@ export default function App() {
     if (!root || !file) return;
     try {
       const r = await api.organizeImports(root, file);
-      const opened = await api.openFileFull(file);
+      const opened = await api.openFileFull(file, root || undefined);
       cachePut(file, opened.content);
       applyFreshText(file, opened.content);
       setDiagnostics(opened.diagnostics);
@@ -2083,7 +2197,7 @@ export default function App() {
       void refreshGitBadges();
       if (file) {
         try {
-          const opened = await api.openFileFull(file);
+          const opened = await api.openFileFull(file, root || undefined);
           applyFreshText(file, opened.content);
           setDiagnostics(opened.diagnostics);
         } catch { /* ignore */ }
@@ -2157,13 +2271,13 @@ export default function App() {
           focusPanel("results");
         }
       }} />;
-      case "results": return <Results root={root} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunSuite={rerunSuite} />;
-      case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
+      case "results": return <Results root={root} refreshKey={runSeq} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunSuite={rerunSuite} onViewFile={(p) => void openFile(p)} onOpenRun={() => focusPanel("run")} />;
+      case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "notes": return <NotesPanel root={root} onJump={openAt} />;
       case "kanban": return <KanbanPanel root={root} hidden={settings.kanban.hidden} onHiddenChange={(hidden) => updateSettings({ ...settings, kanban: { hidden } })} />;
       case "terminal": return <Terminal root={root} onChanged={() => refreshTree()} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
       case "api": return <ApiClient root={root} variables={index?.variables ?? []} />;
-      case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async () => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
+      case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async () => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "stats": return <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
       case "problems": return renderProblems();
       case "tags": return <TagsPanel root={root} onJump={openAt} onRunTag={(tag) => {
@@ -2305,23 +2419,7 @@ export default function App() {
             const model = ed.getModel?.();
             const pos = ed.getPosition?.();
             if (!model || !pos) return;
-            const text: string = model.getValue() ?? "";
-            // Reuse the block parser (imported lazily to avoid cycles).
-            const lines = text.split("\n");
-            let current = "";
-            let cur: string | null = null;
-            for (let i = 0; i < pos.lineNumber; i++) {
-              const raw = lines[i] ?? "";
-              const sec = raw.match(/^\s*\*{3}\s*(.+?)\s*\*{3}\s*$/);
-              if (sec) {
-                const n = sec[1].toLowerCase();
-                current = n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : "";
-                continue;
-              }
-              const t = raw.trim();
-              if (!t || t.startsWith("#")) continue;
-              if (/^[^\s#*|]/.test(raw) && (current === "test cases" || current === "tasks")) cur = t;
-            }
+            const cur = getTestAtLine(model.getValue() ?? "", pos.lineNumber);
             if (cur) actionsRef.current?.runSingleTest?.(cur);
           } catch { /* ignore */ }
         },
@@ -2385,6 +2483,59 @@ export default function App() {
             const lineText: string = model.getLineContent(lineNo) ?? "";
             const before: string = lineText.slice(0, position.column - 1);
             const rangeFor = (startCol: number) => new mon.Range(lineNo, startCol, lineNo, position.column);
+            // Lazily computed *** Settings *** insertion anchor for auto-imports.
+            let importAnchor: { header: number; lastImport: number; piped: boolean } | null | undefined;
+            const importAnchorFor = () => {
+              if (importAnchor !== undefined) return importAnchor;
+              importAnchor = null;
+              try {
+                if (model.getLineCount() <= 6000) {
+                  let header = -1;
+                  let lastImport = -1;
+                  let piped = false;
+                  const n = model.getLineCount();
+                  for (let i = 1; i <= n; i++) {
+                    const ln: string = model.getLineContent(i) ?? "";
+                    if (/^\s*\|/.test(ln) && /\S/.test(ln)) piped = true;
+                    if (matchSectionHeader(ln) != null) {
+                      if (header === -1 && /settings/i.test(ln)) header = i;
+                      else if (header !== -1) break;
+                    } else if (header !== -1 && (piped
+                      ? /^\s*\|\s*(Resource|Library|Variables)\s*\|/.test(ln)
+                      : /^\s*(Resource|Library|Variables)\s+\S+/.test(ln))) {
+                      lastImport = i;
+                    }
+                  }
+                  importAnchor = { header, lastImport, piped };
+                }
+              } catch { /* ignore */ }
+              return importAnchor;
+            };
+            // additionalTextEdits that import `source` unless already imported / same file.
+            const autoImportEdit = (sourceRaw: string, statement: "Resource" | "Variables"): any[] | undefined => {
+              try {
+                if (!settingsRef.current.editor.autoImport) return undefined;
+                const { root: r, file: cur } = lookupRef.current;
+                if (!r || !cur) return undefined;
+                const norm = String(sourceRaw).replace(/\\/g, "/");
+                if (`${r}/${norm}`.replace(/\/\//g, "/") === cur) return undefined;
+                if ((fileImportsRef.current ?? []).some((p) => String(p).replace(/\\/g, "/") === norm)) return undefined;
+                const anchor = importAnchorFor();
+                if (!anchor) return undefined;
+                const rel = relativeImportPath(cur, r, norm);
+                const stmtLine = anchor.piped ? `| ${statement} | ${rel} |` : `${statement}    ${rel}`;
+                if (anchor.header === -1) {
+                  return [{ range: new mon.Range(1, 1, 1, 1), text: anchor.piped ? `| *** Settings *** |\n${stmtLine}\n\n` : `*** Settings ***\n${stmtLine}\n\n` }];
+                }
+                const at = anchor.lastImport !== -1 ? anchor.lastImport : anchor.header;
+                return [{
+                  range: new mon.Range(at, model.getLineMaxColumn(at), at, model.getLineMaxColumn(at)),
+                  text: `\n${stmtLine}`,
+                }];
+              } catch {
+                return undefined;
+              }
+            };
 
             // --- 1) variable tail:  Log  hello ${use  /  ${user  /  ... @{li|
             const varTail = before.match(/([$@&%]\{[^}]*)$/);
@@ -2397,18 +2548,52 @@ export default function App() {
                 const s = fuzzyScore(needle, v.name);
                 if (s >= 0) scored.push({ name: v.name, score: s, v });
               }
+              // Buffer-local names (Variables section, [Arguments], `${x}=`, VAR)
+              // the workspace index may not know yet — merged, index wins on clash.
+              try {
+                const bufText: string = model.getValue() ?? "";
+                if (bufText.length <= 300_000) {
+                  const have = new Set(scored.map((s) => s.name));
+                  for (const b of collectBufferVariables(bufText)) {
+                    if (have.has(b.name)) continue;
+                    const s = fuzzyScore(needle, b.name);
+                    if (s >= 0) {
+                      scored.push({ name: b.name, score: s, v: { source: `Local (line ${b.line})`, value: "", local: true } });
+                      have.add(b.name);
+                    }
+                  }
+                }
+              } catch { /* ignore */ }
+              // Automatic (reserved) variables come from the runner, not files.
+              try {
+                const have = new Set(scored.map((s) => s.name));
+                for (const key of Object.keys(AUTO_VAR_DOCS)) {
+                  if (have.has(key)) continue;
+                  const s = fuzzyScore(needle, key);
+                  if (s >= 0) {
+                    scored.push({ name: key, score: s, v: { source: "Automatic variable", value: "", local: true } });
+                    have.add(key);
+                  }
+                }
+              } catch { /* ignore */ }
               scored.sort((a, b) => b.score - a.score);
               return {
-                suggestions: scored.slice(0, 40).map((s) => ({
-                  label: s.name,
-                  kind: mon.languages.CompletionItemKind.Variable,
-                  insertText: s.name,
-                  range,
-                  detail: s.v.source,
-                  documentation: s.v.value ? `Default: ${s.v.value}` : s.v.source,
-                  sortText: String(1000 - s.score).padStart(6, "0"),
-                  filterText: s.name,
-                })),
+                suggestions: scored.slice(0, 40).map((s) => {
+                  const low = (s.v.source ?? "").toLowerCase();
+                  const stmt = low.endsWith(".py") || low.endsWith(".pyw") || low.endsWith(".yaml") || low.endsWith(".yml") ? "Variables" : "Resource";
+                  const edit = (s.v as any).local ? undefined : autoImportEdit(s.v.source ?? "", stmt as "Resource" | "Variables");
+                  return {
+                    label: s.name,
+                    kind: mon.languages.CompletionItemKind.Variable,
+                    insertText: s.name,
+                    range,
+                    detail: s.v.source,
+                    documentation: s.v.value ? `Default: ${s.v.value}` : s.v.source,
+                    sortText: String(1000 - s.score).padStart(6, "0"),
+                    filterText: s.name,
+                    ...(edit ? { additionalTextEdits: edit } : {}),
+                  };
+                }),
               };
             }
             // bare sigil:  $  -> suggest ${ / @{ / &{ / %{
@@ -2427,6 +2612,30 @@ export default function App() {
                   },
                 ],
               };
+            }
+
+            // --- 1b) END to close an unclosed FOR / IF / WHILE / TRY / GROUP ---
+            // Only when the line is blank or already an END prefix.
+            if (/^\s*(e(n(d?)?)?)?$/i.test(before)) {
+              try {
+                const opener = findUnclosedOpener((model.getValue() ?? "").split("\n"), lineNo);
+                if (opener) {
+                  const word = (before.match(/[A-Za-z_]*$/) ?? [""])[0];
+                  const startCol = position.column - word.length;
+                  return {
+                    suggestions: [
+                      {
+                        label: "END",
+                        kind: mon.languages.CompletionItemKind.Keyword,
+                        insertText: "END",
+                        range: rangeFor(startCol),
+                        detail: `Close ${opener}`,
+                        sortText: "000000",
+                      },
+                    ],
+                  };
+                }
+              } catch { /* ignore */ }
             }
 
             // --- 2) section header:  ***  /  *** Set
@@ -2549,30 +2758,125 @@ export default function App() {
               }
             }
 
+            // --- 4c) library alias prefix:  Alias.  ->  Alias.Keyword
+            const aliasDot = cleanCell.match(/^([A-Za-z_][\w]*)\.\s*([\w ]*)$/);
+            if (aliasDot) {
+              try {
+                const amap = new Map<string, string>();
+                for (const a of collectLibraryAliases(model.getValue() ?? "")) {
+                  if (!amap.has(a.alias.toLowerCase())) amap.set(a.alias.toLowerCase(), a.target);
+                }
+                const tgt = amap.get(aliasDot[1].toLowerCase());
+                if (tgt) {
+                  const needle = aliasDot[2] ?? "";
+                  const labels = aliasKeywordLabels(idx ?? null, tgt, aliasDot[1]);
+                  const aliased: any[] = [];
+                  for (const label of labels) {
+                    const s = needle ? fuzzyScore(needle, label) : 60;
+                    if (s < 0) continue;
+                    const bare = label.slice(aliasDot[1].length + 1);
+                    const k = (idx?.keywords ?? []).find((x) => x.name === bare);
+                    aliased.push({
+                      label,
+                      kind: mon.languages.CompletionItemKind.Function,
+                      insertText: label,
+                      range,
+                      detail: `Keyword · ${k?.source ?? tgt}`,
+                      documentation: [k?.doc, k?.args?.length ? `Arguments: ${k.args.join("  ")}` : ""].filter(Boolean).join("\n\n"),
+                      sortText: String(1000 - s).padStart(6, "0"),
+                      filterText: label,
+                    });
+                    if (aliased.length >= 40) break;
+                  }
+                  aliased.sort((a, b) => (a.sortText < b.sortText ? -1 : 1));
+                  return { suggestions: aliased };
+                }
+              } catch { /* ignore */ }
+            }
+
+            // --- 4d) reserved robot: tags (inside [Tags] / suite tag settings)
+            if (/^robot:/i.test(cleanCell.trim())) {
+              const headCell = (() => {
+                if (/^\s*\|/.test(lineText)) {
+                  return (lineText.split("|").map((s) => s.trim()).filter(Boolean)[0] ?? "").toLowerCase();
+                }
+                return lineText.split(/(?: {2,}|\t)/)[0].trim().toLowerCase();
+              })();
+              if (/^\[tags\]$/.test(headCell) || /^(test|force|default) tags$/.test(headCell)) {
+                const needle = cleanCell.trim().slice(6);
+                const known = ["robot:exit", "robot:skip", "robot:continue-on-failure", "robot:recursive-continue-on-failure", "robot:exclude", "robot:no-dry-run"];
+                return {
+                  suggestions: known
+                    .filter((t) => !needle || fuzzyScore(needle, t) >= 0)
+                    .map((t) => ({
+                      label: t,
+                      kind: mon.languages.CompletionItemKind.Value,
+                      insertText: t,
+                      range,
+                      detail: "Reserved tag",
+                      sortText: "000000",
+                      filterText: t,
+                    })),
+                };
+              }
+            }
+
+            // --- 4e) VAR scope= values
+            if (/^scope=/i.test(cleanCell.trim())) {
+              const headCell = (() => {
+                if (/^\s*\|/.test(lineText)) {
+                  return (lineText.split("|").map((s) => s.trim()).filter(Boolean)[0] ?? "").toLowerCase();
+                }
+                return lineText.split(/(?: {2,}|\t)/)[0].trim().toLowerCase();
+              })();
+              if (/^var$/i.test(headCell)) {
+                const after = cleanCell.trim().slice(6);
+                return {
+                  suggestions: ["LOCAL", "TEST", "TASK", "SUITE", "GLOBAL"]
+                    .filter((s) => !after || s.toLowerCase().startsWith(after.toLowerCase()))
+                    .map((s) => ({
+                      label: `scope=${s}`,
+                      kind: mon.languages.CompletionItemKind.Value,
+                      insertText: `scope=${s}`,
+                      range,
+                      detail: "VAR scope",
+                      sortText: "000000",
+                      filterText: `scope=${s}`,
+                    })),
+                };
+              }
+            }
+
+            // --- 4f) timeout durations (inside [Timeout] / suite timeout settings)
+            if (!isFirstCell) {
+              const headCell = (() => {
+                if (/^\s*\|/.test(lineText)) {
+                  return (lineText.split("|").map((s) => s.trim()).filter(Boolean)[0] ?? "").toLowerCase();
+                }
+                return lineText.split(/(?: {2,}|\t)/)[0].trim().toLowerCase();
+              })();
+              if (/^\[timeout\]$/.test(headCell) || /^(suite|test|task) timeout$/.test(headCell)) {
+                const needle = cleanCell.trim();
+                const durs = ["NONE", "10 seconds", "30 seconds", "1 minute", "5 minutes", "10 minutes"];
+                return {
+                  suggestions: durs
+                    .filter((d) => !needle || fuzzyScore(needle, d) >= 0)
+                    .map((d) => ({
+                      label: d,
+                      kind: mon.languages.CompletionItemKind.Value,
+                      insertText: d,
+                      range,
+                      detail: "Timeout",
+                      sortText: "000000",
+                      filterText: d,
+                    })),
+                };
+              }
+            }
+
             // --- 5) normal keyword cell: workspace + stdlib + Browser/API + control + BDD + snippets
             const norm = cleanCell.trim();
             const out: any[] = [];
-            const CONTROL_DOCS: Record<string, string> = {
-              FOR: "Loop: FOR  ${item}  IN  @{LIST} … END",
-              END: "Close FOR / IF / WHILE / TRY block.",
-              IF: "Branch: IF  ${cond} … END",
-              "ELSE IF": "Branch: ELSE IF  ${cond}",
-              ELSE: "Branch fallback: ELSE",
-              WHILE: "Loop while true: WHILE  ${cond} … END (RF 7+)",
-              TRY: "Handle errors: TRY … EXCEPT … END",
-              EXCEPT: "Catch errors: EXCEPT  <pattern>",
-              FINALLY: "Always run: FINALLY",
-              RETURN: "Return values: RETURN  ${x}",
-              BREAK: "Stop the loop: BREAK",
-              CONTINUE: "Skip to next iteration: CONTINUE",
-              GROUP: "Group steps: GROUP  name … END",
-              SKIP: "Skip: SKIP  reason",
-              AS: "Alias: ${x}  AS  ${y}",
-              IN: "Loop over values: IN",
-              "IN RANGE": "Loop N times: IN RANGE  10 / 0  10  2",
-              "IN ENUMERATE": "Loop with index: IN ENUMERATE",
-              "IN ZIP": "Loop two lists: IN ZIP",
-            };
             const pushScored = (label: string, item: any, boost = 0) => {
               const s = norm ? fuzzyScore(norm, label) : 50 + boost;
               if (s < 0) return;
@@ -2673,78 +2977,100 @@ export default function App() {
             // variables as well when the cell is a variable prefix without tail match
             if (/^[$@&%]/.test(norm)) {
               for (const v of idx?.variables ?? []) {
+                const vlow = String(v.source ?? "").toLowerCase();
+                const stmt = vlow.endsWith(".py") || vlow.endsWith(".pyw") || vlow.endsWith(".yaml") || vlow.endsWith(".yml") ? "Variables" : "Resource";
+                const edit = autoImportEdit(v.source ?? "", stmt as "Resource" | "Variables");
                 pushScored(v.name, {
                   kind: mon.languages.CompletionItemKind.Variable,
                   insertText: v.name,
                   range,
                   detail: v.source,
+                  ...(edit ? { additionalTextEdits: edit } : {}),
                 });
+              }
+            }
+            // --- 5a) `...` continuation (previous row is continuable) — merged, not exclusive
+            if (/^\s*$/.test(before) && lineNo > 1) {
+              const prev: string = model.getLineContent(lineNo - 1) ?? "";
+              if (prev.trim() && !/^\s*#/.test(prev) && !isSectionHeader(prev) && !isRfDefinitionLine(prev)) {
+                out.push({
+                  label: "...",
+                  kind: mon.languages.CompletionItemKind.Keyword,
+                  insertText: "...",
+                  range,
+                  detail: "Continue previous row",
+                  sortText: "000001",
+                  filterText: "...",
+                });
+              }
+            }
+            // --- 5b) IN variants right after a FOR loop variable
+            {
+              const head = (() => {
+                if (/^\s*\|/.test(lineText)) {
+                  return (lineText.split("|").map((s) => s.trim()).filter(Boolean)[0] ?? "").toLowerCase();
+                }
+                return lineText.split(/(?: {2,}|\t)/)[0].trim().toLowerCase();
+              })();
+              if (!isFirstCell && head === "for" && (!norm || /^in\b/i.test(norm))) {
+                for (const v of ["IN", "IN RANGE", "IN ENUMERATE", "IN ZIP"]) {
+                  out.push({
+                    label: v,
+                    kind: mon.languages.CompletionItemKind.Keyword,
+                    insertText: v,
+                    range,
+                    detail: "Loop",
+                    sortText: "000002",
+                    filterText: v,
+                  });
+                }
+              }
+            }
+            // --- 5c) tag values already used in this file (consistency)
+            {
+              const head = (() => {
+                if (/^\s*\|/.test(lineText)) {
+                  return (lineText.split("|").map((s) => s.trim()).filter(Boolean)[0] ?? "").toLowerCase();
+                }
+                return lineText.split(/(?: {2,}|\t)/)[0].trim().toLowerCase();
+              })();
+              const inTags = /^\[tags\]$/.test(head) || /^(test|force|default) tags$/.test(head);
+              if (inTags && !isFirstCell) {
+                const needle = cleanCell.trim();
+                const seen = new Set<string>();
+                const tags = collectFileTags(model.getValue() ?? "");
+                for (let ti = 0; ti < tags.length && out.length < 600; ti++) {
+                  const t = tags[ti];
+                  const key = t.toLowerCase();
+                  if (seen.has(key) || key === needle.toLowerCase()) continue;
+                  seen.add(key);
+                  const s = needle ? fuzzyScore(needle, t) : 50;
+                  if (s < 0) continue;
+                  out.push({
+                    label: t,
+                    kind: mon.languages.CompletionItemKind.Value,
+                    insertText: t,
+                    range,
+                    detail: "Tag (this file)",
+                    sortText: String(1000 - s).padStart(6, "0"),
+                    filterText: t,
+                  });
+                }
               }
             }
             out.sort((a, b) => (a.sortText < b.sortText ? -1 : 1));
             const sliced = out.slice(0, 150);
             // Auto-import: accepting a workspace keyword also inserts its Resource import.
             try {
-              if (settingsRef.current.editor.autoImport) {
-                const { root: r, file: cur } = lookupRef.current;
-                const imported = new Set((fileImportsRef.current ?? []).map((p) => String(p).replace(/\\/g, "/")));
-                const needEdit = sliced.some(
-                  (s: any) =>
-                    s._autoSrc &&
-                    typeof s._autoSrc === "string" &&
-                    s._autoSrc.toLowerCase().endsWith(".resource") &&
-                    `${r}/${s._autoSrc}`.replace(/\/\//g, "/") !== cur &&
-                    !imported.has(s._autoSrc.replace(/\\/g, "/"))
-                );
-                if (needEdit && r && cur && model.getLineCount() <= 6000) {
-                  // Anchor: after the last import in *** Settings ***, else after the header.
-                  let header = -1;
-                  let lastImport = -1;
-                  const n = model.getLineCount();
-                  for (let i = 1; i <= n; i++) {
-                    const ln: string = model.getLineContent(i) ?? "";
-                    if (/^\s*\*{3}.*\*{3}\s*$/.test(ln)) {
-                      if (header === -1 && /settings/i.test(ln)) header = i;
-                      else if (header !== -1) break;
-                    } else if (header !== -1 && /^\s*(Resource|Library|Variables)\s+\S+/.test(ln)) {
-                      lastImport = i;
-                    }
-                  }
-                  for (const s of sliced) {
-                    if (
-                      !s._autoSrc ||
-                      typeof s._autoSrc !== "string" ||
-                      !s._autoSrc.toLowerCase().endsWith(".resource") ||
-                      `${r}/${s._autoSrc}`.replace(/\/\//g, "/") === cur ||
-                      imported.has(s._autoSrc.replace(/\\/g, "/"))
-                    ) {
-                      delete s._autoSrc;
-                      continue;
-                    }
-                    const rel = relativeImportPath(cur, r, s._autoSrc);
-                    if (header === -1) {
-                      s.additionalTextEdits = [
-                        {
-                          range: new mon.Range(1, 1, 1, 1),
-                          text: `*** Settings ***\nResource    ${rel}\n\n`,
-                        },
-                      ];
-                    } else {
-                      const anchor = lastImport !== -1 ? lastImport : header;
-                      s.additionalTextEdits = [
-                        {
-                          range: new mon.Range(anchor, model.getLineMaxColumn(anchor), anchor, model.getLineMaxColumn(anchor)),
-                          text: `\nResource    ${rel}`,
-                        },
-                      ];
-                    }
-                    delete s._autoSrc;
-                  }
-                } else {
-                  for (const s of sliced) delete s._autoSrc;
+              for (const s of sliced) {
+                const src = (s as any)._autoSrc;
+                if (typeof src !== "string" || !src.toLowerCase().endsWith(".resource")) {
+                  delete (s as any)._autoSrc;
+                  continue;
                 }
-              } else {
-                for (const s of sliced) delete s._autoSrc;
+                const edit = autoImportEdit(src, "Resource");
+                if (edit) s.additionalTextEdits = edit;
+                delete (s as any)._autoSrc;
               }
             } catch {
               for (const s of sliced) delete (s as any)._autoSrc;
@@ -2812,7 +3138,7 @@ export default function App() {
           splitEditorRef,
           actionsRef,
         });
-        registerRobotEditorActions(e, mon, { actionsRef, slotsRef, mainEditorRef, splitEditorRef });
+        registerRobotEditorActions(e, mon, { actionsRef, slotsRef, mainEditorRef, splitEditorRef, lookupRef });
       } catch { /* ignore */ }
       mon.languages.registerHoverProvider("robotframework", {
         provideHover: (model: any, position: any) => {
@@ -2820,6 +3146,53 @@ export default function App() {
           if (!model || !idx) return null;
           const line = model.getLineContent(position.lineNumber);
           const col = position.column;
+          // 0) import path under cursor — show where it resolves (space- or pipe-separated).
+          try {
+            const { root: r } = lookupRef.current;
+            const cur = (pane === "main" ? mainSlot : splitSlot).file;
+            let stmt: string | null = null;
+            let target = "";
+            let ts = 0;
+            const sm = line.match(/^\s*(Resource|Library|Variables)\s+(\S+)/);
+            if (sm) {
+              stmt = sm[1];
+              target = sm[2];
+              ts = line.indexOf(target) + 1;
+            } else {
+              const pm = line.match(/^\s*\|\s*(Resource|Library|Variables)\s*\|\s*([^|]+?)\s*(\||$)/);
+              if (pm && !pm[2].trim().startsWith("#")) {
+                stmt = pm[1];
+                target = pm[2].trim();
+                ts = line.indexOf(target, line.indexOf(pm[1]) + pm[1].length) + 1;
+              }
+            }
+            if (stmt && target && r && cur && col >= ts && col < ts + target.length) {
+              const clean = target.replace(/^["']|["']$/g, "");
+              if (!clean.includes("$") && !/^(https?:|\/|([A-Za-z]:))/.test(clean)) {
+                return (async () => {
+                  try {
+                    const abs = await api.resolveImportFile(cur, clean, r || undefined);
+                    return {
+                      range: new mon.Range(position.lineNumber, ts, position.lineNumber, ts + target.length),
+                      contents: [{ value: `**${stmt}**  \`${target}\`${abs ? `\n\n→ \`${abs}\`` : "\n\n(not resolved — check the path)"}\n\n⌘/Ctrl+Click to open` }],
+                    };
+                  } catch {
+                    return null;
+                  }
+                })();
+              }
+            }
+          } catch { /* ignore */ }
+          // 0b) section header — show how many blocks it holds.
+          try {
+            const info = countSectionBlocks((model.getValue() ?? "").split("\n"), position.lineNumber);
+            if (info) {
+              return {
+                range: new mon.Range(position.lineNumber, 1, position.lineNumber, Math.max(1, line.length + 1)),
+                contents: [{ value: `**${info.name}**\n\n${info.count} ${info.unit}` }],
+              };
+            }
+          } catch { /* ignore */ }
           const varRe = /[$@&%]\{[^}]*\}/g;
           let m: RegExpExecArray | null;
           while ((m = varRe.exec(line))) {
@@ -2827,67 +3200,121 @@ export default function App() {
             const ve = vs + m[0].length;
             if (col >= vs && col <= ve) {
               const v = idx.variables.find((x) => x.name === m![0]);
-              if (!v) return null;
+              if (!v) {
+                // Automatic (reserved) variables come from the runner, not files.
+                const doc = (AUTO_VAR_DOCS as Record<string, string>)[m[0]] ?? (AUTO_VAR_DOCS as Record<string, string>)[m[0].toUpperCase()];
+                if (doc) {
+                  return {
+                    range: new mon.Range(position.lineNumber, vs, position.lineNumber, ve),
+                    contents: [{ value: `**${m[0]}**\n\nAutomatic variable\n\n${doc}` }],
+                  };
+                }
+                return null;
+              }
               return {
                 range: new mon.Range(position.lineNumber, vs, position.lineNumber, ve),
                 contents: [{ value: `**${v.name}**\n\nDefault: \`${v.value || "—"}\`\n\n${v.source}:${v.line}\n\n⌘/Ctrl+Click to jump` }],
               };
             }
           }
-          const low = line.toLowerCase();
-          const isW = (c: string | undefined) => c !== undefined && /[A-Za-z0-9_]/.test(c);
-          let best: any = null;
-          let bestLen = -1;
-          let bestSpan: [number, number] | null = null;
-          for (const k of idx.keywords) {
-            if (!k.name) continue;
-            const n = k.name.toLowerCase();
-            let i = low.indexOf(n);
-            while (i !== -1) {
-              const en = i + n.length;
-              const ok = (i === 0 || !isW(low[i - 1])) && (en >= low.length || !isW(low[en]));
-              if (ok && col > i && col <= en && n.length > bestLen) {
-                best = k;
-                bestLen = n.length;
-                bestSpan = [i + 1, en + 1];
+          // 1b) reserved robot: tags — explain them inline.
+          {
+            let tagWord: string | null = null;
+            let tagStart = 0;
+            const tagRe = /robot:[A-Za-z-]+/gi;
+            let tm: RegExpExecArray | null;
+            while ((tm = tagRe.exec(line))) {
+              if (col > tm.index && col <= tm.index + tm[0].length) {
+                tagWord = tm[0];
+                tagStart = tm.index + 1;
+                break;
               }
-              i = low.indexOf(n, i + 1);
+            }
+            if (tagWord) {
+              const known: Record<string, string> = {
+                "robot:exit": "Stop the whole execution when this test ends.",
+                "robot:skip": "Skip this test (reported as skipped, not failed).",
+                "robot:continue-on-failure": "Continue the run even if this test fails.",
+                "robot:recursive-continue-on-failure": "Continue-on-failure, applied recursively to sub-tests.",
+                "robot:exclude": "Exclude this test from the run.",
+                "robot:no-dry-run": "Still execute this test in --dryrun mode.",
+              };
+              const doc = known[tagWord.toLowerCase()] ?? "Reserved tag prefix — the exact tag is not recognized (see diagnostics).";
+              return {
+                range: new mon.Range(position.lineNumber, tagStart, position.lineNumber, tagStart + tagWord.length),
+                contents: [{ value: `**${tagWord}**\n\nReserved tag\n\n${doc}` }],
+              };
             }
           }
-          if (!best || !bestSpan) {
-            // Fall back to stdlib docs (BuiltIn / Browser / API) so `Log` etc. hover too.
-            const stdlibs = [
-              ...BUILTIN_KEYWORDS.map((k) => ({ ...k, lib: "BuiltIn" })),
-              ...BROWSER_KEYWORDS.map((k) => ({ ...k, lib: "Browser" })),
-              ...API_KEYWORDS.map((k) => ({ ...k, lib: "API" })),
-            ];
-            let sBest: any = null;
-            let sSpan: [number, number] | null = null;
-            for (const k of stdlibs) {
+          const low = line.toLowerCase();
+          const isW = (c: string | undefined) => c !== undefined && /[A-Za-z0-9_]/.test(c);
+          const matchNames = <T extends { name: string }>(names: T[]): { hit: T; span: [number, number] } | null => {
+            let bestHit: T | null = null;
+            let bestLen = -1;
+            let bestSpan: [number, number] | null = null;
+            for (const k of names) {
+              if (!k.name) continue;
               const n = k.name.toLowerCase();
               let i = low.indexOf(n);
               while (i !== -1) {
                 const en = i + n.length;
                 const ok = (i === 0 || !isW(low[i - 1])) && (en >= low.length || !isW(low[en]));
-                if (ok && col > i && col <= en && (!sBest || n.length > sBest.name.length)) {
-                  sBest = k;
-                  sSpan = [i + 1, en + 1];
+                if (ok && col > i && col <= en && n.length > bestLen) {
+                  bestHit = k;
+                  bestLen = n.length;
+                  bestSpan = [i + 1, en + 1];
                 }
                 i = low.indexOf(n, i + 1);
               }
             }
-            if (!sBest || !sSpan) return null;
+            return bestHit && bestSpan ? { hit: bestHit, span: bestSpan } : null;
+          };
+          const wk = matchNames(idx.keywords);
+          if (wk) {
+            const best = wk.hit as any;
+            const args = best.args?.length ? `\n\nArguments: \`${best.args.join("  ")}\`` : "";
+            const doc = best.doc ? `\n\n${best.doc}` : "";
             return {
-              range: new mon.Range(position.lineNumber, sSpan[0], position.lineNumber, sSpan[1]),
+              range: new mon.Range(position.lineNumber, wk.span[0], position.lineNumber, wk.span[1]),
+              contents: [{ value: `**${best.name}**\n\n${best.docType ?? "Keyword"}${args}${doc}\n\n${best.source}:${best.line}\n\n⌘/Ctrl+Click to jump` }],
+            };
+          }
+          // Fall back to stdlib docs (BuiltIn / Browser / API) so `Log` etc. hover too.
+          const stdlibs = [
+            ...BUILTIN_KEYWORDS.map((k) => ({ ...k, lib: "BuiltIn" })),
+            ...BROWSER_KEYWORDS.map((k) => ({ ...k, lib: "Browser" })),
+            ...API_KEYWORDS.map((k) => ({ ...k, lib: "API" })),
+          ];
+          const sl = matchNames(stdlibs);
+          if (sl) {
+            const sBest = sl.hit as any;
+            return {
+              range: new mon.Range(position.lineNumber, sl.span[0], position.lineNumber, sl.span[1]),
               contents: [{ value: `**${sBest.name}**\n\n${sBest.lib}\n\n${sBest.doc}` }],
             };
           }
-          const args = best.args?.length ? `\n\nArguments: \`${best.args.join("  ")}\`` : "";
-          const doc = best.doc ? `\n\n${best.doc}` : "";
-          return {
-            range: new mon.Range(position.lineNumber, bestSpan[0], position.lineNumber, bestSpan[1]),
-            contents: [{ value: `**${best.name}**\n\n${best.docType ?? "Keyword"}${args}${doc}\n\n${best.source}:${best.line}\n\n⌘/Ctrl+Click to jump` }],
-          };
+          // Control structures and *** Settings *** names.
+          const cl = matchNames(ROBOT_CONTROL.map((c) => ({ name: c })));
+          if (cl) {
+            const t = line.trim().replace(/^(\.\.\.\s*)+/, "").toUpperCase();
+            const nm = cl.hit.name.toUpperCase();
+            if (t === nm || t.startsWith(nm + " ") || t.startsWith(nm + "\t")) {
+              return {
+                range: new mon.Range(position.lineNumber, cl.span[0], position.lineNumber, cl.span[1]),
+                contents: [{ value: `**${cl.hit.name}**\n\nControl structure\n\n${CONTROL_DOCS[cl.hit.name] ?? ""}` }],
+              };
+            }
+          }
+          if (getRobotSection(model, position) === "settings" || /^\s*\[/.test(line)) {
+            const st = matchNames(ROBOT_SETTINGS.map((s) => ({ name: s })));
+            if (st) {
+              return {
+                range: new mon.Range(position.lineNumber, st.span[0], position.lineNumber, st.span[1]),
+                contents: [{ value: `**${st.hit.name}**\n\nSetting\n\n${SETTING_DOCS[st.hit.name] ?? ""}` }],
+              };
+            }
+          }
+          return null;
         },
       });
     }
@@ -2900,22 +3327,7 @@ export default function App() {
         if (isGlyph && ev.target?.position) {
           const model = e.getModel?.();
           const ln = ev.target.position.lineNumber;
-          const text: string = model?.getValue?.() ?? "";
-          const lines = text.split("\n");
-          let current = "";
-          let name: string | null = null;
-          for (let i = 0; i < ln; i++) {
-            const raw = lines[i] ?? "";
-            const sec = raw.match(/^\s*\*{3}\s*(.+?)\s*\*{3}\s*$/);
-            if (sec) {
-              const n = sec[1].toLowerCase();
-              current = n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : "";
-              continue;
-            }
-            const tr = raw.trim();
-            if (!tr || tr.startsWith("#")) continue;
-            if (/^[^\s#*|]/.test(raw) && (current === "test cases" || current === "tasks")) name = tr;
-          }
+          const name = getTestAtLine(model?.getValue?.() ?? "", ln);
           if (name) {
             const curFile = (pane === "main" ? mainSlot : splitSlot).file;
             if (curFile.endsWith(".robot")) {
@@ -2938,7 +3350,7 @@ export default function App() {
       if (imp && imp[2] && cur) {
         const target = imp[2].replace(/^["']|["']$/g, "");
         if (!target.includes("$") && !/^(https?:|\/|([A-Za-z]:))/.test(target)) {
-          api.resolveImportFile(cur, target).then((abs) => {
+          api.resolveImportFile(cur, target, r || undefined).then((abs) => {
             if (abs) openAt(abs, 1, pane);
           });
           return;
@@ -3050,14 +3462,15 @@ export default function App() {
         </div>
       );
     }
-    return (
+    const code = (
       <EditorPane
         file={slot.file}
         content={slot.content}
-        theme={theme}
+        theme={editorMonacoId}
         fontSize={settings.editor.fontSize}
         minimap={settings.editor.minimap}
         wordWrap={settings.editor.wordWrap}
+        inlayHints={settings.editor.inlayHints}
         onMount={(e, mon) => handleEditorMount(e, mon, pane)}
         onChange={(nv) => {
           if (pane === "main") {
@@ -3073,6 +3486,33 @@ export default function App() {
           }
         }}
       />
+    );
+    if (!isHtmlFile(slot.file)) return code;
+    // HTML files (e.g. Robot log.html / report.html): rendered preview in the
+    // main area instead of raw source, with a Code toggle for editing.
+    const preview = wantPreview(slot.file);
+    const contentLoaded = !previewOnlyRef.current.has(slot.file);
+    const showCode = async () => {
+      previewOnlyRef.current.delete(slot.file);
+      setHtmlPreview((m) => ({ ...m, [slot.file]: false }));
+      await openFileInPane(slot.file, pane, true);
+    };
+    return (
+      <div className="editorwrap htmlview">
+        <div className="html-togglebar">
+          <span className="seg" role="group" aria-label={slot.file}>
+            <button className={preview ? "on" : ""} onClick={() => setHtmlPreview((m) => ({ ...m, [slot.file]: true }))}>👁 {t("viewer.preview")}</button>
+            <button className={!preview ? "on" : ""} onClick={() => void showCode()}>&lt;/&gt; {t("viewer.code")}</button>
+          </span>
+          {!contentLoaded && <span className="muted" title={slot.file}>{t("viewer.tooLargeNote")}</span>}
+          <span style={{ flex: 1 }} />
+          {preview && (
+            <button onClick={() => setPreviewNonce((m) => ({ ...m, [slot.file]: (m[slot.file] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
+          )}
+          <button onClick={() => { void openPath(slot.file).catch((e: any) => showToast(String(e))); }} title={t("viewer.openBrowser")}>↗</button>
+        </div>
+        {preview ? <ReportViewer path={slot.file} nonce={previewNonce[slot.file] ?? 0} /> : code}
+      </div>
     );
   }
 
@@ -3127,40 +3567,6 @@ export default function App() {
             <button onClick={(e) => toggleMenu("new", e)} title={t("tip.newProject")}>{t("topbar.new")} ▾</button>
           </div>
         </div>
-        {openMenu && (
-          <div>
-            <div className="dock-menu-veil" onClick={() => setOpenMenu(null)} onContextMenu={(e) => { e.preventDefault(); setOpenMenu(null); }} />
-            <div className="dock-menu" style={{ position: "fixed", left: openMenu.x, top: openMenu.y, minWidth: openMenu.kind === "new" ? 250 : 220, zIndex: 80 }}>
-              {openMenu.kind === "open" ? (
-                <>
-                  <div className="dock-menu-head">{t("topbar.open")}</div>
-                  <button onClick={openFilePicker}>📄 {t("menu.openFile")}</button>
-                  <button onClick={openFolderPicker}>📁 {t("menu.openFolder")}</button>
-                  <button onClick={() => { setOpenMenu(null); browseOpen(); }}>📦 {t("menu.openProject")}</button>
-                  {recents.length > 0 && (
-                    <>
-                      <div className="dock-menu-head">{t("welcome.recent")}</div>
-                      {recents.slice(0, 5).map((r) => (
-                        <button key={r.path} title={r.path} onClick={() => { setOpenMenu(null); openRoot(r.path); }}>🕘 {r.name}</button>
-                      ))}
-                    </>
-                  )}
-                </>
-              ) : (
-                <>
-                  <div className="dock-menu-head">{t("topbar.new")}</div>
-                  <button onClick={() => openNewDialog("resource")}>🧩 {t("menu.newResource")}</button>
-                  <button onClick={() => openNewDialog("robot")}>🧪 {t("menu.newRobot")}</button>
-                  <button onClick={() => openNewDialog("pylib")}>🐍 {t("menu.newPyLib")}</button>
-                  <button onClick={() => openNewDialog("variables")}>🔣 {t("menu.newVariables")}</button>
-                  <button onClick={() => openNewDialog("folder")}>📁 {t("menu.newFolder")}</button>
-                  <div className="dock-menu-head">{t("menu.fromTemplate")}</div>
-                  <button onClick={() => { setOpenMenu(null); openWizard(); }}>✨ {t("cmd.new")}</button>
-                </>
-              )}
-            </div>
-          </div>
-        )}
         {root && (
           <>
             <span className="topbar-sep" />
@@ -3171,7 +3577,7 @@ export default function App() {
             <button onClick={() => setShowEnv(true)} disabled={!root} title={t("tip.envPanel")}>{t("topbar.env")}</button>
           </>
         )}
-        <button onClick={toggleTheme} title={theme === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark")}>{theme === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark")}</button>
+        <button onClick={toggleTheme} title={themeMode === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark")}>{themeMode === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark")}</button>
         <span className="seg" role="group" aria-label="Language">
           <button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")} title="English (LTR)">EN</button>
           <button className={lang === "ar" ? "on" : ""} onClick={() => setLang("ar")} title={lang === "ar" ? t("topbar.lang.title.ar") : t("topbar.lang.title")}>عربي</button>
@@ -3431,6 +3837,40 @@ export default function App() {
           </div>
         </>
       )}
+      {openMenu && (
+        <div>
+          <div className="dock-menu-veil" onClick={() => setOpenMenu(null)} onContextMenu={(e) => { e.preventDefault(); setOpenMenu(null); }} />
+          <div className="dock-menu" style={{ position: "fixed", left: openMenu.x, top: openMenu.y, minWidth: openMenu.kind === "new" ? 250 : 220, zIndex: 80 }}>
+            {openMenu.kind === "open" ? (
+              <>
+                <div className="dock-menu-head">{t("topbar.open")}</div>
+                <button onClick={openFilePicker}>📄 {t("menu.openFile")}</button>
+                <button onClick={openFolderPicker}>📁 {t("menu.openFolder")}</button>
+                <button onClick={() => { setOpenMenu(null); browseOpen(); }}>📦 {t("menu.openProject")}</button>
+                {recents.length > 0 && (
+                  <>
+                    <div className="dock-menu-head">{t("welcome.recent")}</div>
+                    {recents.slice(0, 5).map((r) => (
+                      <button key={r.path} title={r.path} onClick={() => { setOpenMenu(null); openRoot(r.path); }}>🕘 {r.name}</button>
+                    ))}
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="dock-menu-head">{t("topbar.new")}</div>
+                <button onClick={() => openNewDialog("resource")}>🧩 {t("menu.newResource")}</button>
+                <button onClick={() => openNewDialog("robot")}>🧪 {t("menu.newRobot")}</button>
+                <button onClick={() => openNewDialog("pylib")}>🐍 {t("menu.newPyLib")}</button>
+                <button onClick={() => openNewDialog("variables")}>🔣 {t("menu.newVariables")}</button>
+                <button onClick={() => openNewDialog("folder")}>📁 {t("menu.newFolder")}</button>
+                <div className="dock-menu-head">{t("menu.fromTemplate")}</div>
+                <button onClick={() => { setOpenMenu(null); openWizard(); }}>✨ {t("cmd.new")}</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
       {renderTabMenu()}
       {usages && (
         <UsagesModal name={usages.name} hits={usages.hits} onJump={openAt} onClose={() => setUsages(null)} />
@@ -3483,6 +3923,7 @@ export default function App() {
           kind={newDlg.kind}
           defaultDir={newDlg.dir}
           root={root}
+          tree={tree}
           onClose={() => setNewDlg(null)}
           onCreated={(abs) => {
             setNewDlg(null);

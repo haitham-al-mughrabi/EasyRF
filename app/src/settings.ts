@@ -1,6 +1,12 @@
 export type AiProvider = "openai" | "anthropic" | "ollama" | "custom";
 
 export type Theme = "dark" | "light";
+/** UI theme id, e.g. "midnight" | "dracula" | ... | "daybreak". Legacy "dark"/"light" migrate. */
+export type AppThemeId = string;
+/** Monaco editor theme id ("auto" follows the UI theme) or "easyrf-<appId>". */
+export type EditorThemeId = string;
+/** Accent override: "auto" (theme default) or "#rrggbb". */
+export type AccentId = string;
 export type Lang = "en" | "ar";
 // Display-only digit shaping. Never touches code, files or commands.
 export type Numerals = "latn" | "arab";
@@ -89,26 +95,26 @@ export type StatusBarSettings = {
 };
 
 export type Settings = {
-  editor: { fontSize: number; wordWrap: boolean; minimap: boolean; spellcheck: boolean; completion: boolean; completionArgs: boolean; autoImport: boolean; customWords: string[]; formatOnSave: boolean; trimTrailingWhitespace: boolean };
+  editor: { fontSize: number; wordWrap: boolean; minimap: boolean; spellcheck: boolean; completion: boolean; completionArgs: boolean; autoImport: boolean; inlayHints: boolean; customWords: string[]; formatOnSave: boolean; trimTrailingWhitespace: boolean };
   autosave: { enabled: boolean; delayMs: number };
   robot: { python: string; logLevel: string; defaultVars: string };
   ai: { provider: AiProvider; model: string; endpoint: string };
   git: { showTreeBadges: boolean };
   kanban: { hidden: string[] };
-  appearance: { theme: Theme };
+  appearance: { theme: AppThemeId; editorTheme: EditorThemeId; accent: AccentId };
   locale: { lang: Lang; numerals: Numerals; calendar: CalendarKind };
   statusbar: StatusBarSettings;
   layout: DockLayout;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  editor: { fontSize: 13, wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true },
+  editor: { fontSize: 13, wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true },
   autosave: { enabled: true, delayMs: 1500 },
   robot: { python: "", logLevel: "INFO", defaultVars: "DEVELOPMENT_ENVIRONMENT:uat" },
   ai: { provider: "ollama", model: "llama3.1", endpoint: "http://localhost:11434" },
   git: { showTreeBadges: true },
   kanban: { hidden: [] as string[] },
-  appearance: { theme: "dark" },
+  appearance: { theme: "midnight", editorTheme: "auto", accent: "auto" },
   locale: { lang: "en", numerals: "latn", calendar: "gregory" },
   statusbar: {
     showDate: true,
@@ -129,7 +135,21 @@ export function loadSettings(): Settings {
     const raw = localStorage.getItem(KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const p = JSON.parse(raw);
-    const theme = p.appearance?.theme === "light" ? "light" : p.theme === "light" ? "light" : "dark";
+    const rawTheme: unknown =
+      (p as any).appearance?.theme ?? (p as any).theme ?? DEFAULT_SETTINGS.appearance.theme;
+    let theme: string;
+    if (rawTheme === "dark") theme = "midnight";
+    else if (rawTheme === "light") theme = "daybreak";
+    else if (typeof rawTheme === "string" && rawTheme.trim()) theme = rawTheme.trim();
+    else theme = DEFAULT_SETTINGS.appearance.theme;
+    const rawEditor: unknown = (p as any).appearance?.editorTheme;
+    const editorTheme =
+      typeof rawEditor === "string" && rawEditor.trim() ? rawEditor.trim() : "auto";
+    const rawAccent: unknown = (p as any).appearance?.accent;
+    const accent =
+      typeof rawAccent === "string" && /^#([0-9a-fA-F]{6})$/.test(rawAccent.trim())
+        ? rawAccent.trim().toLowerCase()
+        : "auto";
     const lang = p.locale?.lang === "ar" || p.lang === "ar" ? "ar" : "en";
     const numerals = (p.locale as any)?.numerals === "arab" ? "arab" : "latn";
     const calendar = (p.locale as any)?.calendar === "hijri" ? "hijri" : "gregory";
@@ -149,13 +169,14 @@ export function loadSettings(): Settings {
         completion: bool(editorRaw.completion, DEFAULT_SETTINGS.editor.completion),
         completionArgs: bool(editorRaw.completionArgs, DEFAULT_SETTINGS.editor.completionArgs),
         autoImport: bool(editorRaw.autoImport, DEFAULT_SETTINGS.editor.autoImport),
+        inlayHints: bool(editorRaw.inlayHints, DEFAULT_SETTINGS.editor.inlayHints),
       },
       autosave: { ...DEFAULT_SETTINGS.autosave, ...(p.autosave ?? {}) },
       robot: { ...DEFAULT_SETTINGS.robot, ...(p.robot ?? {}) },
       ai: { ...DEFAULT_SETTINGS.ai, ...(p.ai ?? {}) },
       git: { ...DEFAULT_SETTINGS.git, ...((p as any).git ?? {}) },
       kanban: { hidden: Array.isArray((p as any).kanban?.hidden) ? (p as any).kanban.hidden.filter((x: unknown) => typeof x === "string") : [] },
-      appearance: { theme },
+      appearance: { theme, editorTheme, accent },
       locale: { lang, numerals, calendar },
       statusbar: { ...DEFAULT_SETTINGS.statusbar, ...((p as any).statusbar ?? {}) },
       layout: sanitizeDockLayout((p as any).layout),
@@ -216,6 +237,8 @@ export type SessionState = {
   updatedAt: number;
   /** Unsaved editor buffers keyed by absolute path (restored as dirty). */
   dirtyBuffers?: Record<string, string>;
+  /** HTML files opened as contentless rendered previews (too large to edit). */
+  previewOnly?: string[];
 };
 
 const SESSION_KEY = "easyrf.session.v1";
@@ -241,6 +264,8 @@ export function loadSession(): SessionState | null {
     const focusedPane = (p as any).focusedPane === "split" ? "split" as const : "main" as const;
     const sd = (p as any).splitDirection;
     const splitDirection = sd === "vertical" || sd === "horizontal" ? sd : null;
+    const previewOnlyRaw = strList((p as any).previewOnly);
+    const previewOnly = previewOnlyRaw.length ? previewOnlyRaw : undefined;
     let dirtyBuffers: Record<string, string> | undefined;
     const rawBuffers = (p as any).dirtyBuffers;
     if (rawBuffers && typeof rawBuffers === "object") {
@@ -260,6 +285,7 @@ export function loadSession(): SessionState | null {
       splitDirection: splitTabs.length && splitFile ? splitDirection : null,
       updatedAt: typeof (p as any).updatedAt === "number" ? (p as any).updatedAt : 0,
       ...(dirtyBuffers ? { dirtyBuffers } : {}),
+      ...(previewOnly?.length ? { previewOnly } : {}),
     };
   } catch {
     return null;

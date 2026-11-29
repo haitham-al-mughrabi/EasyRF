@@ -5,9 +5,9 @@
 // through refs so they stay fresh without re-registering.
 
 import { api } from "./api";
-import { API_KEYWORDS, BROWSER_KEYWORDS, BUILTIN_KEYWORDS, ROBOT_BDD, ROBOT_SETTINGS, getRobotCell, isRobotFile } from "./robotLanguage";
+import { API_KEYWORDS, BROWSER_KEYWORDS, BUILTIN_KEYWORDS, LIBRARY_NAMES, ROBOT_BDD, ROBOT_SETTINGS, getRobotCell, isSectionHeader, isRobotFile, matchSectionHeader } from "./robotLanguage";
 
-export type RobotBlockKind = "section" | "test" | "keyword";
+export type RobotBlockKind = "section" | "test" | "keyword" | "variable";
 
 export type RobotBlock = {
   kind: RobotBlockKind;
@@ -16,7 +16,6 @@ export type RobotBlock = {
   endLine: number; // 1-based inclusive end of block
 };
 
-const SECTION_RE = /^\s*\*{3}\s*(.+?)\s*\*{3}\s*$/;
 const KNOWN_SECTION = /settings|variables|test cases?|tasks?|keywords?|comments?/i;
 
 function sectionKey(name: string): string {
@@ -39,16 +38,42 @@ export function parseRobotBlocks(content: string): RobotBlock[] {
   for (let i = 0; i < lines.length; i++) {
     const lineNo = i + 1;
     const raw = lines[i];
-    const sec = raw.match(SECTION_RE);
-    if (sec) {
-      blocks.push({ kind: "section", name: sec[1].trim(), line: lineNo, endLine: lineNo });
-      current = sectionKey(sec[1]);
+    const secName = matchSectionHeader(raw);
+    if (secName != null) {
+      blocks.push({ kind: "section", name: secName, line: lineNo, endLine: lineNo });
+      current = sectionKey(secName);
       continue;
     }
     const trimmed = raw.trim();
     if (!trimmed || trimmed.startsWith("#")) continue;
+    // Variables section: `    ${NAME}    value` or `| ${NAME} | value |`
+    // (continuations start with `...`).
+    if (current === "variables" && !/^\s*\.\.\./.test(raw)) {
+      let vname: string | null = null;
+      if (trimmed.startsWith("|")) {
+        const first = splitRfCells(trimmed)[0];
+        if (first && /^[$@&%]\{[^}]*\}$/.test(first.text)) vname = first.text;
+      } else {
+        const vm = trimmed.match(/^([$@&%]\{[^}]*\})/);
+        if (vm) vname = vm[1];
+      }
+      if (vname) {
+        blocks.push({ kind: "variable", name: vname, line: lineNo, endLine: lineNo });
+        continue;
+      }
+    }
     // Definition = starts at column 0 (no indent), not a pipe/comment/marker line.
-    if (/^[^\s#*|.…]/.test(raw)) {
+    // Pipe form: `| Name |` at column 0 with exactly one non-empty cell.
+    if (/^\|/.test(raw)) {
+      const cells = splitRfCells(raw).map((c) => c.text).filter(Boolean);
+      if (cells.length === 1 && !/^\.\.\.$/.test(cells[0]) && !/^\[/.test(cells[0])) {
+        if (current === "test cases" || current === "tasks") {
+          defs.push({ kind: "test", name: cells[0], line: lineNo });
+        } else if (current === "keywords") {
+          defs.push({ kind: "keyword", name: cells[0], line: lineNo });
+        }
+      }
+    } else if (/^[^\s#*|.…]/.test(raw)) {
       const name = trimmed.replace(/\s{2,}.*$/, "").trim() || trimmed;
       if (current === "test cases" || current === "tasks") {
         defs.push({ kind: "test", name: trimmed, line: lineNo });
@@ -120,7 +145,7 @@ export type ControlPair = {
 const CTRL_SECTIONS = new Set(["test cases", "tasks", "keywords"]);
 
 function controlCellOf(raw: string): { text: string; startCol: number } | null {
-  if (!raw.trim() || /^\s*#/.test(raw) || /^\s*\*{3}.*\*{3}\s*$/.test(raw)) return null;
+  if (!raw.trim() || /^\s*#/.test(raw) || isSectionHeader(raw)) return null;
   if (!/^\s/.test(raw)) return null; // definitions live at column 0
   const cells = splitRfCells(raw);
   let i = 0;
@@ -148,9 +173,9 @@ export function scanControl(content: string): { pairs: ControlPair[]; mids: (Con
   const stack: { type: string; line: number; startCol: number; endCol: number }[] = [];
   for (let li = 0; li < lines.length; li++) {
     const raw = lines[li] ?? "";
-    const secM = raw.match(/^\s*\*{3}\s*(.+?)\s*\*{3}\s*$/);
-    if (secM) {
-      const n = secM[1].toLowerCase();
+    const secName = matchSectionHeader(raw);
+    if (secName != null) {
+      const n = secName.toLowerCase();
       section = n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : n.includes("keyword") ? "keywords" : "";
       continue;
     }
@@ -237,6 +262,19 @@ export function formatRobotText(original: string): string | null {
   const next = lines.map((raw) => {
     let line = raw.replace(/\t/g, "    ");
     line = line.replace(/[ \t]+$/g, "");
+    const secTitle = matchSectionHeader(line);
+    if (secTitle != null) {
+      const title = titleMap[secTitle.trim().toLowerCase()];
+      if (title) {
+        const piped = /^\s*\|/.test(line);
+        const norm = piped ? `| *** ${title} *** |` : `*** ${title} ***`;
+        if (line.trim() !== norm) {
+          changed = true;
+          return norm;
+        }
+        return line;
+      }
+    }
     const m = line.match(/^\s*\*{1,}\s*(.+?)\s*\*{1,}\s*$/);
     if (m && m[1]) {
       const key = m[1].trim().toLowerCase();
@@ -274,22 +312,54 @@ export function trimTrailingWhitespace(original: string): string | null {
   return next.join("\n");
 }
 
-/** Test/Task name defined at or above the given 1-based line (space format). */
+/** Test/Task name defined at or above the given 1-based line (space- or pipe-separated). */
 export function getTestAtLine(content: string, lineNo: number): string | null {
   const lines = content.split("\n");
   let current = "";
   let cur: string | null = null;
   for (let i = 0; i < Math.min(lineNo, lines.length); i++) {
     const raw = lines[i] ?? "";
-    const sec = raw.match(/^\s*\*{3}\s*(.+?)\s*\*{3}\s*$/);
-    if (sec) {
-      const n = sec[1].toLowerCase();
+    const secName = matchSectionHeader(raw);
+    if (secName != null) {
+      const n = secName.toLowerCase();
       current = n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : "";
       continue;
     }
+    if (current !== "test cases" && current !== "tasks") continue;
     const tr = raw.trim();
-    if (!tr || tr.startsWith("#")) continue;
-    if (/^[^\s#*|]/.test(raw) && (current === "test cases" || current === "tasks")) cur = tr;
+    if (!tr || tr.startsWith("#") || /^\s*\.\.\./.test(raw)) continue;
+    if (tr.startsWith("|")) {
+      // Pipe row: a single non-empty cell is a definition (`| My Test |`).
+      const cells = splitRfCells(tr).map((c) => c.text).filter(Boolean);
+      if (cells.length === 1 && !/^\[/.test(cells[0])) cur = cells[0];
+    } else if (/^[^\s#*|]/.test(raw)) {
+      cur = tr;
+    }
+  }
+  return cur;
+}
+
+/** Keyword name defined at or above the given 1-based line (space- or pipe-separated). */
+export function getKeywordAtLine(content: string, lineNo: number): string | null {
+  const lines = content.split("\n");
+  let current = "";
+  let cur: string | null = null;
+  for (let i = 0; i < Math.min(lineNo, lines.length); i++) {
+    const raw = lines[i] ?? "";
+    const secName = matchSectionHeader(raw);
+    if (secName != null) {
+      current = secName.toLowerCase().includes("keyword") ? "keywords" : "";
+      continue;
+    }
+    if (current !== "keywords") continue;
+    const tr = raw.trim();
+    if (!tr || tr.startsWith("#") || /^\s*\.\.\./.test(raw) || /^\[/.test(tr)) continue;
+    if (tr.startsWith("|")) {
+      const cells = splitRfCells(tr).map((c) => c.text).filter(Boolean);
+      if (cells.length === 1 && !/^\.\.\.$/.test(cells[0])) cur = cells[0];
+    } else if (/^[^\s#*|]/.test(raw)) {
+      cur = tr;
+    }
   }
   return cur;
 }
@@ -328,6 +398,62 @@ export type RobotFeatureCtx = {
   actionsRef: React.MutableRefObject<any>;
 };
 
+/** One-item quick-fix list that inserts `Resource|Variables  <rel>` into *** Settings ***.
+ * Pipe-formatted files get pipe-styled inserts (`| Resource | <rel> |`). */
+export function buildImportAction(
+  mon: any,
+  model: any,
+  curFile: string,
+  root: string,
+  source: string,
+  statement: "Resource" | "Variables",
+  title: string
+): any[] | null {
+  try {
+    const rel = relativeImportPath(curFile, root, source);
+    const text: string = model.getValue() ?? "";
+    const lines = text.split("\n");
+    const piped = lines.some((l) => /^\s*\|/.test(l) && /\S/.test(l));
+    const impRe = piped
+      ? /^\s*\|\s*(Resource|Library|Variables)\s*\|/
+      : /^\s*(Resource|Library|Variables)\s+\S+/;
+    let header = -1;
+    let lastImport = -1;
+    let nextSection = lines.length;
+    for (let i = 0; i < lines.length; i++) {
+      const secName = matchSectionHeader(lines[i]);
+      if (secName != null) {
+        if (header === -1 && /settings/i.test(secName)) header = i;
+        else if (header !== -1 && nextSection === lines.length) nextSection = i;
+      } else if (header !== -1 && nextSection === lines.length && impRe.test(lines[i])) {
+        lastImport = i;
+      }
+    }
+    const stmtLine = (s: string) => (piped ? `| ${s} | ${rel} |` : `${s}    ${rel}`);
+    const editFor = (ln: number, col: number, insert: string) => ({
+      title,
+      kind: "quickfix",
+      edit: {
+        edits: [
+          {
+            resource: model.uri,
+            versionId: model.getVersionId(),
+            textEdit: { range: { startLineNumber: ln, startColumn: col, endLineNumber: ln, endColumn: col }, text: insert },
+          },
+        ],
+      },
+    });
+    if (header === -1) {
+      return [editFor(1, 1, `*** Settings ***\n${stmtLine(statement)}\n\n`)];
+    }
+    const anchor = lastImport !== -1 ? lastImport : header;
+    const maxCol = (model.getLineContent(anchor + 1) ?? "").length + 1;
+    return [editFor(anchor + 1, maxCol, `\n${stmtLine(statement)}`)];
+  } catch {
+    return null;
+  }
+}
+
 export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef, ctx?: RobotFeatureCtx) {
   // ---- document symbols (Outline / breadcrumbs / Cmd+Shift+O) ----
   try {
@@ -362,7 +488,12 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
             if (b.kind === "section") continue;
             const sym = {
               name: b.name,
-              kind: b.kind === "test" ? SymbolKind.Function : SymbolKind.Method,
+              kind:
+                b.kind === "test"
+                  ? SymbolKind.Function
+                  : b.kind === "keyword"
+                    ? SymbolKind.Method
+                    : (SymbolKind.Variable ?? SymbolKind.Field),
               range: new mon.Range(b.line, 1, b.endLine, 1),
               selectionRange: new mon.Range(b.line, 1, b.line, (model.getLineContent(b.line) ?? "").length + 1),
             };
@@ -722,9 +853,23 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
               const first = line.search(/\S/) + 1;
               ranges.push(new mon.Range(pos.lineNumber, first, pos.lineNumber, line.length + 1));
             }
+            // 3b) enclosing control block (FOR/IF/WHILE/TRY…END)
+            if (text.length <= 300_000) {
+              const inner = scanControl(text)
+                .pairs.filter((p) => p.openLine <= pos.lineNumber && pos.lineNumber <= p.closeLine)
+                .sort((a, b) => b.openLine - a.openLine)[0];
+              if (inner) {
+                ranges.push(new mon.Range(inner.openLine, 1, inner.closeLine, model.getLineMaxColumn(inner.closeLine)));
+              }
+            }
             // 4) enclosing test/keyword block
             const owner = blocks
-              .filter((b) => b.kind !== "section" && b.line <= pos.lineNumber && pos.lineNumber <= b.endLine)
+              .filter(
+                (b) =>
+                  (b.kind === "test" || b.kind === "keyword") &&
+                  b.line <= pos.lineNumber &&
+                  pos.lineNumber <= b.endLine
+              )
               .sort((a, b2) => b2.line - a.line)[0];
             if (owner) ranges.push(new mon.Range(owner.line, 1, owner.endLine, 1));
             out.push(ranges);
@@ -766,16 +911,23 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
             const open = (abs: string, ln: number) => {
               try { actionsRef.current?.openAt?.(abs, ln, pane); } catch { /* ignore */ }
             };
-            // 1) Resource / Library / Variables path under cursor
+            // 1) Resource / Library / Variables path under cursor (space- or pipe-separated)
             const imp = line.match(/^\s*(Resource|Library|Variables)\s+(\S+)/);
-            if (imp && imp[2] && curFile) {
-              const rawTarget: string = imp[2];
-              const startCol = line.indexOf(rawTarget) + 1;
+            let rawTarget: string = imp?.[2] ?? "";
+            let startCol = rawTarget ? line.indexOf(rawTarget) + 1 : 0;
+            if (!rawTarget && /^\s*\|/.test(line)) {
+              const cells = splitRfCells(line);
+              if (cells.length >= 2 && /^(resource|library|variables)$/i.test(cells[0].text) && !cells[1].text.startsWith("#")) {
+                rawTarget = cells[1].text;
+                startCol = cells[1].startCol;
+              }
+            }
+            if (rawTarget && curFile) {
               if (col >= startCol && col <= startCol + rawTarget.length) {
                 const target = rawTarget.replace(/^["']|["']$/g, "");
                 if (!target.includes("$") && !/^(https?:|\/|([A-Za-z]:))/.test(target)) {
                   try {
-                    const abs = await api.resolveImportFile(curFile, target);
+                    const abs = await api.resolveImportFile(curFile, target, root || undefined);
                     if (abs) open(abs, 1);
                   } catch { /* ignore */ }
                   return [];
@@ -843,6 +995,34 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
             if (!curFile || !isRobotFile(curFile) || curFile !== focusedFile) return { actions: [], dispose: () => {} };
             if (model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
             const line: string = model.getLineContent(range.startLineNumber) ?? "";
+            // 1) variable under the cursor: offer its defining file's import.
+            const varRe = /[$@&%]\{[^{}]*\}/g;
+            let vm: RegExpExecArray | null;
+            let varName: string | null = null;
+            while ((vm = varRe.exec(line))) {
+              const vs = vm.index + 1;
+              const ve = vs + vm[0].length;
+              if (range.startColumn >= vs && range.startColumn <= ve) {
+                varName = vm[0];
+                break;
+              }
+            }
+            if (varName) {
+              const v = index.variables.find((x) => x.name === varName);
+              if (v && v.source) {
+                const normSlashes = (p: string) => p.replace(/\\/g, "/");
+                const src = normSlashes(v.source);
+                const imported = new Set((fileImportsRef.current ?? []).map(normSlashes));
+                if (`${root}/${src}`.replace(/\/\//g, "/") !== curFile && !imported.has(src)) {
+                  const low = src.toLowerCase();
+                  const stmt = low.endsWith(".py") || low.endsWith(".pyw") || low.endsWith(".yaml") || low.endsWith(".yml")
+                    ? "Variables"
+                    : "Resource";
+                  const built = buildImportAction(mon, model, curFile, root, v.source, stmt, `Import "${varName}" from "${v.source}"`);
+                  if (built) return { actions: built, dispose: () => {} };
+                }
+              }
+            }
             const { cell } = getRobotCell(line, range.startColumn);
             const name = cell.replace(/^\.\.\.\s*/, "").trim();
             if (!name || name.length < 2 || /^[$@&%\[#*]/.test(name)) return { actions: [], dispose: () => {} };
@@ -858,109 +1038,350 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
               return src.toLowerCase().endsWith(".resource");
             });
             if (!cand) return { actions: [], dispose: () => {} };
-            const rel = relativeImportPath(curFile, root, cand.source);
-            // Insert after the last import in *** Settings ***, else after the header, else new section.
-            const text: string = model.getValue() ?? "";
-            const lines = text.split("\n");
-            let header = -1;
-            let lastImport = -1;
-            let nextSection = lines.length;
-            for (let i = 0; i < lines.length; i++) {
-              if (/^\s*\*{3}.*\*{3}\s*$/.test(lines[i])) {
-                if (header === -1 && /settings/i.test(lines[i])) header = i;
-                else if (header !== -1 && nextSection === lines.length) nextSection = i;
-              } else if (header !== -1 && nextSection === lines.length && /^\s*(Resource|Library|Variables)\s+\S+/.test(lines[i])) {
-                lastImport = i;
-              }
-            }
-            let insertLine: number;
-            let insertText: string;
-            if (header === -1) {
-              insertLine = 0;
-              insertText = `*** Settings ***\nResource    ${rel}\n\n`;
-            } else if (lastImport !== -1) {
-              insertLine = lastImport;
-              const maxCol = (model.getLineContent(insertLine + 1) ?? "").length + 1;
-              return {
-                actions: [
-                  {
-                    title: `Import "${cand.name}" from "${cand.source}"`,
-                    kind: "quickfix",
-                    edit: {
-                      edits: [
-                        {
-                          resource: model.uri,
-                          versionId: model.getVersionId(),
-                          textEdit: {
-                            range: {
-                              startLineNumber: insertLine + 1,
-                              startColumn: maxCol,
-                              endLineNumber: insertLine + 1,
-                              endColumn: maxCol,
-                            },
-                            text: `\nResource    ${rel}`,
-                          },
+            const builtKw = buildImportAction(mon, model, curFile, root, cand.source, "Resource", `Import "${cand.name}" from "${cand.source}"`);
+            if (!builtKw) return { actions: [], dispose: () => {} };
+            return { actions: builtKw, dispose: () => {} };
+          } catch {
+            return { actions: [], dispose: () => {} };
+          }
+        },
+      });
+    } catch { /* ignore */ }
+
+    // ---- quick fix: insert missing argument placeholders for too-few-args ----
+    try {
+      mon.languages.registerCodeActionProvider("robotframework", {
+        provideCodeActions: (model: any, _range: any, context: any) => {
+          try {
+            const { index } = lookupRef.current;
+            if (!model || !index) return { actions: [], dispose: () => {} };
+            const actions: any[] = [];
+            for (const marker of context?.markers ?? []) {
+              if ((marker as any).source !== "rf" && (marker as any).owner !== "rf") continue;
+              const msg: string = (marker as any).message ?? "";
+              const m = /Too few arguments for "(.+?)": expected at least (\d+), got (\d+)\./.exec(msg);
+              if (!m) continue;
+              const [, kwName, needStr, gotStr] = m;
+              const need = Number(needStr);
+              const got = Number(gotStr);
+              if (!kwName || !Number.isFinite(need) || !Number.isFinite(got) || need <= got) continue;
+              const line = model.getLineContent(marker.startLineNumber) ?? "";
+              if (!line.toLowerCase().includes(kwName.toLowerCase())) continue; // stale marker
+              const kw = index.keywords.find((k) => k.name === kwName)
+                ?? index.keywords.find((k) => k.name.toLowerCase() === kwName.toLowerCase());
+              const args: string[] = kw?.args ?? [];
+              const missing = args.slice(got, need).map((a) => String(a).split("=")[0].trim()).filter(Boolean);
+              if (!missing.length) continue;
+              const insert = missing.map((a) => `    ${a}`).join("");
+              actions.push({
+                title: `Add missing argument${missing.length > 1 ? "s" : ""}: ${missing.join("  ")}`,
+                kind: "quickfix",
+                edit: {
+                  edits: [
+                    {
+                      resource: model.uri,
+                      versionId: model.getVersionId(),
+                      textEdit: {
+                        range: {
+                          startLineNumber: marker.startLineNumber,
+                          startColumn: model.getLineMaxColumn(marker.startLineNumber),
+                          endLineNumber: marker.startLineNumber,
+                          endColumn: model.getLineMaxColumn(marker.startLineNumber),
                         },
-                      ],
-                    },
-                  },
-                ],
-                dispose: () => {},
-              };
-            } else {
-              insertLine = header;
-              const maxCol = (model.getLineContent(insertLine + 1) ?? "").length + 1;
-              return {
-                actions: [
-                  {
-                    title: `Import "${cand.name}" from "${cand.source}"`,
-                    kind: "quickfix",
-                    edit: {
-                      edits: [
-                        {
-                          resource: model.uri,
-                          versionId: model.getVersionId(),
-                          textEdit: {
-                            range: {
-                              startLineNumber: insertLine + 1,
-                              startColumn: maxCol,
-                              endLineNumber: insertLine + 1,
-                              endColumn: maxCol,
-                            },
-                            text: `\nResource    ${rel}`,
-                          },
-                        },
-                      ],
-                    },
-                  },
-                ],
-                dispose: () => {},
-              };
-            }
-            void insertLine;
-            void insertText;
-            // No-settings-section case: prepend a new section at the top.
-            return {
-              actions: [
-                {
-                  title: `Import "${cand.name}" from "${cand.source}"`,
-                  kind: "quickfix",
-                  edit: {
-                    edits: [
-                      {
-                        resource: model.uri,
-                        versionId: model.getVersionId(),
-                        textEdit: {
-                          range: { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 },
-                          text: `*** Settings ***\nResource    ${rel}\n\n`,
-                        },
+                        text: insert,
                       },
-                    ],
-                  },
+                    },
+                  ],
                 },
-              ],
-              dispose: () => {},
-            };
+              });
+              if (actions.length >= 3) break;
+            }
+            return { actions, dispose: () => {} };
+          } catch {
+            return { actions: [], dispose: () => {} };
+          }
+        },
+      });
+    } catch { /* ignore */ }
+
+    // ---- quick fix: create a stub for an unknown keyword call ----
+    try {
+      mon.languages.registerCodeActionProvider("robotframework", {
+        provideCodeActions: (model: any, _range: any, context: any) => {
+          try {
+            if (!model || model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
+            const actions: any[] = [];
+            for (const marker of context?.markers ?? []) {
+              if ((marker as any).source !== "rf" && (marker as any).owner !== "rf") continue;
+              const msg: string = (marker as any).message ?? "";
+              const m = /^Unknown keyword "(.+?)"(?: — did you mean ".+?")?\./.exec(msg);
+              if (!m) continue;
+              const name = (m[1] ?? "").replace(/^(given|when|then|and|but)\s+/i, "").trim();
+              if (!name || name.length < 2) continue;
+              if (/[$@&%{[#*]/.test(name[0]) || /[$@&%]\{/.test(name)) continue; // dynamic, not a plain name
+              if (/^(FOR|WHILE|IF|ELSE|ELSE IF|TRY|EXCEPT|FINALLY|END|GROUP|RETURN|BREAK|CONTINUE|VAR|AS|IN)$/i.test(name)) continue;
+              const line = model.getLineContent(marker.startLineNumber) ?? "";
+              if (!line.toLowerCase().includes(name.toLowerCase())) continue; // stale marker
+              const lines = (model.getValue() ?? "").split("\n");
+              const uname = uniqueBlockName(lines, name);
+              const ins = findKeywordInsert(lines);
+              const prefix = ins.needSection
+                ? [...(lines.length && (lines[lines.length - 1] ?? "").trim() ? [""] : []), "*** Keywords ***"]
+                : [...(ins.line > 0 && (lines[ins.line - 1] ?? "").trim() ? [""] : [])];
+              const text = [...prefix, ...buildKeywordStub(uname, ins.piped)].join("\n") + "\n";
+              actions.push({
+                title: `Create keyword "${uname}"`,
+                kind: "quickfix",
+                edit: {
+                  edits: [
+                    {
+                      resource: model.uri,
+                      versionId: model.getVersionId(),
+                      textEdit: {
+                        range: {
+                          startLineNumber: ins.line + 1,
+                          startColumn: 1,
+                          endLineNumber: ins.line + 1,
+                          endColumn: 1,
+                        },
+                        text,
+                      },
+                    },
+                  ],
+                },
+              });
+              if (actions.length >= 3) break;
+            }
+            return { actions, dispose: () => {} };
+          } catch {
+            return { actions: [], dispose: () => {} };
+          }
+        },
+      });
+    } catch { /* ignore */ }
+
+    // ---- quick fix: remove an unused Resource import line ----
+    try {
+      mon.languages.registerCodeActionProvider("robotframework", {
+        provideCodeActions: (model: any, _range: any, context: any) => {
+          try {
+            if (!model || model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
+            const actions: any[] = [];
+            for (const marker of context?.markers ?? []) {
+              if ((marker as any).source !== "rf" && (marker as any).owner !== "rf") continue;
+              const msg: string = (marker as any).message ?? "";
+              if (!msg.startsWith('Unused import "')) continue;
+              const ln = marker.startLineNumber;
+              const line = model.getLineContent(ln) ?? "";
+              if (!/^\s*(Resource|\|\s*Resource)\b/i.test(line)) continue; // stale marker
+              const last = model.getLineCount();
+              const range =
+                ln < last
+                  ? { startLineNumber: ln, startColumn: 1, endLineNumber: ln + 1, endColumn: 1 }
+                  : { startLineNumber: Math.max(1, ln - 1), startColumn: model.getLineMaxColumn(Math.max(1, ln - 1)), endLineNumber: ln, endColumn: model.getLineMaxColumn(ln) };
+              actions.push({
+                title: "Remove unused import",
+                kind: "quickfix",
+                edit: {
+                  edits: [
+                    {
+                      resource: model.uri,
+                      versionId: model.getVersionId(),
+                      textEdit: { range, text: "" },
+                    },
+                  ],
+                },
+              });
+              if (actions.length >= 3) break;
+            }
+            return { actions, dispose: () => {} };
+          } catch {
+            return { actions: [], dispose: () => {} };
+          }
+        },
+      });
+    } catch { /* ignore */ }
+
+    // ---- quick fix: insert the missing END for an unclosed control block ----
+    try {
+      mon.languages.registerCodeActionProvider("robotframework", {
+        provideCodeActions: (model: any, _range: any, context: any) => {
+          try {
+            if (!model || model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
+            const actions: any[] = [];
+            for (const marker of context?.markers ?? []) {
+              if ((marker as any).source !== "rf" && (marker as any).owner !== "rf") continue;
+              const m = /^(FOR|WHILE|IF|TRY|GROUP) opened here is never closed with END\./.exec((marker as any).message ?? "");
+              if (!m) continue;
+              const type = m[1];
+              const ln = marker.startLineNumber;
+              const opener = model.getLineContent(ln) ?? "";
+              if (opener.includes("|")) continue; // pipe nesting is structural — don't guess
+              if (!new RegExp(`^\\s*${type}\\b`, "i").test(opener)) continue; // stale marker
+              const indent = opener.match(/^\s*/)![0];
+              // Block end: last non-blank line before the next definition/header, or EOF.
+              const modelLines = (model.getValue() ?? "").split("\n");
+              const end = findControlBlockEnd(modelLines, ln);
+              const maxCol = model.getLineMaxColumn(end);
+              actions.push({
+                title: `Insert missing END for ${type}`,
+                kind: "quickfix",
+                edit: {
+                  edits: [
+                    {
+                      resource: model.uri,
+                      versionId: model.getVersionId(),
+                      textEdit: {
+                        range: { startLineNumber: end, startColumn: maxCol, endLineNumber: end, endColumn: maxCol },
+                        text: `\n${indent}END`,
+                      },
+                    },
+                  ],
+                },
+              });
+              if (actions.length >= 3) break;
+            }
+            return { actions, dispose: () => {} };
+          } catch {
+            return { actions: [], dispose: () => {} };
+          }
+        },
+      });
+    } catch { /* ignore */ }
+
+    // ---- quick fix: replace a bare deprecated loop alias with BREAK/CONTINUE ----
+    try {
+      mon.languages.registerCodeActionProvider("robotframework", {
+        provideCodeActions: (model: any, _range: any, context: any) => {
+          try {
+            if (!model || model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
+            const actions: any[] = [];
+            for (const marker of context?.markers ?? []) {
+              if ((marker as any).source !== "rf" && (marker as any).owner !== "rf") continue;
+              const m = /^"((?:Exit|Continue) For Loop)" is deprecated — use (BREAK|CONTINUE) instead\./.exec((marker as any).message ?? "");
+              if (!m) continue;
+              const ln = marker.startLineNumber;
+              const line = model.getLineContent(ln) ?? "";
+              if (!line.toLowerCase().includes(m[1].toLowerCase())) continue; // stale marker
+              // Only bare rows (no args, no continuation) can be swapped safely.
+              const cells = splitRfCells(line);
+              const ki = keywordCellIndex(cells);
+              const rest = cells.slice(ki + 1).filter((c) => c.text && !c.text.startsWith("#"));
+              if (rest.length) continue;
+              const nextRaw = ln < model.getLineCount() ? nextCodeRow((model.getValue() ?? "").split("\n"), ln) : "";
+              if (isContinuationRow(nextRaw)) continue;
+              actions.push({
+                title: `Replace with ${m[2]}`,
+                kind: "quickfix",
+                edit: {
+                  edits: [
+                    {
+                      resource: model.uri,
+                      versionId: model.getVersionId(),
+                      textEdit: {
+                        range: {
+                          startLineNumber: ln,
+                          startColumn: (marker as any).startColumn,
+                          endLineNumber: ln,
+                          endColumn: (marker as any).endColumn,
+                        },
+                        text: m[2],
+                      },
+                    },
+                  ],
+                },
+              });
+              if (actions.length >= 3) break;
+            }
+            return { actions, dispose: () => {} };
+          } catch {
+            return { actions: [], dispose: () => {} };
+          }
+        },
+      });
+    } catch { /* ignore */ }
+
+    // ---- quick fix: rename deprecated Default/Force Tags to Test Tags ----
+    try {
+      mon.languages.registerCodeActionProvider("robotframework", {
+        provideCodeActions: (model: any, _range: any, context: any) => {
+          try {
+            if (!model || model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
+            const actions: any[] = [];
+            for (const marker of context?.markers ?? []) {
+              if ((marker as any).source !== "rf" && (marker as any).owner !== "rf") continue;
+              const m = /^"(Default|Force) Tags" is deprecated — use "Test Tags" instead\./.exec((marker as any).message ?? "");
+              if (!m) continue;
+              const ln = marker.startLineNumber;
+              const line = model.getLineContent(ln) ?? "";
+              if (!line.toLowerCase().includes(m[1].toLowerCase())) continue; // stale marker
+              actions.push({
+                title: 'Replace with "Test Tags"',
+                kind: "quickfix",
+                edit: {
+                  edits: [
+                    {
+                      resource: model.uri,
+                      versionId: model.getVersionId(),
+                      textEdit: {
+                        range: {
+                          startLineNumber: ln,
+                          startColumn: (marker as any).startColumn,
+                          endLineNumber: ln,
+                          endColumn: (marker as any).endColumn,
+                        },
+                        text: "Test Tags",
+                      },
+                    },
+                  ],
+                },
+              });
+              if (actions.length >= 3) break;
+            }
+            return { actions, dispose: () => {} };
+          } catch {
+            return { actions: [], dispose: () => {} };
+          }
+        },
+      });
+    } catch { /* ignore */ }
+
+    // ---- quick fix: remove an unused keyword block ----
+    try {
+      mon.languages.registerCodeActionProvider("robotframework", {
+        provideCodeActions: (model: any, _range: any, context: any) => {
+          try {
+            if (!model || model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
+            const actions: any[] = [];
+            for (const marker of context?.markers ?? []) {
+              if ((marker as any).source !== "rf" && (marker as any).owner !== "rf") continue;
+              const m = /^Unused keyword "(.+?)" — /.exec((marker as any).message ?? "");
+              if (!m) continue;
+              const ln = marker.startLineNumber;
+              const blocks = parseRobotBlocks(model.getValue() ?? "");
+              const b = blocks.find((x) => x.kind === "keyword" && x.line === ln);
+              if (!b) continue; // stale marker
+              const last = model.getLineCount();
+              const range =
+                b.endLine < last
+                  ? { startLineNumber: b.line, startColumn: 1, endLineNumber: b.endLine + 1, endColumn: 1 }
+                  : { startLineNumber: Math.max(1, b.line - 1), startColumn: model.getLineMaxColumn(Math.max(1, b.line - 1)), endLineNumber: b.endLine, endColumn: model.getLineMaxColumn(b.endLine) };
+              actions.push({
+                title: `Remove unused keyword "${m[1]}"`,
+                kind: "quickfix",
+                edit: {
+                  edits: [
+                    {
+                      resource: model.uri,
+                      versionId: model.getVersionId(),
+                      textEdit: { range, text: "" },
+                    },
+                  ],
+                },
+              });
+              if (actions.length >= 3) break;
+            }
+            return { actions, dispose: () => {} };
           } catch {
             return { actions: [], dispose: () => {} };
           }
@@ -974,7 +1395,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
 export function splitDataLine(line: string): { indent: string; cells: string[] } | null {
   const trimmed = line.trim();
   if (!trimmed || trimmed.startsWith("#")) return null;
-  if (/^\*{3}.*\*{3}\s*$/.test(trimmed)) return null;
+  if (/^\|?\s*\*{3}.*\*{3}\s*\|?\s*$/.test(trimmed)) return null;
   if (line.includes("|")) return null;
   const indent = line.match(/^\s*/)![0];
   const cells = line.trim().split(/(?: {2,}|\t)/).map((c) => c.trim());
@@ -1024,7 +1445,7 @@ export function toSpaceLines(lines: string[]): { changed: boolean; lines: string
   const out = lines.map((raw) => {
     const trimmed = raw.trim();
     if (!trimmed || !trimmed.includes("|") || trimmed.startsWith("#")) return raw;
-    if (/^\*{3}.*\*{3}\s*$/.test(trimmed)) return raw;
+    if (isSectionHeader(raw)) return raw;
     const indent = raw.match(/^\s*/)![0];
     const cells = trimmed
       .replace(/^\|+/, "")
@@ -1037,6 +1458,273 @@ export function toSpaceLines(lines: string[]): { changed: boolean; lines: string
     if (built !== raw) changed = true;
     return built;
   });
+  return { changed, lines: out };
+}
+
+/** Nearest unclosed FOR/WHILE/IF/TRY/GROUP opener above `lineNo` (1-based),
+ * or null. Pure helper behind the END completion. */
+export function findUnclosedOpener(lines: string[], lineNo: number): string | null {
+  if (!lines || lines.length > 6000) return null;
+  let depth = 0;
+  for (let ln = lineNo - 1; ln >= Math.max(1, lineNo - 200); ln--) {
+    const t = lines[ln - 1] ?? "";
+    if (!t.trim() || /^\s*#/.test(t)) continue;
+    if (isSectionHeader(t)) break;
+    if (/^[^\s#*|]/.test(t)) break; // definition — blocks never span these
+    if (/^\|/.test(t)) {
+      const pcs = t.split("|").map((s) => s.trim()).filter(Boolean);
+      if (pcs.length <= 1) break; // pipe definition
+    }
+    const all = splitRfCells(t);
+    const kw = all[keywordCellIndex(all)]?.text ?? "";
+    if (!kw || kw.startsWith("[") || kw.startsWith("#")) continue;
+    const up = kw.toUpperCase();
+    if (up === "END") {
+      depth++;
+      continue;
+    }
+    if (/^(FOR|WHILE|IF|TRY|GROUP)$/.test(up)) {
+      if (depth > 0) depth--;
+      else return up;
+    }
+  }
+  return null;
+}
+
+/** Library imports with an explicit alias (`Library  X  AS  Y` / `WITH NAME`). */
+export type LibraryAlias = { alias: string; target: string; line: number };
+
+export function collectLibraryAliases(content: string): LibraryAlias[] {
+  const out: LibraryAlias[] = [];
+  if (!content || content.length > 300_000) return out;
+  const lines = content.split("\n");
+  if (lines.length > 6000) return out;
+  let section = "";
+  for (let li = 0; li < lines.length; li++) {
+    const raw = lines[li] ?? "";
+    if (!raw.trim() || /^\s*#/.test(raw)) continue;
+    const sn = matchSectionHeader(raw);
+    if (sn != null) {
+      section = sn.toLowerCase().includes("setting") ? "settings" : "";
+      continue;
+    }
+    if (section !== "settings" || isContinuationRow(raw)) continue;
+    const cells = splitRfCells(raw);
+    if (cells.length < 4 || !/^library$/i.test(cells[0].text)) continue;
+    if (!/^(AS|WITH NAME)$/i.test(cells[2].text)) continue;
+    if (!cells[1].text || /[$#%]/.test(cells[1].text) || !cells[3].text || /[$#%\s]/.test(cells[3].text)) continue;
+    out.push({ alias: cells[3].text, target: cells[1].text, line: li + 1 });
+  }
+  return out;
+}
+
+/** Levenshtein distance (uncapped inputs are tiny here — library names). */
+export function levDist(a: string, b: string): number {
+  if (a === b) return 0;
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const dp: number[] = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cur = dp[j];
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+  }
+  return dp[b.length];
+}
+
+/** `Alias.Keyword` labels for keywords from an aliased import target. */
+export function aliasKeywordLabels(index: RfIndex, target: string, prefix: string): string[] {
+  const normT = (target ?? "").toLowerCase().replace(/\\/g, "/");
+  if (!normT) return [];
+  const base = (p: string) => {
+    const s = p.split("/");
+    return s[s.length - 1] ?? p;
+  };
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const k of index?.keywords ?? []) {
+    if (!k?.name || seen.has(k.name)) continue;
+    const src = String(k.source ?? "").toLowerCase().replace(/\\/g, "/");
+    if (src !== normT && (normT.includes("/") || base(src) !== base(normT))) continue;
+    seen.add(k.name);
+    out.push(`${prefix}.${k.name}`);
+  }
+  return out;
+}
+
+export type UnusedKeyword = { line: number; name: string };
+
+/** Keywords defined but never called (suite files only — .resource files export
+ * their keywords by design). Dynamic dispatch disables the check file-wide. */
+export function findUnusedKeywords(content: string): UnusedKeyword[] {
+  const res: UnusedKeyword[] = [];
+  if (!content || content.length > 300_000) return res;
+  const lines = content.split("\n");
+  if (lines.length > 6000) return res;
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  type Def = { name: string; line: number };
+  const defs: Def[] = [];
+  const defLines = new Set<number>();
+  let section = "";
+  let hasTests = false;
+  let dynamic = false;
+  for (let li = 0; li < lines.length; li++) {
+    const raw = lines[li] ?? "";
+    if (!raw.trim() || /^\s*#/.test(raw)) continue;
+    const sn = matchSectionHeader(raw);
+    if (sn != null) {
+      const n = sn.toLowerCase();
+      section = n.includes("setting") ? "settings" : n.includes("variable") ? "variables" : n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : n.includes("keyword") ? "keywords" : "";
+      if (section === "test cases" || section === "tasks") hasTests = true;
+      continue;
+    }
+    if (section !== "test cases" && section !== "tasks" && section !== "keywords") continue;
+    if (/^\s*\.\.\./.test(raw)) continue;
+    const trimmed = raw.trim();
+    if (/^\[/.test(trimmed)) continue;
+    let nm: string | null = null;
+    if (/^\|/.test(raw)) {
+      const cells = splitRfCells(raw).map((c) => c.text).filter(Boolean);
+      if (cells.length === 1 && !/^\.\.\.$/.test(cells[0])) nm = cells[0];
+    } else if (/^[^\s#*|]/.test(raw)) {
+      nm = trimmed;
+    }
+    if (nm && section === "keywords") {
+      if (!nm.includes("$")) {
+        defs.push({ name: nm, line: li + 1 });
+        defLines.add(li + 1);
+      }
+      continue;
+    }
+    if (nm) continue; // test/task definition — not a call
+    // Call row: dynamic dispatch disables the whole check.
+    const cells = splitRfCells(raw);
+    const kw = cells[keywordCellIndex(cells)]?.text ?? "";
+    if (!kw) continue;
+    if (/[$%]/.test(kw)) {
+      dynamic = true;
+      break;
+    }
+    if (/^run keyword/i.test(kw) && cells.some((c) => /[$%]/.test(c.text))) {
+      dynamic = true;
+      break;
+    }
+  }
+  if (dynamic || !hasTests || !defs.length) return res;
+  const corpus = lines.filter((_, i) => !defLines.has(i + 1)).join("\n");
+  for (const d of defs) {
+    const pat = d.name.trim().split(/\s+/).map(esc).join("\\s+");
+    if (!new RegExp(`(?:^|\\W)${pat}(?=\\W|$)`, "i").test(corpus)) {
+      res.push({ line: d.line, name: d.name });
+    }
+  }
+  return res;
+}
+/** Count the blocks owned by the `*** Section ***` header at `headerLine` (1-based).
+ * Powers the section-header hover. */
+export function countSectionBlocks(lines: string[], headerLine: number): { name: string; count: number; unit: string } | null {
+  const raw = lines[headerLine - 1] ?? "";
+  const sn = matchSectionHeader(raw);
+  if (sn == null || lines.length > 6000) return null;
+  let end = lines.length + 1;
+  for (let j = headerLine + 1; j <= lines.length; j++) {
+    if (matchSectionHeader(lines[j - 1] ?? "") != null) {
+      end = j;
+      break;
+    }
+  }
+  const kind = sn.trim().toLowerCase();
+  const unit = kind.includes("variable") ? "variables" : kind.includes("keyword") ? "keywords" : kind.includes("task") ? "tasks" : "tests";
+  let n = 0;
+  for (let j = headerLine + 1; j < end; j++) {
+    const t = lines[j - 1] ?? "";
+    const tr = t.trim();
+    if (!tr || tr.startsWith("#") || /^\s*\.\.\./.test(t) || /^\[/.test(tr)) continue;
+    if (/^\|/.test(t)) {
+      const pcs = t.split("|").map((s) => s.trim()).filter(Boolean);
+      if (pcs.length === 1 && !/^\.\.\.$/.test(pcs[0])) n++;
+    } else if (/^[^\s#*|]/.test(t)) {
+      if (kind.includes("variable")) {
+        if (/^[$@&%]\{/.test(tr)) n++;
+      } else n++;
+    }
+  }
+  return { name: sn.trim(), count: n, unit };
+}
+
+/** All tag values used in this file ([Tags] rows + suite tag settings), for
+ * consistent re-use completions. Dynamic values are skipped. */
+export function collectFileTags(content: string): string[] {
+  const out: string[] = [];
+  if (!content || content.length > 300_000) return out;
+  const lines = content.split("\n");
+  if (lines.length > 6000) return out;
+  const seen = new Set<string>();
+  let section = "";
+  const pushCells = (cells: { text: string }[], from: number) => {
+    for (const c of cells.slice(from)) {
+      if (!c.text || c.text.startsWith("#")) break;
+      if (c.text.includes("$") || c.text.includes("%")) continue;
+      if (!seen.has(c.text.toLowerCase())) {
+        seen.add(c.text.toLowerCase());
+        out.push(c.text);
+        if (out.length >= 200) return;
+      }
+    }
+  };
+  for (const raw of lines) {
+    if (!raw.trim() || /^\s*#/.test(raw) || isContinuationRow(raw)) continue;
+    const sn = matchSectionHeader(raw);
+    if (sn != null) {
+      const n = sn.toLowerCase();
+      section = n.includes("setting") ? "settings" : n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : n.includes("keyword") ? "keywords" : "";
+      continue;
+    }
+    const cells = splitRfCells(raw);
+    if (!cells.length) continue;
+    if (section === "settings" && /^(test|force|default) tags$/i.test(cells[0].text)) {
+      pushCells(cells, 1);
+    } else if ((section === "test cases" || section === "tasks" || section === "keywords") && /^\[tags\]$/i.test(cells[keywordCellIndex(cells)]?.text ?? "")) {
+      const ki = keywordCellIndex(cells);
+      pushCells(cells, ki + 1);
+    }
+  }
+  return out;
+}
+/** Join `...` continuation rows back into the previous row (space format only;
+ * pipe rows and orphan continuations are left untouched). */
+export function joinContinuations(lines: string[]): { changed: boolean; lines: string[] } {
+  let changed = false;
+  const out: string[] = [];
+  for (const raw of lines) {
+    const m = /^(\s*)\.\.\.(.*)$/.exec(raw);
+    const prev = out.length ? out[out.length - 1] : "";
+    if (!m || !prev.trim() || /^\s*#/.test(prev) || isSectionHeader(prev) || raw.includes("|") || prev.includes("|")) {
+      out.push(raw);
+      continue;
+    }
+    const sep = /^(?: {2,}|\t)/.exec(m[2]);
+    if (!sep) {
+      if (!m[2].trim()) {
+        // Bare `...` (no cells) adds nothing — drop the marker line.
+        changed = true;
+        continue;
+      }
+      // Glued (`...Log`) or single-spaced — not a real separator; leave it.
+      out.push(raw);
+      continue;
+    }
+    const rest = m[2].slice(sep[0].length).trimEnd();
+    if (!rest.trim()) {
+      changed = true;
+      continue;
+    }
+    out[out.length - 1] = `${prev.trimEnd()}    ${rest}`;
+    changed = true;
+  }
   return { changed, lines: out };
 }
 
@@ -1053,7 +1741,7 @@ export function moveBlock(ed: any, mon: any, dir: -1 | 1): void {
     const owner = blocks
       .filter((b) => b.kind !== "section" && b.line <= pos.lineNumber && pos.lineNumber <= b.endLine)
       .sort((a, b) => b.line - a.line)[0];
-    if (!owner) return;
+    if (!owner || (owner.kind !== "test" && owner.kind !== "keyword")) return;
     const sameKind = blocks
       .filter((b) => b.kind === owner.kind)
       .sort((a, b) => a.line - b.line);
@@ -1065,7 +1753,7 @@ export function moveBlock(ed: any, mon: any, dir: -1 | 1): void {
     const hi = Math.max(owner.endLine, other.endLine);
     for (let ln = lo; ln <= hi; ln++) {
       const raw: string = model.getLineContent(ln) ?? "";
-      if (/^\s*\*{3}.*\*{3}\s*$/.test(raw) && ln !== owner.line && ln !== other.line) return;
+      if (isSectionHeader(raw) && ln !== owner.line && ln !== other.line) return;
     }
     const aLines: string[] = [];
     for (let ln = owner.line; ln <= owner.endLine; ln++) aLines.push(model.getLineContent(ln) ?? "");
@@ -1140,7 +1828,7 @@ function gotoSiblingDef(ed: any, dir: -1 | 1) {
     const text: string = model.getValue?.() ?? "";
     if (!text || text.length > 300_000) return;
     const defs = parseRobotBlocks(text)
-      .filter((b) => b.kind !== "section")
+      .filter((b) => b.kind === "test" || b.kind === "keyword")
       .sort((a, b) => a.line - b.line);
     if (!defs.length) return;
     let target: (typeof defs)[number] | null = null;
@@ -1158,6 +1846,40 @@ function gotoSiblingDef(ed: any, dir: -1 | 1) {
   } catch { /* ignore */ }
 }
 
+/** Jump between a control opener (FOR/IF/TRY/…) and its matching END (or vice versa). */
+function gotoMatchingControl(ed: any) {
+  try {
+    const model = ed.getModel?.();
+    const pos = ed.getPosition?.();
+    if (!model || !pos) return;
+    const text: string = model.getValue?.() ?? "";
+    if (!text || text.length > 300_000) return;
+    const { pairs, mids } = scanControl(text);
+    if (!pairs.length && !mids.length) return;
+    const ln = pos.lineNumber;
+    for (const p of pairs) {
+      if (p.openLine === ln) {
+        ed.setPosition({ lineNumber: p.closeLine, column: p.closeStart });
+        ed.revealLineInCenter(p.closeLine);
+        ed.focus();
+        return;
+      }
+      if (p.closeLine === ln) {
+        ed.setPosition({ lineNumber: p.openLine, column: p.openStart });
+        ed.revealLineInCenter(p.openLine);
+        ed.focus();
+        return;
+      }
+    }
+    const mid = mids.find((x) => x.line === ln);
+    if (mid && mid.openLine > 0) {
+      ed.setPosition({ lineNumber: mid.openLine, column: 1 });
+      ed.revealLineInCenter(mid.openLine);
+      ed.focus();
+    }
+  } catch { /* ignore */ }
+}
+
 export function registerRobotEditorActions(
   ed: any,
   mon: any,
@@ -1166,9 +1888,10 @@ export function registerRobotEditorActions(
     slotsRef: React.MutableRefObject<{ mainFile: string; splitFile: string }>;
     mainEditorRef: React.MutableRefObject<any>;
     splitEditorRef: React.MutableRefObject<any>;
+    lookupRef?: RobotLookupRef;
   }
 ) {
-  const { actionsRef, slotsRef, mainEditorRef } = deps;
+  const { actionsRef, slotsRef, mainEditorRef, lookupRef } = deps;
   const applyLines = (fn: (lines: string[]) => { changed: boolean; lines: string[] }) => {
     try {
       const model = ed.getModel?.();
@@ -1306,7 +2029,7 @@ export function registerRobotEditorActions(
     },
     {
       id: "easyrf.addDocStub",
-      label: "Add [Documentation] Stub to Keyword",
+      label: "Add [Documentation] Stub",
       order: 14,
       run: () => {
         try {
@@ -1316,7 +2039,10 @@ export function registerRobotEditorActions(
           const text: string = model.getValue() ?? "";
           if (text.length > 300_000) return;
           const owner = parseRobotBlocks(text)
-            .filter((b) => b.kind === "keyword" && b.line <= pos.lineNumber && pos.lineNumber <= b.endLine)
+            .filter(
+              (b) =>
+                (b.kind === "test" || b.kind === "keyword") && b.line <= pos.lineNumber && pos.lineNumber <= b.endLine
+            )
             .sort((a, b) => b.line - a.line)[0];
           if (!owner) return;
           const next = model.getLineContent(owner.line + 1) ?? "";
@@ -1449,6 +2175,205 @@ export function registerRobotEditorActions(
       order: 25,
       run: () => gotoSiblingDef(ed, -1),
     },
+    {
+      id: "easyrf.gotoMatchingControl",
+      label: "Go to Matching FOR / IF / END",
+      order: 26,
+      run: () => gotoMatchingControl(ed),
+    },
+    {
+      id: "easyrf.sortTests",
+      label: "Sort Tests Alphabetically",
+      order: 27,
+      run: () => {
+        try {
+          const model = ed.getModel?.();
+          if (!model) return;
+          const text: string = model.getValue() ?? "";
+          const next = sortNamedBlocks(text, "test");
+          if (!next) return;
+          ed.executeEdits("easyrf.sorttests", [
+            { range: new mon.Range(1, 1, model.getLineCount(), model.getLineMaxColumn(model.getLineCount())), text: next },
+          ]);
+        } catch { /* ignore */ }
+      },
+    },
+    {
+      id: "easyrf.sortKeywords",
+      label: "Sort Keywords Alphabetically",
+      order: 28,
+      run: () => {
+        try {
+          const model = ed.getModel?.();
+          if (!model) return;
+          const text: string = model.getValue() ?? "";
+          const next = sortNamedBlocks(text, "keyword");
+          if (!next) return;
+          ed.executeEdits("easyrf.sortkeywords", [
+            { range: new mon.Range(1, 1, model.getLineCount(), model.getLineMaxColumn(model.getLineCount())), text: next },
+          ]);
+        } catch { /* ignore */ }
+      },
+    },
+    {
+      id: "easyrf.extractKeyword",
+      label: "Extract Selection to Keyword",
+      order: 29,
+      run: () => {
+        try {
+          const model = ed.getModel?.();
+          const sel = ed.getSelection?.();
+          if (!model || !sel || sel.isEmpty()) return;
+          const s = sel.startLineNumber;
+          const e = sel.endLineNumber;
+          if (e - s > 200) return;
+          const fresh: string = model.getValue() ?? "";
+          if (fresh.length > 300_000) return;
+          const lines = fresh.split("\n");
+          const picked = lines.slice(s - 1, e);
+          if (!picked.length) return;
+          if (picked.some((l) => isSectionHeader(l))) return;
+          if (picked.some((l) => /^[^\s#*|]/.test(l))) return; // contains a definition line
+          const nonBlank = picked.filter((l) => l.trim() && !l.trim().startsWith("#"));
+          if (!nonBlank.length || nonBlank.some((l) => !/^\s/.test(l))) return;
+          const indentLen = Math.min(...nonBlank.map((l) => l.match(/^\s*/)![0].length));
+          const baseIndent = nonBlank[0].slice(0, indentLen);
+          const body = picked.map((l) => (l.trim() ? `    ${l.slice(indentLen).trimEnd()}` : ""));
+          while (body.length && !body[body.length - 1].trim()) body.pop();
+          if (!body.length) return;
+          const name = uniqueBlockName(lines, "Extracted Keyword");
+          // 1) replace the selection with a call to the new keyword.
+          ed.executeEdits("easyrf.extractcall", [
+            {
+              range: new mon.Range(s, 1, e, model.getLineMaxColumn(e)),
+              text: `${baseIndent}${name}`,
+            },
+          ]);
+          // 2) append the stub at the end of *** Keywords *** (fresh read — lines shifted).
+          const now: string[] = (model.getValue() ?? "").split("\n");
+          const ins = findKeywordInsert(now);
+          const prefix = ins.needSection
+            ? [...(now.length && (now[now.length - 1] ?? "").trim() ? [""] : []), "*** Keywords ***"]
+            : [...(ins.line > 0 && (now[ins.line - 1] ?? "").trim() ? [""] : [])];
+          ed.executeEdits("easyrf.extractstub", [
+            {
+              range: new mon.Range(ins.line + 1, 1, ins.line + 1, 1),
+              text: [...prefix, name, ...body].join("\n") + "\n",
+            },
+          ]);
+        } catch { /* ignore */ }
+      },
+    },
+    {
+      id: "easyrf.removeUnusedImports",
+      label: "Remove Unused Imports",
+      order: 30,
+      run: () => {
+        try {
+          const model = ed.getModel?.();
+          const index = lookupRef?.current?.index;
+          if (!model || !index) return;
+          const unused = findUnusedImports(model.getValue() ?? "", index);
+          if (!unused.length) return;
+          const last = model.getLineCount();
+          const edits = [...unused]
+            .sort((a, b) => b.line - a.line)
+            .map((u) => ({
+              range:
+                u.line < last
+                  ? new mon.Range(u.line, 1, u.line + 1, 1)
+                  : new mon.Range(Math.max(1, u.line - 1), model.getLineMaxColumn(Math.max(1, u.line - 1)), u.line, model.getLineMaxColumn(u.line)),
+              text: "",
+            }));
+          ed.executeEdits("easyrf.unusedimports", edits);
+        } catch { /* ignore */ }
+      },
+    },
+    {
+      id: "easyrf.surroundWhile",
+      label: "Surround With WHILE Loop",
+      order: 31,
+      run: () => surroundBlock(ed, mon, "WHILE    ${condition}", "END"),
+    },
+    {
+      id: "easyrf.surroundGroup",
+      label: "Surround With GROUP",
+      order: 32,
+      run: () => surroundBlock(ed, mon, "GROUP    ${name}", "END"),
+    },
+    {
+      id: "easyrf.modernizeFile",
+      label: "Modernize File (Tags, Loop Aliases)",
+      order: 33,
+      run: () => applyLines((ls) => modernizeRfLines(ls)),
+    },
+    {
+      id: "easyrf.duplicateKeyword",
+      label: "Duplicate Keyword Under Cursor",
+      order: 34,
+      run: () => {
+        try {
+          const model = ed.getModel?.();
+          const pos = ed.getPosition?.();
+          if (!model || !pos) return;
+          const name = getKeywordAtLine(model.getValue() ?? "", pos.lineNumber);
+          if (name) actionsRef.current?.duplicateKeyword?.(name);
+        } catch { /* ignore */ }
+      },
+    },
+    {
+      id: "easyrf.renameKeyword",
+      label: "Rename Keyword Under Cursor…",
+      order: 37,
+      run: () => {
+        try {
+          const model = ed.getModel?.();
+          const pos = ed.getPosition?.();
+          if (!model || !pos) return;
+          const name = getKeywordAtLine(model.getValue() ?? "", pos.lineNumber);
+          if (name) actionsRef.current?.renameKeyword?.(name);
+        } catch { /* ignore */ }
+      },
+    },
+    {
+      id: "easyrf.joinContinuations",
+      label: "Join Continuation (…) Lines",
+      order: 35,
+      run: () => applyLines((ls) => joinContinuations(ls)),
+    },
+    {
+      id: "easyrf.removeUnusedKeywords",
+      label: "Remove All Unused Keywords",
+      order: 36,
+      run: () => {
+        try {
+          const model = ed.getModel?.();
+          if (!model) return;
+          const text: string = model.getValue() ?? "";
+          if (!text || text.length > 300_000) return;
+          const unused = findUnusedKeywords(text);
+          if (!unused.length) return;
+          const blocks = parseRobotBlocks(text);
+          const ranges: { start: number; end: number }[] = [];
+          for (const u of unused) {
+            const b = blocks.find((x) => x.kind === "keyword" && x.line === u.line);
+            if (b) ranges.push({ start: b.line, end: b.endLine });
+          }
+          if (!ranges.length) return;
+          const last = model.getLineCount();
+          const edits = [...ranges]
+            .sort((a, b) => b.start - a.start)
+            .map((r) => ({
+              range:
+                r.end < last
+                  ? new mon.Range(r.start, 1, r.end + 1, 1)
+                  : new mon.Range(Math.max(1, r.start - 1), model.getLineMaxColumn(Math.max(1, r.start - 1)), r.end, model.getLineMaxColumn(r.end)),
+              text: "",
+            }));
+          ed.executeEdits("easyrf.unusedkeywords", edits);
+        } catch { /* ignore */ }
+      },
+    },
   ];
   for (const d of defs) {
     try {
@@ -1512,11 +2437,308 @@ export type RfDiag = {
 
 type RfIndex = {
   keywords: { name: string; source: string; docType?: string; line: number; args: string[]; doc?: string }[];
+  variables?: { name: string; source: string; line: number; value: string }[];
 } | null;
+
+export type UnusedImport = { line: number; startCol: number; endCol: number; path: string };
+
+/** Resource imports whose keywords/variables are never used in this file. Pure helper (diagnostic + quick fix + action share it). */
+export function findUnusedImports(content: string, index: RfIndex): UnusedImport[] {
+  const res: UnusedImport[] = [];
+  if (!content || content.length > 300_000 || !index) return res;
+  const lines = content.split("\n");
+  if (lines.length > 6000) return res;
+  const norm = (p: string) => (p ?? "").toLowerCase().replace(/\\/g, "/");
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  type Imp = { line: number; startCol: number; endCol: number; path: string };
+  const imports: Imp[] = [];
+  let section = "";
+  let dynamic = false;
+  for (let li = 0; li < lines.length; li++) {
+    const raw = lines[li] ?? "";
+    if (!raw.trim() || /^\s*#/.test(raw)) continue;
+    const sn = matchSectionHeader(raw);
+    if (sn != null) {
+      const n = sn.toLowerCase();
+      section = n.includes("setting")
+        ? "settings"
+        : n.includes("variable")
+          ? "variables"
+          : n.includes("task")
+            ? "tasks"
+            : n.includes("test")
+              ? "test cases"
+              : n.includes("keyword")
+                ? "keywords"
+                : "comments";
+      continue;
+    }
+    if (section === "settings" && !/^\s*\.\.\./.test(raw)) {
+      const cell = firstMeaningfulCell(raw);
+      if (cell && /^resource$/i.test(cell.text)) {
+        const cells = splitRfCells(raw);
+        const ki = cells.findIndex((c) => c.startCol === cell.startCol);
+        const target = ki >= 0 ? cells.slice(ki + 1).find((c) => c.text && !c.text.startsWith("#")) : undefined;
+        if (target && !/[$%]/.test(target.text)) {
+          imports.push({ line: li + 1, startCol: target.startCol, endCol: target.startCol + target.text.length, path: target.text });
+        }
+      }
+      continue;
+    }
+    if (section !== "test cases" && section !== "tasks" && section !== "keywords") continue;
+    if (/^[^\s#*|]/.test(raw) && !/^\.\.\./.test(raw) && !/^\[/.test(raw)) continue; // definition line
+    if (/^\|/.test(raw)) {
+      // Pipe definition (single cell) — never a call.
+      const cells = splitRfCells(raw).map((c) => c.text).filter(Boolean);
+      if (cells.length === 1 && !/^\.\.\.$/.test(cells[0]) && !/^\[/.test(cells[0])) continue;
+    }
+    // Dynamic dispatch (`${kw}` call or `Run Keyword  ${x}`) — usage can't be judged.
+    const cells = splitRfCells(raw);
+    const kwCell = cells[keywordCellIndex(cells)];
+    if (!kwCell) continue; // e.g. pure `...` continuation row
+    const kw = kwCell.text;
+    if (/[$%]/.test(kw)) {
+      dynamic = true;
+      break;
+    }
+    if (/^run keyword/i.test(kw) && cells.some((c) => /[$%]/.test(c.text))) {
+      dynamic = true;
+      break;
+    }
+  }
+  if (dynamic || !imports.length) return res;
+  // Usage corpus: everything except the Resource import rows themselves
+  // (a path like `login.resource` trivially contains the word "login").
+  const importLines = new Set(imports.map((i) => i.line));
+  const corpus = lines.filter((_, i) => !importLines.has(i + 1)).join("\n");
+  for (const imp of imports) {
+    const key = norm(imp.path);
+    const kws = (index.keywords ?? []).filter((k) => k?.name && norm(k.source ?? "") === key);
+    const vars = (index.variables ?? []).filter((v) => v?.name && norm(v.source ?? "") === key);
+    if (!kws.length && !vars.length) continue; // file not indexed — can't judge
+    let used = false;
+    for (const k of kws) {
+      const pat = k.name.trim().split(/\s+/).map(esc).join("\\s+");
+      if (new RegExp(`(?:^|\\W)${pat}(?=\\W|$)`, "i").test(corpus)) {
+        used = true;
+        break;
+      }
+    }
+    if (!used) {
+      for (const v of vars) {
+        if (v.name && corpus.includes(v.name)) {
+          used = true;
+          break;
+        }
+      }
+    }
+    if (!used) res.push(imp);
+  }
+  return res;
+}
 
 const CONTROL_OPEN = new Set(["FOR", "WHILE", "IF", "TRY", "GROUP"]);
 const CONTROL_MID_IF = new Set(["ELSE", "ELSE IF"]);
 const CONTROL_MID_TRY = new Set(["EXCEPT", "FINALLY"]);
+
+/** Lowercase BuiltIn names, for shadowing detection (user keywords win). */
+const BUILTIN_NAME_SET = new Set(BUILTIN_KEYWORDS.map((k) => (k.name ?? "").toLowerCase()));
+
+/** Automatic (reserved) variable inners — assigning to them is a bug. */
+export const RESERVED_AUTO_VARS = new Set([
+  "TRUE", "FALSE", "NONE", "NULL", "EMPTY", "SPACE", "CURDIR", "TEMPDIR", "EXECDIR",
+  "TEST_NAME", "TEST_TAGS", "TEST_DOCUMENTATION", "SUITE_NAME", "SUITE_SOURCE",
+  "SUITE_DOCUMENTATION", "SUITE_METADATA", "LOG_LEVEL", "OUTPUT_DIR",
+  "KEYWORD_STATUS", "KEYWORD_MESSAGE",
+]);
+
+/** Known `robot:`-prefixed reserved tags (RF 6+). Anything else is likely a typo. */
+const ROBOT_RESERVED_TAGS = new Set([
+  "robot:exit", "robot:skip", "robot:continue-on-failure", "robot:recursive-continue-on-failure",
+  "robot:exclude", "robot:no-dry-run",
+]);
+
+/** A row continuing the previous one: `...  args` or `| ... | args`. */
+export function isContinuationRow(line: string): boolean {
+  if (/^\s*\.\.\./.test(line)) return true;
+  if (/^\s*\|/.test(line)) {
+    const c0 = splitRfCells(line)[0];
+    return !!c0 && c0.text === "...";
+  }
+  return false;
+}
+
+/** A test/keyword definition row (space- or pipe-separated, at column 0). */
+export function isRfDefinitionLine(line: string): boolean {
+  if (!line.trim() || /^\s/.test(line)) return false;
+  if (/^\|/.test(line)) {
+    const cells = splitRfCells(line).map((c) => c.text).filter(Boolean);
+    return cells.length === 1 && !/^\.\.\.$/.test(cells[0]) && !/^\[/.test(cells[0]);
+  }
+  return /^[^\s#*|]/.test(line);
+}
+
+/** Next non-blank, non-comment row at/after `from` (0-based), or "".
+ * Lets call rows span blank/comment lines before their `...` continuation. */
+export function nextCodeRow(lines: string[], from: number): string {
+  for (let j = from; j < lines.length && j < from + 12; j++) {
+    const t = lines[j] ?? "";
+    if (!t.trim() || /^\s*#/.test(t)) continue;
+    return t;
+  }
+  return "";
+}
+
+/** Minimum required positional args for well-known BuiltIn keywords.
+ * Workspace keywords always win (checked first); same-file definitions
+ * shadow builtins, so the table is only consulted when the name is neither. */
+export const BUILTIN_MIN_ARGS: Record<string, number> = {
+  "log": 1,
+  "sleep": 1,
+  "should be equal": 2,
+  "should not be equal": 2,
+  "should be equal as strings": 2,
+  "should be equal as integers": 2,
+  "should be equal as numbers": 2,
+  "should be true": 1,
+  "should be false": 1,
+  "should be empty": 1,
+  "should not be empty": 1,
+  "should contain": 2,
+  "should not contain": 2,
+  "should match": 2,
+  "should not match": 2,
+  "should start with": 2,
+  "should end with": 2,
+  "should match regexp": 2,
+  "should not match regexp": 2,
+  "get length": 1,
+  "length should be": 2,
+  "get count": 2,
+  "convert to string": 1,
+  "convert to integer": 1,
+  "convert to number": 1,
+  "convert to boolean": 1,
+  "evaluate": 1,
+  "call method": 2,
+  "set suite variable": 1,
+  "set test variable": 1,
+  "set global variable": 1,
+  "set task variable": 1,
+  "keyword should exist": 1,
+  "repeat keyword": 2,
+  "wait until keyword succeeds": 3,
+};
+
+/** Last body line (1-based) of the block opened at `openLine`: stops at the next
+ * definition/section header or EOF, trimming trailing blanks. Pure helper for
+ * the insert-END quick fix (also harness-tested). */
+export function findControlBlockEnd(lines: string[], openLine: number): number {
+  let end = lines.length;
+  for (let j = openLine + 1; j <= lines.length; j++) {
+    const t = lines[j - 1] ?? "";
+    if (isSectionHeader(t)) { end = j - 1; break; }
+    let isDef = /^[^\s#*|]/.test(t);
+    if (!isDef && /^\|/.test(t)) {
+      const parts = t.split("|").map((s) => s.trim()).filter(Boolean);
+      isDef = parts.length === 1 && !/^\.\.\.$/.test(parts[0]) && !/^\[/.test(parts[0]);
+    }
+    if (isDef) { end = j - 1; break; }
+  }
+  while (end > openLine && !(lines[end - 1] ?? "").trim()) end--;
+  return Math.max(end, openLine);
+}
+
+export type BufferVar = { name: string; line: number; kind: "variables" | "arguments" | "assignment" | "var" };
+
+/** Variable names declared in this file (Variables section, [Arguments],
+ * `${x}=` assignments, VAR rows). Powers buffer-local completions for names
+ * the workspace index may not know yet. */
+export function collectBufferVariables(content: string): BufferVar[] {
+  const out: BufferVar[] = [];
+  if (!content || content.length > 300_000) return out;
+  const lines = content.split("\n");
+  if (lines.length > 6000) return out;
+  const seen = new Set<string>();
+  const push = (name: string, line: number, kind: BufferVar["kind"]) => {
+    if (!name || seen.has(name)) return;
+    seen.add(name);
+    out.push({ name, line, kind });
+    if (out.length >= 500) return;
+  };
+  let section = "";
+  for (let li = 0; li < lines.length; li++) {
+    const raw = lines[li] ?? "";
+    if (!raw.trim() || /^\s*#/.test(raw)) continue;
+    const sn = matchSectionHeader(raw);
+    if (sn != null) {
+      const n = sn.toLowerCase();
+      section = n.includes("setting") ? "settings" : n.includes("variable") ? "variables" : n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : n.includes("keyword") ? "keywords" : "";
+      continue;
+    }
+    if (/^\s*\.\.\./.test(raw)) continue;
+    const cells = splitRfCells(raw);
+    if (!cells.length) continue;
+    if (section === "variables") {
+      const m = /^([$@&%]\{[^}]+\})$/.exec(cells[0].text);
+      if (m) push(m[1], li + 1, "variables");
+      continue;
+    }
+    if (section !== "test cases" && section !== "tasks" && section !== "keywords") continue;
+    const ki = keywordCellIndex(cells);
+    const kw = cells[ki]?.text ?? "";
+    if (/^\[arguments\]$/i.test(kw)) {
+      for (const c of cells.slice(ki + 1)) {
+        if (!c.text || c.text.startsWith("#")) break;
+        const base = c.text.split("=")[0].trim();
+        if (/^[$@&%]\{[^}]+\}$/.test(base)) push(base, li + 1, "arguments");
+      }
+      continue;
+    }
+    const am = /^([$@&%]\{[^}]+\})=$/.exec(cells[0].text);
+    if (am) {
+      push(am[1], li + 1, "assignment");
+      continue;
+    }
+    if (/^VAR$/i.test(cells[0].text) && cells[1] && /^[$@&%]\{[^}]+\}$/.test(cells[1].text)) {
+      push(cells[1].text, li + 1, "var");
+    }
+  }
+  return out;
+}
+
+/** Apply safe legacy modernizations: `Default/Force Tags` → `Test Tags`,
+ * bare `Exit/Continue For Loop` → `BREAK`/`CONTINUE`. Section-aware so a test
+ * literally named "Default Tags" is never touched. */
+export function modernizeRfLines(lines: string[]): { changed: boolean; lines: string[] } {
+  let changed = false;
+  let section = "";
+  const out = lines.map((raw) => {
+    const sn = matchSectionHeader(raw);
+    if (sn != null) {
+      const n = sn.toLowerCase();
+      section = n.includes("setting") ? "settings" : n.includes("variable") ? "variables" : n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : n.includes("keyword") ? "keywords" : "";
+      return raw;
+    }
+    if (section === "settings" && !/^\s*\.\.\./.test(raw)) {
+      const m = raw.match(/^(\s*\|?\s*)(Default Tags|Force Tags)(\s*(\|| {2,}|\t|$))/i);
+      if (m) {
+        changed = true;
+        return `${m[1]}Test Tags${m[3]}${raw.slice((m[1] + m[2] + m[3]).length)}`;
+      }
+      return raw;
+    }
+    if ((section === "test cases" || section === "tasks" || section === "keywords") && /^\s/.test(raw)) {
+      const m = raw.match(/^(\s+)(Exit|Continue) For Loop((?: {2,}|\t)#.*)?$/i);
+      if (m) {
+        changed = true;
+        return `${m[1]}${m[2].toLowerCase() === "exit" ? "BREAK" : "CONTINUE"}${m[3] ?? ""}`;
+      }
+    }
+    return raw;
+  });
+  return { changed, lines: out };
+}
 
 /** All cells of an RF line with 1-based column spans (space- or pipe-separated). */
 export function splitRfCells(line: string): { text: string; startCol: number }[] {
@@ -1565,6 +2787,105 @@ function firstMeaningfulCell(line: string): { text: string; startCol: number } |
   return cells[i] ?? null;
 }
 
+/** All test/task/keyword definition names (space- and pipe-separated), lowercase. */
+export function collectBlockNames(lines: string[]): Set<string> {
+  const names = new Set<string>();
+  let sec = "";
+  for (const r of lines) {
+    const sn = matchSectionHeader(r);
+    if (sn != null) {
+      const n = sn.toLowerCase();
+      sec = n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : n.includes("keyword") ? "keywords" : "";
+      continue;
+    }
+    if (sec !== "test cases" && sec !== "tasks" && sec !== "keywords") continue;
+    const trimmed = r.trim();
+    if (!trimmed || trimmed.startsWith("#") || /^\.\.\./.test(r) || /^\[/.test(trimmed)) continue;
+    if (/^\|/.test(r)) {
+      const cells = splitRfCells(r).map((c) => c.text).filter(Boolean);
+      if (cells.length === 1 && !/^\.\.\.$/.test(cells[0])) names.add(cells[0].toLowerCase());
+    } else if (/^[^\s#*|]/.test(r)) {
+      names.add(trimmed.toLowerCase());
+    }
+  }
+  return names;
+}
+
+/** Free variation of `base` (`base`, `base 2`, …) avoiding existing block names. */
+export function uniqueBlockName(lines: string[], base: string): string {
+  const taken = collectBlockNames(lines);
+  const clean = (base.trim() || "New Keyword").replace(/\s+/g, " ");
+  if (!taken.has(clean.toLowerCase())) return clean;
+  for (let i = 2; i < 1000; i++) {
+    const cand = `${clean} ${i}`;
+    if (!taken.has(cand.toLowerCase())) return cand;
+  }
+  return `${clean} ${Date.now() % 100000}`;
+}
+
+/** Where to insert a new keyword stub: 0-based line index, pipe style, section-missing flag. */
+export function findKeywordInsert(lines: string[]): { line: number; piped: boolean; needSection: boolean } {
+  let header = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const sn = matchSectionHeader(lines[i]);
+    if (sn != null && sn.toLowerCase().includes("keyword")) { header = i; break; }
+  }
+  if (header === -1) {
+    const piped = lines.some((l) => /^\s*\|/.test(l) && /\S/.test(l));
+    return { line: lines.length, piped, needSection: true };
+  }
+  let idx = lines.length;
+  for (let i = header + 1; i < lines.length; i++) {
+    if (matchSectionHeader(lines[i]) != null) { idx = i; break; }
+  }
+  while (idx - 1 > header && !(lines[idx - 1] ?? "").trim()) idx--;
+  const piped = lines.slice(header + 1, idx).some((l) => /^\s*\|/.test(l) && /\S/.test(l));
+  return { line: idx, piped, needSection: false };
+}
+
+/** Minimal runnable keyword stub (`No Operation` is a BuiltIn keyword). */
+export function buildKeywordStub(name: string, piped: boolean): string[] {
+  return piped ? [`| ${name} |`, "|    No Operation |"] : [name, "    No Operation"];
+}
+
+/** Sort test (or keyword) blocks alphabetically within their section. Null when nothing to do. */
+export function sortNamedBlocks(original: string, kind: "test" | "keyword"): string | null {
+  if (!original || original.length > 300_000) return null;
+  const lines = original.split("\n");
+  if (lines.length > 6000) return null;
+  const all = parseRobotBlocks(original);
+  const blocks = all.filter((b) => b.kind === kind);
+  if (blocks.length < 2) return null;
+  const sections = all.filter((b) => b.kind === "section");
+  const groups = new Map<number, typeof blocks>();
+  for (const b of blocks) {
+    let owner = -1;
+    for (const s of sections) {
+      if (s.line < b.line) owner = s.line;
+      else break;
+    }
+    const arr = groups.get(owner) ?? [];
+    arr.push(b);
+    groups.set(owner, arr);
+  }
+  let changed = false;
+  const edits: { start: number; end: number; text: string }[] = [];
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const sorted = [...g].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    if (sorted.every((b, i) => b.line === g[i].line)) continue;
+    changed = true;
+    const texts = sorted.map((b) => lines.slice(b.line - 1, b.endLine).join("\n"));
+    g.forEach((b, i) => edits.push({ start: b.line, end: b.endLine, text: texts[i] }));
+  }
+  if (!changed) return null;
+  edits.sort((a, b) => b.start - a.start);
+  for (const e of edits) {
+    lines.splice(e.start - 1, e.end - e.start + 1, e.text);
+  }
+  return lines.join("\n");
+}
+
 export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] {
   const out: RfDiag[] = [];
   if (!content || content.length > 300_000 || !index) return out;
@@ -1587,7 +2908,7 @@ export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] 
   for (const b of [...BUILTIN_KEYWORDS, ...BROWSER_KEYWORDS, ...API_KEYWORDS]) {
     if (b?.name) allNames.add(b.name.toLowerCase());
   }
-  const checkTemplate = (lineNo: number, value: { text: string; startCol: number } | undefined) => {
+  const checkKnownKw = (lineNo: number, value: { text: string; startCol: number } | undefined, kind: string) => {
     if (!value || !value.text || value.text.toUpperCase() === "NONE") return;
     if (value.text.includes("$")) return; // variable — resolved at runtime
     if (!allNames.has(value.text.toLowerCase())) {
@@ -1595,23 +2916,278 @@ export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] 
         line: lineNo,
         startCol: value.startCol,
         endCol: value.startCol + value.text.length,
-        message: `Unknown template keyword "${value.text}".`,
+        message: `Unknown ${kind} "${value.text}".`,
         severity: "warning",
       });
     }
   };
+  const checkTemplate = (lineNo: number, value: { text: string; startCol: number } | undefined) =>
+    checkKnownKw(lineNo, value, "template keyword");
+  const checkTimeout = (lineNo: number, value: { text: string; startCol: number } | undefined) => {
+    if (!value) return;
+    const t = value.text.trim();
+    if (!t || t.toUpperCase() === "NONE" || t.includes("$")) return; // cleared, or resolved at runtime
+    if (!/\d/.test(t)) {
+      out.push({
+        line: lineNo,
+        startCol: value.startCol,
+        endCol: value.startCol + value.text.length,
+        message: `Timeout "${value.text}" has no duration — use e.g. "1 minute", "30s", or "NONE".`,
+        severity: "warning",
+      });
+    }
+  };
+  // Buffer-local keyword names (a file may call keywords defined later in itself).
+  // Pre-pass: collect every keyword definition so forward calls resolve.
+  // Handles space- and pipe-separated rows (pipe rows look like `| Name |`).
+  const bufferKws = new Set<string>();
+  {
+    let sec = "";
+    for (const r of lines) {
+      const secName = matchSectionHeader(r);
+      if (secName != null) {
+        sec = secName.toLowerCase().includes("keyword") ? "keywords" : "";
+        continue;
+      }
+      if (sec !== "keywords") continue;
+      const trimmed = r.trim();
+      if (!trimmed || trimmed.startsWith("#") || /^\.\.\./.test(r) || /^\[/.test(trimmed)) continue;
+      let nm: string | null = null;
+      if (/^\|/.test(r)) {
+        // Pipe definition at column 0 with exactly one non-empty cell.
+        const cells = splitRfCells(trimmed).map((c) => c.text).filter(Boolean);
+        if (cells.length === 1 && !/^\.\.\.$/.test(cells[0])) nm = cells[0];
+      } else if (/^[^\s#*|]/.test(r)) {
+        nm = trimmed;
+      }
+      if (nm) bufferKws.add(nm.toLowerCase());
+    }
+  }
+  // Tests using a template: their body rows are arguments, not keyword calls.
+  // Pre-scanned (order-independent) so call validation can skip them.
+  const templatedTests = new Set<string>();
+  {
+    let suiteT = "";
+    const perTest = new Map<string, string>();
+    const testNames: string[] = [];
+    let sec = "";
+    let cur: string | null = null;
+    for (const r of lines) {
+      const secName = matchSectionHeader(r);
+      if (secName != null) {
+        const n = secName.toLowerCase();
+        sec = n.includes("setting") ? "settings" : n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : "";
+        cur = null;
+        continue;
+      }
+      if (sec === "settings" && !isContinuationRow(r)) {
+        const c = firstMeaningfulCell(r);
+        if (c && /^(suite|test|task) template$/i.test(c.text)) {
+          const cells = splitRfCells(r);
+          const ki = cells.findIndex((x) => x.startCol === c.startCol);
+          const v = ki >= 0 ? cells.slice(ki + 1).find((x) => x.text && !x.text.startsWith("#")) : undefined;
+          if (!suiteT && v && v.text && v.text.toUpperCase() !== "NONE" && !v.text.includes("$")) suiteT = v.text;
+        }
+        continue;
+      }
+      if (sec !== "test cases" && sec !== "tasks") continue;
+      const trimmed = r.trim();
+      if (!trimmed || trimmed.startsWith("#") || /^\s*\.\.\./.test(r)) continue;
+      let isDef = false;
+      let nm: string | null = null;
+      if (/^\|/.test(r)) {
+        const cells = splitRfCells(r).map((c) => c.text).filter(Boolean);
+        if (cells.length === 1 && !/^\.\.\.$/.test(cells[0]) && !/^\[/.test(cells[0])) {
+          isDef = true;
+          nm = cells[0];
+        }
+      } else if (/^[^\s#*|]/.test(r)) {
+        isDef = true;
+        nm = trimmed;
+      }
+      if (isDef) {
+        cur = nm ? nm.toLowerCase() : null;
+        if (cur) testNames.push(cur);
+        continue;
+      }
+      if (!cur) continue;
+      const fc = firstMeaningfulCell(r);
+      if (fc && /^\[template\]$/i.test(fc.text)) {
+        const cells = splitRfCells(r);
+        const ai = cells.findIndex((x) => /^\[template\]$/i.test(x.text));
+        const v = ai >= 0 ? cells.slice(ai + 1).find((x) => x.text && !x.text.startsWith("#")) : undefined;
+        perTest.set(cur, v && v.text && v.text.toUpperCase() !== "NONE" && !v.text.includes("$") ? v.text : "");
+      }
+    }
+    for (const t of testNames) {
+      const tmpl = perTest.has(t) ? perTest.get(t)! : suiteT;
+      if (tmpl) templatedTests.add(t);
+    }
+  }
+  // Library aliases (`AS` / `WITH NAME`) — bare calls to their keywords are invalid.
+  const aliasToTarget = new Map<string, string>();
+  const targetToAlias = new Map<string, string>();
+  for (const a of collectLibraryAliases(content)) {
+    const key = a.alias.toLowerCase();
+    const tgt = a.target.toLowerCase().replace(/\\/g, "/");
+    if (!aliasToTarget.has(key)) aliasToTarget.set(key, a.target);
+    if (!targetToAlias.has(tgt)) targetToAlias.set(tgt, a.alias);
+  }
+  // Keyword name → defining sources (only built when aliases exist anywhere).
+  let kwSourceMap: Map<string, string[]> | null = null;
+  if (aliasToTarget.size) {
+    kwSourceMap = new Map();
+    for (const k of index.keywords ?? []) {
+      if (!k?.name || /[$@&%]/.test(k.name)) continue;
+      const lk = k.name.toLowerCase();
+      const arr = kwSourceMap.get(lk) ?? [];
+      arr.push((k.source ?? "").toLowerCase().replace(/\\/g, "/"));
+      kwSourceMap.set(lk, arr);
+    }
+  }
+  // Embedded-argument keywords ("Login as ${user}") become fuzzy whole-cell patterns.
+  const embeddedPatterns: { re: RegExp; name: string }[] = [];
+  for (const k of index.keywords ?? []) {
+    if (!k?.name || !/[$@&%]\{/.test(k.name)) continue;
+    const parts = k.name.split(/[$@&%]\{[^}]*\}/);
+    const esc = parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    try {
+      embeddedPatterns.push({ re: new RegExp(`^${esc.join(".+?")}$`, "i"), name: k.name });
+    } catch { /* ignore bad patterns */ }
+    if (embeddedPatterns.length >= 200) break;
+  }
+  const suggestSimilar = (name: string): string | null => {
+    const low = name.toLowerCase();
+    if (low.length < 2) return null;
+    let fallback: string | null = null;
+    let checked = 0;
+    for (const cand of allNames) {
+      if (++checked > 3000) break;
+      if (cand.length < 3 || cand === low) continue; // exact hits never reach here; 1–2 chars are noise
+      if (cand.startsWith(low) || low.startsWith(cand)) return cand;
+      if (fallback == null && cand.includes(low)) fallback = cand;
+    }
+    if (fallback) return fallback;
+    for (const cand of bufferKws) {
+      if (cand.length < 3) continue;
+      if (cand.includes(low) || low.includes(cand)) return cand;
+    }
+    return null;
+  };
   let section = "";
+  let suiteTemplate = ""; // Test/Task Template setting value (for per-row arg checks)
+  let currentDef = ""; // lowercase name of the test/keyword block being scanned
   let seenTests = new Map<string, number>();
   let seenKws = new Map<string, number>();
-  const stack: { type: string; line: number }[] = [];
-  const isControlLine = (first: string | null) => first != null && /^(FOR|WHILE|IF|ELSE|ELSE IF|TRY|EXCEPT|FINALLY|END|GROUP|BREAK|CONTINUE|RETURN|SKIP)$/i.test(first);
+  let seenVars = new Map<string, number>();
+  let seenImports = new Map<string, number>();
+  let seenSettings = new Map<string, number>();
+  let seenTags = new Map<string, number>();
+  let maxRank = -1;
+  let maxRankName = "";
+  const stack: { type: string; line: number; elseSeen?: boolean }[] = [];
+  const isControlLine = (first: string | null) => first != null && /^(FOR|WHILE|IF|ELSE|ELSE IF|TRY|EXCEPT|FINALLY|END|GROUP|BREAK|CONTINUE|RETURN|SKIP|AS|IN)$/i.test(first);
   for (let li = 0; li < lines.length; li++) {
     const lineNo = li + 1;
     const raw = lines[li] ?? "";
     if (!raw.trim() || /^\s*#/.test(raw)) continue;
-    const secM = raw.match(/^\s*\*{3}\s*(.+?)\s*\*{3}\s*$/);
-    if (secM) {
-      const n = secM[1].toLowerCase();
+    // Unclosed variable opener (`${x` without `}`) — almost always a typo.
+    {
+      let code = raw;
+      if (code.includes("|")) {
+        code = code
+          .split("|")
+          .filter((c) => c.trim() && !c.trim().startsWith("#"))
+          .join(" | ");
+      } else {
+        code = code.split(/(?: {2,}|\t)#/)[0];
+      }
+      // A backslash-escaped opener (`\${x`) is literal text, not a variable.
+      code = code.replace(/\\[$@&%](?=\{)/g, (m) => " ".repeat(m.length));
+      // Empty `${}` can never resolve — always a typo.
+      const emptyM = /[$@&%]\{\}/.exec(code);
+      if (emptyM && raw.length <= 500) {
+        out.push({
+          line: lineNo,
+          startCol: emptyM.index + 1,
+          endCol: emptyM.index + 3,
+          message: `Empty variable name "${emptyM[0]}" — write the name inside the braces.`,
+          severity: "warning",
+        });
+        if (out.length >= 200) return out;
+      }
+      let stripped = code;
+      for (let i = 0; i < 3; i++) {
+        const next = stripped.replace(/[$@&%]\{[^{}]*\}/g, (m) => " ".repeat(m.length));
+        if (next === stripped) break;
+        stripped = next;
+      }
+      const openM = /[$@&%]\{/.exec(stripped);
+      if (openM && raw.length <= 500) {
+        out.push({
+          line: lineNo,
+          startCol: openM.index + 1,
+          endCol: openM.index + 3,
+          message: `Unclosed variable: "${stripped.slice(openM.index, openM.index + 2)}…" is missing its closing "}".`,
+          severity: "warning",
+        });
+        if (out.length >= 200) return out;
+      }
+    }
+    // Invisible characters (zero-width spaces, stray BOM, soft hyphens) silently
+    // break names and values — you can't see them, so the editor points them out.
+    {
+      const invRe = /[\u200B-\u200F\uFEFF\u00AD]/g;
+      let invM: RegExpExecArray | null;
+      while ((invM = invRe.exec(raw))) {
+        if (invM[0] === "\uFEFF" && lineNo === 1 && invM.index === 0) continue; // legal file-start BOM
+        const cp = invM[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0");
+        out.push({
+          line: lineNo,
+          startCol: invM.index + 1,
+          endCol: invM.index + 2,
+          message: `Invisible character U+${cp} here — it can silently break names and values.`,
+          severity: "warning",
+        });
+        if (out.length >= 200) return out;
+        break; // one pointer per line is enough
+      }
+    }
+    if (/^\s*\.\.\./.test(raw) || isContinuationRow(raw)) {
+      // A continuation must continue something — flag it after a section header,
+      // at BOF, or right after a definition (which opens a block, not a call).
+      let prev = li - 1;
+      while (prev >= 0 && (!lines[prev].trim() || /^\s*#/.test(lines[prev]))) prev--;
+      const pLine = prev >= 0 ? lines[prev] : "";
+      if (!pLine || isSectionHeader(pLine) || isRfDefinitionLine(pLine)) {
+        out.push({
+          line: lineNo,
+          startCol: 1,
+          endCol: Math.max(2, raw.length + 1),
+          message: "Continuation `...` has no preceding row to continue.",
+          severity: "hint",
+        });
+        if (out.length >= 200) return out;
+      }
+    }
+    // Legacy `:FOR` loop syntax was removed from Robot Framework — flag it anywhere indented.
+    if (/^\s/.test(raw)) {
+      const legacyFor = firstMeaningfulCell(raw);
+      if (legacyFor && /^:\s?FOR$/i.test(legacyFor.text)) {
+        out.push({
+          line: lineNo,
+          startCol: legacyFor.startCol,
+          endCol: legacyFor.startCol + legacyFor.text.length,
+          message: "Old `:FOR` loop syntax is no longer supported — use `FOR ... END` instead.",
+          severity: "warning",
+        });
+        if (out.length >= 200) return out;
+        continue; // the legacy warning covers it — no further checks on this row
+      }
+    }
+    const secName = matchSectionHeader(raw);
+    if (secName != null) {
+      const n = secName.toLowerCase();
       section = n.includes("setting")
         ? "settings"
         : n.includes("variable")
@@ -1625,6 +3201,39 @@ export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] 
                 : "comments";
       seenTests = new Map<string, number>();
       seenKws = new Map<string, number>();
+      seenVars = new Map<string, number>();
+      seenImports = new Map<string, number>();
+      seenSettings = new Map<string, number>();
+      seenTags = new Map<string, number>();
+      currentDef = "";
+      // Unrecognized headers (typos like `*** Test ***`) — flag the name itself.
+      if (!/^(settings?|variables?|test cases?|test case|tasks?|task|keywords?|keyword|comments?|comment)$/i.test(secName.trim())) {
+        out.push({
+          line: lineNo,
+          startCol: 1,
+          endCol: Math.max(2, raw.length + 1),
+          message: `Unknown section "*** ${secName.trim()} ***" — expected Settings, Variables, Test Cases, Tasks, Keywords or Comments.`,
+          severity: "warning",
+        });
+        if (out.length >= 200) return out;
+      }
+      // Canonical order: Settings → Variables → Tests/Tasks → Keywords (Comments free).
+      const rank = section === "settings" ? 0 : section === "variables" ? 1 : section === "test cases" || section === "tasks" ? 2 : section === "keywords" ? 3 : -1;
+      if (rank >= 0) {
+        if (rank < maxRank) {
+          out.push({
+            line: lineNo,
+            startCol: 1,
+            endCol: Math.max(2, raw.length + 1),
+            message: `*** ${secName.trim()} *** is usually placed before *** ${maxRankName} ***.`,
+            severity: "hint",
+          });
+          if (out.length >= 200) return out;
+        } else if (rank > maxRank) {
+          maxRank = rank;
+          maxRankName = secName.trim();
+        }
+      }
       continue;
     }
     // Unknown settings (first cell of *** Settings ***).
@@ -1654,11 +3263,189 @@ export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] 
           const beforeLen = out.length;
           checkTemplate(lineNo, value);
           if (out.length > beforeLen && out.length >= 200) return out;
+          // Remember the suite-level template for per-row argument checks below.
+          if (value && value.text && value.text.toUpperCase() !== "NONE" && !value.text.includes("$")) {
+            suiteTemplate = value.text;
+          }
+        }
+        // Setup/Teardown settings run a keyword — verify it exists.
+        if (/^(suite|test|task) (setup|teardown)$/i.test(cell.text)) {
+          const cells = splitRfCells(raw);
+          const ki = cells.findIndex((c) => c.startCol === cell.startCol);
+          const value = ki >= 0 ? cells.slice(ki + 1).find((c) => c.text && !c.text.startsWith("#")) : undefined;
+          const beforeLen = out.length;
+          checkKnownKw(lineNo, value, "setup keyword");
+          if (out.length > beforeLen && out.length >= 200) return out;
+        }
+        // Timeout settings need a real duration (or NONE).
+        if (/^(suite|test|task) timeout$/i.test(cell.text)) {
+          const cells = splitRfCells(raw);
+          const ki = cells.findIndex((c) => c.startCol === cell.startCol);
+          const value = ki >= 0 ? cells.slice(ki + 1).find((c) => c.text && !c.text.startsWith("#")) : undefined;
+          const beforeLen = out.length;
+          checkTimeout(lineNo, value);
+          if (out.length > beforeLen && out.length >= 200) return out;
+        }
+        // Suite-level tag settings take the same reserved `robot:` tags as [Tags].
+        if (/^(test|force|default) tags$/i.test(cell.text)) {
+          const cells = splitRfCells(raw);
+          const ki = cells.findIndex((c) => c.startCol === cell.startCol);
+          if (ki >= 0) {
+            for (const c of cells.slice(ki + 1)) {
+              if (!c.text || c.text.startsWith("#")) break;
+              if (/^robot:/i.test(c.text) && !c.text.includes("$") && !c.text.includes("%") && !ROBOT_RESERVED_TAGS.has(c.text.toLowerCase())) {
+                out.push({
+                  line: lineNo,
+                  startCol: c.startCol,
+                  endCol: c.startCol + c.text.length,
+                  message: `Unknown reserved tag "${c.text}" — known: robot:exit, robot:skip, robot:continue-on-failure, robot:recursive-continue-on-failure, robot:exclude, robot:no-dry-run.`,
+                  severity: "hint",
+                });
+                if (out.length >= 200) return out;
+              }
+            }
+          }
+        }
+        // Import file-extension validation: RF rejects mismatched kinds.
+        // (Dynamic `${...}` paths are resolved at runtime — never judge those.)
+        if (/^(resource|library|variables)$/i.test(cell.text)) {
+          const cells = splitRfCells(raw);
+          const ki = cells.findIndex((c) => c.startCol === cell.startCol);
+          const target = ki >= 0 ? cells.slice(ki + 1).find((c) => c.text && !c.text.startsWith("#")) : undefined;
+          if (target && !target.text.includes("$") && !target.text.includes("%")) {
+            const low = target.text.toLowerCase();
+            const extBad =
+              (/^resource$/i.test(cell.text) && /\.(py|pyw)$/.test(low) &&
+                `Python files must be imported with Library, not Resource.`) ||
+              (/^library$/i.test(cell.text) && /\.(robot|resource)$/.test(low) &&
+                `Robot files cannot be imported with Library — use Resource instead.`) ||
+              (/^variables$/i.test(cell.text) && /\.(robot|resource)$/.test(low) &&
+                `Robot files cannot be imported with Variables — use Resource instead.`);
+            if (extBad) {
+              out.push({
+                line: lineNo,
+                startCol: target.startCol,
+                endCol: target.startCol + target.text.length,
+                message: extBad,
+                severity: "warning",
+              });
+              if (out.length >= 200) return out;
+            }
+          }
+        }
+        // Bare library names close to a known stdlib are probably typos
+        // (paths and dotted names are project-specific — never judge those).
+        if (/^library$/i.test(cell.text)) {
+          const cells = splitRfCells(raw);
+          const ki = cells.findIndex((c) => c.startCol === cell.startCol);
+          const name = ki >= 0 ? cells.slice(ki + 1).find((c) => c.text && !c.text.startsWith("#")) : undefined;
+          if (name && !/[$%#]/.test(name.text) && !/[/\\.]/.test(name.text) && name.text.length >= 3) {
+            const low = name.text.toLowerCase();
+            if (!LIBRARY_NAMES.some((l) => l.name.toLowerCase() === low)) {
+              const best = LIBRARY_NAMES.find((l) => levDist(low, l.name.toLowerCase()) <= 2);
+              if (best) {
+                out.push({
+                  line: lineNo,
+                  startCol: name.startCol,
+                  endCol: name.startCol + name.text.length,
+                  message: `Unknown library "${name.text}" — did you mean "${best.name}"?`,
+                  severity: "hint",
+                });
+                if (out.length >= 200) return out;
+              }
+            }
+          }
+        }
+        // Duplicate Resource/Library/Variables imports of the same file are redundant.
+        if (/^(resource|library|variables)$/i.test(cell.text)) {
+          const cells = splitRfCells(raw);
+          const ki = cells.findIndex((c) => c.startCol === cell.startCol);
+          const target = ki >= 0 ? cells.slice(ki + 1).find((c) => c.text && !c.text.startsWith("#")) : undefined;
+          if (target && !target.text.includes("$") && !target.text.includes("%")) {
+            const key = `${cell.text.toLowerCase()}:${target.text.toLowerCase().replace(/\\/g, "/")}`;
+            const prev = seenImports.get(key);
+            if (prev !== undefined) {
+              out.push({
+                line: lineNo,
+                startCol: target.startCol,
+                endCol: target.startCol + target.text.length,
+                message: `Duplicate import "${target.text}" (first imported on line ${prev}).`,
+                severity: "warning",
+              });
+              if (out.length >= 200) return out;
+            } else {
+              seenImports.set(key, lineNo);
+            }
+          }
+        }
+        // `Default/Force Tags` were renamed to `Test Tags` (RF 6) — old names still
+        // work but are deprecated.
+        if (/^(default|force) tags$/i.test(cell.text)) {
+          out.push({
+            line: lineNo,
+            startCol: cell.startCol,
+            endCol: cell.startCol + cell.text.length,
+            message: `"${cell.text}" is deprecated — use "Test Tags" instead.`,
+            severity: "hint",
+          });
+          if (out.length >= 200) return out;
+        }
+        // Single-value settings (Setup/Teardown/Timeout/Template/Documentation):
+        // a repeat silently overrides — almost always a copy-paste slip.
+        if (/^(documentation|(suite|test|task) (setup|teardown|timeout|template))$/i.test(cell.text)) {
+          const key = cell.text.toLowerCase();
+          const prev = seenSettings.get(key);
+          if (prev !== undefined) {
+            out.push({
+              line: lineNo,
+              startCol: cell.startCol,
+              endCol: cell.startCol + cell.text.length,
+              message: `Duplicate setting "${cell.text}" (first set on line ${prev}) — only one takes effect.`,
+              severity: "warning",
+            });
+            if (out.length >= 200) return out;
+          } else {
+            seenSettings.set(key, lineNo);
+          }
         }
       }
       continue;
     }
-    if (section !== "test cases" && section !== "tasks" && section !== "keywords") continue;
+    if (section !== "test cases" && section !== "tasks" && section !== "keywords") {
+      // Track duplicate variable definitions (space- and pipe-separated alike).
+      // RF silently lets the later definition win, so flagging is worthwhile.
+      if (section === "variables" && !/^\s*\.\.\./.test(raw)) {
+        const cells = splitRfCells(raw);
+        const vm = cells.length ? cells[0].text.match(/^([$@&%]\{[^}]*\})$/) : null;
+        if (vm) {
+          const inner = vm[1].slice(2, -1);
+          if (vm[1][0] === "$" && RESERVED_AUTO_VARS.has(inner)) {
+            out.push({
+              line: lineNo,
+              startCol: cells[0].startCol,
+              endCol: cells[0].startCol + vm[1].length,
+              message: `"${vm[1]}" is a reserved automatic variable — overriding it is almost certainly a bug.`,
+              severity: "warning",
+            });
+            if (out.length >= 200) return out;
+          }
+          const prev = seenVars.get(vm[1]);
+          if (prev !== undefined) {
+            out.push({
+              line: lineNo,
+              startCol: cells[0].startCol,
+              endCol: cells[0].startCol + vm[1].length,
+              message: `Duplicate variable ${vm[1]} (first defined on line ${prev}) — the later value wins.`,
+              severity: "warning",
+            });
+            if (out.length >= 200) return out;
+          } else {
+            seenVars.set(vm[1], lineNo);
+          }
+        }
+      }
+      continue;
+    }
     if (/^[^\s#*|]/.test(raw) && !/^\.\.\./.test(raw) && !/^\[/.test(raw)) {
       // Definition line: track duplicate test / keyword names (space format).
       const defName = raw.trim().toLowerCase();
@@ -1677,15 +3464,120 @@ export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] 
         } else {
           seen.set(defName, lineNo);
         }
+        currentDef = defName;
+        if (section === "keywords" && BUILTIN_NAME_SET.has(defName)) {
+          out.push({
+            line: lineNo,
+            startCol: 1,
+            endCol: Math.max(2, raw.length + 1),
+            message: `Keyword "${raw.trim()}" shadows a BuiltIn keyword — calls in this suite resolve here.`,
+            severity: "hint",
+          });
+          if (out.length >= 200) return out;
+        }
       }
+      seenTags = new Map<string, number>(); // new block — tag duplicates start over
       continue; // definition line — never a call or control word
     }
+    if (/^\|/.test(raw)) {
+      // Pipe-separated definition at column 0 with exactly one non-empty
+      // cell (`| Greeter |`); anything else is a call row handled below.
+      const cells = splitRfCells(raw).map((c) => c.text).filter(Boolean);
+      if (cells.length === 1 && !/^\.\.\.$/.test(cells[0]) && !/^\[/.test(cells[0])) {
+        const seen = section === "keywords" ? seenKws : seenTests;
+        const prev = seen.get(cells[0].toLowerCase());
+        if (prev !== undefined) {
+          out.push({
+            line: lineNo,
+            startCol: 1,
+            endCol: cells[0].length + 1,
+            message: `Duplicate ${section === "keywords" ? "keyword" : "test"} name "${cells[0]}" (first defined on line ${prev}).`,
+            severity: "warning",
+          });
+          if (out.length >= 200) return out;
+        } else {
+          seen.set(cells[0].toLowerCase(), lineNo);
+        }
+        currentDef = cells[0].toLowerCase();
+        if (section === "keywords" && BUILTIN_NAME_SET.has(cells[0].toLowerCase())) {
+          out.push({
+            line: lineNo,
+            startCol: 1,
+            endCol: cells[0].length + 1,
+            message: `Keyword "${cells[0]}" shadows a BuiltIn keyword — calls in this suite resolve here.`,
+            severity: "hint",
+          });
+          if (out.length >= 200) return out;
+        }
+        seenTags = new Map<string, number>(); // new block — tag duplicates start over
+        continue; // consumed as a definition — never a call
+      }
+      // Multi-cell pipe rows fall through to call analysis below.
+    }
     const first = firstMeaningfulCell(raw);
-    if (!first) continue;
+    if (!first) {
+      // An assignment with no keyword produces nothing (`${x}=` alone is invalid).
+      const cells0 = splitRfCells(raw);
+      const first0 = cells0[0];
+      if (first0 && /^[$@&%]\{[^}]+\}=$/.test(first0.text)) {
+        const nextRaw = lines[li + 1] ?? "";
+        if (!isContinuationRow(nextRaw)) {
+          out.push({
+            line: lineNo,
+            startCol: first0.startCol,
+            endCol: first0.startCol + first0.text.length,
+            message: `Assignment "${first0.text}" has no keyword — nothing produces the value.`,
+            severity: "warning",
+          });
+          if (out.length >= 200) return out;
+        }
+      }
+      continue;
+    }
     // Bracket tags are never calls: only [Arguments]/[Return] are keyword-only.
     if (first.text.startsWith("[")) {
-      const tagM = first.text.match(/^\[([^\]]+)\]/);
-      const tag = (tagM?.[1] ?? "").trim().toLowerCase();
+      const tagM = first.text.match(/^\[([^\]]*)\]?/);
+      const hasClose = first.text.includes("]");
+      if (!hasClose) {
+        out.push({
+          line: lineNo,
+          startCol: first.startCol,
+          endCol: first.startCol + first.text.length,
+          message: `Unclosed "[" — setting tags need a closing "]".`,
+          severity: "warning",
+        });
+        if (out.length >= 200) return out;
+        continue;
+      }
+      const tag = ((tagM && tagM[1]) || "").trim().toLowerCase();
+      if (!tag) {
+        out.push({
+          line: lineNo,
+          startCol: first.startCol,
+          endCol: first.startCol + first.text.length,
+          message: "Empty [ ] tag — remove it or write the setting name.",
+          severity: "warning",
+        });
+        if (out.length >= 200) return out;
+        continue;
+      }
+      // Single-value tags: a repeat silently overrides — almost always a copy-paste slip.
+      // ([Tags] accumulates, so it is deliberately excluded.)
+      if (/^(documentation|setup|teardown|template|timeout|arguments|return)$/.test(tag)) {
+        const prev = seenTags.get(tag);
+        if (prev !== undefined) {
+          out.push({
+            line: lineNo,
+            startCol: first.startCol,
+            endCol: first.startCol + first.text.length,
+            message: `Duplicate [${(tagM?.[1] ?? "").trim()}] (first on line ${prev}) — only one takes effect.`,
+            severity: "warning",
+          });
+          if (out.length >= 200) return out;
+        } else {
+          seenTags.set(tag, lineNo);
+        }
+      }
       if ((section === "test cases" || section === "tasks") && (tag === "arguments" || tag === "return")) {
         out.push({
           line: lineNo,
@@ -1705,6 +3597,70 @@ export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] 
         checkTemplate(lineNo, value);
         if (out.length > beforeLen && out.length >= 200) return out;
       }
+      // [Setup]/[Teardown] run a keyword — verify it exists.
+      if (tag === "setup" || tag === "teardown") {
+        const cells = splitRfCells(raw);
+        const ki = cells.findIndex((c) => c.startCol === first.startCol);
+        const value = ki >= 0 ? cells.slice(ki + 1).find((c) => c.text && !c.text.startsWith("#")) : undefined;
+        const beforeLen = out.length;
+        checkKnownKw(lineNo, value, "setup keyword");
+        if (out.length > beforeLen && out.length >= 200) return out;
+      }
+      // [Timeout] needs a duration (or nothing, which clears it).
+      if (tag === "timeout") {
+        const cells = splitRfCells(raw);
+        const ki = cells.findIndex((c) => c.startCol === first.startCol);
+        const value = ki >= 0 ? cells.slice(ki + 1).find((c) => c.text && !c.text.startsWith("#")) : undefined;
+        const beforeLen = out.length;
+        checkTimeout(lineNo, value);
+        if (out.length > beforeLen && out.length >= 200) return out;
+      }
+      // `robot:`-prefixed tags are reserved — anything outside the known set is a typo.
+      if (tag === "tags") {
+        const cells = splitRfCells(raw);
+        const ki = cells.findIndex((c) => c.startCol === first.startCol);
+        if (ki >= 0) {
+          for (const c of cells.slice(ki + 1)) {
+            if (!c.text || c.text.startsWith("#")) break;
+            if (/^robot:/i.test(c.text) && !c.text.includes("$") && !c.text.includes("%") && !ROBOT_RESERVED_TAGS.has(c.text.toLowerCase())) {
+              out.push({
+                line: lineNo,
+                startCol: c.startCol,
+                endCol: c.startCol + c.text.length,
+                message: `Unknown reserved tag "${c.text}" — known: robot:exit, robot:skip, robot:continue-on-failure, robot:recursive-continue-on-failure, robot:exclude, robot:no-dry-run.`,
+                severity: "hint",
+              });
+              if (out.length >= 200) return out;
+            }
+          }
+        }
+      }
+      // Duplicate names inside one [Arguments] row shadow each other.
+      if (tag === "arguments") {
+        const cells = splitRfCells(raw);
+        const ki = cells.findIndex((c) => c.startCol === first.startCol);
+        if (ki >= 0) {
+          const seenArgs = new Set<string>();
+          for (const c of cells.slice(ki + 1)) {
+            if (!c.text || c.text.startsWith("#")) break;
+            // Positional (`${a}`) vs named-with-default (`${a}=x`) forms.
+            const key = c.text.split("=")[0].trim();
+            if (!key) continue;
+            if (seenArgs.has(key)) {
+              out.push({
+                line: lineNo,
+                startCol: c.startCol,
+                endCol: c.startCol + c.text.length,
+                message: `Duplicate argument name "${c.text}".`,
+                severity: "warning",
+              });
+              if (out.length >= 200) return out;
+              break;
+            }
+            seenArgs.add(key);
+          }
+        }
+      }
       continue;
     }
     const up = first.text.toUpperCase();
@@ -1719,6 +3675,10 @@ export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] 
       const top = stack[stack.length - 1];
       if (!top || top.type !== "IF") {
         out.push({ line: lineNo, startCol: first.startCol, endCol: first.startCol + first.text.length, message: `${first.text} without a matching IF.`, severity: "warning" });
+      } else if (top.elseSeen) {
+        out.push({ line: lineNo, startCol: first.startCol, endCol: first.startCol + first.text.length, message: `${first.text} after ELSE never runs — ELSE must be the last branch.`, severity: "warning" });
+      } else if (up === "ELSE") {
+        top.elseSeen = true;
       }
     } else if (CONTROL_MID_TRY.has(up)) {
       const top = stack[stack.length - 1];
@@ -1742,11 +3702,322 @@ export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] 
     if (!kwCell) continue;
     const kwText = kwCell.text;
     if (/^[$@&%]/.test(kwText) || kwText.startsWith("[") || kwText.startsWith("#")) continue;
-    if (/^run keyword/i.test(kwText)) continue; // dynamic dispatch
+    if (/^run keyword/i.test(kwText)) {
+      // Legacy `Run Keyword If/Unless` — native IF blocks are clearer and faster.
+      if (/^run keyword (if|unless)$/i.test(kwText)) {
+        out.push({
+          line: lineNo,
+          startCol: kwCell.startCol,
+          endCol: kwCell.startCol + kwText.length,
+          message: `"${kwText}" is legacy — prefer a native IF / ELSE IF / END block.`,
+          severity: "hint",
+        });
+        if (out.length >= 200) return out;
+      }
+      continue; // dynamic dispatch
+    }
+    // `...` continuation rows belong to the previous call — already checked there.
+    if (/^\s*\.\.\./.test(raw)) continue;
+    // Template data rows are arguments, not keyword calls — skip call validation.
+    // (Arity is checked separately in the whole-block pass.)
+    if (currentDef && templatedTests.has(currentDef) && first && !first.text.startsWith("[") && !isControlLine(first.text)) continue;
+    // Deprecated loop-control aliases — BREAK / CONTINUE (optionally in IF) replaced them.
+    {
+      const depM = /^(exit|continue) for loop( if)?$/i.exec(kwText);
+      if (depM) {
+        const modern = depM[1].toLowerCase() === "exit" ? "BREAK" : "CONTINUE";
+        out.push({
+          line: lineNo,
+          startCol: kwCell.startCol,
+          endCol: kwCell.startCol + kwText.length,
+          message: `"${kwText}" is deprecated — use ${depM[2] ? `IF with ${modern}` : modern} instead.`,
+          severity: "hint",
+        });
+        if (out.length >= 200) return out;
+      }
+    }
+    // ---- control headers need their structure (IF/ELSE IF/WHILE take a condition; FOR takes IN ...) ----
+    if (/^(IF|ELSE IF|WHILE)$/i.test(kwText)) {
+      const nextRaw = lines[li + 1] ?? "";
+      if (!/^\s*\.\.\./.test(nextRaw)) {
+        const hasArg = cells.slice(kwIdx + 1).some((c) => c.text && !c.text.startsWith("#"));
+        if (!hasArg) {
+          out.push({
+            line: lineNo,
+            startCol: kwCell.startCol,
+            endCol: kwCell.startCol + kwText.length,
+            message: `${kwText} requires a condition, e.g. \`${kwText}    \${ok}\`.`,
+            severity: "warning",
+          });
+          if (out.length >= 200) return out;
+        }
+      }
+    } else if (/^FOR$/i.test(kwText)) {
+      const nextRaw = nextCodeRow(lines, li + 1);
+      if (!isContinuationRow(nextRaw)) {
+        const hasIn = cells.slice(kwIdx + 1).some((c) => /^(IN|IN RANGE|IN ENUMERATE|IN ZIP)$/i.test(c.text));
+        if (!hasIn) {
+          out.push({
+            line: lineNo,
+            startCol: kwCell.startCol,
+            endCol: kwCell.startCol + kwText.length,
+            message: `FOR loop needs IN, IN RANGE, IN ENUMERATE or IN ZIP, e.g. \`FOR    \${item}    IN    @{LIST}\`.`,
+            severity: "warning",
+          });
+          if (out.length >= 200) return out;
+        }
+        // IN RANGE / ENUMERATE / ZIP with no values can never iterate.
+        const kindIdx = cells.findIndex((c, i) => i > kwIdx && /^(IN|IN RANGE|IN ENUMERATE|IN ZIP)$/i.test(c.text));
+        if (kindIdx >= 0 && !/^IN$/i.test(cells[kindIdx].text)) {
+          const vals = cells.slice(kindIdx + 1).filter((c) => c.text && !c.text.startsWith("#"));
+          if (!vals.length) {
+            out.push({
+              line: lineNo,
+              startCol: cells[kindIdx].startCol,
+              endCol: cells[kindIdx].startCol + cells[kindIdx].text.length,
+              message: `"${cells[kindIdx].text}" needs at least one value, e.g. \`${cells[kindIdx].text}    10\`.`,
+              severity: "warning",
+            });
+            if (out.length >= 200) return out;
+          }
+        }
+      }
+    }
+    // Control blocks with an immediately empty body (`FOR` followed by `END`,
+    // `ELSE` followed by `END`, …).
+    if (/^(FOR|WHILE|IF|TRY|GROUP|ELSE|ELSE IF|EXCEPT|FINALLY)$/i.test(kwText)) {
+      let k = li + 1;
+      while (k < lines.length && (!lines[k].trim() || /^\s*#/.test(lines[k]))) k++;
+      const nr = lines[k] ?? "";
+      const nrCells = splitRfCells(nr);
+      const nrKw = nrCells[keywordCellIndex(nrCells)]?.text?.toUpperCase() ?? "";
+      if (nr && !isContinuationRow(nr) && /^(END|ELSE|ELSE IF|EXCEPT|FINALLY)$/.test(nrKw)) {
+        out.push({
+          line: lineNo,
+          startCol: kwCell.startCol,
+          endCol: kwCell.startCol + kwText.length,
+          message: `${kwText} has an empty body — it does nothing.`,
+          severity: "hint",
+        });
+        if (out.length >= 200) return out;
+      }
+    }
+    // TRY / ELSE / FINALLY / END take no arguments — extras are a mistake
+    // (a user keyword with the same name still resolves as a keyword call).
+    if (/^(TRY|ELSE|FINALLY|END)$/i.test(kwText) && !byName.has(kwText.toLowerCase()) && !bufferKws.has(kwText.toLowerCase())) {
+      const rest = cells.slice(kwIdx + 1).filter((c) => c.text && !c.text.startsWith("#"));
+      if (rest.length) {
+        out.push({
+          line: lineNo,
+          startCol: kwCell.startCol,
+          endCol: kwCell.startCol + kwText.length,
+          message: `"${kwText}" takes no arguments — remove "${rest.map((c) => c.text).join("  ")}".`,
+          severity: "warning",
+        });
+        if (out.length >= 200) return out;
+      }
+    }
+    // A lone `=` in a condition is assignment, not comparison — `==` was meant.
+    if (/^(IF|ELSE IF|WHILE)$/i.test(kwText)) {
+      const condCells = cells.slice(kwIdx + 1).filter((c) => c.text && !c.text.startsWith("#"));
+      let k2 = li + 1;
+      let guard = 0;
+      while (isContinuationRow(lines[k2] ?? "") && guard++ < 10) {
+        for (const c of splitRfCells(lines[k2])) {
+          if (!c.text || c.text === "...") continue;
+          if (c.text.startsWith("#")) break;
+          condCells.push(c);
+        }
+        k2++;
+      }
+      // Strip quoted strings first (`"a=b"` is data); a bare `=` can only be
+      // assignment here — conditions take no named arguments. `==`, `!=`,
+      // `>=`, `<=` and walrus `:=` are excluded; `f(x, y=1)` kwargs stay silent
+      // because `=` there follows a word character.
+      const stripQuotes = (s: string) => s.replace(/"[^"]*"|'[^']*'/g, (m) => " ".repeat(m.length));
+      const eq = condCells.find((c) => /(^|[^\w=!<>:=])=(?![=])/.test(stripQuotes(c.text)));
+      if (eq) {
+        out.push({
+          line: lineNo,
+          startCol: eq.startCol,
+          endCol: eq.startCol + eq.text.length,
+          message: `Single "=" in a condition assigns instead of comparing — use "==".`,
+          severity: "warning",
+        });
+        if (out.length >= 200) return out;
+      }
+    }
+    // ---- unreachable code after unconditional terminators (RETURN / BREAK / FAIL / …) ----
+    if (/^(RETURN|BREAK|CONTINUE|FAIL|FATAL ERROR|PASS EXECUTION|SKIP)$/i.test(kwText)) {
+      const retIndent = kwCell.startCol - 1;
+      let found: { line: number; start: number; end: number; text: string } | null = null;
+      for (let lj = li + 1; lj < lines.length; lj++) {
+        const nr = lines[lj] ?? "";
+        if (!nr.trim() || /^\s*#/.test(nr)) continue;
+        if (isSectionHeader(nr)) break; // next section — block ended
+        if (!/^\s/.test(nr)) break; // next definition — block ended
+        const nc = splitRfCells(nr);
+        let ni = 0;
+        while (ni < nc.length && (nc[ni].text === "" || nc[ni].text === "...")) ni++;
+        const nFirst = nc[ni];
+        if (!nFirst) continue; // pure `...` line — treat as continuation, keep looking
+        if (/^\s*\.\.\./.test(nr) === false && nFirst.text.startsWith("[")) break; // tags like [Teardown] still run
+        const nUp = nFirst.text.toUpperCase();
+        if (/^(END|ELSE|ELSE IF|EXCEPT|FINALLY|GROUP|FOR|WHILE|IF|TRY)$/.test(nUp)) break; // control boundary — reachable
+        const nIndent = nFirst.startCol - 1;
+        if (nIndent >= retIndent) {
+          found = { line: lj + 1, start: nFirst.startCol, end: nFirst.startCol + nFirst.text.length, text: nFirst.text };
+        }
+        break;
+      }
+      if (found) {
+        out.push({
+          line: found.line,
+          startCol: found.start,
+          endCol: found.end,
+          message: `Unreachable: "${found.text}" can never run because "${kwText}" on line ${lineNo} always exits first.`,
+          severity: "warning",
+        });
+        if (out.length >= 200) return out;
+      }
+    }
     if (isControlLine(kwText)) continue;
-    const cands = byName.get(kwText.toLowerCase());
-    if (!cands?.length) continue;
-    const minReq = Math.min(...cands.map((c) => c.required));
+    // `VAR` needs a variable name first; only `scope=` takes a fixed value set.
+    if (/^VAR$/i.test(kwText)) {
+      const nextRaw = nextCodeRow(lines, li + 1);
+      if (!isContinuationRow(nextRaw)) {
+        const rest = cells.slice(kwIdx + 1).filter((c) => c.text && !c.text.startsWith("#"));
+        if (!rest.length) {
+          out.push({
+            line: lineNo,
+            startCol: kwCell.startCol,
+            endCol: kwCell.startCol + kwText.length,
+            message: "`VAR` needs a variable, e.g. `VAR    ${x}    value`.",
+            severity: "warning",
+          });
+          if (out.length >= 200) return out;
+        } else {
+          if (!/[$@&%]/.test(rest[0].text)) {
+            out.push({
+              line: lineNo,
+              startCol: rest[0].startCol,
+              endCol: rest[0].startCol + rest[0].text.length,
+              message: `VAR expects a variable name like \${x} first, not "${rest[0].text}".`,
+              severity: "warning",
+            });
+            if (out.length >= 200) return out;
+          }
+          for (const c of rest.slice(1)) {
+            const sm = /^scope=(.*)$/i.exec(c.text);
+            if (sm && !/^(LOCAL|TEST|TASK|SUITE|GLOBAL)$/i.test(sm[1])) {
+              out.push({
+                line: lineNo,
+                startCol: c.startCol,
+                endCol: c.startCol + c.text.length,
+                message: `Unknown VAR scope "${sm[1]}" — use LOCAL, TEST, TASK, SUITE or GLOBAL.`,
+                severity: "warning",
+              });
+              if (out.length >= 200) return out;
+              break;
+            }
+          }
+        }
+      }
+    }
+    // `Log` level must be a valid RF log level (message first, level second).
+    if (kwText.toLowerCase() === "log") {
+      const nextRaw = nextCodeRow(lines, li + 1);
+      if (!isContinuationRow(nextRaw)) {
+        const after = cells.slice(kwIdx + 1).filter((c) => c.text && !c.text.startsWith("#"));
+        if (after.length >= 2) {
+          const lvl = after[1];
+          const named = /^level=(.*)$/i.exec(lvl.text);
+          const val = named ? named[1] : /=/.test(lvl.text) ? null : lvl.text;
+          if (val && val !== "..." && !val.includes("$") && !val.includes("%") && !/^(trace|debug|info|warn|error)$/i.test(val)) {
+            out.push({
+              line: lineNo,
+              startCol: lvl.startCol,
+              endCol: lvl.startCol + lvl.text.length,
+              message: `Log level "${val}" is not valid — use TRACE, DEBUG, INFO, WARN or ERROR.`,
+              severity: "warning",
+            });
+            if (out.length >= 200) return out;
+          }
+        }
+      }
+    }
+    // ---- unknown keyword (exact, embedded-arg, or buffer-local match required) ----
+    // RF also allows single-space BDD prefixes ("Given Log ...") — strip the word.
+    const bareKw = kwText.replace(/^(given|when|then|and|but)\s+/i, "");
+    const checkName = bareKw.length >= 2 ? bareKw : kwText;
+    const checkLow = checkName.toLowerCase();
+    // `Alias.Name` where the alias points at the name's own file: validate args, not existence.
+    let effLow = checkLow;
+    {
+      const dotM = /^(.+?)\.(.+)$/.exec(checkName);
+      const tgt = dotM ? aliasToTarget.get(dotM[1].toLowerCase()) : undefined;
+      if (dotM && tgt && dotM[2] && !/[$@&%]/.test(dotM[2])) {
+        const norm = tgt.toLowerCase().replace(/\\/g, "/");
+        const rest = dotM[2].toLowerCase();
+        if ((index.keywords ?? []).some((k) => (k.name ?? "").toLowerCase() === rest && ((k.source ?? "").toLowerCase().replace(/\\/g, "/") === norm))) {
+          effLow = rest;
+        }
+      }
+    }
+    if (checkName.length >= 2 && effLow === checkLow && !byName.has(checkLow) && !allNames.has(checkLow)) {
+      const embedded = embeddedPatterns.some((p) => p.re.test(checkName));
+      if (!embedded && !bufferKws.has(checkLow)) {
+        const sugg = suggestSimilar(checkName);
+        const display = sugg
+          ? (index.keywords.find((k) => k.name.toLowerCase() === sugg)?.name ??
+            [...BUILTIN_KEYWORDS, ...BROWSER_KEYWORDS, ...API_KEYWORDS].find((k) => k.name.toLowerCase() === sugg)?.name ??
+            [...bufferKws].find((c) => c === sugg) ??
+            sugg)
+          : null;
+        out.push({
+          line: lineNo,
+          startCol: kwCell.startCol,
+          endCol: kwCell.startCol + kwText.length,
+          message: display ? `Unknown keyword "${kwText}" — did you mean "${display}"?` : `Unknown keyword "${kwText}".`,
+          severity: "warning",
+        });
+        if (out.length >= 200) return out;
+      }
+      continue; // unknown names have no arg data — nothing more to check
+    }
+    // Bare call to a keyword whose library was imported with an alias must use `Alias.Name`.
+    if (kwSourceMap && !kwText.includes(".") && !bufferKws.has(checkLow)) {
+      const srcs = kwSourceMap.get(checkLow);
+      const catalogued = [...BUILTIN_KEYWORDS, ...BROWSER_KEYWORDS, ...API_KEYWORDS].some((k) => (k.name ?? "").toLowerCase() === checkLow);
+      if (srcs?.length && !catalogued) {
+        let alias: string | null = null;
+        let allAliased = true;
+        for (const s of srcs) {
+          const a = targetToAlias.get(s);
+          if (!a) { allAliased = false; break; }
+          alias = alias ?? a;
+        }
+        if (allAliased && alias) {
+          out.push({
+            line: lineNo,
+            startCol: kwCell.startCol,
+            endCol: kwCell.startCol + kwText.length,
+            message: `"${kwText}" must be called as "${alias}.${kwText}" — the library was imported with alias "${alias}".`,
+            severity: "warning",
+          });
+          if (out.length >= 200) return out;
+        }
+      }
+    }
+    const cands = byName.get(effLow) ?? byName.get(kwText.toLowerCase());
+    // Workspace keywords carry exact arg data; well-known BuiltIns fall back to
+    // the static table — unless the file defines the name itself (shadowing).
+    let minReq = cands?.length ? Math.min(...cands.map((c) => c.required)) : -1;
+    if (minReq < 0 && !bufferKws.has(checkLow)) {
+      const b = BUILTIN_MIN_ARGS[checkLow] ?? BUILTIN_MIN_ARGS[kwText.toLowerCase()];
+      if (b == null) continue;
+      minReq = b;
+    }
     if (minReq <= 0) continue;
     // Argument cells after the keyword cell (skip comments).
     let provided = 0;
@@ -1758,8 +4029,8 @@ export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] 
     }
     // A list/dict expansion may supply any number of args — never flag those.
     if (/@\{[^}]*\}|\&\{[^}]*\}/.test(raw)) continue;
-    const nextRaw = lines[li + 1] ?? "";
-    if (/^\s*\.\.\./.test(nextRaw)) continue; // call continues on the next line
+    const nextRaw = nextCodeRow(lines, li + 1);
+    if (isContinuationRow(nextRaw)) continue; // call continues on the next line
     if (provided < minReq) {
       out.push({
         line: lineNo,
@@ -1770,6 +4041,361 @@ export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] 
       });
       if (out.length >= 200) return out;
     }
+  }
+  // ---- whole-block checks: empty tests/keywords, unused arguments, unused locals ----
+  {
+    type BlockDef = { kind: "test" | "keyword"; name: string; line: number; end: number };
+    const defs: BlockDef[] = [];
+    const headerLines: number[] = [];
+    let sec2 = "";
+    for (let li = 0; li < lines.length; li++) {
+      const raw = lines[li] ?? "";
+      const sn = matchSectionHeader(raw);
+      if (sn != null) {
+        headerLines.push(li + 1);
+        const n = sn.toLowerCase();
+        sec2 = n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : n.includes("keyword") ? "keywords" : "";
+        continue;
+      }
+      if (sec2 !== "test cases" && sec2 !== "tasks" && sec2 !== "keywords") continue;
+      const trimmed = raw.trim();
+      if (!trimmed || trimmed.startsWith("#") || /^\.\.\./.test(raw) || /^\[/.test(trimmed)) continue;
+      let nm: string | null = null;
+      if (/^\|/.test(raw)) {
+        const cells = splitRfCells(raw).map((c) => c.text).filter(Boolean);
+        if (cells.length === 1 && !/^\.\.\.$/.test(cells[0])) nm = cells[0];
+      } else if (/^[^\s#*|]/.test(raw)) {
+        nm = trimmed;
+      }
+      if (nm) defs.push({ kind: sec2 === "keywords" ? "keyword" : "test", name: nm, line: li + 1, end: lines.length });
+    }
+    const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const usesInner = (text: string, inner: string) => new RegExp(`[$@&%]\\{${escRe(inner)}\\}`).test(text);
+    // File-level globals (Variables section + workspace index) are defined
+    // everywhere — never flag them as used-before-assigned.
+    const fileGlobals = new Set<string>();
+    for (const b of collectBufferVariables(content)) {
+      if (b.kind === "variables") fileGlobals.add(b.name.slice(2, -1));
+    }
+    for (const v of index.variables ?? []) {
+      const gm = /^[$@&%]\{([^}]+)\}$/.exec(v.name ?? "");
+      if (gm) fileGlobals.add(gm[1]);
+    }
+    for (let di = 0; di < defs.length; di++) {
+      const d = defs[di];
+      let end = lines.length;
+      if (di + 1 < defs.length && defs[di + 1].line > d.line) end = Math.min(end, defs[di + 1].line - 1);
+      for (const h of headerLines) {
+        if (h > d.line && h - 1 < end) end = h - 1;
+      }
+      d.end = Math.max(d.line, end);
+      const rows = lines.slice(d.line, d.end).map((l, bi) => ({ l, no: d.line + 1 + bi }));
+      const code = rows.filter((r) => r.l.trim() && !r.l.trim().startsWith("#"));
+      // A block only "does" something if it has a call/control row or a tag
+      // that runs a keyword ([Setup]/[Teardown]/[Template]); bare
+      // [Documentation]/[Tags]/[Timeout] rows alone are not steps.
+      const hasSteps = code.some((r) => {
+        const c = firstMeaningfulCell(r.l);
+        if (!c || !c.text.startsWith("[")) return true;
+        return /^\[(setup|teardown|template)\]$/i.test(c.text);
+      });
+      if (!hasSteps) {
+        out.push({
+          line: d.line,
+          startCol: 1,
+          endCol: Math.max(2, (lines[d.line - 1] ?? "").length + 1),
+          message: d.kind === "test" ? `Test "${d.name}" has no steps.` : `Keyword "${d.name}" has no steps and does nothing.`,
+          severity: "hint",
+        });
+        if (out.length >= 200) return out;
+        continue;
+      }
+      if (d.kind === "keyword" && !d.name.includes("${") && !d.name.includes("@{")) {
+      // Unused [Arguments] (including `...`-continued rows).
+      const declared: { inner: string; sigil: string; line: number; start: number; end: number; full: string }[] = [];
+      const argRowNos = new Set<number>();
+      const argHead = code.findIndex((r) => {
+        const c = firstMeaningfulCell(r.l);
+        return !!c && /^\[arguments\]$/i.test(c.text);
+      });
+      if (argHead >= 0) {
+        const collect = (row: { l: string; no: number }, skipFirst: boolean) => {
+          const cells = splitRfCells(row.l);
+          const ai = cells.findIndex((c) => skipFirst ? /^\[arguments\]$/i.test(c.text) : false);
+          const from = skipFirst ? ai + 1 : 0;
+          for (const c of cells.slice(Math.max(0, from))) {
+            if (!c.text || c.text === "..." || c.text.startsWith("#")) {
+              if (c.text.startsWith("#")) break;
+              continue;
+            }
+            const base = c.text.split("=")[0].trim();
+            const mm = /^([$@&%])\{([^}]+)\}$/.exec(base);
+            if (mm) declared.push({ inner: mm[2], sigil: mm[1], line: row.no, start: c.startCol, end: c.startCol + c.text.length, full: c.text });
+          }
+        };
+        collect(code[argHead], true);
+        argRowNos.add(code[argHead].no);
+        for (let j = argHead + 1; j < code.length; j++) {
+          if (!/^\s*\.\.\./.test(code[j].l)) break;
+          collect(code[j], false);
+          argRowNos.add(code[j].no);
+        }
+        const otherText = code.filter((r) => !argRowNos.has(r.no)).map((r) => r.l).join("\n");
+        const declFulls = declared.map((x) => x.full);
+        declared.forEach((a, idx) => {
+          const usedElsewhere = usesInner(otherText, a.inner);
+          const usedInDefault = declFulls.some((t, i) => i !== idx && usesInner(t, a.inner));
+          if (!usedElsewhere && !usedInDefault) {
+            out.push({
+              line: a.line,
+              startCol: a.start,
+              endCol: a.end,
+              message: `Argument "${a.sigil}{${a.inner}}" is never used in "${d.name}".`,
+              severity: "hint",
+            });
+            if (out.length >= 200) return out;
+          }
+        });
+      }
+      }
+      // Unused local assignments (`${x}=` rows and `VAR` rows).
+      const assigns: { inner: string; name: string; line: number; start: number; end: number; exporter: boolean }[] = [];
+      for (const r of code) {
+        const cells = splitRfCells(r.l);
+        if (!cells.length) continue;
+        const kwI = keywordCellIndex(cells);
+        const kw = cells[kwI]?.text ?? "";
+        const isExporter = /^set (suite|test|global) variable$/i.test(kw);
+        const first = cells[0];
+        const am = first ? /^([$@&%]\{[^}]+\})=$/.exec(first.text) : null;
+        if (am) {
+          assigns.push({ inner: am[1].slice(2, -1), name: am[1], line: r.no, start: first.startCol, end: first.startCol + first.text.length, exporter: isExporter });
+          continue;
+        }
+        if (/^VAR$/i.test(first?.text ?? "") && cells[1] && /^[$@&%]\{[^}]+\}$/.test(cells[1].text)) {
+          assigns.push({ inner: cells[1].text.slice(2, -1), name: cells[1].text, line: r.no, start: cells[1].startCol, end: cells[1].startCol + cells[1].text.length, exporter: isExporter });
+        }
+      }
+      for (const a of assigns) {
+        if (a.exporter) continue;
+        if (a.name[0] === "$" && RESERVED_AUTO_VARS.has(a.inner)) {
+          out.push({
+            line: a.line,
+            startCol: a.start,
+            endCol: a.end,
+            message: `"${a.name}" is a reserved automatic variable — overriding it is almost certainly a bug.`,
+            severity: "warning",
+          });
+          if (out.length >= 200) return out;
+          continue;
+        }
+        const later = lines.slice(a.line, d.end).join("\n");
+        if (usesInner(later, a.inner)) continue;
+        out.push({
+          line: a.line,
+          startCol: a.start,
+          endCol: a.end,
+          message: `Variable ${a.name} is assigned but never used.`,
+          severity: "hint",
+        });
+        if (out.length >= 200) return out;
+      }
+      // FOR loop variables never used in the loop body.
+      for (let ri = 0; ri < code.length; ri++) {
+        const rc = splitRfCells(code[ri].l);
+        if (!/^FOR$/i.test(rc[keywordCellIndex(rc)]?.text ?? "")) continue;
+        const ki = keywordCellIndex(rc);
+        const inIdx = rc.findIndex((c, i) => i > ki && /^(IN|IN RANGE|IN ENUMERATE|IN ZIP)$/i.test(c.text));
+        if (inIdx < 0) continue;
+        const loopVars = rc.slice(ki + 1, inIdx).filter((c) => /^[$@&%]\{[^}]+\}$/.test(c.text));
+        if (!loopVars.length) continue;
+        // Bound the search at the matching END (depth-counted); unclosed loops
+        // are covered by the unclosed-block warning instead.
+        let depth = 1;
+        let endRi = -1;
+        for (let j = ri + 1; j < code.length; j++) {
+          const jc = splitRfCells(code[j].l);
+          const jk = jc[keywordCellIndex(jc)]?.text?.toUpperCase() ?? "";
+          if (/^(FOR|WHILE|IF|TRY|GROUP)$/.test(jk)) depth++;
+          else if (jk === "END") {
+            depth--;
+            if (depth === 0) {
+              endRi = j;
+              break;
+            }
+          }
+        }
+        if (endRi < 0) continue;
+        const bodyText = code.slice(ri + 1, endRi).map((x) => x.l).join("\n");
+        for (const v of loopVars) {
+          if (usesInner(bodyText, v.text.slice(2, -1))) continue;
+          out.push({
+            line: code[ri].no,
+            startCol: v.startCol,
+            endCol: v.startCol + v.text.length,
+            message: `Loop variable ${v.text} is never used in this loop.`,
+            severity: "hint",
+          });
+          if (out.length >= 200) return out;
+        }
+      }
+      // Variable used before it is assigned in this block (later assignment proves
+      // local intent; globals from Variables/index/args/FOR-vars are exempt).
+      {
+        const stripComment = (l: string) =>
+          l.includes("|")
+            ? l.split("|").filter((c) => { const t = c.trim(); return t && !t.startsWith("#"); }).join(" | ")
+            : l.split(/(?: {2,}|\t)#/)[0];
+        type VDef = { inner: string; line: number };
+        const defs: VDef[] = [];
+        const defAt = (rNo: number, cells: { text: string; startCol: number }[]) => {
+          const ki = keywordCellIndex(cells);
+          const kw = cells[ki]?.text ?? "";
+          if (/^\[arguments\]$/i.test(kw)) {
+            for (const c of cells.slice(ki + 1)) {
+              if (!c.text || c.text.startsWith("#")) break;
+              const base = c.text.split("=")[0].trim();
+              const dm = /^[$@&%]\{([^}]+)\}$/.exec(base);
+              if (dm) defs.push({ inner: dm[1], line: rNo });
+            }
+          }
+          const am = cells[0] && /^([$@&%]\{[^}]+\})=$/.exec(cells[0].text);
+          if (am) defs.push({ inner: am[1].slice(2, -1), line: rNo });
+          if (/^VAR$/i.test(cells[0]?.text ?? "") && cells[1] && /^[$@&%]\{([^}]+)\}$/.test(cells[1].text)) {
+            defs.push({ inner: cells[1].text.slice(2, -1), line: rNo });
+          }
+          if (/^set (suite|test|global|task) variable$/i.test(kw)) {
+            const nm = cells[ki + 1];
+            const sm = nm && /^[$@&%]\{([^}]+)\}$/.exec(nm.text);
+            if (sm) defs.push({ inner: sm[1], line: rNo });
+          }
+          if (/^FOR$/i.test(kw)) {
+            const inIdx = cells.findIndex((c, i) => i > ki && /^(IN|IN RANGE|IN ENUMERATE|IN ZIP)$/i.test(c.text));
+            for (const c of cells.slice(ki + 1, inIdx < 0 ? undefined : inIdx)) {
+              const fm = /^[$@&%]\{([^}]+)\}$/.exec(c.text);
+              if (fm) defs.push({ inner: fm[1], line: rNo });
+            }
+          }
+          if (/^EXCEPT$/i.test(kw)) {
+            const ai = cells.findIndex((c, i) => i > ki && /^AS$/i.test(c.text));
+            const nm = ai >= 0 ? cells[ai + 1] : undefined;
+            const em = nm && /^[$@&%]\{([^}]+)\}$/.exec(nm.text);
+            if (em) defs.push({ inner: em[1], line: rNo });
+          }
+        };
+        for (const r of code) {
+          if (/^\[/.test((firstMeaningfulCell(r.l) ?? { text: "" }).text) && !/^\[(setup|teardown|template|timeout)\]$/i.test((firstMeaningfulCell(r.l) ?? { text: "" }).text)) continue;
+          defAt(r.no, splitRfCells(r.l));
+        }
+        const useRe = /[$@&%]\{([^}]+)\}/g;
+        for (const r of code) {
+          const fm0 = firstMeaningfulCell(r.l);
+          if (fm0 && /^\[/.test(fm0.text) && !/^\[(setup|teardown|template|timeout)\]$/i.test(fm0.text)) continue;
+          const codeText = stripComment(r.l);
+          let um: RegExpExecArray | null;
+          useRe.lastIndex = 0;
+          const seenHere = new Set<string>();
+          while ((um = useRe.exec(codeText))) {
+            const inner = um[1];
+            if (!inner || seenHere.has(inner)) continue;
+            seenHere.add(inner);
+            if (fileGlobals.has(inner)) continue;
+            if (RESERVED_AUTO_VARS.has(inner)) continue;
+            const firstDef = defs.find((x) => x.inner === inner);
+            if (firstDef && firstDef.line > r.no) {
+              out.push({
+                line: r.no,
+                startCol: um.index + 1,
+                endCol: um.index + 1 + um[0].length,
+                message: `\${${inner}} is used here but first assigned on line ${firstDef.line}.`,
+                severity: "hint",
+              });
+              if (out.length >= 200) return out;
+            }
+          }
+        }
+      }
+      // Templated tests: every data row calls the template keyword — check arity.
+      if (d.kind === "test") {
+        let tmpl: string | null = null;
+        for (const r of code) {
+          const c = firstMeaningfulCell(r.l);
+          if (c && /^\[template\]$/i.test(c.text)) {
+            const cells = splitRfCells(r.l);
+            const ai = cells.findIndex((x) => /^\[template\]$/i.test(x.text));
+            const v = ai >= 0 ? cells.slice(ai + 1).find((x) => x.text && !x.text.startsWith("#")) : undefined;
+            tmpl = v && v.text && v.text.toUpperCase() !== "NONE" && !v.text.includes("$") ? v.text : "";
+            break;
+          }
+        }
+        if (tmpl == null) tmpl = !suiteTemplate.includes("$") ? suiteTemplate : "";
+        const templateName = tmpl;
+        if (templateName) {
+          const tLow = templateName.toLowerCase();
+          const tCands = byName.get(tLow);
+          let tReq = tCands?.length ? Math.min(...tCands.map((c) => c.required)) : -1;
+          if (tReq < 0 && !bufferKws.has(tLow)) tReq = BUILTIN_MIN_ARGS[tLow] ?? -1;
+          if (tReq > 0 && !bufferKws.has(tLow)) {
+            // Accumulate cells across `...` continuations; skip tags/control rows.
+            let acc: { text: string; startCol: number }[] | null = null;
+            let accLine = 0;
+            const flush = () => {
+              if (acc && acc.length < tReq) {
+                const firstCell = acc[0];
+                out.push({
+                  line: accLine,
+                  startCol: firstCell.startCol,
+                  endCol: firstCell.startCol + firstCell.text.length,
+                  message: `Template row has ${acc.length} argument${acc.length === 1 ? "" : "s"}, but "${templateName}" needs at least ${tReq}.`,
+                  severity: "warning",
+                });
+              }
+              acc = null;
+            };
+            for (const r of code) {
+              const rc = splitRfCells(r.l);
+              const rk = rc[keywordCellIndex(rc)]?.text ?? "";
+              if (!rk || rk.startsWith("[") || rk.startsWith("#") || isControlLine(rk)) {
+                flush();
+                if (out.length >= 200) return out;
+                continue;
+              }
+              const dataCells = rc.filter((c) => c.text && c.text !== "..." && !c.text.startsWith("#"));
+              if (!isContinuationRow(r.l)) {
+                flush();
+                if (out.length >= 200) return out;
+                acc = [...dataCells];
+                accLine = r.no;
+              } else if (acc) {
+                acc.push(...dataCells);
+              }
+            }
+            flush();
+            if (out.length >= 200) return out;
+          }
+        }
+      }
+    }
+  }
+  for (const u of findUnusedImports(content, index)) {
+    out.push({
+      line: u.line,
+      startCol: u.startCol,
+      endCol: u.endCol,
+      message: `Unused import "${u.path}" — no keyword or variable from it is used in this file.`,
+      severity: "hint",
+    });
+    if (out.length >= 200) return out;
+  }
+  for (const u of findUnusedKeywords(content)) {
+    out.push({
+      line: u.line,
+      startCol: 1,
+      endCol: Math.max(2, (lines[u.line - 1] ?? "").length + 1),
+      message: `Unused keyword "${u.name}" — it is never called in this file.`,
+      severity: "hint",
+    });
+    if (out.length >= 200) return out;
   }
   for (const s of stack) {
     const opener = lines[s.line - 1] ?? "";

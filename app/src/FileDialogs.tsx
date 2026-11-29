@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { api } from "./api";
+import { useEffect, useMemo, useState } from "react";
+import { api, type TreeNode } from "./api";
 import { suggestTemplate } from "./Tree";
 import { useT, type TKey } from "./i18n";
 
@@ -113,8 +113,141 @@ export function ConfirmDialog({ title, body, confirmLabel, danger, onCancel, onC
   );
 }
 
-export default function NewFileDialog({ kind: initialKind, defaultDir, root, onClose, onCreated }: {
-  kind: NewFileKind; defaultDir: string; root: string;
+export function DirPicker({ root, tree, selected, onSelect }: {
+  root: string; tree: TreeNode | null; selected: string; onSelect: (p: string) => void;
+}) {
+  const { t } = useT();
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [filter, setFilter] = useState("");
+
+  // Default: expand first two levels + ancestors of the initial selection.
+  useEffect(() => {
+    if (!tree) return;
+    const init = new Set<string>();
+    const walk = (n: TreeNode, depth: number) => {
+      if (n.is_dir && depth <= 1) {
+        init.add(n.path);
+        (n.children ?? []).forEach((c) => { if (c.is_dir) walk(c, depth + 1); });
+      }
+    };
+    walk(tree, 0);
+    if (selected) {
+      const trail: string[] = [];
+      const find = (n: TreeNode): boolean => {
+        if (n.path === selected) return true;
+        for (const c of n.children ?? []) {
+          if (!c.is_dir) continue;
+          trail.push(c.path);
+          if (c.path === selected) return true;
+          if (find(c)) return true;
+          trail.pop();
+        }
+        return false;
+      };
+      if (find(tree)) trail.forEach((p) => init.add(p));
+      init.add(selected);
+    }
+    setExpanded(init);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tree, root]);
+
+  function toggle(p: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(p)) next.delete(p);
+      else next.add(p);
+      return next;
+    });
+  }
+
+  function expandAll(n: TreeNode, out: string[] = []): string[] {
+    if (n.is_dir) {
+      out.push(n.path);
+      (n.children ?? []).forEach((c) => expandAll(c, out));
+    }
+    return out;
+  }
+
+  function subtreeMatches(n: TreeNode, f: string): boolean {
+    if (n.path.toLowerCase().includes(f)) return true;
+    return (n.children ?? []).some((c) => c.is_dir && subtreeMatches(c, f));
+  }
+
+  function renderDir(n: TreeNode, depth: number): React.ReactNode {
+    const f = filter.trim().toLowerCase();
+    const dirs = (n.children ?? []).filter((c) => c.is_dir);
+    const kids = dirs.map((c) => renderDir(c, depth + 1)).filter(Boolean);
+    if (depth > 0) {
+      if (f && !subtreeMatches(n, f)) return null;
+    } else if (f) {
+      if (kids.every((k) => k == null)) return null;
+    }
+    const open = !!f || expanded.has(n.path);
+    const isSel = selected === n.path;
+    const label = depth === 0 ? (n.name || n.path) : n.name;
+    return (
+      <div key={n.path}>
+        <div
+          className={`tnode${isSel ? " file active" : ""}`}
+          style={{ paddingInlineStart: 6 }}
+          title={n.path}
+          onClick={() => onSelect(n.path)}
+          onDoubleClick={() => toggle(n.path)}
+        >
+          <span
+            role="button"
+            onClick={(e) => { e.stopPropagation(); toggle(n.path); }}
+            style={{ color: open ? "var(--accent)" : "var(--faint)", display: "inline-block", width: 14 }}
+          >
+            {open ? "▾" : "▸"}
+          </span>{" "}
+          📁 {label}
+        </div>
+        {open && kids.length > 0 && <div className="tree-children">{kids}</div>}
+      </div>
+    );
+  }
+
+  const rel = (abs: string) => {
+    const b = root.replace(/\/$/, "").replace(/\\/g, "/");
+    const s = abs.replace(/\\/g, "/");
+    return s.startsWith(b) ? s.slice(b.length).replace(/^[/]/, "") || "." : abs;
+  };
+
+  return (
+    <div>
+      <div className="row" style={{ marginBottom: 6, gap: 4 }}>
+        <input
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder={t("tree.filter")}
+          style={{ flex: 1, minWidth: 0 }}
+        />
+        <button
+          title={t("tree.expand")}
+          onClick={() => { if (tree) setExpanded(new Set(expandAll(tree))); }}
+        >⤢</button>
+        <button title={t("tree.collapse")} onClick={() => setExpanded(new Set())}>⤡</button>
+      </div>
+      <div
+        className="tree"
+        style={{
+          maxHeight: 210, overflow: "auto", border: "1px solid var(--border)",
+          borderRadius: 8, padding: "4px 6px", background: "var(--bg)",
+        }}
+      >
+        {!tree && <div className="muted" style={{ fontSize: 12, padding: 6 }}>…</div>}
+        {tree && renderDir(tree, 0)}
+      </div>
+      <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11, marginTop: 4 }} dir="ltr" title={selected}>
+        📁 {rel(selected || root)}
+      </div>
+    </div>
+  );
+}
+
+export default function NewFileDialog({ kind: initialKind, defaultDir, root, tree: treeProp, onClose, onCreated }: {
+  kind: NewFileKind; defaultDir: string; root: string; tree?: TreeNode | null;
   onClose: () => void;
   onCreated: (absPath: string) => void;
 }) {
@@ -122,6 +255,7 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, onC
   const [kind, setKind] = useState<NewFileKind>(initialKind);
   const meta = kindMeta(kind);
   const [dir, setDir] = useState(defaultDir || root);
+  const [treeData, setTreeData] = useState<TreeNode | null>(treeProp ?? null);
   const [fileName, setFileName] = useState("");
   const [template, setTemplate] = useState(() => suggestTemplate(defaultDir || root).template);
   const [keywordName, setKeywordName] = useState("");
@@ -135,6 +269,18 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, onC
   const [varFormat, setVarFormat] = useState("py");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Use the passed-in tree when available (TreeView/App), otherwise fetch it
+  // so the location picker always shows the real folder structure.
+  useEffect(() => {
+    if (treeProp) { setTreeData(treeProp); return; }
+    let alive = true;
+    api.listTree(root).then((tr) => { if (alive) setTreeData(tr); }).catch(() => {});
+    return () => { alive = false; };
+  }, [root, treeProp]);
+
+  // Keep selection in sync if the dialog is reopened with another default.
+  useEffect(() => { setDir(defaultDir || root); }, [defaultDir, root]);
 
   const ext = kind === "variables" && varFormat === "yaml" ? ".yaml" : meta.ext;
   const previewPath = useMemo(() => {
@@ -199,11 +345,10 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, onC
             <button key={k} className={kind === k ? "primary" : ""} onClick={() => setKind(k)}>{t(KIND_LABELS[k as Exclude<NewFileKind, "file">])}</button>
           )))}
         </div>
-        <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>
-          {t("new.dir")}
-          <input value={dir} onChange={(e) => setDir(e.target.value)} dir="ltr"
-            placeholder={root} style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
-        </label>
+        <div style={{ fontSize: 12, marginBottom: 8 }}>
+          <div style={{ marginBottom: 4 }}>{t("new.dir")}</div>
+          <DirPicker root={root} tree={treeData} selected={dir || root} onSelect={setDir} />
+        </div>
         <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>
           {t("new.name")}{ext ? ` (${ext} ${t("new.autoExt")})` : ""}
           <input value={fileName} autoFocus onChange={(e) => setFileName(e.target.value)}

@@ -119,14 +119,24 @@ function SuiteNode({ suite, depth, filter, search, failedOnly, showSkipped, tag,
   );
 }
 
-export default function Results({ root, onRerun, onRerunFailed, onRerunSuite }: {
+export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRerunSuite, onViewFile, onOpenRun }: {
   root: string;
+  refreshKey?: number;
   onRerun: (r: RunRecord) => void;
   onRerunFailed: (xml: string, r: RunRecord) => void;
   onRerunSuite: (suite: string) => void;
+  onViewFile?: (path: string) => void;
+  onOpenRun?: () => void;
 }) {
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [xml, setXml] = useState("");
+  const [selectedRun, setSelectedRun] = useState<RunRecord | null>(null);
+  // A recorded run whose output.xml is gone (e.g. the run crashed with a
+  // non-zero exit before Robot wrote anything) — shown as info, not an I/O dump.
+  const [missing, setMissing] = useState<{ xml: string; code?: number } | null>(null);
+  const [runsMissing, setRunsMissing] = useState<string[]>([]);
+  const [filesExist, setFilesExist] = useState<{ log: boolean; report: boolean }>({ log: false, report: false });
+  const [busy, setBusy] = useState(false);
   const [tree, setTree] = useState<ReportSuite | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [failedOnly, setFailedOnly] = useState(false);
@@ -144,21 +154,72 @@ export default function Results({ root, onRerun, onRerunFailed, onRerunSuite }: 
 
   async function refresh() {
     setErr("");
+    setMissing(null);
+    setBusy(true);
     try {
       const r = await api.listRuns(root);
       setRuns(r);
-      const latest = r[0]?.output_xml || `${root}/Results/Reports/output.xml`;
-      load(latest);
+      if (!r.length) {
+        setXml("");
+        setTree(null);
+        setSelectedRun(null);
+        setFilesExist({ log: false, report: false });
+        setRunsMissing([]);
+        return;
+      }
+      // Prefer the newest run that actually produced an output file. A crashed
+      // run (e.g. exit 252 on a bad suite path) is recorded without output.
+      let exists: boolean[] = [];
+      try {
+        exists = await api.pathsExist(r.map((x) => x.output_xml));
+      } catch {
+        exists = r.map(() => true);
+      }
+      setRunsMissing(r.filter((_, i) => !exists[i]).map((x) => x.output_xml));
+      const idx = exists.findIndex(Boolean);
+      if (idx === -1) loadMissing(r[0]);
+      else await load(r[idx].output_xml, r[idx]);
     } catch (e: any) {
       setErr(String(e));
+    } finally {
+      setBusy(false);
     }
   }
 
-  async function load(path: string) {
+  function loadMissing(run: RunRecord) {
+    setPicked(null);
+    setDiff(null);
+    setTree(null);
+    setTruncated(false);
+    setXml(run.output_xml);
+    setSelectedRun(run);
+    setFilesExist({ log: false, report: false });
+    setMissing({ xml: run.output_xml, code: run.code });
+  }
+
+  async function load(path: string, run?: RunRecord) {
     setErr("");
+    setMissing(null);
     setPicked(null);
     setDiff(null);
     setXml(path);
+    const rec = run ?? runs.find((x) => x.output_xml === path) ?? selectedRun;
+    setSelectedRun(rec ?? null);
+    const log = path.replace(/output\.xml$/, "log.html");
+    const rep = path.replace(/output\.xml$/, "report.html");
+    try {
+      const [ex, exLog, exRep] = await api.pathsExist([path, log, rep]);
+      setFilesExist({ log: !!exLog, report: !!exRep });
+      if (!ex) {
+        setTree(null);
+        setMissing({ xml: path, code: rec?.code });
+        setRunsMissing((m) => (m.includes(path) ? m : [...m, path]));
+        return;
+      }
+      setRunsMissing((m) => m.filter((x) => x !== path));
+    } catch {
+      // Existence check unavailable — reportTree below surfaces real errors.
+    }
     try {
       const t = await api.reportTree(path);
       setTree(t.root);
@@ -172,7 +233,7 @@ export default function Results({ root, onRerun, onRerunFailed, onRerunSuite }: 
   useEffect(() => {
     if (root) refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root]);
+  }, [root, refreshKey]);
 
   const flat = useMemo(() => {
     const out: { suite: string; test: ReportTest }[] = [];
@@ -264,7 +325,8 @@ export default function Results({ root, onRerun, onRerunFailed, onRerunSuite }: 
     }
   }
 
-  const logHtml = xml.replace(/output\.xml$/, "log.html");
+  const logHtml = xml ? xml.replace(/output\.xml$/, "log.html") : "";
+  const reportHtml = xml ? xml.replace(/output\.xml$/, "report.html") : "";
 
   return (
     <div className="results-layout">
@@ -288,8 +350,8 @@ export default function Results({ root, onRerun, onRerunFailed, onRerunSuite }: 
           </div>
         )}
         {runs.map((r) => (
-          <div key={`${r.ts}${r.code}`} className={`kwrow${xml === r.output_xml ? " picked" : ""}`} onClick={() => load(r.output_xml)} title={r.output_xml}>
-            <span className={r.failed ? "dot-fail" : "dot-pass"} /> {formatDateTime(new Date(r.ts * 1000), prefs)}
+          <div key={`${r.ts}${r.code}`} className={`kwrow${xml === r.output_xml ? " picked" : ""}`} onClick={() => load(r.output_xml, r)} title={r.output_xml}>
+            <span className={r.failed ? "dot-fail" : "dot-pass"} /> {runsMissing.includes(r.output_xml) && <span title={t("results.noOutputRow")}>⚠ </span>}{formatDateTime(new Date(r.ts * 1000), prefs)}
             <span style={{ marginInlineStart: 6, display: "inline-flex", gap: 4, opacity: 0.85 }}>
               <span title={t("tip.compareRun")} style={{ cursor: "pointer" }}
                 onClick={(e) => { e.stopPropagation(); compareWith(r.output_xml, formatDateTime(new Date(r.ts * 1000), prefs)); }}>⇄</span>
@@ -306,8 +368,21 @@ export default function Results({ root, onRerun, onRerunFailed, onRerunSuite }: 
       </div>
 
       <div className="results-main">
-        {!tree && !err && <div className="muted">{t("results.loading")}</div>}
+        {!tree && !err && !missing && busy && <div className="muted">{t("results.loading")}</div>}
+        {!tree && !err && !missing && !busy && !runs.length && <div className="muted">{t("results.runToProduce")}</div>}
         {err && <div style={{ color: "var(--red)" }}>{err}<div className="muted">{t("results.runToProduce")}</div></div>}
+        {missing && !tree && !err && (
+          <div className="results-missing">
+            <div><strong>⚠ {t("results.noOutput")}</strong></div>
+            <div className="muted">{t("results.noOutputHint", { code: missing.code ?? "?" })}</div>
+            <div className="src" dir="ltr">{missing.xml}</div>
+            {onOpenRun && (
+              <div className="row" style={{ marginTop: 8 }}>
+                <button className="primary" onClick={onOpenRun}>{t("results.openRunTab")}</button>
+              </div>
+            )}
+          </div>
+        )}
         {tree && (
           <>
             <div className="cards">
@@ -327,7 +402,9 @@ export default function Results({ root, onRerun, onRerunFailed, onRerunSuite }: 
                 </select>
               )}
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("results.filter")} style={{ flex: 1, minWidth: 140 }} />
-              <button onClick={() => open(logHtml)} title={t("results.openLog")}>{t("results.openLog")}</button>
+              {filesExist.report && <button onClick={() => onViewFile?.(reportHtml)} title={reportHtml}>👁 {t("results.viewReport")}</button>}
+              {filesExist.log && <button onClick={() => onViewFile?.(logHtml)} title={logHtml}>👁 {t("results.viewLog")}</button>}
+              <button onClick={() => open(logHtml)} disabled={!filesExist.log} title={t("results.openLog")}>{t("results.openLog")}</button>
                 <button onClick={copySummary} title={t("results.copySummary")}>{copied ? t("results.copied") : t("results.copySummaryBtn")}</button>
               <button onClick={downloadSummary} title={t("results.downloadSummary")}>⤓ .md</button>
             </div>

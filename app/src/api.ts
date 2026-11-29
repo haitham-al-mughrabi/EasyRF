@@ -36,12 +36,12 @@ export const api = {
   listTree: (root: string) => invoke<TreeNode>("list_tree", { root }),
   readFile: (path: string) => invoke<string>("read_file", { path }),
   pathsExist: (paths: string[]) => invoke<boolean[]>("paths_exist", { paths }),
-  openFileFull: (path: string) => invoke<OpenedFile>("open_file_full", { path }),
+  openFileFull: (path: string, projectRoot?: string) => invoke<OpenedFile>("open_file_full", { path, projectRoot: projectRoot || null }),
   writeFile: (path: string, content: string) => invoke<void>("write_file", { path, content }),
   parseFile: (path: string) => invoke<{ keywords: { name: string; docType?: string; line: number; args: string[]; doc?: string }[]; imports: { kind: ImportKind; path: string; line: number }[] }>("parse_file", { path }),
-  validateLayer: (file: string) => invoke<Diag[]>("validate_layer", { file }),
+  validateLayer: (file: string, projectRoot?: string) => invoke<Diag[]>("validate_layer", { file, projectRoot: projectRoot || null }),
   validateProject: (projectRoot: string) => invoke<{ file: string; diagnostics: Diag[] }[]>("validate_project", { projectRoot }),
-  resolveImportFile: (importingFile: string, importPath: string) => invoke<string | null>("resolve_import_file", { importingFile, importPath }),
+  resolveImportFile: (importingFile: string, importPath: string, projectRoot?: string) => invoke<string | null>("resolve_import_file", { importingFile, importPath, projectRoot: projectRoot || null }),
   resolveImport: (source: string, hint?: string) =>
     invoke<{ kind: ImportKind; statement: string }>("resolve_import", { source, hint }),
   prepareInsert: (content: string, source: string, hint: string | undefined, lineText: string) =>

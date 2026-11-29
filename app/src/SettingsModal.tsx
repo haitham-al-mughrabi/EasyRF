@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Settings } from "./settings";
 import { DEFAULT_SETTINGS } from "./settings";
 import { useT } from "./i18n";
+import { APP_THEMES, ACCENT_PRESETS, editorThemeOptions, monacoThemeId, normalizeAppThemeId, normalizeAccent } from "./themes";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -28,6 +29,7 @@ export default function SettingsModal({ settings, onChange, onClose }: {
     { id: "language", label: t("settings.tab.language") },
   ] as const;
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("editor");
+  const [themeQuery, setThemeQuery] = useState("");
   const set = <K extends keyof Settings, F extends keyof Settings[K]>(section: K, field: F, value: Settings[K][F]) =>
     onChange({ ...settings, [section]: { ...settings[section], [field]: value } });
 
@@ -74,6 +76,10 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                   <input type="checkbox" checked={settings.editor.autoImport} onChange={(e) => set("editor", "autoImport", e.target.checked)} />
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.autoImportHint")}</div>
+                <Field label={t("settings.inlayHints")}>
+                  <input type="checkbox" checked={settings.editor.inlayHints} onChange={(e) => set("editor", "inlayHints", e.target.checked)} />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.inlayHintsHint")}</div>
                 <Field label={t("settings.customWords")}>
                   <input
                     value={(settings.editor.customWords ?? []).join(", ")}
@@ -148,13 +154,151 @@ export default function SettingsModal({ settings, onChange, onClose }: {
             )}
             {tab === "appearance" && (
               <>
-                <Field label={t("settings.theme")}>
-                  <span className="seg">
-                    <button className={settings.appearance.theme === "dark" ? "on" : ""} onClick={() => set("appearance", "theme", "dark")}>{t("settings.theme.dark")}</button>
-                    <button className={settings.appearance.theme === "light" ? "on" : ""} onClick={() => set("appearance", "theme", "light")}>{t("settings.theme.light")}</button>
-                  </span>
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.theme.hint")}</div>
+                {(() => {
+                  const cur = normalizeAppThemeId((settings as any).appearance?.theme);
+                  const curEditor = (settings as any).appearance?.editorTheme ?? "auto";
+                  const curAccent = normalizeAccent((settings as any).appearance?.accent);
+                  const pick = (id: string) =>
+                    onChange({ ...settings, appearance: { ...settings.appearance, theme: id } });
+                  const pickEditor = (id: string) =>
+                    onChange({ ...settings, appearance: { ...settings.appearance, editorTheme: id } });
+                  const pickAccent = (id: string) =>
+                    onChange({ ...settings, appearance: { ...settings.appearance, accent: id } });
+                  const q = themeQuery.trim().toLowerCase();
+                  const matches = (th: (typeof APP_THEMES)[number]) =>
+                    !q || th.name.toLowerCase().includes(q) || th.blurb.toLowerCase().includes(q) || th.id.includes(q);
+                  const card = (th: (typeof APP_THEMES)[number]) => {
+                    const active = cur === th.id;
+                    return (
+                      <button
+                        key={th.id}
+                        onClick={() => pick(th.id)}
+                        title={`${th.name} — ${th.blurb}`}
+                        className={active ? "theme-card active" : "theme-card"}
+                        style={{ textAlign: "start" }}
+                      >
+                        <span className="theme-preview" style={{ background: th.vars["--bg"] }}>
+                          <span className="theme-preview-top" style={{ background: th.vars["--panel"] }}>
+                            <span style={{ background: th.vars["--accent"] }} />
+                            <span style={{ background: th.vars["--green"] }} />
+                            <span style={{ background: th.vars["--red"] }} />
+                            <span style={{ background: th.vars["--yellow"] }} />
+                          </span>
+                          <span className="theme-preview-body">
+                            <span style={{ color: th.vars["--text"] }}>Aa</span>
+                            <span className="theme-preview-code" style={{ background: th.monacoColors["editor.background"], borderColor: th.vars["--border"] }}>
+                              <span style={{ color: th.monacoRules.find((r) => r.token === "keyword")?.foreground ? `#${th.monacoRules.find((r) => r.token === "keyword")!.foreground}` : th.vars["--accent"] }}>●</span>
+                              <span style={{ color: th.monacoRules.find((r) => r.token === "string")?.foreground ? `#${th.monacoRules.find((r) => r.token === "string")!.foreground}` : th.vars["--green"] }}>●</span>
+                              <span style={{ color: th.monacoRules.find((r) => r.token === "variable")?.foreground ? `#${th.monacoRules.find((r) => r.token === "variable")!.foreground}` : th.vars["--purple"] }}>●</span>
+                            </span>
+                          </span>
+                        </span>
+                        <span className="theme-card-name">{th.name}{active ? " ✓" : ""}</span>
+                        <span className="muted" style={{ fontSize: 11 }}>{th.blurb}</span>
+                      </button>
+                    );
+                  };
+                  const darkList = APP_THEMES.filter((x) => x.mode === "dark" && matches(x));
+                  const lightList = APP_THEMES.filter((x) => x.mode === "light" && matches(x));
+                  return (
+                    <>
+                      <div className="row" style={{ marginBottom: 8 }}>
+                        <input
+                          value={themeQuery}
+                          onChange={(e) => setThemeQuery(e.target.value)}
+                          placeholder={lang === "ar" ? "ابحث عن ثيم… (dracula، أزرق…)" : "Search themes… (dracula, blue…)"}
+                          style={{ flex: 1 }}
+                        />
+                        {themeQuery && <button onClick={() => setThemeQuery("")}>{lang === "ar" ? "مسح" : "Clear"}</button>}
+                      </div>
+                      <div style={{ fontSize: 12, fontWeight: 700, margin: "2px 0 6px" }}>{t("settings.theme.dark" as any)} · {darkList.length}/{APP_THEMES.filter((x) => x.mode === "dark").length}</div>
+                      {darkList.length ? (
+                        <div className="theme-grid">
+                          {darkList.map(card)}
+                        </div>
+                      ) : (
+                        <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج داكنة." : "No dark matches."}</div>
+                      )}
+                      <div style={{ fontSize: 12, fontWeight: 700, margin: "10px 0 6px" }}>{t("settings.theme.light" as any)} · {lightList.length}/{APP_THEMES.filter((x) => x.mode === "light").length}</div>
+                      {lightList.length ? (
+                        <div className="theme-grid">
+                          {lightList.map(card)}
+                        </div>
+                      ) : (
+                        <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج فاتحة." : "No light matches."}</div>
+                      )}
+                      <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 8 }}>{t("settings.theme.hint")}</div>
+                      <Field label={lang === "ar" ? "لون التمييز" : "Accent color"}>
+                        <span className="accent-grid">
+                          {ACCENT_PRESETS.map((a) => {
+                            const active = curAccent === a.id;
+                            if (a.id === "auto") {
+                              return (
+                                <button
+                                  key={a.id}
+                                  className={active ? "accent-dot auto active" : "accent-dot auto"}
+                                  title={lang === "ar" ? "افتراضي الثيم" : "Theme default"}
+                                  onClick={() => pickAccent("auto")}
+                                >
+                                  ∅
+                                </button>
+                              );
+                            }
+                            return (
+                              <button
+                                key={a.id}
+                                className={active ? "accent-dot active" : "accent-dot"}
+                                style={{ background: a.color }}
+                                title={a.name}
+                                onClick={() => pickAccent(a.id)}
+                              />
+                            );
+                          })}
+                          <input
+                            type="color"
+                            value={curAccent === "auto" ? "#6b9bff" : curAccent}
+                            onChange={(e) => pickAccent(e.target.value.toLowerCase())}
+                            title={lang === "ar" ? "لون مخصص" : "Custom color"}
+                            style={{ width: 28, height: 28, padding: 0, borderRadius: 999 }}
+                          />
+                        </span>
+                      </Field>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                        {lang === "ar"
+                          ? "يُطبق على الأزرار والروابط والتحديد في كل الثيمات. ∅ = لون الثيم الأصلي."
+                          : "Applies to buttons, links and highlights across every theme. ∅ = theme's own accent."}{" "}
+                        <code className="mono-break">{curAccent}</code>
+                        {curAccent !== "auto" && (
+                          <button style={{ marginInlineStart: 8 }} onClick={() => pickAccent("auto")}>
+                            {lang === "ar" ? "إعادة" : "Reset"}
+                          </button>
+                        )}
+                      </div>
+                      <Field label={lang === "ar" ? "محرر الأكواد" : "Code editor"}>
+                        <select
+                          value={curEditor}
+                          onChange={(e) => pickEditor(e.target.value)}
+                          style={{ flex: 1, minWidth: 0 }}
+                        >
+                          {editorThemeOptions().map((o) => (
+                            <option key={o.id} value={o.id}>{o.name}</option>
+                          ))}
+                        </select>
+                      </Field>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                        {lang === "ar"
+                          ? "تلقائي يتبع ثيم الواجهة. اختر ثيمًا ثابتًا لفصل ألوان المحرر عن الواجهة."
+                          : "Auto follows the UI theme. Pick a fixed theme to decouple editor colors from the UI."}
+                        {curEditor !== "auto" && (
+                          <> {lang === "ar" ? "الحالي:" : "Current:"} <code className="mono-break">{curEditor}</code></>
+                        )}
+                        {curEditor === "auto" && (
+                          <> {lang === "ar" ? "المحسوب:" : "Resolved:"} <code className="mono-break">{monacoThemeId(cur)}</code></>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
               </>
             )}
             {tab === "kanban" && (

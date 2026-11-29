@@ -1,11 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type KwDef, type ProjectConfig, type VarDef } from "./api";
+import { api, type KwDef, type ProjectConfig, type TreeNode, type VarDef } from "./api";
 import { suggestTemplate } from "./Tree";
+import { DirPicker } from "./FileDialogs";
 import BrowserPanel from "./BrowserPanel";
 
 import { useT } from "./i18n";
 
 export type Index = { keywords: KwDef[]; variables: VarDef[] } | null;
+
+export type ArgKind = "$" | "@" | "&" | "%";
+export type ArgItem = { kind: ArgKind; name: string; def: string };
+export type RetItem = { kind: ArgKind; name: string };
+/** A single value passed to a step. Mirrors ArgItem: bare names, no ${} typing.
+ *  Positional: just a value. Named: name=value (name is always bare). */
+export type StepValueKind = ArgKind | "lit";
+export type StepArgItem = { kind: StepValueKind; value: string; named: boolean; name: string };
 
 function layerOf(path: string): string {
   const p = path.replace(/\\/g, "/");
@@ -19,9 +28,80 @@ function layerOf(path: string): string {
   return "Other";
 }
 
-function parseBlock(block: string): { name: string; doc: string; args: string; returns: string; rows: string[] } {
+function cleanBare(s: string): string {
+  return s
+    .trim()
+    .replace(/^[$@&%]\{/, "")
+    .replace(/^\{/, "")
+    .replace(/\}$/, "")
+    .replace(/^[$@&%]/, "")
+    .trim()
+    .replace(/\s+/g, "_");
+}
+
+function detectKind(tok: string): ArgKind {
+  const c = tok.trim()[0];
+  return c === "@" || c === "&" || c === "%" ? (c as ArgKind) : "$";
+}
+
+function parseArgToken(tok: string): ArgItem {
+  const t = tok.trim();
+  const eq = t.indexOf("=");
+  const left = eq === -1 ? t : t.slice(0, eq).trim();
+  const def = eq === -1 ? "" : t.slice(eq + 1).trim();
+  return { kind: detectKind(left), name: cleanBare(left), def };
+}
+
+function parseRetToken(tok: string): RetItem {
+  const t = tok.trim();
+  // RETURN items have no default; ignore a stray "=...".
+  const eq = t.indexOf("=");
+  const left = eq === -1 ? t : t.slice(0, eq).trim();
+  return { kind: detectKind(left), name: cleanBare(left) };
+}
+
+/** Split an [Arguments] string into tokens. Splits on 2+ spaces so that a
+ *  default value containing single spaces ("hello world") stays intact. */
+function splitArgTokens(s: string): string[] {
+  return s
+    .split(/\r?\n/)
+    .flatMap((l) => l.split(/\s{2,}|\t/))
+    .flatMap((p) => {
+      const t = p.trim();
+      if (!t) return [];
+      if (t.includes("=")) return [t];
+      return t.split(/\s+/);
+    })
+    .map((t) => t.trim())
+    .filter(Boolean);
+}
+
+function splitRetTokens(s: string): string[] {
+  return s.split(/\s+/).map((t) => t.trim()).filter(Boolean);
+}
+
+function formatArg(a: ArgItem): string {
+  if (!a.name) return "";
+  const w = `${a.kind}{${a.name}}`;
+  return a.def ? `${w}=${a.def}` : w;
+}
+
+function formatRet(r: RetItem): string {
+  if (!r.name) return "";
+  return `${r.kind}{${r.name}}`;
+}
+
+function argsToString(list: ArgItem[]): string {
+  return list.map(formatArg).filter(Boolean).join("    ");
+}
+
+function retsToString(list: RetItem[]): string {
+  return list.map(formatRet).filter(Boolean).join("    ");
+}
+
+function parseBlock(block: string): { name: string; doc: string; args: ArgItem[]; returns: RetItem[]; rows: string[] } {
   const lines = block.split("\n");
-  const out = { name: "", doc: "", args: "", returns: "", rows: [] as string[] };
+  const out = { name: "", doc: "", args: [] as ArgItem[], returns: [] as RetItem[], rows: [] as string[] };
   if (!lines.length) return out;
   out.name = lines[0].trim();
   const docParts: string[] = [];
@@ -36,23 +116,53 @@ function parseBlock(block: string): { name: string; doc: string; args: string; r
     }
     out.doc = docParts.join("\n");
   }
+  const argTokens: string[] = [];
+  const retTokens: string[] = [];
+  const stripCont = (line: string) => line.trim().slice(3).trim();
   for (; i < lines.length; i++) {
-    const t = lines[i].trim();
+    const raw = lines[i];
+    const t = raw.trim();
     if (!t) continue;
-    if (t.toLowerCase().startsWith("[arguments]")) {
-      out.args = t.slice("[arguments]".length).trim();
-    } else if (/^return\b/i.test(t)) {
-      out.returns = t.replace(/^return\b/i, "").trim();
-    } else if (/^\[return\]/i.test(t)) {
-      out.returns = t.replace(/^\[return\]/i, "").trim();
-    } else {
-      out.rows.push(t);
+    const low = t.toLowerCase();
+    if (low.startsWith("[arguments]")) {
+      const rest = t.slice("[arguments]".length).trim();
+      if (rest) argTokens.push(...splitArgTokens(rest));
+      // "..." lines after [Arguments] are more arguments, NOT steps.
+      while (i + 1 < lines.length && lines[i + 1].trim().startsWith("...")) {
+        i++;
+        const c = stripCont(lines[i]);
+        if (c) argTokens.push(...splitArgTokens(c));
+      }
+      continue;
     }
+    if (/^return\b/i.test(t) || /^\[return\]/i.test(t)) {
+      const rest = t.replace(/^return\b/i, "").replace(/^\[return\]/i, "").trim();
+      if (rest) retTokens.push(...splitRetTokens(rest));
+      while (i + 1 < lines.length && lines[i + 1].trim().startsWith("...")) {
+        i++;
+        const c = stripCont(lines[i]);
+        if (c) retTokens.push(...splitRetTokens(c));
+      }
+      continue;
+    }
+    // Other [Settings] (e.g. [Tags]) are not steps.
+    if (t.startsWith("[") && t.endsWith("]")) continue;
+    if (t.startsWith("...")) {
+      // Continuation of the previous step (named args split over lines).
+      const c = t.slice(3).trim();
+      if (!c) continue;
+      if (out.rows.length) out.rows[out.rows.length - 1] += `    ${c}`;
+      else out.rows.push(c);
+      continue;
+    }
+    out.rows.push(t);
   }
+  out.args = argTokens.map(parseArgToken).filter((a) => a.name);
+  out.returns = retTokens.map(parseRetToken).filter((r) => r.name);
   return out;
 }
 
-function localPreview(layer: string, name: string, doc: string, args: string, rows: string[], returns: string): string {
+function localPreview(layer: string, name: string, doc: string, args: ArgItem[], rows: string[], returns: RetItem[]): string {
   const tag = layer === "UI/Generic" || layer === "UI/Pages" ? "Single-Action-Keyword"
     : layer === "UI/Modules" ? "Module-Keyword"
     : layer === "API/Calls" ? "Single-Action Keyword"
@@ -62,11 +172,214 @@ function localPreview(layer: string, name: string, doc: string, args: string, ro
   let out = `${name || "<Name>"}\n    [Documentation]    ${docLines[0] ?? ""}\n`;
   for (const d of docLines.slice(1)) out += `    ...    ${d}\n`;
   if (!doc) out = `${name || "<Name>"}\n    [Documentation]    Name: ${name || "<Name>"}\n    ...    Type: [${tag}]\n`;
-  if (args.trim()) out += `    [Arguments]    ${args.trim()}\n`;
+  const argStr = argsToString(args);
+  if (argStr) out += `    [Arguments]    ${argStr}\n`;
   if (!rows.length) out += "    No Operation\n";
   else for (const r of rows) out += `    ${r}\n`;
-  if (returns.trim()) out += `    RETURN    ${returns.trim()}\n`;
+  const retStr = retsToString(returns);
+  if (retStr) out += `    RETURN    ${retStr}\n`;
   return out;
+}
+
+function sanitizeFileName(s: string): string {
+  return s.trim().replace(/\\/g, "/").replace(/^\/+/, "").replace(/[\\:*?"<>|]/g, "").trim();
+}
+
+/** Built-in / control keywords that never appear in the project index. */
+const BUILTINS = [
+  "Log", "Sleep", "Set Variable", "Set Test Variable", "Should Be Equal",
+  "IF", "ELSE IF", "ELSE", "FOR", "WHILE", "TRY", "EXCEPT", "FINALLY", "END",
+  "RETURN", "No Operation", "Comment",
+];
+
+function isControlKw(kw: string): boolean {
+  return ["IF", "ELSE IF", "ELSE", "FOR", "WHILE", "TRY", "EXCEPT", "FINALLY", "END"].includes(kw.toUpperCase());
+}
+
+const BLOCK_STARTS = ["IF", "FOR", "WHILE", "TRY", "GROUP"];
+const BLOCK_MIDS = ["ELSE IF", "ELSE", "EXCEPT", "FINALLY"];
+const BLOCK_ENDS = ["END"];
+
+/** Upper-cased keyword of a raw step row ( honouring `${x}=  Kw` assignment ). */
+function kwOfRow(row: string): string {
+  const parts = splitStep(row);
+  if (!parts.length) return "";
+  const first = parts[0];
+  const looksVar = /^[$@&%]\{.*\}=$/.test(first) || (/^[$@&%]\{.*\}$/.test(first) && parts.length > 1);
+  if ((/=$/.test(first) || looksVar) && parts.length > 1) return (parts[1] ?? "").toUpperCase();
+  return (parts[0] ?? "").toUpperCase();
+}
+
+/** Display depth per row: bodies indent +1, ELSE/EXCEPT/FINALLY/END dedent. */
+function blockDepths(rows: string[]): number[] {
+  const out: number[] = [];
+  let depth = 0;
+  for (const r of rows) {
+    const kw = kwOfRow(r);
+    if (BLOCK_ENDS.includes(kw) || BLOCK_MIDS.includes(kw)) out.push(Math.max(0, depth - 1));
+    else out.push(depth);
+    if (BLOCK_STARTS.includes(kw)) depth++;
+    else if (BLOCK_ENDS.includes(kw)) depth = Math.max(0, depth - 1);
+  }
+  return out;
+}
+
+type BlockIssue = { row: number; code: "strayEnd" | "midNoBlock" | "midNeedsIf" | "midNeedsTry" | "unclosed" | "noArgs"; kw: string };
+
+function validateBlocks(rows: string[]): BlockIssue[] {
+  const issues: BlockIssue[] = [];
+  const stack: { kw: string; row: number }[] = [];
+  rows.forEach((r, i) => {
+    const kw = kwOfRow(r);
+    if (!kw) return;
+    if (BLOCK_STARTS.includes(kw)) stack.push({ kw, row: i });
+    else if (BLOCK_MIDS.includes(kw)) {
+      const top = stack[stack.length - 1];
+      if (!top) issues.push({ row: i, code: "midNoBlock", kw });
+      else if (kw === "ELSE IF" && top.kw !== "IF") issues.push({ row: i, code: "midNeedsIf", kw });
+      else if (kw === "ELSE" && top.kw !== "IF" && top.kw !== "TRY") issues.push({ row: i, code: "midNeedsIf", kw });
+      else if ((kw === "EXCEPT" || kw === "FINALLY") && top.kw !== "TRY") issues.push({ row: i, code: "midNeedsTry", kw });
+    } else if (BLOCK_ENDS.includes(kw)) {
+      if (!stack.length) issues.push({ row: i, code: "strayEnd", kw });
+      else stack.pop();
+    }
+    // TRY / ELSE / FINALLY / END take no arguments — flag stray cells.
+    if ((kw === "END" || kw === "ELSE" || kw === "TRY" || kw === "FINALLY") && headerRest(r).trim()) {
+      issues.push({ row: i, code: "noArgs", kw });
+    }
+  });
+  for (const s of stack) issues.push({ row: s.row, code: "unclosed", kw: s.kw });
+  return issues;
+}
+
+/** Raw text after the keyword (and optional `${x}=` assignment) of a step row. */
+function headerRest(row: string): string {
+  const parts = splitStep(row);
+  if (!parts.length) return "";
+  const first = parts[0];
+  const looksVar = /^[$@&%]\{.*\}=$/.test(first) || (/^[$@&%]\{.*\}$/.test(first) && parts.length > 1);
+  if ((/=$/.test(first) || looksVar) && parts.length > 1) return parts.slice(2).join("    ");
+  return parts.slice(1).join("    ");
+}
+
+/** Control headers edited as one free-form expression (conditions, patterns). */
+const RAW_HEADER_KWS = ["IF", "ELSE IF", "WHILE", "EXCEPT"];
+
+export type BlockKind = "IF" | "FOR" | "WHILE" | "TRY" | "GROUP";
+export type BlockMap = { kind: BlockKind; start: number; mids: { idx: number; kw: string }[]; end: number | null };
+
+function midFits(top: string, kw: string): boolean {
+  if (kw === "ELSE IF") return top === "IF";
+  if (kw === "ELSE") return top === "IF" || top === "TRY";
+  return top === "TRY"; // EXCEPT, FINALLY
+}
+
+function findBlocks(rows: string[]): BlockMap[] {
+  const done: BlockMap[] = [];
+  const stack: { kind: BlockKind; start: number; mids: { idx: number; kw: string }[] }[] = [];
+  rows.forEach((r, i) => {
+    const kw = kwOfRow(r);
+    if ((BLOCK_STARTS as string[]).includes(kw)) stack.push({ kind: kw as BlockKind, start: i, mids: [] });
+    else if ((BLOCK_MIDS as string[]).includes(kw)) {
+      const top = stack[stack.length - 1];
+      if (top && midFits(top.kind, kw)) top.mids.push({ idx: i, kw });
+    } else if ((BLOCK_ENDS as string[]).includes(kw)) {
+      const top = stack.pop();
+      if (top) done.push({ ...top, end: i });
+    }
+  });
+  for (const s of stack) done.push({ ...s, end: null });
+  return done.sort((a, b) => a.start - b.start);
+}
+
+/** Innermost block containing `index` (headers count as inside their block). */
+function enclosingBlock(rows: string[], index: number): BlockMap | null {
+  if (index < 0 || index >= rows.length) return null;
+  let best: BlockMap | null = null;
+  for (const b of findBlocks(rows)) {
+    if (b.start <= index && (b.end == null || index <= b.end)) {
+      if (!best || b.start >= best.start) best = b;
+    }
+  }
+  return best;
+}
+
+function splitStep(s: string): string[] {
+  return s.split(/\s{2,}|\t/).map((t) => t.trim()).filter(Boolean);
+}
+
+/** Split a raw step row into assignment / keyword / args for the creator. */
+function parseStepRow(row: string): { assign: string; kw: string; args: StepArgItem[] } {
+  const parts = splitStep(row);
+  if (!parts.length) return { assign: "", kw: "", args: [] };
+  const first = parts[0];
+  const looksVar = /^[$@&%]\{.*\}=$/.test(first) || (/^[$@&%]\{.*\}$/.test(first) && parts.length > 1 && !isControlKw(parts[1]));
+  if (/=$/.test(first) && (looksVar || /^\$\{.+\}=$/.test(first))) {
+    return { assign: first, kw: parts[1] ?? "", args: parseStepArgsString(parts.slice(2).join("    ")) };
+  }
+  if (looksVar && parts.length > 1) {
+    return { assign: `${first}=`, kw: parts[1], args: parseStepArgsString(parts.slice(2).join("    ")) };
+  }
+  return { assign: "", kw: parts[0], args: parseStepArgsString(parts.slice(1).join("    ")) };
+}
+
+function composeStep(assign: string, kw: string, args: StepArgItem[]): string {
+  const a = assign.trim();
+  const k = kw.trim();
+  const g = formatStepArgs(args);
+  const head = a ? (/=$/.test(a) ? `${a}    ${k}` : `${a}=    ${k}`) : k;
+  return g ? (head ? `${head}    ${g}` : g) : head;
+}
+
+function parseStepValue(s: string): { kind: StepValueKind; value: string } {
+  const t = s.trim();
+  if (!t) return { kind: "lit", value: "" };
+  const c = t[0];
+  if (c === "$" || c === "@" || c === "&" || c === "%") return { kind: c as ArgKind, value: cleanBare(t) };
+  return { kind: "lit", value: t };
+}
+
+/** Parse one step-call token. `name=value` (bare name) becomes named,
+ *  everything else becomes a positional value. */
+function parseStepArgToken(tok: string): StepArgItem {
+  const t = tok.trim();
+  if (!t) return { kind: "lit", value: "", named: false, name: "" };
+  const eq = t.indexOf("=");
+  if (eq !== -1) {
+    const left = t.slice(0, eq).trim();
+    const right = t.slice(eq + 1).trim();
+    // Bare `name=` prefix means a named argument; a sigil prefix means the
+    // whole token is one positional value (e.g. `${w}=600px` stubs).
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(left)) {
+      const v = parseStepValue(right);
+      return { kind: v.kind, value: v.value, named: true, name: left };
+    }
+    if (/^[$@&%]\{[^}]+\}$/.test(left)) {
+      const v = parseStepValue(right);
+      return { kind: v.kind, value: v.value, named: true, name: cleanBare(left) };
+    }
+  }
+  const v = parseStepValue(t);
+  return { kind: v.kind, value: v.value, named: false, name: "" };
+}
+
+function parseStepArgsString(s: string): StepArgItem[] {
+  return splitStep(s).map(parseStepArgToken).filter((a) => a.value || (a.named && a.name));
+}
+
+function formatStepValue(a: Pick<StepArgItem, "kind" | "value">): string {
+  if (!a.value) return "";
+  return a.kind === "lit" ? a.value : `${a.kind}{${a.value}}`;
+}
+
+function formatStepArg(a: StepArgItem): string {
+  const v = formatStepValue(a);
+  if (!v) return a.named && a.name ? `${a.name}=` : "";
+  return a.named && a.name ? `${a.name}=${v}` : v;
+}
+
+function formatStepArgs(list: StepArgItem[]): string {
+  return list.map(formatStepArg).filter(Boolean).join("    ");
 }
 
 export default function KeywordBuilder({ root, file, index, onReloadIndex, onClose, onSaved, onConfigSaved }: {
@@ -80,42 +393,85 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
 }) {
   const [targetFile, setTargetFile] = useState(file);
   const [newFileMode, setNewFileMode] = useState(false);
-  const [newPath, setNewPath] = useState("");
+  const [newDir, setNewDir] = useState(() => (file ? file.split("/").slice(0, -1).join("/") || root : root));
+  const [newName, setNewName] = useState("");
+  const [treeData, setTreeData] = useState<TreeNode | null>(null);
   const [template, setTemplate] = useState("page");
   const [editName, setEditName] = useState("");
   const [fileKws, setFileKws] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [doc, setDoc] = useState("");
-  const [args, setArgs] = useState("");
-  const [returns, setReturns] = useState("");
+  const [args, setArgs] = useState<ArgItem[]>([]);
+  const [returns, setReturns] = useState<RetItem[]>([]);
   const [rows, setRows] = useState<string[]>([]);
   const [selRow, setSelRow] = useState(-1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [savedNote, setSavedNote] = useState("");
+  // ---- step creator ----
+  const [stepAssign, setStepAssign] = useState("");
+  const [stepKw, setStepKw] = useState("");
+  const [stepArgs, setStepArgs] = useState<StepArgItem[]>([]);
+  const [stepHeader, setStepHeader] = useState("");
+  const [editingStep, setEditingStep] = useState(-1);
   const { t } = useT();
 
   const kws = index?.keywords ?? [];
   const vars = index?.variables ?? [];
+
+  const newAbs = useMemo(() => {
+    const base = sanitizeFileName(newName);
+    if (!base) return newDir || root;
+    return `${(newDir || root).replace(/\/$/, "")}/${base}`;
+  }, [newDir, newName, root]);
+
+  const newAbsRel = useMemo(() => {
+    const b = root.replace(/\/$/, "").replace(/\\/g, "/");
+    const s = newAbs.replace(/\\/g, "/");
+    return s.startsWith(b) ? s.slice(b.length).replace(/^[/\\]/, "") : newAbs;
+  }, [newAbs, root]);
+
+  const rootName = useMemo(() => root.split("/").filter(Boolean).pop() ?? root, [root]);
+
+  /** Display path anchored at the project root; flags files outside the project. */
+  const dispTarget = (abs: string): { text: string; outside: boolean; full: string } => {
+    const b = root.replace(/\/$/, "").replace(/\\/g, "/");
+    const s = (abs || "").replace(/\\/g, "/");
+    if (b && (s === b || s.startsWith(`${b}/`))) {
+      const rel = s === b ? "" : s.slice(b.length + 1);
+      return { text: rel ? `${rootName} › ${rel}` : rootName, outside: false, full: abs };
+    }
+    return { text: abs, outside: true, full: abs };
+  };
 
   const varTargets = useMemo(() => {
     const seen = new Set<string>();
     for (const v of vars) {
       if (v.source.endsWith(".resource") || v.source.endsWith(".py")) seen.add(v.source);
     }
-    const curRaw = newFileMode ? newPath.trim() : targetFile.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
+    const curRaw = newFileMode ? newAbsRel : targetFile.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
     const cur = curRaw.replace(/\\/g, "/");
     if (cur && (cur.endsWith(".resource") || cur.endsWith(".py"))) {
       return [cur, ...[...seen].filter((s) => s !== cur)];
     }
     return [...seen];
-  }, [vars, targetFile, newFileMode, newPath, root]);
-  const layer = layerOf(newFileMode ? newPath : targetFile);
+  }, [vars, targetFile, newFileMode, newAbsRel, root]);
+  const layer = layerOf(newFileMode ? newAbs : targetFile);
+
+  useEffect(() => { setTargetFile(file); }, [file]);
+  useEffect(() => { setNewDir(file ? file.split("/").slice(0, -1).join("/") || root : root); }, [file, root]);
+
+  // Folder tree for the new-file picker (same picker as New file dialog).
+  useEffect(() => {
+    let alive = true;
+    api.listTree(root).then((tr) => { if (alive) setTreeData(tr); }).catch(() => {});
+    return () => { alive = false; };
+  }, [root]);
 
   useEffect(() => {
-    setTemplate(suggestTemplate(newFileMode ? `${root}/${newPath}` : targetFile).template);
+    setTemplate(suggestTemplate(newFileMode ? newAbs : targetFile).template);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [newPath, newFileMode]);
+  }, [newAbs, newFileMode, targetFile]);
 
   useEffect(() => {
     if (!targetFile || newFileMode) {
@@ -136,6 +492,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
       setReturns(f.returns);
       setRows(f.rows);
       setSelRow(f.rows.length - 1);
+      clearStepCreator();
     }).catch((e) => setError(String(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editName]);
@@ -144,19 +501,154 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     setEditName("");
     setName("");
     setDoc("");
-    setArgs("");
-    setReturns("");
+    setArgs([]);
+    setReturns([]);
     setRows([]);
+    setSelRow(-1);
     setError("");
+    clearStepCreator();
   }
 
   function addStep(kw: KwDef) {
     const suffix = kw.args.length ? "    " + kw.args.join("    ") : "";
-    setRows((r) => [...r, `${kw.name}${suffix}`]);
-    setSelRow(rows.length);
+    const line = `${kw.name}${suffix}`;
+    const at = selRow >= 0 && selRow < rows.length ? selRow + 1 : rows.length;
+    setRows((r) => [...r.slice(0, at), line, ...r.slice(at)]);
+    setSelRow(at);
+  }
+
+  function addBlankStep() {
+    // Fresh manual step: clear the creator, keep the selection as the
+    // insertion anchor (the new step lands right after it).
+    clearStepCreator();
+  }
+
+  /** Insert a full control skeleton (START..END) after the selection and
+   *  select its first line, so the next Add lands *inside* the block. */
+  function insertBlock(lines: string[]) {
+    if (!lines.length) return;
+    const at = selRow >= 0 && selRow < rows.length ? selRow + 1 : rows.length;
+    setRows((r) => [...r.slice(0, at), ...lines, ...r.slice(at)]);
+    setEditingStep(-1);
+    setSelRow(at);
+  }
+
+  const allKeywordNames = useMemo(() => {
+    const s = new Set<string>(BUILTINS);
+    for (const k of kws) s.add(k.name);
+    return [...s].sort((a, b) => a.localeCompare(b));
+  }, [kws]);
+
+  const stepKwU = stepKw.trim().toUpperCase();
+  const isStructKw = useMemo(() => {
+    const k = stepKw.trim().toUpperCase();
+    return [...BLOCK_STARTS, ...BLOCK_MIDS, ...BLOCK_ENDS].includes(k);
+  }, [stepKw]);
+  const isRawHeaderKw = RAW_HEADER_KWS.includes(stepKwU);
+
+  const composedStep = useMemo(() => {
+    const k = stepKw.trim();
+    if (!k) return "";
+    if (RAW_HEADER_KWS.includes(k.toUpperCase())) {
+      const h = stepHeader.trim();
+      return h ? `${k}    ${h}` : k;
+    }
+    return composeStep(stepAssign, stepKw, stepArgs);
+  }, [stepAssign, stepKw, stepArgs, stepHeader]);
+  const creatorActive = editingStep >= 0 || stepKw.trim() !== "" || stepArgs.some((a) => a.value || a.name) || stepAssign.trim() !== "" || stepHeader.trim() !== "";
+
+  function clearStepCreator() {
+    setStepAssign("");
+    setStepKw("");
+    setStepArgs([]);
+    setStepHeader("");
+    setEditingStep(-1);
+  }
+
+  function applyStepCreator() {
+    const line = composedStep.trim();
+    if (!line) return;
+    if (editingStep >= 0) {
+      setRows((all) => all.map((x, j) => (j === editingStep ? line : x)));
+      setSelRow(editingStep);
+    } else {
+      // New steps land right after the selected row (inside a block when the
+      // selection is a block start or a row within it), else at the end.
+      const at = selRow >= 0 && selRow < rows.length ? selRow + 1 : rows.length;
+      setRows((r) => [...r.slice(0, at), line, ...r.slice(at)]);
+      setSelRow(at);
+    }
+    clearStepCreator();
+  }
+
+  function startEditStep(i: number) {
+    const row = rows[i] ?? "";
+    const p = parseStepRow(row);
+    setStepKw(p.kw);
+    if (RAW_HEADER_KWS.includes(p.kw.trim().toUpperCase())) {
+      setStepHeader(headerRest(row));
+      setStepArgs([]);
+      setStepAssign("");
+    } else {
+      setStepAssign(p.assign);
+      setStepArgs(p.args);
+      setStepHeader("");
+    }
+    setEditingStep(i);
+    setSelRow(i);
+  }
+
+  function quickFill(kw: string, args = "") {
+    setStepKw(kw);
+    if (RAW_HEADER_KWS.includes(kw.trim().toUpperCase())) {
+      setStepHeader(args);
+      setStepArgs([]);
+      setStepAssign("");
+    } else {
+      setStepArgs(parseStepArgsString(args));
+      setStepHeader("");
+    }
+    if (!stepAssign.trim()) setEditingStep(-1);
+  }
+
+  function addStepArg() {
+    setStepArgs((a) => [...a, { kind: "lit" as StepValueKind, value: "", named: false, name: "" }]);
+  }
+
+  function updateStepArg(i: number, patch: Partial<StepArgItem>) {
+    setStepArgs((all) => all.map((a, j) => (j === i ? { ...a, ...patch } : a)));
+  }
+
+  function delStepArg(i: number) {
+    setStepArgs((all) => all.filter((_, j) => j !== i));
+  }
+
+  function moveStepArg(i: number, dir: -1 | 1) {
+    setStepArgs((all) => {
+      const j = i + dir;
+      if (j < 0 || j >= all.length) return all;
+      const next = [...all];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
   }
 
   function addVar(v: string) {
+    // Expression-style block headers take the variable as raw text;
+    // structured args take it as a typed value; otherwise append to the
+    // selected step row (legacy behaviour).
+    if (creatorActive) {
+      if (RAW_HEADER_KWS.includes(stepKw.trim().toUpperCase())) {
+        setStepHeader((h) => (h ? `${h} ${v}` : v));
+        return;
+      }
+      const t = v.trim();
+      const eq = t.indexOf("=");
+      const token = eq === -1 ? t : t.slice(eq + 1).trim() || t;
+      const p = parseStepValue(token);
+      setStepArgs((s) => [...s, { kind: p.kind, value: p.value, named: false, name: "" }]);
+      return;
+    }
     setRows((r) => {
       if (!r.length) return [v];
       const i = selRow >= 0 && selRow < r.length ? selRow : r.length - 1;
@@ -207,9 +699,149 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
       return next;
     });
     setSelRow(i + dir);
+    if (editingStep === i) setEditingStep(i + dir);
+    else if (editingStep === i + dir) setEditingStep(i);
   }
 
+  /** Delete a step row, keeping selection + creator in sync. */
+  function removeRowAt(r: number) {
+    setRows((all) => all.filter((_, j) => j !== r));
+    if (selRow === r) setSelRow(-1);
+    else if (selRow > r) setSelRow(selRow - 1);
+    if (editingStep === r) clearStepCreator();
+    else if (editingStep > r) setEditingStep(editingStep - 1);
+  }
+
+  function addArg() {
+    setArgs((a) => [...a, { kind: "$" as ArgKind, name: "", def: "" }]);
+  }
+
+  function updateArg(i: number, patch: Partial<ArgItem>) {
+    setArgs((all) => all.map((a, j) => (j === i ? { ...a, ...patch } : a)));
+  }
+
+  function delArg(i: number) {
+    setArgs((all) => all.filter((_, j) => j !== i));
+  }
+
+  function moveArg(i: number, dir: -1 | 1) {
+    setArgs((all) => {
+      const j = i + dir;
+      if (j < 0 || j >= all.length) return all;
+      const next = [...all];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  }
+
+  function addRet() {
+    setReturns((r) => [...r, { kind: "$" as ArgKind, name: "" }]);
+  }
+
+  function updateRet(i: number, patch: Partial<RetItem>) {
+    setReturns((all) => all.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  }
+
+  function delRet(i: number) {
+    setReturns((all) => all.filter((_, j) => j !== i));
+  }
+
+  function moveRet(i: number, dir: -1 | 1) {
+    setReturns((all) => {
+      const j = i + dir;
+      if (j < 0 || j >= all.length) return all;
+      const next = [...all];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+  }
+
+  const argStr = useMemo(() => argsToString(args), [args]);
+  const retStr = useMemo(() => retsToString(returns), [returns]);
   const preview = useMemo(() => localPreview(layer, name, doc, args, rows, returns), [layer, name, doc, args, rows, returns]);
+  const depths = useMemo(() => blockDepths(rows), [rows]);
+  const blockIssues = useMemo(() => validateBlocks(rows), [rows]);
+  const issueByRow = useMemo(() => {
+    const m = new Map<number, BlockIssue[]>();
+    for (const it of blockIssues) {
+      const l = m.get(it.row) ?? [];
+      l.push(it);
+      m.set(it.row, l);
+    }
+    return m;
+  }, [blockIssues]);
+
+  /** Contextual hint for the keyword currently in the creator. */
+  const structHint = useMemo(() => {
+    const kw = stepKw.trim().toUpperCase();
+    if (kw === "IF" || kw === "ELSE IF" || kw === "WHILE") return t("kw.hintCondition");
+    if (kw === "FOR") return t("kw.hintFor");
+    if (kw === "TRY" || kw === "END" || kw === "ELSE" || kw === "EXCEPT" || kw === "FINALLY") return t("kw.hintNoArgs");
+    return "";
+  }, [stepKw, t]);
+
+  function blockMsg(it: BlockIssue): string {
+    const n = it.row + 1;
+    switch (it.code) {
+      case "strayEnd": return t("kw.errStrayEnd", { n });
+      case "midNoBlock": return t("kw.errMidNoBlock", { n, kw: it.kw });
+      case "midNeedsIf": return t("kw.errMidNeedsIf", { n, kw: it.kw });
+      case "midNeedsTry": return t("kw.errMidNeedsTry", { n, kw: it.kw });
+      case "unclosed": return t("kw.errUnclosed", { n, kw: it.kw });
+      case "noArgs": return t("kw.errNoArgs", { n, kw: it.kw });
+    }
+  }
+
+  const activeBlock = useMemo(
+    () => enclosingBlock(rows, editingStep >= 0 ? editingStep : selRow),
+    [rows, editingStep, selRow]
+  );
+
+  /** Rewrite one structure row's trailing expression, preserving keyword case. */
+  function updateBlockRow(idx: number, rest: string) {
+    setRows((all) => all.map((x, j) => {
+      if (j !== idx) return x;
+      const p = parseStepRow(x);
+      const kw = p.kw || kwOfRow(x);
+      const assign = p.assign ? `${p.assign}    ` : "";
+      const h = rest.trim();
+      return h ? `${assign}${kw}    ${h}` : `${assign}${kw}`;
+    }));
+    if (editingStep === idx) setStepHeader(rest);
+  }
+
+  /** Insert a structure line (ELSE IF / ELSE / EXCEPT / FINALLY / END) at the
+   *  end of `block` — just before its END, or appended when still open. */
+  function insertStructRowAt(block: BlockMap, kind: string, rest = "") {
+    const line = rest ? `${kind}    ${rest}` : kind;
+    const at = block.end ?? rows.length;
+    setRows((r) => [...r.slice(0, at), line, ...r.slice(at)]);
+    setSelRow(at);
+    setEditingStep(-1);
+  }
+
+  function removeMidRow(block: BlockMap, idx: number) {
+    void block;
+    removeRowAt(idx);
+  }
+
+  function toggleElse(block: BlockMap) {
+    const m = block.mids.find((x) => x.kw === "ELSE");
+    if (m) removeMidRow(block, m.idx);
+    else insertStructRowAt(block, "ELSE");
+  }
+
+  function toggleFinally(block: BlockMap) {
+    const m = block.mids.find((x) => x.kw === "FINALLY");
+    if (m) removeMidRow(block, m.idx);
+    else insertStructRowAt(block, "FINALLY");
+  }
+
+  function toggleTryElse(block: BlockMap) {
+    const m = block.mids.find((x) => x.kw === "ELSE");
+    if (m) removeMidRow(block, m.idx);
+    else insertStructRowAt(block, "ELSE");
+  }
 
   async function save() {
     if (!name.trim()) {
@@ -222,8 +854,10 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     try {
       let target = targetFile;
       if (newFileMode) {
-        if (!newPath.trim()) throw new Error(t("err.newFileRequired"));
-        target = `${root}/${newPath.trim()}`;
+        const base0 = sanitizeFileName(newName);
+        if (!base0) throw new Error(t("err.newFileRequired"));
+        const base = base0.toLowerCase().endsWith(".resource") ? base0 : `${base0}.resource`;
+        target = `${(newDir || root).replace(/\/$/, "")}/${base}`;
         try {
           await api.createFile(target, template);
         } catch (e: any) {
@@ -232,9 +866,9 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
       }
       if (!target) throw new Error("No target file.");
       const steps = rows.map((r) => ({ keyword: r, args: "" }));
-      const block = await api.keywordBlock(layerOf(target), name.trim(), doc, args, steps, returns);
+      const block = await api.keywordBlock(layerOf(target), name.trim(), doc, argStr, steps, retStr);
       await api.upsertKeywordInFile(target, editName || null, block);
-      const stmts = await api.importsForBody(root, target, `${block}\n${args}`);
+      const stmts = await api.importsForBody(root, target, `${block}\n${argStr}`);
       let applied: string[] = [];
       if (stmts.length) applied = await api.applyImportStatements(target, stmts);
       setSavedNote(applied.length ? t("note.kwSaved", { n: applied.length, l: applied.join(", ") }) : t("note.kwSavedClean"));
@@ -246,86 +880,333 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     }
   }
 
+  const headerDisp = dispTarget(newFileMode ? newAbs : targetFile);
+  const targetDisp = dispTarget(targetFile);
+
   return (
     <div className="modal-back">
-      <div className="modal" style={{ width: 860, maxWidth: "94vw", maxHeight: "92vh", overflow: "auto" }}>
-        <h3 style={{ margin: "0 0 4px" }}>{t("kw.title")} <span className="pill">{layer}</span></h3>
+      <div className="modal kwbuilder-modal">
+        <div className="kwbuilder-head">
+          <h3>{t("kw.title")} <span className="pill">{layer}</span></h3>
+          <span className="muted" dir="ltr" title={headerDisp.full}
+            style={{ fontFamily: "var(--mono)", fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 460 }}>
+            {headerDisp.outside ? `⚠ ${t("kw.outsideProject")} ` : "📄 "}{headerDisp.text}
+          </span>
+          <span className="spacer" />
+          <button className="kwbuilder-close" onClick={onClose} title={t("common.close")}>✕</button>
+        </div>
         <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("kw.sub")}</div>
 
-        <div className="builder-grid">
-          <div>
-            <div className="row" style={{ marginTop: 8 }}>
-              <label style={{ fontSize: 12 }}><input type="checkbox" checked={newFileMode} onChange={(e) => setNewFileMode(e.target.checked)} /> {t("kw.newFile")}</label>
+        <div className="kwbuilder-grid">
+          {/* ---- left: definition ---- */}
+          <div className="kwbuilder-col left">
+            <div className="kwbuilder-section">
+              <h4>{t("kw.details")}<span className="spacer" />
+                <label style={{ fontSize: 11, fontWeight: 400 }}><input type="checkbox" checked={newFileMode} onChange={(e) => setNewFileMode(e.target.checked)} /> {t("kw.newFile")}</label>
+              </h4>
+              {newFileMode ? (
+                <div>
+                  <DirPicker root={root} tree={treeData} selected={newDir || root} onSelect={setNewDir} />
+                  <div className="row" style={{ marginTop: 6 }}>
+                    <label style={{ fontSize: 12, flex: 1 }}>{t("kw.newName")}
+                      <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t("kw.newNamePh")}
+                        dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
+                    </label>
+                    <label style={{ fontSize: 12 }}>Template
+                      <select value={template} onChange={(e) => setTemplate(e.target.value)} title={t("tip.fileTemplate")} style={{ marginTop: 4 }}>
+                        {["page", "module", "calls", "actions", "db-command", "db-action", "locators", "constants", "test", "blank"].map((x) => <option key={x}>{x}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              ) : (
+                <div className="row" style={{ alignItems: "end" }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12 }}>{t("kw.target")} · <span className="muted">{rootName}</span></div>
+                    <div className="muted" dir="ltr" title={targetDisp.full}
+                      style={{ fontFamily: "var(--mono)", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {targetDisp.outside ? `⚠ ${t("kw.outsideProject")} ` : "📄 "}{targetDisp.text}
+                    </div>
+                  </div>
+                  <select value={editName} onChange={(e) => { e.target.value ? setEditName(e.target.value) : startNew(); }} title={t("common.editExisting")}>
+                    <option value="">{t("kw.newKw")}</option>
+                    {fileKws.map((k) => <option key={k} value={k}>✎ {k}</option>)}
+                  </select>
+                </div>
+              )}
+              <label style={{ fontSize: 12 }}>{t("kw.name")}</label>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("kw.namePh")} style={{ width: "100%" }} />
+              <label style={{ fontSize: 12 }}>{t("kw.doc")}</label>
+              <textarea value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("kw.docPh")} style={{ width: "100%", minHeight: 64 }} />
             </div>
-            {newFileMode ? (
-              <div className="row">
-                <input value={newPath} onChange={(e) => setNewPath(e.target.value)} placeholder={t("kw.newPathPh")}
-                  style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-                <select value={template} onChange={(e) => setTemplate(e.target.value)} title={t("tip.fileTemplate")}>
-                  {["page", "module", "calls", "actions", "db-command", "db-action", "locators", "constants", "test", "blank"].map((x) => <option key={x}>{x}</option>)}
-                </select>
-              </div>
-            ) : (
-              <div className="row">
-                <input value={targetFile} onChange={(e) => setTargetFile(e.target.value)} title={t("kw.targetTitle")}
-                  style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-                <select value={editName} onChange={(e) => { e.target.value ? setEditName(e.target.value) : startNew(); }} title={t("common.editExisting")}>
-                  <option value="">{t("kw.newKw")}</option>
-                  {fileKws.map((k) => <option key={k} value={k}>✎ {k}</option>)}
-                </select>
-              </div>
-            )}
 
-            <label style={{ fontSize: 12 }}>{t("kw.name")}</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("kw.namePh")} style={{ width: "100%" }} />
-            <label style={{ fontSize: 12 }}>{t("kw.doc")}</label>
-            <textarea value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("kw.docPh")} style={{ width: "100%", height: 48 }} />
-            <div className="row">
-              <div style={{ flex: 1 }}>
-                <label style={{ fontSize: 12 }}>{t("kw.args")}</label>
-                <input value={args} onChange={(e) => setArgs(e.target.value)} placeholder="${a}  ${b}=default" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
-              </div>
-              <div style={{ flex: 1 }}>
-                <label style={{ fontSize: 12 }}>{t("kw.return")}</label>
-                <input value={returns} onChange={(e) => setReturns(e.target.value)} placeholder="${result}" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
-              </div>
+            <div className="kwbuilder-section">
+              <h4>{t("kw.args")} <span className="count">({args.length})</span><span className="spacer" />
+                <button onClick={addArg} title={t("kw.addArg")}>{t("kw.addArg")}</button>
+              </h4>
+              {args.map((a, i) => (
+                <div key={i} className="row" style={{ marginBottom: 2 }}>
+                  <select value={a.kind} onChange={(e) => updateArg(i, { kind: e.target.value as ArgKind })} title={t("kw.type")}
+                    style={{ fontFamily: "var(--mono)", fontSize: 12 }}>
+                    <option value="$">$ scalar</option>
+                    <option value="@">@ list</option>
+                    <option value="&">& dict</option>
+                    <option value="%">% env</option>
+                  </select>
+                  <input value={a.name} onChange={(e) => updateArg(i, { name: cleanBare(e.target.value) })}
+                    placeholder="alert_title" dir="ltr"
+                    style={{ flex: 2, fontFamily: "var(--mono)", fontSize: 12 }} />
+                  <span className="muted">=</span>
+                  <input value={a.def} onChange={(e) => updateArg(i, { def: e.target.value.trim() })}
+                    placeholder={t("kw.default")} dir="ltr"
+                    style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+                  <button title={t("common.moveUp")} onClick={() => moveArg(i, -1)}>↑</button>
+                  <button title={t("common.moveDown")} onClick={() => moveArg(i, 1)}>↓</button>
+                  <button title={t("common.delete")} onClick={() => delArg(i)}>✕</button>
+                </div>
+              ))}
+              {!args.length && <div className="muted" style={{ fontSize: 11 }}>—</div>}
             </div>
 
-            <label style={{ fontSize: 12 }}>{t("kw.steps", { n: rows.length })}</label>
-            {rows.map((r, i) => (
-              <div key={i} className="row" style={{ marginBottom: 2 }}>
-                <input value={r} onChange={(e) => setRows((all) => all.map((x, j) => (j === i ? e.target.value : x)))}
-                  onFocus={() => setSelRow(i)} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12, borderColor: selRow === i ? "var(--accent)" : undefined }} />
-                <button title={t("common.moveUp")} onClick={() => moveRow(i, -1)}>↑</button>
-                <button title={t("common.moveDown")} onClick={() => moveRow(i, 1)}>↓</button>
-                <button title={t("common.delete")} onClick={() => setRows((all) => all.filter((_, j) => j !== i))}>✕</button>
-              </div>
-            ))}
-            {!rows.length && <div className="muted">{t("kw.noSteps")}</div>}
-
-            <label style={{ fontSize: 12, marginTop: 6 }}>{t("kw.preview")}</label>
-            <pre className="log" style={{ maxHeight: 130 }}>{preview}</pre>
+            <div className="kwbuilder-section">
+              <h4>{t("kw.return")} <span className="count">({returns.length})</span><span className="spacer" />
+                <button onClick={addRet} title={t("kw.addReturn")}>{t("kw.addReturn")}</button>
+              </h4>
+              {returns.map((r, i) => (
+                <div key={i} className="row" style={{ marginBottom: 2 }}>
+                  <select value={r.kind} onChange={(e) => updateRet(i, { kind: e.target.value as ArgKind })} title={t("kw.type")}
+                    style={{ fontFamily: "var(--mono)", fontSize: 12 }}>
+                    <option value="$">$ scalar</option>
+                    <option value="@">@ list</option>
+                    <option value="&">& dict</option>
+                    <option value="%">% env</option>
+                  </select>
+                  <input value={r.name} onChange={(e) => updateRet(i, { name: cleanBare(e.target.value) })}
+                    placeholder="result" dir="ltr"
+                    style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+                  <button title={t("common.moveUp")} onClick={() => moveRet(i, -1)}>↑</button>
+                  <button title={t("common.moveDown")} onClick={() => moveRet(i, 1)}>↓</button>
+                  <button title={t("common.delete")} onClick={() => delRet(i)}>✕</button>
+                </div>
+              ))}
+              {!returns.length && <div className="muted" style={{ fontSize: 11 }}>—</div>}
+            </div>
           </div>
 
-          <div className="builder-browser">
-            <BrowserPanel
-              kws={kws}
-              vars={vars}
-              hasIndex={!!index}
-              onAddKeyword={addStep}
-              onAddVar={addVar}
-              onSetDefaultVar={setDefaultVar}
-              varTargets={varTargets}
-              varDefaultTarget={varTargets[0] ?? ""}
-              onAddVariable={addNewVariable}
-              onReload={onReloadIndex}
-            />
+          {/* ---- middle: step creator + steps + preview ---- */}
+          <div className="kwbuilder-col mid">
+            <div className="kwbuilder-section step-creator">
+              <h4>{t("kw.creator")} {editingStep >= 0 && <span className="count">· #{editingStep + 1}</span>}<span className="spacer" />
+                {editingStep >= 0 && <button onClick={clearStepCreator}>{t("kw.clearStep")}</button>}
+              </h4>
+              <div className="muted hint">{t("kw.creatorHint")}</div>
+              <div className="row">
+                {!isStructKw && (
+                  <label style={{ fontSize: 12, flex: 1 }}>{t("kw.assignLabel")}
+                    <input value={stepAssign} onChange={(e) => setStepAssign(e.target.value)} placeholder={t("kw.assignPh")} dir="ltr"
+                      style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
+                  </label>
+                )}
+                <label style={{ fontSize: 12, flex: 2 }}>{t("kw.kwLabel")}
+                  <input value={stepKw} onChange={(e) => setStepKw(e.target.value)} placeholder={t("kw.kwPh")} dir="ltr" list="kwbuilder-kw-names"
+                    style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
+                  <datalist id="kwbuilder-kw-names">
+                    {allKeywordNames.map((n) => <option key={n} value={n} />)}
+                  </datalist>
+                </label>
+              </div>
+              {activeBlock && (
+                <div className="block-panel">
+                  <div className="row">
+                    <span className="step-badge ctrl">{activeBlock.kind}</span>
+                    <span style={{ fontSize: 12 }}>{t("kw.block")} · {t("kw.blockRows", { a: activeBlock.start + 1, b: (activeBlock.end ?? rows.length - 1) + 1 })}</span>
+                    <span className="spacer" style={{ flex: 1 }} />
+                    {activeBlock.end == null && <button onClick={() => insertBlock(["END"])} title={t("kw.closeBlock")}>{t("kw.closeBlock")}</button>}
+                  </div>
+                  {(activeBlock.kind === "IF" || activeBlock.kind === "TRY") && (
+                    <>
+                      {[{ idx: activeBlock.start, kw: activeBlock.kind }, ...activeBlock.mids.filter((m) => m.kw === "ELSE IF" || m.kw === "EXCEPT")].map((s) => (
+                        <div key={s.idx} className="block-branch">
+                          <span className="step-badge ctrl">{s.kw}</span>
+                          <input value={headerRest(rows[s.idx] ?? "")} onChange={(e) => updateBlockRow(s.idx, e.target.value)}
+                            placeholder={s.kw === "EXCEPT" ? t("kw.headerPhExcept") : t("kw.headerPh")} dir="ltr"
+                            onFocus={() => setSelRow(s.idx)} />
+                          <button className="icon-btn" title={t("kw.editStep")} onClick={() => startEditStep(s.idx)}>✎</button>
+                        </div>
+                      ))}
+                      <div className="row wrap">
+                        {activeBlock.kind === "IF" && <button onClick={() => insertStructRowAt(activeBlock!, "ELSE IF", "${condition}")}>{t("kw.addElseIf")}</button>}
+                        {activeBlock.kind === "TRY" && <button onClick={() => insertStructRowAt(activeBlock!, "EXCEPT")}>{t("kw.addExcept")}</button>}
+                        {activeBlock.mids.some((m) => m.kw === "ELSE")
+                          ? <button onClick={() => toggleElse(activeBlock!)}>{t("kw.removeElse")}</button>
+                          : <button onClick={() => toggleElse(activeBlock!)}>{t("kw.addElse")}</button>}
+                        {activeBlock.kind === "TRY" && (activeBlock.mids.some((m) => m.kw === "FINALLY")
+                          ? <button onClick={() => toggleFinally(activeBlock!)}>{t("kw.removeFinally")}</button>
+                          : <button onClick={() => toggleFinally(activeBlock!)}>{t("kw.addFinally")}</button>)}
+                      </div>
+                    </>
+                  )}
+                  {(activeBlock.kind === "FOR" || activeBlock.kind === "WHILE" || activeBlock.kind === "GROUP") && (
+                    <div className="block-branch">
+                      <span className="step-badge ctrl">{activeBlock.kind}</span>
+                      <input value={headerRest(rows[activeBlock.start] ?? "")} onChange={(e) => updateBlockRow(activeBlock!.start, e.target.value)}
+                        placeholder={t("kw.headerPh")} dir="ltr"
+                        onFocus={() => setSelRow(activeBlock!.start)} />
+                      <button className="icon-btn" title={t("kw.editStep")} onClick={() => startEditStep(activeBlock!.start)}>✎</button>
+                    </div>
+                  )}
+                </div>
+              )}
+              {isRawHeaderKw ? (
+                <label style={{ fontSize: 12 }}>{t("kw.header")}
+                  <input value={stepHeader} onChange={(e) => setStepHeader(e.target.value)} placeholder={t("kw.headerPh")} dir="ltr"
+                    onKeyDown={(e) => { if (e.key === "Enter") applyStepCreator(); }}
+                    style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
+                </label>
+              ) : (stepKwU === "FOR" || !isStructKw) && (
+                <>
+                  <div className="row" style={{ marginTop: 2, marginBottom: 2 }}>
+                    <span style={{ fontSize: 12 }}>{t("kw.stepArgs")} ({stepArgs.length})</span><span className="spacer" style={{ flex: 1 }} />
+                    <button onClick={addStepArg} title={t("kw.addArg")}>{t("kw.addArg")}</button>
+                  </div>
+                  {stepArgs.map((a, i) => (
+                    <div key={i} className="row" style={{ marginBottom: 2 }}>
+                      {a.named ? (
+                        <>
+                          <input value={a.name} onChange={(e) => updateStepArg(i, { name: cleanBare(e.target.value) })}
+                            placeholder="alert_title" dir="ltr" title="name"
+                            style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+                          <span className="muted">=</span>
+                        </>
+                      ) : (
+                        <button title="name=" onClick={() => updateStepArg(i, { named: true })}
+                          style={{ fontFamily: "var(--mono)", fontSize: 11, flex: "none" }}>name=</button>
+                      )}
+                      <select value={a.kind} onChange={(e) => updateStepArg(i, { kind: e.target.value as StepValueKind })} title={t("kw.type")}
+                        style={{ fontFamily: "var(--mono)", fontSize: 12 }}>
+                        <option value="$">$ scalar</option>
+                        <option value="@">@ list</option>
+                        <option value="&">& dict</option>
+                        <option value="%">% env</option>
+                        <option value="lit">= literal</option>
+                      </select>
+                      <input value={a.value}
+                        onChange={(e) => updateStepArg(i, a.kind === "lit" ? { value: e.target.value } : { value: cleanBare(e.target.value) })}
+                        placeholder={a.kind === "lit" ? t("kw.stepArgsPh") : "alert_title"} dir="ltr"
+                        onKeyDown={(e) => { if (e.key === "Enter") applyStepCreator(); }}
+                        style={{ flex: 2, fontFamily: "var(--mono)", fontSize: 12 }} />
+                      {a.named && (
+                        <button title="positional" onClick={() => updateStepArg(i, { named: false, name: "" })}
+                          style={{ fontSize: 11, flex: "none" }}>⇤</button>
+                      )}
+                      <button title={t("common.moveUp")} onClick={() => moveStepArg(i, -1)}>↑</button>
+                      <button title={t("common.moveDown")} onClick={() => moveStepArg(i, 1)}>↓</button>
+                      <button title={t("common.delete")} onClick={() => delStepArg(i)}>✕</button>
+                    </div>
+                  ))}
+                  {!stepArgs.length && <div className="muted" style={{ fontSize: 11 }}>—</div>}
+                </>
+              )}
+              {composedStep.trim() && <div className="step-composed" dir="ltr" title={composedStep}>{t("kw.composed")} {composedStep}</div>}
+              {structHint && <div className="muted" style={{ fontSize: 11 }}>{structHint}</div>}
+              <div className="row wrap">
+                <button className="primary" onClick={applyStepCreator} disabled={!composedStep.trim()}>
+                  {editingStep >= 0 ? t("kw.updateStep") : t("kw.addStepBtn")}
+                </button>
+                <button onClick={addBlankStep} title={t("kw.addStep")}>{t("kw.addStep")}</button>
+                {editingStep >= 0 && <button onClick={clearStepCreator}>{t("kw.clearStep")}</button>}
+              </div>
+              <div className="muted" style={{ fontSize: 11 }}>{t("kw.snippets")}</div>
+              <div className="row wrap">
+                <button onClick={() => quickFill("Log", "message")}>Log</button>
+                <button onClick={() => quickFill("Sleep", "1s")}>Sleep</button>
+                <button onClick={() => quickFill("IF", "${condition}")}>IF</button>
+                <button onClick={() => quickFill("ELSE IF", "${condition}")}>ELSE IF</button>
+                <button onClick={() => quickFill("ELSE")}>ELSE</button>
+                <button onClick={() => quickFill("FOR", "${item}    IN    @{items}")}>FOR</button>
+                <button onClick={() => quickFill("WHILE", "${condition}")}>WHILE</button>
+                <button onClick={() => quickFill("TRY")}>TRY</button>
+                <button onClick={() => quickFill("EXCEPT")}>EXCEPT</button>
+                <button onClick={() => quickFill("FINALLY")}>FINALLY</button>
+                <button onClick={() => quickFill("END")}>END</button>
+              </div>
+              <div className="muted" style={{ fontSize: 11 }}>{t("kw.blocks")}</div>
+              <div className="muted hint" style={{ fontSize: 11 }}>{t("kw.blockHint")}</div>
+              <div className="row wrap">
+                <button onClick={() => insertBlock(["IF    ${condition}", "ELSE", "END"])}>IF…END</button>
+                <button onClick={() => insertBlock(["FOR    ${item}    IN    @{items}", "END"])}>FOR…END</button>
+                <button onClick={() => insertBlock(["WHILE    ${condition}", "END"])}>WHILE…END</button>
+                <button onClick={() => insertBlock(["TRY", "EXCEPT", "FINALLY", "END"])}>TRY…END</button>
+              </div>
+            </div>
+
+            <div className="kwbuilder-section">
+              <h4>{t("kw.steps", { n: rows.length })}<span className="spacer" /></h4>
+              {!!blockIssues.length && (
+                <div style={{ fontSize: 11, color: "var(--yellow)", display: "flex", flexDirection: "column", gap: 2 }}>
+                  {blockIssues.map((it, k) => <span key={k}>⚠ {blockMsg(it)}</span>)}
+                </div>
+              )}
+              <div className="step-list">
+                {rows.map((r, i) => {
+                  const p = parseStepRow(r);
+                  const ctrl = isControlKw(p.kw);
+                  const argStr = formatStepArgs(p.args);
+                  const d = depths[i] ?? 0;
+                  const issues = issueByRow.get(i);
+                  return (
+                    <div key={i} className={`step-row${selRow === i ? " selected" : ""}`}
+                      style={{ marginInlineStart: d * 18 }}
+                      onClick={() => setSelRow(i)} title={issues ? `${r}\n${issues.map(blockMsg).join("\n")}` : r}>
+                      <span className="step-num">{i + 1}</span>
+                      {issues && <span title={issues.map(blockMsg).join("\n")}>⚠</span>}
+                      {p.assign && <span className="step-badge assign" dir="ltr">{p.assign}</span>}
+                      {ctrl && <span className="step-badge ctrl">{(p.kw || "?").toUpperCase()}</span>}
+                      <span className="step-kw" dir="ltr">{p.kw || <span className="muted">(empty)</span>}</span>
+                      <span className="step-args" dir="ltr">{argStr}</span>
+                      <button className="icon-btn" title={t("kw.editStep")} onClick={(e) => { e.stopPropagation(); startEditStep(i); }}>✎</button>
+                      <button className="icon-btn" title={t("common.moveUp")} onClick={(e) => { e.stopPropagation(); moveRow(i, -1); }}>↑</button>
+                      <button className="icon-btn" title={t("common.moveDown")} onClick={(e) => { e.stopPropagation(); moveRow(i, 1); }}>↓</button>
+                      <button className="icon-btn" title={t("common.delete")} onClick={(e) => { e.stopPropagation(); removeRowAt(i); }}>✕</button>
+                    </div>
+                  );
+                })}
+              </div>
+              {!rows.length && <div className="muted">{t("kw.noSteps")}</div>}
+            </div>
+
+            <div className="kwbuilder-section">
+              <h4>{t("kw.preview")}</h4>
+              <pre className="log kwbuilder-preview">{preview}</pre>
+            </div>
+          </div>
+
+          {/* ---- right: library ---- */}
+          <div className="kwbuilder-col right builder-browser">
+            <div className="kwbuilder-section" style={{ flex: 1, minHeight: 0 }}>
+              <h4>{t("kw.library")}</h4>
+              <div style={{ minHeight: 0, display: "flex", flexDirection: "column", flex: 1 }}>
+                <BrowserPanel
+                  kws={kws}
+                  vars={vars}
+                  hasIndex={!!index}
+                  onAddKeyword={addStep}
+                  onAddVar={addVar}
+                  onSetDefaultVar={setDefaultVar}
+                  varTargets={varTargets}
+                  varDefaultTarget={varTargets[0] ?? ""}
+                  onAddVariable={addNewVariable}
+                  onReload={onReloadIndex}
+                />
+              </div>
+            </div>
           </div>
         </div>
 
-        {error && <div style={{ color: "var(--red)", fontSize: 12 }}>{error}</div>}
-        {savedNote && <div style={{ color: "var(--green)", fontSize: 12 }}>{savedNote}</div>}
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
+        <div className="kwbuilder-foot">
+          {error && <div style={{ color: "var(--red)", fontSize: 12 }}>{error}</div>}
+          {savedNote && <div style={{ color: "var(--green)", fontSize: 12 }}>{savedNote}</div>}
+          <span className="spacer" />
           <button onClick={onClose}>{t("common.cancel")}</button>
           <button className="primary" onClick={save} disabled={busy}>{busy ? t("kw.saving") : editName ? t("kw.update") : t("kw.add")}</button>
         </div>

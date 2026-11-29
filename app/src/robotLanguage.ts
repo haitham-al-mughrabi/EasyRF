@@ -1,6 +1,7 @@
 // Central Robot Framework language definition: file mapping, Monarch grammar,
 // completion data (sections / settings / tags / control / built-ins / snippets)
 // and small helpers shared by EditorPane + App providers.
+import { APP_THEMES, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, monacoThemeId } from "./themes";
 
 export function languageForFile(filename: string): string {
   const lower = filename.toLowerCase().replace(/\\/g, "/");
@@ -132,6 +133,82 @@ export const ROBOT_CONTROL = [
 
 export const ROBOT_BDD = ["GIVEN", "WHEN", "THEN", "AND", "BUT"];
 
+// One-line docs for control structures (completion details + hover).
+export const CONTROL_DOCS: Record<string, string> = {
+  FOR: "Loop: FOR  ${item}  IN  @{LIST} … END",
+  END: "Close FOR / IF / WHILE / TRY block.",
+  IF: "Branch: IF  ${cond} … END",
+  "ELSE IF": "Branch: ELSE IF  ${cond}",
+  ELSE: "Branch fallback: ELSE",
+  WHILE: "Loop while true: WHILE  ${cond} … END (RF 7+)",
+  TRY: "Handle errors: TRY … EXCEPT … END",
+  EXCEPT: "Catch errors: EXCEPT  <pattern>",
+  FINALLY: "Always run: FINALLY",
+  RETURN: "Return values: RETURN  ${x}",
+  BREAK: "Stop the loop: BREAK",
+  CONTINUE: "Skip to next iteration: CONTINUE",
+  GROUP: "Group steps: GROUP  name … END",
+  SKIP: "Skip: SKIP  reason",
+  AS: "Alias: ${x}  AS  ${y}",
+  IN: "Loop over values: IN",
+  "IN RANGE": "Loop N times: IN RANGE  10 / 0  10  2",
+  "IN ENUMERATE": "Loop with index: IN ENUMERATE",
+  "IN ZIP": "Loop two lists: IN ZIP",
+};
+
+// One-line docs for *** Settings *** names (hover + completion details).
+export const SETTING_DOCS: Record<string, string> = {
+  Documentation: "Free-form suite documentation.",
+  Metadata: "Suite metadata: Metadata  Name  Value",
+  "Suite Setup": "Keyword run once before any test in this suite.",
+  "Suite Teardown": "Keyword run once after all tests in this suite.",
+  "Suite Template": "Default template keyword for every test in this suite.",
+  "Suite Timeout": "Fail the suite if it runs longer, e.g. 10 minutes.",
+  "Test Setup": "Keyword run before each test.",
+  "Test Teardown": "Keyword run after each test (even on failure).",
+  "Test Template": "Default template keyword for every test.",
+  "Test Timeout": "Fail a test that runs too long, e.g. 2 minutes.",
+  "Test Tags": "Tags applied to every test in this suite.",
+  "Task Setup": "Keyword run before each task.",
+  "Task Teardown": "Keyword run after each task.",
+  "Task Template": "Default template keyword for every task.",
+  "Task Timeout": "Fail a task that runs too long.",
+  "Task Tags": "Tags applied to every task in this suite.",
+  "Force Tags": "Deprecated — use Test Tags instead.",
+  "Default Tags": "Deprecated — use Test Tags instead.",
+  "Keyword Tags": "Tags applied to every keyword in this file.",
+  "Library": "Import a test library: Library  Collections",
+  "Resource": "Import a resource file: Resource  path/to/file.resource",
+  "Variables": "Import a variable file: Variables  path/to/vars.py",
+  Name: "Custom name for the suite.",
+  Language: "Non-English RF dialect, e.g. Language: fi",
+};
+
+// One-line docs for RF automatic (reserved) variables, shown on hover when the
+// workspace index has no definition (they come from the runner, not files).
+export const AUTO_VAR_DOCS: Record<string, string> = {
+  "${CURDIR}": "Directory of the current suite file.",
+  "${TEMPDIR}": "System temporary directory.",
+  "${EXECDIR}": "Directory where execution was started.",
+  "${SPACE}": "A single space character.",
+  "${EMPTY}": "Empty string.",
+  "${TRUE}": "Boolean True.",
+  "${FALSE}": "Boolean False.",
+  "${NONE}": "None value.",
+  "${NULL}": "Null value (like ${NONE}).",
+  "${TEST_NAME}": "Name of the running test.",
+  "${TEST_TAGS}": "Tags of the running test.",
+  "${TEST_DOCUMENTATION}": "Documentation of the running test.",
+  "${SUITE_NAME}": "Name of the current suite.",
+  "${SUITE_SOURCE}": "Path of the current suite file.",
+  "${SUITE_DOCUMENTATION}": "Documentation of the current suite.",
+  "${SUITE_METADATA}": "Metadata of the current suite (dictionary).",
+  "${LOG_LEVEL}": "Current log level.",
+  "${OUTPUT_DIR}": "Directory for output files.",
+  "${KEYWORD_STATUS}": "Status of the last keyword (PASS/FAIL).",
+  "${KEYWORD_MESSAGE}": "Message of the last keyword.",
+};
+
 // Common BuiltIn / Collections / String / DateTime keywords people type daily.
 // Workspace index covers project keywords; this covers the stdlib core so the
 // completer is useful even before indexing finishes.
@@ -147,6 +224,7 @@ export const BUILTIN_KEYWORDS: { name: string; doc: string }[] = [
   { name: "Set Test Variable", doc: "Make a variable available in the current test." },
   { name: "Set Task Variable", doc: "Make a variable available in the current task." },
   { name: "Set Global Variable", doc: "Make a variable available globally." },
+  { name: "VAR", doc: "Define a variable with a scope: VAR  ${x}  value  scope=LOCAL" },
   { name: "Get Variable Value", doc: "Return a variable value or a default: Get Variable Value  ${x}  default" },
   { name: "Get Variables", doc: "Return all variables as a dictionary." },
   { name: "Variable Should Exist", doc: "Fail unless the variable exists." },
@@ -511,13 +589,29 @@ export function fuzzyScore(needle: string, haystack: string): number {
   return -1;
 }
 
+/** Section header matcher shared by outline, diagnostics, completion and
+ * highlighting — accepts both `*** Settings ***` and pipe-form
+ * `| *** Settings *** |`. Captured group 1 is the bare section name. */
+export const SECTION_HEADER_RE = /^\s*\|?\s*\*{3}\s*(.+?)\s*\*{3}\s*\|?\s*$/;
+
+/** Bare section name of a header line, or null when the line isn't one. */
+export function matchSectionHeader(line: string): string | null {
+  const m = line.match(SECTION_HEADER_RE);
+  return m ? m[1].trim() : null;
+}
+
+/** True when the line opens a `*** Section ***` (space- or pipe-separated). */
+export function isSectionHeader(line: string): boolean {
+  return SECTION_HEADER_RE.test(line);
+}
+
 /** Scan upwards from position for the last *** Section *** header. */
 export function getRobotSection(model: any, position: any): string {
   try {
     const lineNo: number = position.lineNumber;
     for (let l = lineNo; l >= Math.max(1, lineNo - 400); l--) {
       const text: string = model.getLineContent(l) ?? "";
-      const m = text.match(/^\s*\*{3}\s*(settings|variables|test cases?|tasks?|keywords?|comments?)\s*\*{3}/i);
+      const m = text.match(/^\s*\|?\s*\*{3}\s*(settings|variables|test cases?|tasks?|keywords?|comments?)\s*\*{3}\s*\|?/i);
       if (m) return m[1].toLowerCase();
     }
   } catch {
@@ -542,38 +636,37 @@ export function getRobotCell(lineText: string, column: number): { cell: string; 
 
 function defineThemes(mon: any) {
   try {
-    mon.editor.defineTheme("easyrf-dark", {
-      base: "vs-dark",
-      inherit: true,
-      rules: [
-        { token: "keyword", foreground: "569CD6", fontStyle: "bold" },
-        { token: "type", foreground: "4EC9B0" },
-        { token: "tag", foreground: "92C5F8", fontStyle: "bold" },
-        { token: "string", foreground: "CE9178" },
-        { token: "number", foreground: "B5CEA8" },
-        { token: "comment", foreground: "6A9955" },
-        { token: "variable", foreground: "9CDCFE" },
-        { token: "delimiter", foreground: "D4D4D4" },
-        { token: "identifier", foreground: "D4D4D4" },
-      ],
-      colors: {},
-    });
-    mon.editor.defineTheme("easyrf-light", {
-      base: "vs",
-      inherit: true,
-      rules: [
-        { token: "keyword", foreground: "0000FF", fontStyle: "bold" },
-        { token: "type", foreground: "267F99" },
-        { token: "tag", foreground: "267F99", fontStyle: "bold" },
-        { token: "string", foreground: "A31515" },
-        { token: "number", foreground: "098658" },
-        { token: "comment", foreground: "008000" },
-        { token: "variable", foreground: "001080" },
-        { token: "delimiter", foreground: "000000" },
-        { token: "identifier", foreground: "000000" },
-      ],
-      colors: {},
-    });
+    for (const t of APP_THEMES) {
+      try {
+        mon.editor.defineTheme(monacoThemeId(t.id), {
+          base: t.monacoBase,
+          inherit: true,
+          rules: t.monacoRules,
+          colors: t.monacoColors,
+        });
+      } catch {
+        /* ignore one bad theme */
+      }
+    }
+    // Legacy aliases so old persisted settings / hard-coded ids keep working.
+    try {
+      const dark = APP_THEMES.find((t) => t.id === DEFAULT_DARK_THEME)!;
+      mon.editor.defineTheme("easyrf-dark", {
+        base: dark.monacoBase,
+        inherit: true,
+        rules: dark.monacoRules,
+        colors: dark.monacoColors,
+      });
+      const light = APP_THEMES.find((t) => t.id === DEFAULT_LIGHT_THEME)!;
+      mon.editor.defineTheme("easyrf-light", {
+        base: light.monacoBase,
+        inherit: true,
+        rules: light.monacoRules,
+        colors: light.monacoColors,
+      });
+    } catch {
+      /* ignore */
+    }
   } catch {
     /* ignore */
   }
@@ -591,9 +684,10 @@ export function defineRobot(mon: any) {
       tokenizer: {
         root: [
           // *** Settings ***, *** Variables ***, *** Test Cases ***, *** Tasks ***, *** Keywords ***, *** Comments ***
-          [/^\s*\*{3}\s*(settings|variables|test cases?|tasks?|keywords?|comments?)\s*\*{3}\s*$/, "keyword"],
+          // (also in pipe form: `| *** Settings *** |`)
+          [/^\s*\|?\s*\*{3}\s*(settings|variables|test cases?|tasks?|keywords?|comments?)\s*\*{3}\s*\|?\s*$/, "keyword"],
           // Unknown *** header (typo guard) — still stands out
-          [/^\s*\*{3}.*\*{3}\s*$/, "keyword"],
+          [/^\s*\|?\s*\*{3}.*\*{3}\s*\|?\s*$/, "keyword"],
           // Full-line comment
           [/^\s*#.*$/, "comment"],
           // Continuation marker
@@ -688,8 +782,8 @@ export function defineRobot(mon: any) {
       ],
       folding: {
         markers: {
-          start: /^\s*\*{3}.*\*{3}\s*$/,
-          end: /^\s*\*{3}.*\*{3}\s*$/,
+          start: /^\s*\|?\s*\*{3}.*\*{3}\s*\|?\s*$/,
+          end: /^\s*\|?\s*\*{3}.*\*{3}\s*\|?\s*$/,
         },
       },
       wordPattern: /([$@&%]\{[^}]*\})|(-?\d*\.\d\w*)|([A-Za-z_][A-Za-z0-9_]*)/,

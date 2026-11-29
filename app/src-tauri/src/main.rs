@@ -73,19 +73,23 @@ struct OpenedFile {
 }
 
 /// Single-round-trip file open: one disk read, then parse/validate in memory.
-/// Replaces the old read_file + validate_layer + parse_file + list_tests
-/// chain (4 IPC round-trips + 4 disk reads) that made the viewer feel slow.
+/// `project_root` is the IDE's opened project (if any); it lets root-relative
+/// imports resolve even in projects without marker files.
 #[tauri::command]
-fn open_file_full(path: String) -> Result<OpenedFile, String> {
+fn open_file_full(path: String, project_root: Option<String>) -> Result<OpenedFile, String> {
     if let Ok(m) = std::fs::metadata(&path) {
         if m.len() > 2 * 1024 * 1024 {
             return Err(format!("file too large ({} bytes) to open in the viewer", m.len()));
         }
     }
     let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let root_opt = project_root
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(Path::new);
     let is_py = path.ends_with(".py");
     let is_rf = path.ends_with(".resource") || path.ends_with(".robot");
-    let diagnostics = if is_rf { validate_content(&path, &content) } else { Vec::new() };
+    let diagnostics = if is_rf { validate_content(&path, &content, root_opt) } else { Vec::new() };
     let (keywords, imports) = if is_py {
         let syms = parser::parse_py_symbols(&content);
         (
@@ -172,9 +176,13 @@ fn parse_file(path: String) -> Result<ParsedFile, String> {
 }
 
 #[tauri::command]
-fn validate_layer(file: String) -> Result<Vec<Diag>, String> {
+fn validate_layer(file: String, project_root: Option<String>) -> Result<Vec<Diag>, String> {
     let content = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
-    Ok(validate_content(&file, &content))
+    let root_opt = project_root
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(Path::new);
+    Ok(validate_content(&file, &content, root_opt))
 }
 
 #[derive(Debug, Serialize)]
@@ -204,7 +212,7 @@ fn validate_project(project_root: String) -> Result<Vec<FileDiags>, String> {
             Ok(c) => c,
             Err(_) => continue,
         };
-        let diags = validate_content(&f.to_string_lossy(), &content);
+        let diags = validate_content(&f.to_string_lossy(), &content, Some(&root));
         if !diags.is_empty() {
             out.push(FileDiags {
                 file: f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/"),
@@ -382,6 +390,36 @@ fn delete_path(path: String) -> Result<(), String> {
 fn find_project_root(p: &Path) -> Option<PathBuf> {    let mut cur = if p.is_file() { p.parent()?.to_path_buf() } else { p.to_path_buf() };
     loop {
         if cur.join("robot.toml").exists() || cur.join("easyrf.toml").exists() {
+            return Some(cur);
+        }
+        if !cur.pop() {
+            return None;
+        }
+    }
+}
+
+/// Files/dirs that mark a Robot Framework project root when walking up from
+/// a file. Broader than `find_project_root` (which locates the EasyRF
+/// template tree): plain RF checkouts often carry no EasyRF config files,
+/// and `.git` covers those.
+fn is_rf_project_marker(dir: &Path) -> bool {
+    dir.join("robot.toml").exists()
+        || dir.join("robot.args").exists()
+        || dir.join("easyrf.toml").exists()
+        || dir.join(".git").exists()
+}
+
+/// Nearest ancestor dir (starting at the file itself / given dir) that looks
+/// like a Robot Framework project root. Used only for import resolution —
+/// every candidate path is existence-checked before use.
+fn find_rf_project_root(p: &Path) -> Option<PathBuf> {
+    let mut cur = if p.is_file() {
+        p.parent()?.to_path_buf()
+    } else {
+        p.to_path_buf()
+    };
+    loop {
+        if is_rf_project_marker(&cur) {
             return Some(cur);
         }
         if !cur.pop() {
@@ -2389,7 +2427,7 @@ struct Diag {
     fix: Option<String>,
 }
 
-fn validate_content(file: &str, content: &str) -> Vec<Diag> {
+fn validate_content(file: &str, content: &str, project_root: Option<&Path>) -> Vec<Diag> {
     let mut diags: Vec<Diag> = parser::parse_imports(content)
         .into_iter()
         .filter_map(|imp| {
@@ -2398,8 +2436,12 @@ fn validate_content(file: &str, content: &str) -> Vec<Diag> {
         })
         .collect();
     for imp in parser::parse_imports(content) {
-        if let Some(msg) = check_import_target(file, &imp) {
-            diags.push(Diag { message: msg, line: imp.line, fix: creatable_target(file, &imp.path) });
+        if let Some(msg) = check_import_target(file, &imp, project_root) {
+            diags.push(Diag {
+                message: msg,
+                line: imp.line,
+                fix: creatable_target(file, &imp.path, project_root).map(|p| p.to_string_lossy().to_string()),
+            });
         }
     }
     diags
@@ -2409,7 +2451,7 @@ fn validate_content(file: &str, content: &str) -> Vec<Diag> {
 /// a plain root-relative file path (POM/... Resources/... Libraries/...
 /// with a file extension). Dynamic, absolute, URL, stdlib and extension-less
 /// imports get no quick fix.
-fn creatable_target(file: &str, import_path: &str) -> Option<String> {
+fn creatable_target(file: &str, import_path: &str, project_root: Option<&Path>) -> Option<PathBuf> {
     let p = import_path.trim();
     if p.is_empty()
         || p.contains('$')
@@ -2427,27 +2469,32 @@ fn creatable_target(file: &str, import_path: &str) -> Option<String> {
     if !has_ext || !p.contains('/') {
         return None;
     }
-    let root = find_project_root(std::path::Path::new(file)).unwrap_or_else(|| std::path::PathBuf::from("."));
+    let root = project_root
+        .filter(|r| r.is_dir())
+        .map(|r| r.to_path_buf())
+        .or_else(|| find_rf_project_root(std::path::Path::new(file)))
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
     // Don't offer when it already exists (e.g. resolvable only relatively).
     let abs = root.join(p);
     if abs.exists() {
         return None;
     }
-    Some(abs.to_string_lossy().to_string())
+    Some(abs)
 }
 
-/// Warn when a static import path points at nothing (checked from the
-/// project root, then from the importing file's folder, like Robot does).
-/// Dynamic (`${VAR}/...`), absolute and URL imports are skipped.
-fn check_import_target(file: &str, imp: &parser::Import) -> Option<String> {
-    match resolve_import_path(file, &imp.path) {
+/// Warn when a static import path points at nothing. Resolution order mirrors
+/// `resolve_import_path_with_root` (importing file's folder, then the known
+/// project root, then marker-based / ancestor folders).
+/// Dynamic (`${VAR}`), absolute and URL imports are skipped.
+fn check_import_target(file: &str, imp: &parser::Import, project_root: Option<&Path>) -> Option<String> {
+    match resolve_import_path_with_root(file, &imp.path, project_root) {
         Some(_) => None,
         None => {
             let p = &imp.path;
             if is_unresolvable_import(&imp.kind, p) {
                 return None;
             }
-            Some(format!("{p} -> import target not found (checked project root and this file's folder)"))
+            Some(format!("{p} -> import target not found (checked importing file's folder, the project root and parent folders)"))
         }
     }
 }
@@ -2463,9 +2510,18 @@ fn is_unresolvable_import(kind: &parser::ImportKind, p: &str) -> bool {
         || (p.len() > 2 && p.chars().nth(1) == Some(':'))
 }
 
-/// Resolve a static import to an existing file: importing file's folder
-/// first, then the project root. None for dynamic/absolute/missing targets.
-fn resolve_import_path(importing_file: &str, import_path: &str) -> Option<PathBuf> {
+/// Resolve a static import to an existing file. Lookup order:
+/// 1. the importing file's own folder (plain Robot Framework semantics),
+/// 2. an explicitly known project root (the IDE passes the opened project),
+/// 3. the nearest ancestor dir carrying a project marker file,
+/// 4. any ancestor dir containing the path (unmarked / nested trees).
+/// Every candidate is existence-checked; the first hit wins.
+/// None for dynamic/absolute/missing targets.
+fn resolve_import_path_with_root(
+    importing_file: &str,
+    import_path: &str,
+    project_root: Option<&Path>,
+) -> Option<PathBuf> {
     let looks_like_path = import_path.contains('/')
         || import_path.contains('\\')
         || import_path.ends_with(".py")
@@ -2481,18 +2537,49 @@ fn resolve_import_path(importing_file: &str, import_path: &str) -> Option<PathBu
     }
     let importing = PathBuf::from(importing_file);
     let rel = PathBuf::from(import_path);
+    // 1) importing file's folder (RF semantics — wins when it matches).
     if let Some(d) = importing.parent() {
         let cand = d.join(&rel);
         if cand.exists() {
             return Some(cand);
         }
     }
-    find_project_root(&importing).map(|r| r.join(&rel)).filter(|p| p.exists())
+    // 2) explicitly known project root (EasyRF root-relative convention).
+    if let Some(r) = project_root.filter(|r| r.is_dir()) {
+        let cand = r.join(&rel);
+        if cand.exists() {
+            return Some(cand);
+        }
+    }
+    // 3) nearest ancestor dir with a project marker file.
+    if let Some(r) = find_rf_project_root(&importing) {
+        let cand = r.join(&rel);
+        if cand.exists() {
+            return Some(cand);
+        }
+    }
+    // 4) nearest ancestor dir containing the path at all. Starts above the
+    // importing file's own folder (already tried in step 1).
+    let mut cur = importing.parent()?.to_path_buf();
+    for _ in 0..64 {
+        if !cur.pop() {
+            break;
+        }
+        let cand = cur.join(&rel);
+        if cand.exists() {
+            return Some(cand);
+        }
+    }
+    None
 }
 
 #[tauri::command]
-fn resolve_import_file(importing_file: String, import_path: String) -> Option<String> {
-    resolve_import_path(&importing_file, &import_path).map(|p| p.to_string_lossy().to_string())
+fn resolve_import_file(importing_file: String, import_path: String, project_root: Option<String>) -> Option<String> {
+    let root = project_root
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(Path::new);
+    resolve_import_path_with_root(&importing_file, &import_path, root).map(|p| p.to_string_lossy().to_string())
 }
 
 /// Names of failed tests in an output.xml (in execution order, deduped).
@@ -2904,7 +2991,7 @@ fn project_stats(project_root: String) -> Result<ProjectStats, String> {
             Err(_) => continue,
         };
         let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
-        for d in validate_content(&f.to_string_lossy(), &content) {
+        for d in validate_content(&f.to_string_lossy(), &content, Some(&root)) {
             stats.violation_total += 1;
             if stats.violations.len() < 100 {
                 stats.violations.push(Violation { file: rel.clone(), message: d.message, line: d.line });
@@ -3020,7 +3107,7 @@ fn project_imports(project_root: String) -> Result<Vec<FileImports>, String> {
                 parser::ImportKind::Variables => "Variables",
             }
             .to_string();
-            let broken = resolve_import_path(&abs, &imp.path).is_none()
+            let broken = resolve_import_path_with_root(&abs, &imp.path, Some(&root)).is_none()
                 && !is_unresolvable_import(&imp.kind, &imp.path);
             imports.push(ImportRef { kind, path: imp.path, line: imp.line, broken });
         }
@@ -4900,7 +4987,7 @@ mod tests {
         std::fs::write(dir.join("real.resource"), "*** Keywords ***\nReal Kw\n    No Operation\n").unwrap();
         let f = dir.join("a.resource");
         std::fs::write(&f, "*** Settings ***\nLibrary    Collections\nResource    real.resource\nResource    nope.resource\nVariables    ${DYNAMIC}/x.py\n").unwrap();
-        let diags = validate_content(&f.to_string_lossy(), &std::fs::read_to_string(&f).unwrap());
+        let diags = validate_content(&f.to_string_lossy(), &std::fs::read_to_string(&f).unwrap(), None);
         let msgs: Vec<&str> = diags.iter().map(|d| d.message.as_str()).collect();
         assert!(msgs.iter().any(|m| m.contains("nope.resource") && m.contains("not found")), "got: {msgs:?}");
         assert!(!msgs.iter().any(|m| m.contains("Collections")), "got: {msgs:?}");
@@ -5025,12 +5112,65 @@ mod tests {
         std::fs::write(dir.join("sub").join("sib.resource"), "*** Keywords ***\nS\n    No Operation\n").unwrap();
         let me = dir.join("sub").join("here.resource").to_string_lossy().to_string();
         // sibling first, then project root
-        assert!(resolve_import_file(me.clone(), "sib.resource".into()).is_some());
-        assert!(resolve_import_file(me.clone(), "root.resource".into()).is_some());
+        assert!(resolve_import_file(me.clone(), "sib.resource".into(), None).is_some());
+        assert!(resolve_import_file(me.clone(), "root.resource".into(), None).is_some());
         // missing, stdlib, dynamic and absolute forms resolve to nothing
-        assert!(resolve_import_file(me.clone(), "nope.resource".into()).is_none());
-        assert!(resolve_import_file(me.clone(), "Browser".into()).is_none());
-        assert!(resolve_import_file(me, "${DIR}/x.resource".into()).is_none());
+        assert!(resolve_import_file(me.clone(), "nope.resource".into(), None).is_none());
+        assert!(resolve_import_file(me.clone(), "Browser".into(), None).is_none());
+        assert!(resolve_import_file(me, "${DIR}/x.resource".into(), None).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolve_import_finds_unmarked_tree_via_ancestors() {
+        // No robot.toml / easyrf.toml / .git anywhere: plain nested folders.
+        let dir = std::env::temp_dir().join(format!("easyrf-resolve-plain-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("POM").join("Keywords").join("UI").join("Generic")).unwrap();
+        std::fs::create_dir_all(dir.join("Utilities")).unwrap();
+        std::fs::write(dir.join("Utilities").join("AlertIntegration.resource"), "*** Keywords ***\nK\n    No Operation\n").unwrap();
+        let me = dir
+            .join("POM")
+            .join("Keywords")
+            .join("UI")
+            .join("Generic")
+            .join("Alertion.resource")
+            .to_string_lossy()
+            .to_string();
+        // root-style import resolves through the ancestor walk even with no marker files.
+        assert!(resolve_import_file(me.clone(), "Utilities/AlertIntegration.resource".into(), None).is_some());
+        // … and an explicit project root works even when the file sits nowhere near it.
+        let elsewhere = std::env::temp_dir().join(format!("easyrf-resolve-outside-{}.resource", std::process::id()));
+        std::fs::write(&elsewhere, "*** Keywords ***\nQ\n    No Operation\n").unwrap();
+        let outside = elsewhere.to_string_lossy().to_string();
+        assert!(resolve_import_file(outside.clone(), "Utilities/AlertIntegration.resource".into(), None).is_none());
+        assert!(resolve_import_file(
+            outside,
+            "Utilities/AlertIntegration.resource".into(),
+            Some(dir.to_string_lossy().to_string())
+        )
+        .is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&elsewhere);
+    }
+
+    #[test]
+    fn find_rf_project_root_detects_git_and_args_markers() {
+        let dir = std::env::temp_dir().join(format!("easyrf-root-markers-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // .git dir marks a plain RF checkout without EasyRF config files.
+        std::fs::create_dir_all(dir.join("sub").join("deep")).unwrap();
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        let deep = dir.join("sub").join("deep").join("a.resource");
+        let found = find_rf_project_root(&deep).expect("git-marked root");
+        assert_eq!(found, dir);
+        // robot.args is a marker too; a deeper nested marker wins.
+        std::fs::write(dir.join("sub").join("robot.args"), "").unwrap();
+        let found2 = find_rf_project_root(&deep).expect("nested robot.args root");
+        assert_eq!(found2, dir.join("sub"));
+        // old markers still work.
+        std::fs::write(dir.join("robot.toml"), "[robot]\n").unwrap();
+        assert_eq!(find_rf_project_root(&deep).unwrap(), dir.join("sub"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -5187,7 +5327,7 @@ mod tests {
         // One IPC worth of work: content + diagnostics + outline + imports.
         let with_imp = dir.join("suite.robot");
         std::fs::write(&with_imp, "*** Settings ***\nResource    POM/Missing.resource\n\n\n*** Test Cases ***\nSmoke\n    Log    hi\n").unwrap();
-        let opened = open_file_full(with_imp.to_string_lossy().to_string()).unwrap();
+        let opened = open_file_full(with_imp.to_string_lossy().to_string(), None).unwrap();
         assert!(opened.content.contains("Smoke"));
         assert!(opened.tests.iter().any(|t| t.name == "Smoke"), "got: {:?}", opened.tests);
         assert!(opened.diagnostics.iter().any(|d| d.message.contains("not found")), "got: {:?}", opened.diagnostics);
@@ -5205,15 +5345,46 @@ mod tests {
         std::fs::write(dir.join("robot.toml"), "[robot]\n").unwrap();
         let file = dir.join("POM").join("Keywords").join("UI").join("Modules").join("M.resource");
         let content = "*** Settings ***\nResource    POM/Keywords/UI/Pages/Shared/Login.resource\nLibrary     Collections\n";
-        let diags = validate_content(&file.to_string_lossy(), content);
+        let diags = validate_content(&file.to_string_lossy(), content, None);
         let missing = diags.iter().find(|d| d.message.contains("not found")).expect("missing-target diag");
         let fix = missing.fix.clone().expect("quick-fix path");
         assert!(fix.ends_with("POM/Keywords/UI/Pages/Shared/Login.resource"), "got: {fix}");
         // Stdlib / dynamic imports get no quick fix.
         let content2 = "*** Settings ***\nLibrary     Collections\nVariables   ${DIR}/x.py\n";
-        for d in validate_content(&file.to_string_lossy(), content2) {
+        for d in validate_content(&file.to_string_lossy(), content2, None) {
             assert!(d.fix.is_none(), "unexpected fix: {d:?}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn root_relative_imports_validate_in_unmarked_tree() {
+        // Mirrors a real project layout with *no* marker files: importing a
+        // root-style path must not be flagged when the IDE knows the root,
+        // and the ancestor walk covers the no-root case too.
+        let dir = std::env::temp_dir().join(format!("easyrf-nomarker-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("POM").join("Keywords").join("UI").join("Generic")).unwrap();
+        std::fs::create_dir_all(dir.join("Utilities")).unwrap();
+        std::fs::write(dir.join("Utilities").join("AlertIntegration.resource"), "*** Keywords ***\nK\n    No Operation\n").unwrap();
+        let file = dir
+            .join("POM")
+            .join("Keywords")
+            .join("UI")
+            .join("Generic")
+            .join("Alertion.resource");
+        let content = "*** Settings ***\nResource    Utilities/AlertIntegration.resource\n\n*** Keywords ***\nK\n    No Operation\n";
+        let with_root = validate_content(&file.to_string_lossy(), content, Some(&dir));
+        assert!(with_root.is_empty(), "unexpected diags with explicit root: {with_root:?}");
+        let inferred = validate_content(&file.to_string_lossy(), content, None);
+        assert!(inferred.is_empty(), "unexpected diags via ancestor walk: {inferred:?}");
+        // A genuinely missing target is still flagged, with a quick fix under the project root.
+        let bad = "*** Settings ***\nResource    Utilities/DoesNotExist.resource\n";
+        let diags = validate_content(&file.to_string_lossy(), bad, Some(&dir));
+        let m = diags.iter().find(|d| d.message.contains("not found")).expect("missing-target diag");
+        let fix = m.fix.clone().expect("quick-fix path");
+        assert!(fix.replace('\\', "/").ends_with("Utilities/DoesNotExist.resource"), "got: {fix}");
+        assert!(std::path::Path::new(&fix).starts_with(&dir), "fix outside project root: {fix}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

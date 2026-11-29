@@ -38,7 +38,7 @@ export default function ImportsPanel({ root, onJump, onChanged }: {
 
   async function openTarget(fromRel: string, path: string) {
     try {
-      const target = await api.resolveImportFile(abs(fromRel), path);
+      const target = await api.resolveImportFile(abs(fromRel), path, root || undefined);
       if (target) {
         onJump(target, 1);
         return;

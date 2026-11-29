@@ -12,11 +12,12 @@ type Props = {
   fontSize: number;
   minimap: boolean;
   wordWrap: boolean;
+  inlayHints: boolean;
   onChange: (v: string) => void;
   onMount: (e: any, mon: any) => void;
 };
 
-function EditorPaneComp({ file, content, theme, fontSize, minimap, wordWrap, onChange, onMount }: Props) {
+function EditorPaneComp({ file, content, theme, fontSize, minimap, wordWrap, inlayHints, onChange, onMount }: Props) {
   const { t } = useT();
   const tooLarge = content.length > 600_000;
   const language = tooLarge ? "plaintext" : languageForFile(file);
@@ -31,7 +32,7 @@ function EditorPaneComp({ file, content, theme, fontSize, minimap, wordWrap, onC
         key={file}
         path={file}
         height="100%"
-        theme={theme === "light" ? "easyrf-light" : "easyrf-dark"}
+        theme={theme}
         language={language}
         defaultValue={content}
         value={content}
@@ -68,7 +69,7 @@ function EditorPaneComp({ file, content, theme, fontSize, minimap, wordWrap, onC
           suggestOnTriggerCharacters: !tooLarge,
           quickSuggestions: !tooLarge,
           suggest: { preview: !tooLarge, showStatusBar: true },
-          inlayHints: { enabled: "on" },
+          inlayHints: { enabled: inlayHints && !tooLarge ? "on" : "off" },
         }}
       />
     </div>

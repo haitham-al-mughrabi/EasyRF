@@ -112,7 +112,7 @@ export type SpellOptions = {
 const VAR_RE = /[$@&%]\{[^}]*\}/g;
 const URL_RE = /https?:\/\/[^\s|]+/g;
 const PATH_RE = /[A-Za-z0-9_.\-\\/]*\.(?:robot|resource|py|yaml|yml|json|xml|txt|csv|toml|cfg|ini)\b/gi;
-const SECTION_RE = /^\s*\*{3}.*\*{3}\s*$/;
+const SECTION_RE = /^\s*\|?\s*\*{3}.*\*{3}\s*\|?\s*$/;
 const WORD_RE = /[A-Za-z][A-Za-z']*/g;
 
 export function findMisspellings(content: string, opts: SpellOptions = {}): Misspelling[] {

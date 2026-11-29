@@ -458,6 +458,7 @@ export function TreeView({
           kind={createDlg.kind}
           defaultDir={createDlg.dir}
           root={root}
+          tree={tree}
           onClose={() => setCreateDlg(null)}
           onCreated={(p) => void handleCreated(p)}
         />

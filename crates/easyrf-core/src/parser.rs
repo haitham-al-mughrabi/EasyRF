@@ -41,16 +41,110 @@ fn current_section(header: &str) -> Option<&str> {
         Some("variables")
     } else if h.contains("test case") {
         Some("tests")
+    } else if h.contains("task") {
+        // `*** Tasks ***` / `*** Task ***`: tasks run like tests everywhere.
+        Some("tests")
     } else {
         None
     }
+}
+
+/// Normalize one RF row for the space-format parsers below: pipe-separated
+/// rows (`| a | b |`, `\|` escapes a literal pipe) become space-separated.
+/// Indentation is preserved — both the line's own leading whitespace *and*
+/// intra-pipe indentation (2+ spaces or a tab right after the opening `|`,
+/// so `| Greeter |` stays a col-0 definition while `|    Log    | hi |`
+/// stays an indented body row). Non-pipe lines pass through unchanged.
+fn normalize_row(line: &str) -> String {
+    let trimmed_end = line.trim_end();
+    let stripped = trimmed_end.trim_start();
+    if !stripped.starts_with('|') {
+        return line.to_string();
+    }
+    let mut raw_cells: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut chars = stripped[1..].chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' && chars.peek() == Some(&'|') {
+            cur.push('|');
+            chars.next();
+        } else if c == '|' {
+            raw_cells.push(std::mem::take(&mut cur));
+        } else {
+            cur.push(c);
+        }
+    }
+    raw_cells.push(cur);
+    // Drop the empty edge cells produced by leading/trailing pipes.
+    while raw_cells.first().map(|c| c.trim().is_empty()).unwrap_or(false) {
+        raw_cells.remove(0);
+    }
+    while raw_cells.last().map(|c| c.trim().is_empty()).unwrap_or(false) {
+        raw_cells.pop();
+    }
+    if raw_cells.iter().all(|c| c.trim().is_empty()) {
+        return String::new();
+    }
+    // The first cell's own leading whitespace (beyond single-space padding)
+    // marks an indented row; an empty first cell means the same.
+    let outer: String = line.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+    let mut indent = outer;
+    let first_raw = &raw_cells[0];
+    let pad = first_raw.len() - first_raw.trim_start().len();
+    if first_raw.trim().is_empty() || first_raw.starts_with('\t') || pad >= 2 {
+        indent.push_str("    ");
+    }
+    let cells: Vec<String> = raw_cells
+        .into_iter()
+        .map(|c| c.trim().to_string())
+        .filter(|c| !c.is_empty())
+        .collect();
+    format!("{}{}", indent, cells.join("    "))
+}
+
+/// Split an (already normalized, space-format) row into cells on tabs or
+/// runs of 2+ spaces. Single spaces stay inside cells (names, docs,
+/// multi-word defaults). Leading indentation is skipped.
+fn split_cells(row: &str) -> Vec<String> {
+    let mut cells: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut chars = row.trim_start().chars().peekable();
+    let mut pending_space = false;
+    while let Some(c) = chars.next() {
+        if c == '\t' {
+            cells.push(cur.trim().to_string());
+            cur = String::new();
+            pending_space = false;
+        } else if c == ' ' {
+            if pending_space {
+                // second+ consecutive space: separator
+                cells.push(cur.trim().to_string());
+                cur = String::new();
+                // swallow the rest of the run
+                while chars.peek() == Some(&' ') || chars.peek() == Some(&'\t') {
+                    chars.next();
+                }
+                pending_space = false;
+            } else {
+                pending_space = true;
+                cur.push(c);
+            }
+        } else {
+            // a non-space char: flush a pending single space into the cell
+            pending_space = false;
+            cur.push(c);
+        }
+    }
+    cells.push(cur.trim().to_string());
+    cells.into_iter().filter(|c| !c.is_empty()).collect()
 }
 
 pub fn parse_imports(content: &str) -> Vec<Import> {
     let mut out = Vec::new();
     let mut section = String::new();
     for (idx, raw) in content.lines().enumerate() {
-        let line = raw.trim();
+        let norm = normalize_row(raw);
+        let line = norm.trim();
         if line.starts_with("***") {
             section = current_section(line).unwrap_or("").to_string();
             continue;
@@ -58,15 +152,19 @@ pub fn parse_imports(content: &str) -> Vec<Import> {
         if section != "settings" || line.is_empty() || line.starts_with('#') {
             continue;
         }
-        // Split first token (setting name) from the rest.
-        let mut parts = line.split_whitespace();
-        let key = parts.next().unwrap_or("").to_lowercase();
-        let rest: Vec<&str> = parts.collect();
-        if rest.is_empty() {
+        // Split into cells first (pipe- and space-separated alike), so paths
+        // containing single spaces stay intact and `...` continuations align.
+        let cells = split_cells(line);
+        let key = cells.first().map(|s| s.to_lowercase()).unwrap_or_default();
+        if key == "..." {
             continue;
         }
-        // Paths may be followed by args (e.g. Library with args); first token is the path.
-        let path = rest[0].trim_matches('"').to_string();
+        let path = cells.get(1).map(|s| s.trim_matches('"').to_string()).unwrap_or_default();
+        // Paths may be followed by args (e.g. Library with args); cells[1] is the path.
+        // A `#` comment where the path should be means the import is commented out.
+        if path.is_empty() || path.starts_with('#') {
+            continue;
+        }
         let line_no = idx + 1;
         match key.as_str() {
             "resource" => out.push(Import { kind: ImportKind::Resource, path, line: line_no }),
@@ -86,7 +184,10 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
     let mut in_doc = false;
     for (idx, raw) in content.lines().enumerate() {
         let lineno = idx + 1;
-        let line = raw.trim_end();
+        // Normalize pipe-separated rows (`| a | b |`) to space format so the
+        // parser below handles both layouts identically.
+        let nline = normalize_row(raw);
+        let line: &str = nline.trim_end();
         if line.trim().starts_with("***") {
             if let Some(k) = current.take() {
                 out.push(k);
@@ -104,7 +205,7 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
         }
         // New keyword = non-indented, non-continuation line.
         let is_continuation = line.trim_start().starts_with("...");
-        let is_indented = raw.starts_with(' ') || raw.starts_with('\t');
+        let is_indented = line.starts_with(' ') || line.starts_with('\t');
         if !is_continuation && !is_indented {
             if let Some(k) = current.take() {
                 out.push(k);
@@ -125,13 +226,24 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
                 in_doc = true;
             } else if t.to_lowercase().starts_with("[arguments]") {
                 let rest = t["[arguments]".len()..].trim();
-                k.args = rest.split_whitespace().map(|s| s.to_string()).collect();
+                // Cell-aware split: multi-word defaults and pipe rows stay intact;
+                // a trailing `#` comment is not an argument.
+                k.args = split_cells(rest)
+                    .into_iter()
+                    .take_while(|c| !c.starts_with('#'))
+                    .filter(|c| !c.is_empty())
+                    .collect();
                 in_args = true;
             } else if t.starts_with('[') && t.ends_with(']') {
                 in_args = false;
                 in_doc = false;
             } else if in_args && is_continuation {
-                k.args.extend(t.split_whitespace().map(|s| s.to_string()));
+                k.args.extend(
+                    split_cells(t)
+                        .into_iter()
+                        .take_while(|c| !c.starts_with('#'))
+                        .filter(|c| !c.is_empty()),
+                );
             } else if in_doc && is_continuation {
                 if !k.doc.is_empty() {
                     k.doc.push(' ');
@@ -152,12 +264,14 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
     out
 }
 
-/// Variable definitions from a `*** Variables ***` section (`${X}`, `@{X}`, `&{X}`).
+/// Variable definitions from a `*** Variables ***` section
+/// (`${X}` / `@{X}` / `&{X}` / `%{X}`), in space- or pipe-separated rows.
 pub fn parse_variables(content: &str) -> Vec<SymDef> {
     let mut out = Vec::new();
     let mut section = String::new();
     for (idx, raw) in content.lines().enumerate() {
-        let line = raw.trim();
+        let nline = normalize_row(raw);
+        let line = nline.trim();
         if line.starts_with("***") {
             section = current_section(line).unwrap_or("").to_string();
             continue;
@@ -165,9 +279,19 @@ pub fn parse_variables(content: &str) -> Vec<SymDef> {
         if section != "variables" || line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let name = line.split_whitespace().next().unwrap_or("");
-        if (name.starts_with("${") || name.starts_with("@{") || name.starts_with("&{")) && name.ends_with('}') {
-            let raw_value = line[name.len()..].trim().split_whitespace().collect::<Vec<_>>().join(" ");
+        let cells = split_cells(line);
+        let name = cells.first().map(|s| s.as_str()).unwrap_or("");
+        if (name.starts_with("${") || name.starts_with("@{") || name.starts_with("&{") || name.starts_with("%{"))
+            && name.ends_with('}')
+        {
+            let raw_value: String = cells
+                .iter()
+                .skip(1)
+                .take_while(|c| !c.starts_with('#'))
+                .filter(|c| !c.is_empty())
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" ");
             let mut value: String = raw_value.chars().take(120).collect();
             if raw_value.chars().count() > 120 {
                 value.push('…');
@@ -328,13 +452,15 @@ fn is_header_line(line: &str) -> bool {
 }
 
 /// Line span (start, end-exclusive) of a named block inside a section
-/// (`"keywords"` for `*** Keywords ***`, `"tests"` for `*** Test Cases ***`).
+/// (`"keywords"` for `*** Keywords ***`, `"tests"` for `*** Test Cases ***`,
+/// which also covers `*** Tasks ***`). Handles pipe-separated rows.
 pub fn section_block_span(content: &str, section: &str, name: &str) -> Option<(usize, usize)> {
     let lines: Vec<&str> = content.lines().collect();
     let mut in_target = false;
     let mut start: Option<usize> = None;
     for (i, raw) in lines.iter().enumerate() {
-        let t = raw.trim();
+        let norm = normalize_row(raw);
+        let t = norm.trim();
         if t.starts_with("***") {
             if start.is_some() {
                 return Some((start.unwrap(), i));
@@ -345,7 +471,7 @@ pub fn section_block_span(content: &str, section: &str, name: &str) -> Option<(u
         if !in_target {
             continue;
         }
-        let indented = raw.starts_with(' ') || raw.starts_with('\t');
+        let indented = norm.starts_with(' ') || norm.starts_with('\t');
         let continuation = t.starts_with("...");
         if !indented && !continuation && !t.is_empty() {
             if start.is_some() {
@@ -493,7 +619,8 @@ pub struct TestCase {
     pub timeout: Option<String>,
 }
 
-/// Test cases from a `*** Test Cases ***` section, with header metadata.
+/// Test cases from a `*** Test Cases ***` (or `*** Tasks ***`) section,
+/// with header metadata. Handles space- and pipe-separated rows.
 pub fn parse_tests(content: &str) -> Vec<TestCase> {
     let mut out = Vec::new();
     let mut section = String::new();
@@ -501,7 +628,8 @@ pub fn parse_tests(content: &str) -> Vec<TestCase> {
     let mut in_setting: Option<&str> = None;
     for (idx, raw) in content.lines().enumerate() {
         let lineno = idx + 1;
-        let line = raw.trim_end();
+        let nline = normalize_row(raw);
+        let line: &str = nline.trim_end();
         if line.trim().starts_with("***") {
             if let Some(t) = current.take() {
                 out.push(t);
@@ -517,7 +645,7 @@ pub fn parse_tests(content: &str) -> Vec<TestCase> {
             continue;
         }
         let is_continuation = line.trim_start().starts_with("...");
-        let is_indented = raw.starts_with(' ') || raw.starts_with('\t');
+        let is_indented = line.starts_with(' ') || line.starts_with('\t');
         if !is_continuation && !is_indented {
             if let Some(t) = current.take() {
                 out.push(t);
@@ -527,20 +655,35 @@ pub fn parse_tests(content: &str) -> Vec<TestCase> {
             continue;
         }
         let Some(t) = current.as_mut() else { continue };
+        // Cell-aware: `...` continuations and `[Tag]` value cells; a `#`
+        // cell starts a comment and truncates the rest of the row.
+        let mut cells = split_cells(line.trim());
+        while cells.first().map(|c| c == "..." || c.is_empty()).unwrap_or(false) {
+            cells.remove(0);
+        }
+        let mut vals: Vec<String> = Vec::new();
+        for c in cells.iter().skip(1) {
+            if c.starts_with('#') {
+                break;
+            }
+            if !c.is_empty() {
+                vals.push(c.clone());
+            }
+        }
         let body = line.trim().trim_start_matches("...").trim();
         if !is_continuation {
             let low = body.to_lowercase();
             if low.starts_with("[documentation]") {
-                t.doc = body["[documentation]".len()..].trim().to_string();
+                t.doc = vals.join(" ");
                 in_setting = Some("doc");
             } else if low.starts_with("[tags]") {
-                t.tags = body["[tags]".len()..].split_whitespace().map(|x| x.to_string()).collect();
+                t.tags = vals.iter().flat_map(|v| v.split_whitespace().map(|s| s.to_string())).collect();
                 in_setting = None;
             } else if low.starts_with("[setup]") {
-                t.setup = Some(body["[setup]".len()..].trim().to_string());
+                t.setup = Some(vals.join(" "));
                 in_setting = None;
             } else if low.starts_with("[teardown]") {
-                t.teardown = Some(body["[teardown]".len()..].trim().to_string());
+                t.teardown = Some(vals.join(" "));
                 in_setting = None;
             } else if low.starts_with("[timeout]") {
                 t.timeout = Some(body["[timeout]".len()..].trim().to_string());
@@ -878,6 +1021,57 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
         assert!(next.contains("${BASE_URL}/path"));
         assert!(next.contains("@{BASE_URL}") && next.contains("&{BASE_URL}"));
         assert!(next.contains("%{URL}") && next.contains("${URLX}") && next.contains("${url}"));
+    }
+
+    #[test]
+    fn tasks_sections_parse_like_test_cases() {
+        let src = "*** Tasks ***\nDo Thing\n    [Tags]    smoke\n    No Operation\n";
+        let tests = parse_tests(src);
+        assert_eq!(tests.len(), 1);
+        assert_eq!(tests[0].name, "Do Thing");
+        assert_eq!(tests[0].tags, vec!["smoke"]);
+        let singular = "*** Task ***\nSingle\n    No Operation\n";
+        assert_eq!(parse_tests(singular).len(), 1);
+        // upsert / remove also resolve Tasks sections.
+        assert!(get_test_block("*** Tasks ***\nDo Thing\n    No Operation\n", "Do Thing").is_some());
+        let (out, removed) = remove_section_block("*** Tasks ***\nDo Thing\n    No Operation\n", "tests", "Do Thing");
+        assert!(removed && !out.contains("Do Thing"));
+    }
+
+    #[test]
+    fn pipe_format_parses_imports_keywords_tests_and_variables() {
+        let src = "*** Settings ***\n| Resource | POM/A.resource |\n| Library | Collections |\n\n*** Keywords ***\n| Greeter |\n|    [Arguments]    |    ${name}    |\n|    Log    |    Hello ${name}    |\n\n*** Test Cases ***\n| Smokes |\n|    [Tags]    |    fast    |    core    |\n|    Log    |    hi    |\n\n*** Variables ***\n| ${HOST} | example.com |\n| @{IDS} | 1 | 2 |\n| %{ENV_NAME} | prod |\n";
+        let imports = parse_imports(src);
+        assert_eq!(imports.len(), 2, "got: {imports:?}");
+        assert_eq!(imports[0].path, "POM/A.resource");
+        assert_eq!(imports[1].path, "Collections");
+        let kws = parse_keywords(src);
+        assert_eq!(kws.len(), 1, "got: {kws:?}");
+        assert_eq!(kws[0].name, "Greeter");
+        assert_eq!(kws[0].args, vec!["${name}"]);
+        let tests = parse_tests(src);
+        assert_eq!(tests.len(), 1, "got: {tests:?}");
+        assert_eq!(tests[0].name, "Smokes");
+        assert_eq!(tests[0].tags, vec!["fast", "core"]);
+        let vars = parse_variables(src);
+        let names: Vec<String> = vars.iter().map(|v| v.name.clone()).collect();
+        assert_eq!(names, vec!["${HOST}", "@{IDS}", "%{ENV_NAME}"], "got: {names:?}");
+        assert_eq!(vars[0].value, "example.com");
+        // block lookup works on pipe names too.
+        assert!(get_keyword_block(src, "Greeter").is_some());
+        assert!(get_test_block(src, "Smokes").is_some());
+    }
+
+    #[test]
+    fn imports_handle_quotes_comments_and_continuations() {
+        let src = "*** Settings ***\nResource    \"POM/Quoted Name.resource\"\nLibrary    Collections    # stdlib\nResource    # commented out\n...    ignored.resource\nVariables   vars.py\n";
+        let imports = parse_imports(src);
+        let paths: Vec<&str> = imports.iter().map(|i| i.path.as_str()).collect();
+        assert_eq!(paths, vec!["POM/Quoted Name.resource", "Collections", "vars.py"], "got: {paths:?}");
+        // multi-word default values stay one argument.
+        let kw = "*** Keywords ***\nK\n    [Arguments]    ${a}    ${b}=a default    # why\n    ...    ${c}\n    No Operation\n";
+        let kws = parse_keywords(kw);
+        assert_eq!(kws[0].args, vec!["${a}", "${b}=a default", "${c}"], "got: {:?}", kws[0].args);
     }
 
     #[test]
