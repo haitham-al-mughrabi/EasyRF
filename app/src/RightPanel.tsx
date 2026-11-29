@@ -58,17 +58,21 @@ function Row({ label, sub, line, kind, args, imported, onInsert, onGoto, onUsage
   // immediately runnable: `Login With Credentials    ${username}    ${password}`.
   const insertText = dropText(kind, label, args);
   return (
-    <div className="kwrow" draggable
+    <div className="kwrow panel-card kw-card" draggable
       onDragEnd={() => onInsert(insertText)}
       title={sub ? `${sub} (line ${line}) — ${t("tip.rowInsert")}` : `line ${line} — ${t("tip.rowInsert")}`}>
-      <span onClick={onGoto} style={{ cursor: "pointer" }} title={t("common.jumpToDef")}>⌖</span>
-      {onUsages && <span onClick={onUsages} style={{ cursor: "pointer" }} title={t("common.findUsages")}> ⌕</span>}
-      {onRename && <span onClick={onRename} style={{ cursor: "pointer" }} title={t("common.renameAcross")}> ✎</span>}
-      {kind === "kw" ? " 🔧 " : " 📦 "}{label}
-      {kind === "kw" && !!args?.length && <span className="muted"> ({args.length} arg{args.length === 1 ? "" : "s"})</span>}
-      {imported && <span className="pill" title={t("side.importedBadge")}>✓</span>}
-      {sub && <div className="src">{sub} · :{line}</div>}
-      {!sub && <div className="src">:{line}</div>}
+      <div className="kw-card-title" dir="auto">
+        <span>{kind === "kw" ? "🔧" : "📦"}</span>
+        <b dir="auto">{label}</b>
+        {kind === "kw" && !!args?.length && <span className="muted">({args.length} arg{args.length === 1 ? "" : "s"})</span>}
+        {imported && <span className="pill" title={t("side.importedBadge")}>✓</span>}
+      </div>
+      <div className="src" dir="ltr">{sub ? `${sub} · :${line}` : `:${line}`}</div>
+      <div className="row kw-card-actions">
+        <button onClick={(e) => { e.stopPropagation(); onGoto(); }} title={t("common.jumpToDef")}>⌖ {t("kw.goDef")}</button>
+        {onUsages && <button onClick={(e) => { e.stopPropagation(); onUsages(); }} title={t("common.findUsages")}>⌕ {t("kw.findUses")}</button>}
+        {onRename && <button onClick={(e) => { e.stopPropagation(); onRename(); }} title={t("common.renameAcross")}>✎ {t("kw.renameKw")}</button>}
+      </div>
     </div>
   );
 }
@@ -147,14 +151,14 @@ export default function RightPanel({ projectRoot, index, importedSources, onRelo
   const flatVars = f ? vars.filter((v) => v.name.toLowerCase().includes(f)).slice(0, 200) : [];
 
   return (
-    <div style={{ padding: 8 }}>
-      <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
+    <div className="panel">
+      <div className="panel-card panel-toolbar">
         <button onClick={() => setTab("kw")} style={{ fontWeight: tab === "kw" ? "bold" : undefined }}>{t("side.keywords")}{loaded ? ` (${kws.length})` : ""}</button>
         <button onClick={() => setTab("vars")} style={{ fontWeight: tab === "vars" ? "bold" : undefined }}>{t("side.variables")}{loaded ? ` (${vars.length})` : ""}</button>
         <button onClick={onReload} disabled={!projectRoot} title={t("common.refresh")}>↻</button>
       </div>
-      <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("side.filter")} style={{ width: "100%", margin: "4px 0" }} />
-      <div className="muted" style={{ marginBottom: 4 }}>
+      <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("side.filter")} style={{ width: "100%" }} />
+      <div className="muted">
         {t("side.hint")}
       </div>
       {!loaded && <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("side.openProject")} {projectRoot || ""}.</div>}

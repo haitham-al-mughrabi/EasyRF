@@ -62,12 +62,13 @@ export default function SearchPanel({ root, onJump, onChanged }: {
   }
 
   return (
-    <div>
-      <div className="row" style={{ marginBottom: 6 }}>
+    <div className="panel">
+      <div className="panel-card">
+      <div className="row">
         <button className={mode === "find" ? "active" : ""} onClick={() => setMode("find")}>{t("search.find")}</button>
         <button className={mode === "replace" ? "active" : ""} onClick={() => setMode("replace")} title={t("tip.searchReplaceAll")}>{t("search.replace")}</button>
       </div>
-      <div className="row wrap">
+      <div className="row wrap" style={{ marginTop: 8 }}>
         <input
           value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") mode === "find" ? run() : previewReplace(); }}
@@ -82,7 +83,7 @@ export default function SearchPanel({ root, onJump, onChanged }: {
       </div>
       {mode === "replace" && (
         <>
-          <div className="row" style={{ marginTop: 6 }}>
+          <div className="row" style={{ marginTop: 8 }}>
             <input value={repl} onChange={(e) => setRepl(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") previewReplace(); }}
               placeholder={t("search.replPh")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
@@ -93,14 +94,14 @@ export default function SearchPanel({ root, onJump, onChanged }: {
               <input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} /> {t("search.whole")}
             </label>
           </div>
-          {note && <div style={{ fontSize: 12, color: "var(--green)", marginTop: 4 }}>{note}</div>}
+          {note && <div style={{ fontSize: 12, color: "var(--green)", marginTop: 6 }}>{note}</div>}
           {preview !== null && (
-            <div style={{ marginTop: 6 }}>
+            <div style={{ marginTop: 8 }}>
               <div className="row wrap" style={{ justifyContent: "space-between" }}>
                 <span className="muted">{preview.length} {t("search.review")}</span>
                 <button className="primary" onClick={applyReplace} disabled={!preview.length || busy}>{t("search.apply")} {t("search.to")} {preview.length} {t("search.places")}</button>
               </div>
-              <div style={{ maxHeight: 220, overflow: "auto", marginTop: 4 }}>
+              <div style={{ maxHeight: 220, overflow: "auto", marginTop: 6 }}>
                 {preview.map((h, i) => (
                   <div key={`${h.file}${h.line}${i}`} className="kwrow" onClick={() => onJump(h.file, h.line)} title={t("tip.searchInspect", { f: h.file, l: h.line })}>
                     <div style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--red)", textDecoration: "line-through" }}>{h.before || "(empty)"}</div>
@@ -113,16 +114,17 @@ export default function SearchPanel({ root, onJump, onChanged }: {
           )}
         </>
       )}
+      </div>
       {mode === "find" && (
-        <>
-          <div style={{ fontSize: 11, color: "var(--muted)", margin: "4px 0" }}>{hits.length ? `${hits.length} ${t("search.hits")}` : t("search.enterHint")}</div>
+        <div className="panel-card">
+          <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 6 }}>{hits.length ? `${hits.length} ${t("search.hits")}` : t("search.enterHint")}</div>
           {hits.map((h, i) => (
             <div key={`${h.file}${h.line}${i}`} className="kwrow" onClick={() => onJump(h.file, h.line)} title={`${h.file}:${h.line}`}>
               <span style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{h.preview || "(empty line)"}</span>
               <div className="src">{h.file.replace(root, "").replace(/^[/\\]/, "")}:{h.line}</div>
             </div>
           ))}
-        </>
+        </div>
       )}
     </div>
   );

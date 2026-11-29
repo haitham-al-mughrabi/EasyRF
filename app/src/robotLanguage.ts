@@ -465,8 +465,10 @@ export const BROWSER_KEYWORDS: { name: string; doc: string }[] = [
   { name: "Handle Future Dialogs", doc: "Auto-dismiss/accept dialogs." },
   { name: "Promise To Wait For Download", doc: "Wait for a download, return path." },
   { name: "Upload File", doc: "Upload via file chooser." },
-  { name: "Get LocalStorage Item", doc: "Read localStorage." },
-  { name: "Set LocalStorage Item", doc: "Write localStorage." },
+  { name: "Local Storage Get Item", doc: "Read a localStorage value: Local Storage Get Item  myKey" },
+  { name: "Local Storage Set Item", doc: "Write a localStorage value: Local Storage Set Item  myKey  myValue" },
+  { name: "Evaluate JavaScript", doc: "Evaluate JavaScript on the page: Evaluate JavaScript  ${selector}  (el) => el.textContent" },
+  { name: "Evaluate Javascript", doc: "Alias spelling of Evaluate JavaScript." },
   { name: "Get Cookie", doc: "Return a cookie." },
   { name: "Add Cookie", doc: "Add a cookie." },
 ];

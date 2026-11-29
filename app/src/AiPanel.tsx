@@ -37,22 +37,26 @@ export default function AiPanel({ settings, currentFile, currentContent, diagnos
   }
 
   return (
-    <div style={{ borderTop: "1px solid var(--border)", padding: 8 }}>
+    <div className="panel">
+      <div className="panel-card">
       <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
         <strong>{t("side.ai")}</strong>
         <span className="pill">{provider} · {model}</span>
       </div>
-      <div style={{ fontSize: 11, color: "var(--muted)", margin: "2px 0" }}>{t("ai.hint")}</div>
+      <div style={{ fontSize: 11, color: "var(--muted)", margin: "6px 0" }}>{t("ai.hint")}</div>
       {provider !== "ollama" && (
-        <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={t("ai.keyPh")} title={t("ai.keyHint")} style={{ width: "100%", margin: "4px 0" }} />
+        <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={t("ai.keyPh")} title={t("ai.keyHint")} style={{ width: "100%", marginBottom: 6 }} />
       )}
-      <div className="row" style={{ flexWrap: "wrap", margin: "4px 0" }}>
+      <div className="row" style={{ flexWrap: "wrap", marginBottom: 6 }}>
         <button onClick={() => ask(t("ai.taskExplain"))} disabled={busy} title={t("ai.explainHint")}>{t("ai.explain")}</button>
         <button onClick={() => ask(t("ai.taskReview"))} disabled={busy || !diagnostics?.length} title={t("ai.reviewHint")}>{t("ai.review")}</button>
       </div>
       <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={t("ai.promptPh")} style={{ width: "100%", height: 60 }} />
+      <div className="row" style={{ marginTop: 6 }}>
       <button onClick={() => prompt.trim() && ask(prompt)} disabled={busy || !prompt.trim()}>{busy ? t("ai.thinking") : t("ai.ask")}</button>
+      </div>
       <pre style={{ whiteSpace: "pre-wrap", fontSize: 11 }}>{out}</pre>
+      </div>
     </div>
   );
 }
