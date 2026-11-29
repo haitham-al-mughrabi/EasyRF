@@ -6,6 +6,8 @@ export type ImportKind = "Resource" | "Library" | "Variables";
 export type Diag = { message: string; line: number; fix?: string };
 export type KwDef = { name: string; source: string; docType?: string; line: number; args: string[]; doc?: string };
 export type VarDef = { name: string; source: string; line: number; value: string };
+export type GraphCommit = { hash: string; parents: string[]; refs: string[]; author: string; date: string; message: string };
+export type ChangedFile = { status: string; path: string; old_path?: string | null };
 
 export type ReportTest = { name: string; status: string; elapsed_ms: number; message: string; tags: string[]; doc: string };
 export type ReportSuite = { name: string; tests: ReportTest[]; suites: ReportSuite[] };
@@ -50,6 +52,8 @@ export const api = {
   gitInit: (projectRoot: string, remote?: string, author?: string, email?: string, branch?: string) => invoke<string>("git_init", { projectRoot, remote, author, email, branch }),
   gitStatus: (projectRoot: string) => invoke<{ branch: string; ahead: number; behind: number; staged: { path: string; code: string }[]; unstaged: { path: string; code: string }[]; untracked: string[]; clean: boolean }>("git_status", { projectRoot }),
   gitLog: (projectRoot: string, cap?: number) => invoke<{ hash: string; author: string; date: string; message: string }[]>("git_log", { projectRoot, cap: cap ?? null }),
+  gitGraph: (projectRoot: string, cap?: number) => invoke<GraphCommit[]>("git_graph", { projectRoot, cap: cap ?? null }),
+  gitCommitFiles: (projectRoot: string, hash: string) => invoke<ChangedFile[]>("git_commit_files", { projectRoot, hash }),
   gitStage: (projectRoot: string, paths: string[]) => invoke<string>("git_stage", { projectRoot, paths }),
   gitUnstage: (projectRoot: string, paths: string[]) => invoke<string>("git_unstage", { projectRoot, paths }),
   gitCommit: (projectRoot: string, message: string) => invoke<string>("git_commit", { projectRoot, message, author: null, email: null }),

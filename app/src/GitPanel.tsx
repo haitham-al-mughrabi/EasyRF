@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { api } from "./api";
+import { useEffect, useMemo, useState } from "react";
+import { api, type ChangedFile, type GraphCommit } from "./api";
 import { useT } from "./i18n";
 import { confirmNative } from "./dialog";
 
@@ -47,23 +47,107 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
   const [aiBusy, setAiBusy] = useState(false);
   const [err, setErr] = useState("");
   const [diff, setDiff] = useState<{ path: string; staged: boolean; text: string; title?: string } | null>(null);
+  const [graph, setGraph] = useState<GraphCommit[] | null>(null);
+  const [commitFiles, setCommitFiles] = useState<ChangedFile[] | null>(null);
+
+  // ---- commit graph lane layout ----
+  const LANE_COLORS = ["#6b9bff", "#34d399", "#fbbf24", "#c084fc", "#ff8fb3", "#38bdf8"];
+  type Rail = { x0: number; y0: number; x1: number; y1: number; c: number };
+  type GraphRow = { lane: number; dot: number; rails: Rail[] };
+  const graphCommits = useMemo(() => {
+    if (!graph) return [];
+    const q = logFilter.trim().toLowerCase();
+    if (!q) return graph;
+    return graph.filter((c) => `${c.message}\n${c.author}\n${c.hash}\n${c.refs.join(" ")}`.toLowerCase().includes(q));
+  }, [graph, logFilter]);
+  const graphLayout = useMemo<GraphRow[]>(() => {
+    const lanes: (string | null)[] = [];
+    const colorOf = new Map<string, number>();
+    let nextColor = 0;
+    const col = (h: string) => {
+      let c = colorOf.get(h);
+      if (c === undefined) { c = nextColor++ % LANE_COLORS.length; colorOf.set(h, c); }
+      return c;
+    };
+    return graphCommits.map((c) => {
+      let lane = lanes.indexOf(c.hash);
+      if (lane === -1) {
+        const free = lanes.indexOf(null);
+        if (free === -1) { lanes.push(c.hash); lane = lanes.length - 1; }
+        else { lanes[free] = c.hash; lane = free; }
+      }
+      const before = [...lanes];
+      const dot = col(c.hash);
+      lanes[lane] = null;
+      c.parents.forEach((p, i) => {
+        col(p);
+        if (i === 0) lanes[lane] = p;
+        else {
+          const free = lanes.indexOf(null);
+          if (free === -1) lanes.push(p);
+          else lanes[free] = p;
+        }
+      });
+      const after = [...lanes];
+      const rails: Rail[] = [];
+      const w = Math.max(before.length, after.length, 1);
+      for (let l = 0; l < w; l++) {
+        const b = before[l] ?? null;
+        const a = after[l] ?? null;
+        if (l === lane) {
+          if (b === c.hash) rails.push({ x0: l, y0: 0, x1: l, y1: 0.5, c: dot });
+        } else if (b !== null && a !== null && b === a) {
+          rails.push({ x0: l, y0: 0, x1: l, y1: 1, c: col(b) });
+        } else {
+          if (b !== null) rails.push({ x0: l, y0: 0, x1: l, y1: 0.5, c: col(b) });
+          if (a !== null) rails.push({ x0: l, y0: 0.5, x1: l, y1: 1, c: col(a) });
+        }
+      }
+      c.parents.forEach((p) => {
+        const pl = after.indexOf(p);
+        if (pl !== -1) rails.push({ x0: lane, y0: 0.5, x1: pl, y1: 1, c: col(p) });
+      });
+      return { lane, dot, rails };
+    });
+  }, [graphCommits]);
+  const graphWidth = useMemo(() => {
+    let w = 1;
+    for (const c of graph ?? []) w = Math.max(w, c.parents.length + 1);
+    return Math.min(Math.max(w, 1), 8);
+  }, [graph]);
+
+  function refPills(refs: string[]): { label: string; kind: "head" | "br" | "rem" | "tag" }[] {
+    const out: { label: string; kind: "head" | "br" | "rem" | "tag" }[] = [];
+    for (const r of refs) {
+      if (r === "HEAD") { out.push({ label: "HEAD", kind: "head" }); continue; }
+      const headArrow = r.startsWith("HEAD -> ");
+      const name = headArrow ? r.slice("HEAD -> ".length) : r;
+      if (headArrow) out.push({ label: "HEAD", kind: "head" });
+      if (name.startsWith("tag: ")) out.push({ label: name.slice(5), kind: "tag" });
+      else if (name.includes("/")) out.push({ label: name, kind: "rem" });
+      else if (name) out.push({ label: name, kind: "br" });
+    }
+    return out;
+  }
 
   async function refresh() {
     if (!root) return;
     setErr("");
     try {
-      const [s, l, b, st, tg] = await Promise.all([
+      const [s, l, b, st, tg, g] = await Promise.all([
         api.gitStatus(root),
         (fileFilter ? api.gitFileLog(root, fileFilter, 100) : api.gitLog(root, 20)).catch(() => [] as GitCommit[]),
         api.gitBranches(root).catch(() => [] as GitBranch[]),
         api.gitStashList(root).catch(() => [] as GitStash[]),
         api.gitTags(root).catch(() => [] as { name: string; date: string }[]),
+        (fileFilter ? Promise.resolve(null) : api.gitGraph(root, 60).catch(() => null)),
       ]);
       setStatus(s);
       setLog(l);
       setBranches(b);
       setStashes(st);
       setTags(tg);
+      setGraph(g);
       setIsRepo(true);
     } catch (e: any) {
       if (/not a git repository/.test(String(e))) {
@@ -77,6 +161,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
 
   useEffect(() => {
     setDiff(null);
+    setCommitFiles(null);
     setMsg("");
     refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -101,9 +186,14 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
 
   async function showCommit(c: { hash: string; message: string }) {
     setErr("");
+    setCommitFiles(null);
     try {
-      const text = await api.gitShow(root, c.hash);
+      const [text, files] = await Promise.all([
+        api.gitShow(root, c.hash),
+        api.gitCommitFiles(root, c.hash).catch(() => [] as ChangedFile[]),
+      ]);
       setDiff({ path: c.hash.slice(0, 7), staged: false, text: text || t("git.noDiff"), title: c.message });
+      setCommitFiles(files);
     } catch (e: any) {
       setErr(String(e));
     }
@@ -111,6 +201,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
 
   async function showDiff(path: string, staged: boolean, untracked = false) {
     setErr("");
+    setCommitFiles(null);
     try {
       if (untracked) {
         const abs = `${root.replace(/\/$/, "")}/${path.replace(/^\/+/, "")}`;
@@ -171,7 +262,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
 
   return (
     <div className="git-panel">
-      <div className="row" style={{ flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+      <div className="git-card git-toolbar">
         <span className="git-branch-chip" title={t("git.branch")}>⎇ {status?.branch || "…"}</span>
         {(status?.ahead ?? 0) > 0 && <span className="pill">↑{status?.ahead}</span>}
         {(status?.behind ?? 0) > 0 && <span className="pill">↓{status?.behind}</span>}
@@ -187,9 +278,9 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
         <button onClick={() => run(() => api.gitPushUpstream(root))} disabled={busy} title={t("git.pushUpstreamHint")}>⤒⇧</button>
         <button onClick={() => { void confirmNative(t("git.confirmPushTags")).then((ok) => { if (ok) run(() => api.gitPushTags(root)); }); }} disabled={busy} title={t("git.pushTagsHint")}>⤒🏷</button>
       </div>
-      {err && <div style={{ color: "var(--red)", fontSize: 12, marginBottom: 6 }}>{err}</div>}
+      {err && <div className="git-card" style={{ color: "var(--red)", fontSize: 12 }}>{err}</div>}
 
-      <div className="git-commit-box">
+      <div className="git-card git-commit-box">
         <div className="row" style={{ marginBottom: 4 }}>
           <select value={ccType} onChange={(e) => setCcType(e.target.value)} title={t("git.ccTypeHint")} style={{ maxWidth: 110 }}>
             <option value="">{t("git.ccNone")}</option>
@@ -220,6 +311,9 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
         </div>
       </div>
 
+      <div className="git-card">
+        <div className="muted git-group-title">{t("git.changes")}{changed ? ` (${changed})` : ""}</div>
+        {!changed && <div className="muted">{t("git.cleanTree")}</div>}
       {!!status?.staged.length && (
         <div className="git-group">
           <div className="muted git-group-title">{t("git.staged", { n: status.staged.length })}</div>
@@ -257,19 +351,33 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
           ))}
         </div>
       )}
+      </div>
 
       {diff && (
-        <div className="git-diff">
-          <div className="row" style={{ justifyContent: "space-between" }}>
+        <div className="git-card git-diff">
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
             <strong style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{diff.title ?? (diff.staged ? t("git.stagedDiff") : t("git.unstagedDiff"))}{diff.title ? "" : ` · ${diff.path}`}</strong>
-            <button onClick={() => setDiff(null)}>✕</button>
+            <button onClick={() => { setDiff(null); setCommitFiles(null); }}>✕</button>
           </div>
+          {!!commitFiles?.length && (
+            <div style={{ marginBottom: 6 }}>
+              <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>{t("git.changedFiles", { n: commitFiles.length })}</div>
+              <div className="git-files">
+                {commitFiles.map((f) => (
+                  <span key={f.path} className={`git-file-chip st${f.status}`} title={f.old_path ? `${f.old_path} → ${f.path}` : f.path}>
+                    {f.status} {f.path}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
           <pre className="log" style={{ maxHeight: 220 }}>{diff.text}</pre>
         </div>
       )}
 
       <div className="git-cols">
-        <div className="git-group">
+        <div className="git-sidecol">
+        <div className="git-card">
           <div className="muted git-group-title">{t("git.branches")}</div>
           {branches.map((b) => (
             <div key={b.name} className={`git-branch${b.current ? " current" : ""}`}>
@@ -283,9 +391,9 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
               )}
             </div>
           ))}
-          <button style={{ marginTop: 4 }} disabled={busy} onClick={() => setShowBranch((s) => !s)}>+ {t("git.newBranch")}</button>
+          <button style={{ marginTop: 6 }} disabled={busy} onClick={() => setShowBranch((s) => !s)}>+ {t("git.newBranch")}</button>
           {showBranch && (
-            <div className="row" style={{ marginTop: 4 }}>
+            <div className="row" style={{ marginTop: 6 }}>
               <input value={newBranch} onChange={(e) => setNewBranch(e.target.value)} placeholder={t("git.newBranchPh")}
                 style={{ flex: 1, minWidth: 120 }} autoFocus
                 onKeyDown={(e) => { if (e.key === "Enter" && newBranch.trim()) { run(() => api.gitCheckout(root, newBranch.trim(), true).then(() => { setNewBranch(""); setShowBranch(false); })); } if (e.key === "Escape") setShowBranch(false); }} />
@@ -293,7 +401,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
             </div>
           )}
         </div>
-        <div className="git-group">
+        <div className="git-card">
           <div className="muted git-group-title">{t("git.tags", { n: tags.length })}</div>
           {tags.map((g) => (
             <div key={g.name} className="git-row">
@@ -302,13 +410,13 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
               {g.date ? <span className="muted" style={{ fontSize: 11 }}>{g.date}</span> : null}
             </div>
           ))}
-          <div className="row" style={{ marginTop: 4 }}>
+          <div className="row" style={{ marginTop: 6 }}>
             <input value={newTag} onChange={(e) => setNewTag(e.target.value)} placeholder={t("git.newTagPh")} style={{ flex: 1, minWidth: 100, fontSize: 12 }}
               onKeyDown={(e) => { if (e.key === "Enter" && newTag.trim()) { run(() => api.gitCreateTag(root, newTag.trim()).then(() => setNewTag(""))); } }} />
             <button disabled={busy || !newTag.trim()} onClick={() => run(() => api.gitCreateTag(root, newTag.trim()).then(() => setNewTag("")))} title={t("git.createTagHint")}>+ {t("git.tag")}</button>
           </div>
         </div>
-        <div className="git-group">
+        <div className="git-card">
           <div className="muted git-group-title">{t("git.stash", { n: stashes.length })}</div>
           {!stashes.length && <div className="muted">{t("git.noStash")}</div>}
           {stashes.map((s) => (
@@ -321,18 +429,60 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
             </div>
           ))}
         </div>
-        <div className="git-group">
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <span className="muted git-group-title">{t("git.history")}{fileFilter ? ` — ${fileFilter}` : ""}</span>
+        </div>
+        <div className="git-card">
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+            <span className="muted git-group-title" style={{ marginBottom: 0 }}>{t("git.history")}{graph && !fileFilter ? ` · ${t("git.graph")}` : ""}{fileFilter ? ` — ${fileFilter}` : ""}</span>
             <button disabled={busy} title={t("git.uncommitHint")}
               onClick={() => { void confirmNative(t("git.confirmUncommit")).then((ok) => { if (ok) run(() => api.gitUncommit(root)); }); }}>
               {t("git.uncommit")}
             </button>
           </div>
           {fileFilter && (
-            <button style={{ marginBottom: 4 }} onClick={() => onClearFileFilter?.()}>{t("git.showAllHistory")}</button>
+            <button style={{ marginBottom: 6 }} onClick={() => onClearFileFilter?.()}>{t("git.showAllHistory")}</button>
           )}
-          <input value={logFilter} onChange={(e) => setLogFilter(e.target.value)} placeholder={t("git.historyFilterPh")} style={{ width: "100%", marginBottom: 4, fontSize: 12 }} />
+          <input value={logFilter} onChange={(e) => setLogFilter(e.target.value)} placeholder={t("git.historyFilterPh")} style={{ width: "100%", marginBottom: 6, fontSize: 12 }} />
+          {graph && !fileFilter ? (
+            <>
+              {!graphCommits.length && <div className="muted">{t("git.noHistory")}</div>}
+              <div className="git-graph-list">
+              {graphCommits.map((c, i) => {
+                const g = graphLayout[i];
+                const pills = refPills(c.refs);
+                const wpx = graphWidth * 14 + 8;
+                return (
+                  <div key={c.hash} className="git-commit-row graph" title={`${c.hash}\n${c.author}\n${t("git.viewCommit")}`} onClick={() => showCommit(c)} style={{ cursor: "pointer" }}>
+                    <svg className="git-graph" width={wpx} height={52} viewBox={`0 0 ${wpx} 52`}>
+                      {g?.rails.map((r, k) => (
+                        <line key={k}
+                          x1={(r.x0 + 0.5) * 14 + 4} y1={r.y0 * 52} x2={(r.x1 + 0.5) * 14 + 4} y2={r.y1 * 52}
+                          stroke={LANE_COLORS[r.c % LANE_COLORS.length]} strokeWidth={2} strokeLinecap="round" />
+                      ))}
+                      {g && <circle cx={(g.lane + 0.5) * 14 + 4} cy={26}
+                        r={5} fill={LANE_COLORS[g.dot % LANE_COLORS.length]} stroke="var(--bg)" strokeWidth={2} />}
+                    </svg>
+                    <div className="git-commit-body">
+                      <div className="git-commit-msg">
+                        <span className="git-commit-text">{c.message}</span>
+                        {pills.map((p, k) => <span key={k} className={`ref-pill ${p.kind}`}>{p.label}</span>)}
+                      </div>
+                      <div className="git-commit-meta">
+                        <span className="git-hash">{c.hash.slice(0, 7)}</span>
+                        <span className="muted">·</span>
+                        <span className="muted">{c.date}</span>
+                        <span className="muted">·</span>
+                        <span className="muted git-author">{c.author}</span>
+                        <button title={t("git.revertCommit")} style={{ padding: "0 4px" }}
+                          onClick={(e) => { e.stopPropagation(); void confirmNative(t("git.confirmRevert", { n: c.hash.slice(0, 7) })).then((ok) => { if (ok) run(() => api.gitRevert(root, c.hash)); }); }}>⏪</button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              </div>
+            </>
+          ) : (
+          <>
           {!log.length && <div className="muted">{t("git.noHistory")}</div>}
           {log.filter((c) => {
             const q = logFilter.trim().toLowerCase();
@@ -349,6 +499,8 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
               </div>
             </div>
           ))}
+          </>
+          )}
         </div>
       </div>
     </div>

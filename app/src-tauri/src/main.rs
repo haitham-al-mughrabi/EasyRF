@@ -1699,6 +1699,97 @@ struct GitBranch {
     current: bool,
 }
 
+#[derive(Debug, Serialize, Clone)]
+struct GraphCommit {
+    hash: String,
+    parents: Vec<String>,
+    refs: Vec<String>,
+    author: String,
+    date: String,
+    message: String,
+}
+
+/// Commit history with parent links + ref decorations for the graph view.
+#[tauri::command]
+async fn git_graph(project_root: String, cap: Option<usize>) -> Result<Vec<GraphCommit>, String> {
+    if !git_in_repo(&project_root) {
+        return Err("not a git repository — initialize it first".into());
+    }
+    let n = cap.unwrap_or(60).clamp(1, 200).to_string();
+    let out = run_git(
+        &project_root,
+        &["log", "--all", "--topo-order", &format!("-n{n}"), "--pretty=format:%H%x1f%P%x1f%D%x1f%an%x1f%ad%x1f%s", "--date=short"],
+    )
+    .await?;
+    Ok(out
+        .lines()
+        .filter_map(|l| {
+            let mut p = l.split('\u{1f}');
+            let hash = p.next()?.to_string();
+            if hash.is_empty() {
+                return None;
+            }
+            let parents = p.next().unwrap_or("").split_whitespace().map(|s| s.to_string()).collect();
+            let refs = p
+                .next()
+                .unwrap_or("")
+                .split(", ")
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            Some(GraphCommit {
+                hash,
+                parents,
+                refs,
+                author: p.next().unwrap_or("").to_string(),
+                date: p.next().unwrap_or("").to_string(),
+                message: p.next().unwrap_or("").to_string(),
+            })
+        })
+        .collect())
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct GitChangedFile {
+    status: String,
+    path: String,
+    old_path: Option<String>,
+}
+
+/// Files touched by one commit (`git show --name-status`).
+#[tauri::command]
+async fn git_commit_files(project_root: String, hash: String) -> Result<Vec<GitChangedFile>, String> {
+    let h = hash.trim();
+    if h.is_empty() || h.len() > 40 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("invalid commit hash".into());
+    }
+    let out = run_git(&project_root, &["show", "--no-color", "--format=", "--name-status", h]).await?;
+    Ok(out
+        .lines()
+        .filter_map(|l| {
+            let mut p = l.split('\t');
+            let code = p.next()?.trim().to_string();
+            let status = code.chars().next()?.to_string();
+            if !"ADMRC".contains(&status) {
+                return None;
+            }
+            if status == "R" || status == "C" {
+                let old = p.next()?.to_string();
+                let path = p.next()?.to_string();
+                if path.is_empty() {
+                    return None;
+                }
+                Some(GitChangedFile { status, path, old_path: Some(old) })
+            } else {
+                let path = p.next()?.to_string();
+                if path.is_empty() {
+                    return None;
+                }
+                Some(GitChangedFile { status, path, old_path: None })
+            }
+        })
+        .collect())}
+
 fn git_in_repo(project_root: &str) -> bool {
     std::process::Command::new("git")
         .current_dir(project_root)
@@ -4214,6 +4305,7 @@ fn main() {
             git_stash_list, git_stash_push, git_stash_pop, git_stash_drop, git_stash_apply,
             git_amend, git_uncommit, git_revert, git_fetch, git_push_upstream, git_push_tags,
             git_tags, git_create_tag, git_delete_branch, git_file_log,
+            git_graph, git_commit_files,
             api_send, create_stub_file, scan_todos, git_show,
             failed_tests, remove_block, resolve_import_file,
             update_imports, add_variable, search_replace
