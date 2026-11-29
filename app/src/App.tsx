@@ -12,6 +12,7 @@ import Terminal from "./Terminal";
 import StatusBar from "./StatusBar";
 import Welcome from "./Welcome";
 import CommandPalette, { type PaletteCommand } from "./CommandPalette";
+import LoadingScreen from "./LoadingScreen";
 import KeywordBuilder from "./KeywordBuilder";
 import TestBuilder from "./TestBuilder";
 import StatsPanel from "./StatsPanel";
@@ -97,6 +98,7 @@ export default function App() {
   }
   const [recents, setRecents] = useState<RecentProject[]>(loadRecents);
   const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(null);
+  const [opening, setOpening] = useState<{ path: string; stage: number; error?: string } | null>(null);
   const editorRef = useRef<any>(null);
   const cursorDisp = useRef<any>(null);
   const [cursorLine, setCursorLine] = useState(1);
@@ -149,17 +151,36 @@ export default function App() {
   }, []);
 
   async function openRoot(path: string) {
-    setRoot(path);
-    setTree(await api.listTree(path));
-    setOpenFiles([]);
-    setFile("");
-    setRecents(recordRecent(path));
+    const t0 = Date.now();
+    const finish = () => {
+      const wait = Math.max(0, 600 - (Date.now() - t0));
+      setTimeout(() => setOpening(null), wait);
+    };
+    setOpening({ path, stage: 0 });
     try {
-      setProjectConfig(await api.readProjectConfig(path));
-    } catch {
-      setProjectConfig(null);
+      const treeData = await api.listTree(path);
+      setTree(treeData);
+      setOpening({ path, stage: 1 });
+      try {
+        setProjectConfig(await api.readProjectConfig(path));
+      } catch {
+        setProjectConfig(null);
+      }
+      setRoot(path);
+      setOpenFiles([]);
+      setFile("");
+      setContent(t("editor.placeholder"));
+      setSavedContent(t("editor.placeholder"));
+      setDiagnostics([]);
+      setOutline([]);
+      setRecents(recordRecent(path));
+      setOpening({ path, stage: 2 });
+      await refreshIndex(path);
+    } catch (e: any) {
+      setOpening({ path, stage: -1, error: String(e?.message ?? e) });
+      return;
     }
-    void refreshIndex(path);
+    finish();
     // Background health check: layer violations + dead code (quiet when clean).
     api.projectStats(path).then(async (s) => {
       try {
@@ -724,7 +745,21 @@ export default function App() {
         {root && <button onClick={closeProject} title={t("tip.closeProject")}>✕</button>}
       </div>
 
-      {!root ? (
+      {opening ? (
+        <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+          <LoadingScreen
+            title={t("loading.opening")}
+            subtitle={opening.path.split("/").slice(-1)[0] || opening.path}
+            stages={[t("loading.stageTree"), t("loading.stageConfig"), t("loading.stageIndex")].map((label, i) => ({
+              label,
+              state: (i < opening.stage ? "done" : i === opening.stage ? "active" : "pending") as "done" | "active" | "pending",
+            }))}
+            error={opening.error ?? null}
+            onRetry={() => openRoot(opening.path)}
+            onClose={() => setOpening(null)}
+          />
+        </div>
+      ) : !root ? (
         <div style={{ flex: 1, minHeight: 0 }}>
           <Welcome
             recents={recents}

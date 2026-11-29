@@ -300,6 +300,7 @@ pub fn parse_py_symbols(content: &str) -> PySymbols {
             let lhs = lhs.trim().trim_end_matches(':');
             // skip lambdas assigned to lowercase, comparisons (== handled: split_once('=') on '==' gives lhs ending with '='... guard below)
             if lines[i].contains("==") {
+                i += 1;
                 continue;
             }
             let name = lhs.split_whitespace().last().unwrap_or("");
@@ -842,6 +843,16 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
         assert!(syms.keywords.iter().any(|k| k.name == "Convert Date Format"));
         let sys = syms.variables.iter().find(|s| s.name == "SYSTEM_ROLES").unwrap();
         assert!(sys.value.starts_with('{'), "got: {}", sys.value);
+    }
+
+    #[test]
+    fn py_symbols_comparisons_do_not_hang() {
+        // Regression: a `continue` in the line loop once skipped the index
+        // increment on `==` lines, hanging the whole app on open.
+        let src = "FLAG = True\nif FLAG == True:\n    pass\nCOUNT = 1\n";
+        let syms = parse_py_symbols(src);
+        assert!(syms.variables.iter().any(|v| v.name == "FLAG"));
+        assert!(syms.variables.iter().any(|v| v.name == "COUNT"));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type AiProvider } from "./api";
 import { useT, type TKey } from "./i18n";
@@ -256,6 +256,13 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
   const [step, setStep] = useState(0);
   const [maxStep, setMaxStep] = useState(0);
   const { t } = useT();
+  const setupLogRef = useRef<HTMLPreElement | null>(null);
+
+  // Keep the progress log pinned to the latest line while work runs.
+  useEffect(() => {
+    const el = setupLogRef.current;
+    if (el && busy) el.scrollTop = el.scrollHeight;
+  }, [setupLog, busy]);
 
   const mainLib = MAIN_LIBS[template];
   const isFull = template !== "minimal";
@@ -498,7 +505,7 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
         </div>
 
         <div className="wizard-grid">
-          <div className="wizard-main">
+          <div className={`wizard-main${busy ? " is-busy" : ""}`}>
             <div key={step} className="phase-slide">
               {step === 0 && (
                 <div className="form-section"><h4>{t("wizard.project")}</h4>
@@ -683,7 +690,7 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
             </div>
           </div>
 
-          <div className="wizard-side">
+          <div className={`wizard-side${busy ? " is-busy" : ""}`}>
             <div className="summary-card">
               <div><span className="k">{t("wizard.s2")}</span><br /><span className="v">{cardMeta[template].icon} {cardMeta[template].title}</span></div>
               {excludedPrefixes.length > 0 && <div><span className="k">{t("wizard.sumExcluded")}</span><br /><span className="v">{excludedPrefixes.length} {t("wizard.sumPaths")}</span></div>}
@@ -695,7 +702,15 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
           </div>
         </div>
 
-        {!!setupLog.length && <pre className="log" style={{ maxHeight: 130, marginTop: 8 }}>{setupLog.join("\n")}</pre>}
+        {!!setupLog.length && (
+          <div className="setup-log-wrap">
+            <div className="setup-log-head">
+              {busy ? <span className="spinner" /> : null}
+              <span>{busy ? (phase || t("wizard.working")) : t("wizard.logDone")}</span>
+            </div>
+            <pre className="log" ref={setupLogRef} style={{ maxHeight: 130, marginTop: 6 }}>{setupLog.join("\n")}</pre>
+          </div>
+        )}
         {error && (
           <div style={{ fontSize: 12, color: "var(--red)", marginTop: 8 }}>
             {error}
@@ -712,13 +727,19 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
 
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
           <button onClick={onClose} disabled={busy}>{t("wizard.cancel")}</button>
-          <span className="muted" style={{ marginInlineEnd: "auto" }}>{t("wizard.stepOf", { s: step + 1 })}</span>
-          {step > 0 && <button onClick={() => goTo(step - 1)} disabled={busy}>{t("wizard.back")}</button>}
-          {step < 5 && <button className="primary" onClick={next} disabled={!phaseValid(step) || busy}>{t("wizard.next")}</button>}
-          {step === 5 && (
-            <button className="primary" disabled={busy || !dest} onClick={create}>
-              {busy ? phase || t("wizard.working") : t("wizard.create")}
-            </button>
+          {busy ? (
+            <span className="wizard-progress"><span className="spinner" />{phase || t("wizard.working")}</span>
+          ) : (
+            <>
+              <span className="muted" style={{ marginInlineEnd: "auto" }}>{t("wizard.stepOf", { s: step + 1 })}</span>
+              {step > 0 && <button onClick={() => goTo(step - 1)} disabled={busy}>{t("wizard.back")}</button>}
+              {step < 5 && <button className="primary" onClick={next} disabled={!phaseValid(step) || busy}>{t("wizard.next")}</button>}
+              {step === 5 && (
+                <button className="primary" disabled={busy || !dest} onClick={create}>
+                  {t("wizard.create")}
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
