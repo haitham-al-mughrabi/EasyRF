@@ -7,11 +7,13 @@ import { useT } from "./i18n";
 // diagnostics) with the prompt. Keys stay in component memory, never saved.
 // All providers go through the backend (system curl) so browser CORS is a
 // non-issue — notably for Anthropic.
-export default function AiPanel({ settings, currentFile, currentContent, diagnostics }: {
+export default function AiPanel({ settings, currentFile, currentContent, diagnostics, sessionKey, onSessionKey }: {
   settings: Settings; currentFile: string; currentContent: string; diagnostics?: string[];
+  sessionKey: string; onSessionKey: (k: string) => void;
 }) {
   const { t } = useT();
-  const [key, setKey] = useState("");
+  const key = sessionKey;
+  const setKey = onSessionKey;
   const [prompt, setPrompt] = useState("");
   const [out, setOut] = useState("");
   const [busy, setBusy] = useState(false);

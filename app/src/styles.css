@@ -82,6 +82,8 @@ button.danger:hover:not(:disabled) { background: var(--red-soft); border-color: 
 
 .muted { color: var(--muted); font-size: 12px; }
 .row { display: flex; gap: 6px; align-items: center; }
+.row.wrap { flex-wrap: wrap; }
+.row > input[type="text"], .row > input:not([type]), .row > textarea { min-width: 0; }
 
 /* ---------- top bar ---------- */
 .topbar {
@@ -191,8 +193,8 @@ button.danger:hover:not(:disabled) { background: var(--red-soft); border-color: 
 .kwrow:active { transform: scale(0.995); }
 .kwrow .src, .src { font-size: 10.5px; color: var(--faint); font-family: var(--mono); word-break: break-all; }
 
-.cards { display: flex; gap: 10px; margin: 10px 0; }
-.card { flex: 1; background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px; text-align: center; }
+.cards { display: flex; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+.card { flex: 1 1 110px; min-width: 110px; background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px; text-align: center; }
 .card b { font-size: 24px; display: block; line-height: 1.2; }
 
 /* ---------- modals ---------- */
@@ -542,6 +544,23 @@ input[type="number"] { direction: ltr; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .loading-error { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 8px; text-align: center; }
 
+/* ---------- dockable panels ---------- */
+.dockbody { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.dockbody > * { min-height: 0; }
+[data-panel-tab] { cursor: grab; }
+[data-panel-tab]:active { cursor: grabbing; }
+.docktabbar.drop-hint { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: var(--radius); }
+.dock-menu-veil { position: fixed; inset: 0; z-index: 70; }
+.dock-menu {
+  position: fixed; z-index: 71; min-width: 160px;
+  background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 4px;
+  animation: pop-in 0.12s ease-out;
+}
+.dock-menu-head { font-size: 11px; color: var(--faint); padding: 4px 8px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-menu button { display: flex; width: 100%; text-align: start; background: transparent; border-color: transparent; }
+.dock-menu button:hover { background: var(--panel2); border-color: var(--border); }
+
 /* wizard creation progress */
 .wizard-main.is-busy { opacity: 0.55; pointer-events: none; filter: saturate(0.6); transition: opacity 0.2s; }
 .wizard-side.is-busy { opacity: 0.55; pointer-events: none; transition: opacity 0.2s; }
@@ -591,3 +610,31 @@ input[type="number"] { direction: ltr; }
 [dir="rtl"] .tpl-pick-card:hover .tpl-pick-go { transform: translateX(-2px) scaleX(-1); }
 [dir="rtl"] .tpl-pick-go { transform: scaleX(-1); }
 @media (max-width: 1100px) { .tpl-pick-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---- Git panel ---- */
+.git-panel { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.git-group { margin-bottom: 8px; }
+.git-group-title { margin-bottom: 2px; font-size: 11.5px; }
+.git-row { display: flex; gap: 8px; align-items: baseline; padding: 1px 0; }
+.git-code { font-family: var(--mono); color: var(--yellow); min-width: 18px; text-align: center; flex: none; }
+.git-code.staged { color: var(--green); }
+.git-path { font-family: var(--mono); overflow-wrap: break-word; flex: 1; min-width: 0; cursor: pointer; }
+.git-hash { font-family: var(--mono); color: var(--muted); flex: none; }
+.git-row .muted { flex: none; }
+.git-diff { margin-bottom: 8px; }
+.git-cols { display: grid; grid-template-columns: 220px 1fr; gap: 16px; }
+@media (max-width: 900px) { .git-cols { grid-template-columns: 1fr; } }
+
+/* ---- Explorer git dots (distinct from layer text badges) ---- */
+.git-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-start: 7px; flex: none; vertical-align: baseline; }
+.git-dot.staged { background: var(--green); box-shadow: 0 0 5px rgba(52, 211, 153, 0.8); }
+.git-dot.unstaged { background: var(--yellow); box-shadow: 0 0 5px rgba(250, 204, 21, 0.8); }
+.git-dot.untracked { background: var(--faint); }
+
+/* dock bodies are query containers so panels reflow to their dock width, not the viewport */
+.dockbody, .sidebody, .bottombody { container-type: inline-size; }
+@container (max-width: 560px) {
+  .git-cols { grid-template-columns: 1fr; gap: 8px; }
+  .results-layout { grid-template-columns: 1fr; }
+  .cards { flex-wrap: wrap; }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, type TreeNode } from "./api";
 import { useT } from "./i18n";
 
@@ -31,6 +31,7 @@ export default function Tree({
   root,
   tree,
   activeFile,
+  gitBadges,
   onOpen,
   onRefresh,
   onReveal,
@@ -43,6 +44,7 @@ export default function Tree({
   root: string;
   tree: TreeNode;
   activeFile: string;
+  gitBadges?: { staged: string[]; unstaged: string[]; untracked: string[] } | null;
   onOpen: (path: string) => void;
   onRefresh: () => void;
   onReveal: (path: string) => void;
@@ -58,6 +60,33 @@ export default function Tree({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+
+  // Git change sets, keyed by repo-relative path. Folders inherit a dot when
+  // any descendant is dirty (computed once per status refresh, not per row).
+  const gitState = useMemo(() => {
+    const staged = new Set(gitBadges?.staged ?? []);
+    const unstaged = new Set(gitBadges?.unstaged ?? []);
+    const untracked = new Set(gitBadges?.untracked ?? []);
+    const dirtyDirs = new Set<string>();
+    const stagedDirs = new Set<string>();
+    const mark = (rel: string, stagedOnly: boolean) => {
+      let d = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+      while (d) {
+        (stagedOnly ? stagedDirs : dirtyDirs).add(d);
+        d = d.includes("/") ? d.slice(0, d.lastIndexOf("/")) : "";
+      }
+    };
+    for (const p of staged) mark(p, true);
+    for (const p of unstaged) mark(p, false);
+    for (const p of untracked) mark(p, false);
+    return { staged, unstaged, untracked, dirtyDirs, stagedDirs };
+  }, [gitBadges]);
+  const base = root.replace(/\/$/, "");
+  const relOf = (abs: string) => {
+    const s = abs.replace(/\\/g, "/");
+    const b = base.replace(/\\/g, "/");
+    return s.startsWith(b) ? s.slice(b.length).replace(/^[/]/, "") : s;
+  };
 
   // Default: expand the first two levels whenever a new tree loads.
   useEffect(() => {
@@ -220,6 +249,13 @@ export default function Tree({
               {open ? "▾" : "▸"}
             </span>{" "}
             📁 {n.name}
+            {(() => {
+              const rel = relOf(n.path);
+              const allStaged = gitState.stagedDirs.has(rel) && !gitState.dirtyDirs.has(rel);
+              if (allStaged) return <span className="git-dot staged" title={t("git.treeStaged")} />;
+              if (gitState.stagedDirs.has(rel) || gitState.dirtyDirs.has(rel)) return <span className="git-dot unstaged" title={t("git.treeDirty")} />;
+              return null;
+            })()}
           </div>
           {open && <div style={{ marginInlineStart: 11 + depth * 14, borderInlineStart: "1px solid var(--border)", paddingInlineStart: 4 }}>{kids}</div>}
         </div>
@@ -259,6 +295,13 @@ export default function Tree({
         title={n.path}
       >
         📄 {n.name}{b && <span className={`badge ${b.cls}`}>{b.label}</span>}
+        {(() => {
+          const rel = relOf(n.path);
+          if (gitState.staged.has(rel)) return <span className="git-dot staged" title={t("git.treeStagedFile")} />;
+          if (gitState.unstaged.has(rel)) return <span className="git-dot unstaged" title={t("git.treeUnstagedFile")} />;
+          if (gitState.untracked.has(rel)) return <span className="git-dot untracked" title={t("git.treeUntrackedFile")} />;
+          return null;
+        })()}
       </div>
     );
   }

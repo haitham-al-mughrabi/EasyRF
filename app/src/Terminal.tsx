@@ -161,7 +161,7 @@ export default function Terminal({ root, onChanged }: { root: string; onChanged:
         <span style={{ fontFamily: "var(--mono)" }}>$</span>
         <input value={cmd} onChange={(e) => setCmd(e.target.value)} onKeyDown={onKey}
           placeholder={t("terminal.placeholder")} disabled={!root || busy}
-          style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+          style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} />
       </div>
     </div>
   );

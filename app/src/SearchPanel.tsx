@@ -66,12 +66,12 @@ export default function SearchPanel({ root, onJump, onChanged }: {
         <button className={mode === "find" ? "active" : ""} onClick={() => setMode("find")}>{t("search.find")}</button>
         <button className={mode === "replace" ? "active" : ""} onClick={() => setMode("replace")} title={t("tip.searchReplaceAll")}>{t("search.replace")}</button>
       </div>
-      <div className="row">
+      <div className="row wrap">
         <input
           value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") mode === "find" ? run() : previewReplace(); }}
           placeholder={mode === "find" ? t("search.findPh") : t("search.replacePh")}
-          style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }}
+          style={{ flex: "1 1 160px", minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }}
         />
         {mode === "find" ? (
           <button className="primary" onClick={() => run()} disabled={!root || busy}>{busy ? t("search.busy") : t("common.search")}</button>

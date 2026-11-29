@@ -20,6 +20,7 @@ export default function SettingsModal({ settings, onChange, onClose }: {
     { id: "autosave", label: t("settings.tab.autosave") },
     { id: "robot", label: t("settings.tab.robot") },
     { id: "ai", label: t("settings.tab.ai") },
+    { id: "git", label: t("settings.tab.git") },
     { id: "appearance", label: t("settings.tab.appearance") },
     { id: "language", label: t("settings.tab.language") },
   ] as const;
@@ -114,6 +115,14 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                   </span>
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.theme.hint")}</div>
+              </>
+            )}
+            {tab === "git" && (
+              <>
+                <Field label={t("settings.gitBadges")}>
+                  <input type="checkbox" checked={settings.git.showTreeBadges} onChange={(e) => set("git", "showTreeBadges", e.target.checked)} />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.gitBadgesHint")}</div>
               </>
             )}
             {tab === "language" && (

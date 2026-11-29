@@ -180,20 +180,20 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
         ))}
         {!available.length && <span style={{ color: "var(--muted)", fontSize: 12 }}>{t("runner.suitesFallback")} {suites.join(", ")}</span>}
       </div>
-      <div className="row" style={{ margin: "6px 0" }}>
+      <div className="row wrap" style={{ margin: "6px 0" }}>
         <input value={testFilter} onChange={(e) => setTestFilter(e.target.value)} placeholder={t("runner.testFilter")}
-          title={t("tip.runnerTests")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+          title={t("tip.runnerTests")} style={{ flex: "1 1 140px", minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} />
         <input value={includeTags} onChange={(e) => setIncludeTags(e.target.value)} placeholder={t("runner.include")}
-          title={t("tip.runnerInclude")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+          title={t("tip.runnerInclude")} style={{ flex: "1 1 140px", minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} />
         <input value={excludeTags} onChange={(e) => setExcludeTags(e.target.value)} placeholder={t("runner.exclude")}
-          title={t("tip.runnerExclude")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+          title={t("tip.runnerExclude")} style={{ flex: "1 1 140px", minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} />
         <label title={t("tip.runnerParallel")} style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
           ⚡×<input type="number" min={0} max={32} value={parallel} onChange={(e) => setParallel(Math.max(0, Number(e.target.value) || 0))} style={{ width: 52 }} />
         </label>
       </div>
-      <div className="row" style={{ margin: "6px 0" }}>
+      <div className="row wrap" style={{ margin: "6px 0" }}>
         <input value={adhoc} onChange={(e) => setAdhoc(e.target.value)} placeholder={t("runner.extraVars")} title={t("tip.runnerAdhoc")}
-          style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+          style={{ flex: "1 1 160px", minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} />
         <span className="pill" title={t("tip.runnerActiveSet")}>🧪 {activeSet?.name ?? t("tip.noSet")} · {env}</span>
         <span className="pill" title={t("tip.runnerLogLevel")}>{logLevel}</span>
         <button onClick={onManage} title={t("tip.runnerManage")}>{t("runner.env")}</button>

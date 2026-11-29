@@ -9,6 +9,7 @@ import Runner from "./Runner";
 import Results from "./Results";
 import SearchPanel from "./SearchPanel";
 import Terminal from "./Terminal";
+import GitPanel from "./GitPanel";
 import StatusBar from "./StatusBar";
 import Welcome from "./Welcome";
 import CommandPalette, { type PaletteCommand } from "./CommandPalette";
@@ -22,7 +23,7 @@ import ProjectSetupModal from "./ProjectSetupModal";
 import AiPanel from "./AiPanel";
 import SettingsModal from "./SettingsModal";
 import { I18nProvider, dirFor, makeT } from "./i18n";
-import { loadSettings, saveSettings, type Settings } from "./settings";
+import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
 import { open as openPath } from "@tauri-apps/plugin-shell";
@@ -43,6 +44,9 @@ export default function App() {
   function updateSettings(s: Settings) {
     setSettingsState(s);
     saveSettings(s);
+    // Explorer git badges follow the new setting immediately.
+    if (s.git.showTreeBadges) void refreshGitBadges();
+    else setGitBadges(null);
   }
   function toggleTheme() {
     updateSettings({ ...settings, appearance: { theme: theme === "dark" ? "light" : "dark" } });
@@ -61,10 +65,76 @@ export default function App() {
   const [outline, setOutline] = useState<{ kind: "kw" | "test"; name: string; docType?: string; line: number }[]>([]);
   // Root-relative import paths of the currently open file (for ✓ badges + drop checks).
   const [fileImports, setFileImports] = useState<string[]>([]);
+  // Shared AI session key (memory only, never persisted) for AiPanel + GitPanel.
+  const [aiKey, setAiKey] = useState("");
+  // Repo-relative git change sets for explorer badges (null = off/unavailable).
+  const [gitBadges, setGitBadges] = useState<{ staged: string[]; unstaged: string[]; untracked: string[] } | null>(null);
   const [runRequest, setRunRequest] = useState<{ suites: string[]; tests: string[]; vars: string[]; nonce: number } | null>(null);
   const [statsNonce, setStatsNonce] = useState(0);
-  const [bottom, setBottom] = useState<"run" | "results" | "search" | "terminal" | "stats" | "problems">("run");
-  const [side, setSide] = useState<"kw" | "ai">("kw");
+  const [dockMenu, setDockMenu] = useState<{ id: PanelId; x: number; y: number } | null>(null);
+  const [dragOverZone, setDragOverZone] = useState<DockZone | null>(null);
+  const layout: DockLayout = useMemo(() => sanitizeDockLayout(settings.layout), [settings.layout]);
+
+  function setLayout(next: DockLayout) {
+    updateSettings({ ...settings, layout: sanitizeDockLayout(next) });
+  }
+
+  function panelZone(id: PanelId): DockZone {
+    return (["left", "right", "bottom"] as DockZone[]).find((z) => layout.zones[z].includes(id)) ?? "bottom";
+  }
+
+  function focusPanel(id: PanelId) {
+    const zone = panelZone(id);
+    if (layout.active[zone] === id) return;
+    setLayout({ ...layout, active: { ...layout.active, [zone]: id } });
+  }
+
+  function movePanel(id: PanelId, to: DockZone, index?: number) {
+    const zones: Record<DockZone, PanelId[]> = {
+      left: layout.zones.left.filter((p) => p !== id),
+      right: layout.zones.right.filter((p) => p !== id),
+      bottom: layout.zones.bottom.filter((p) => p !== id),
+    };
+    const fromZone = (Object.keys(layout.zones) as DockZone[]).find((z) => layout.zones[z].includes(id));
+    const fromIdx = fromZone ? layout.zones[fromZone].indexOf(id) : -1;
+    let idx = index ?? zones[to].length;
+    if (fromZone === to && fromIdx >= 0 && fromIdx < idx) idx -= 1;
+    idx = Math.max(0, Math.min(idx, zones[to].length));
+    zones[to].splice(idx, 0, id);
+    const active = { ...layout.active };
+    for (const z of ["left", "right", "bottom"] as DockZone[]) {
+      if (zones[z].length && !zones[z].includes(active[z])) active[z] = zones[z][zones[z].length - 1];
+    }
+    if (zones[to].length) active[to] = id;
+    setLayout({ zones, active });
+    setDockMenu(null);
+    setDragOverZone(null);
+  }
+
+  function resetLayout() {
+    setLayout(DEFAULT_DOCK_LAYOUT);
+  }
+
+  function activeOf(zone: DockZone): PanelId | undefined {
+    const tabs = layout.zones[zone];
+    if (!tabs.length) return undefined;
+    return tabs.includes(layout.active[zone]) ? layout.active[zone] : tabs[0];
+  }
+
+  function panelTitle(id: PanelId): string {
+    switch (id) {
+      case "explorer": return t("dock.explorer");
+      case "keywords": return t("side.keywordsVars");
+      case "ai": return t("side.ai");
+      case "run": return t("tabs.run");
+      case "results": return t("tabs.results");
+      case "search": return t("tabs.search");
+      case "terminal": return t("tabs.terminal");
+      case "git": return t("tabs.git");
+      case "stats": return t("tabs.stats");
+      case "problems": return `${t("tabs.problems")} (${problemsCount})`;
+    }
+  }
   const [showWizard, setShowWizard] = useState(false);
   const [wizardPreset, setWizardPreset] = useState<TemplateId | null>(null);
 
@@ -86,6 +156,7 @@ export default function App() {
   } | null }>({ root: "", file: "", index: null });
   const [usages, setUsages] = useState<{ name: string; hits: { file: string; line: number; preview: string }[] } | null>(null);
   const [projectDiags, setProjectDiags] = useState<{ file: string; diagnostics: Diag[] }[] | null>(null);
+  const problemsCount = diagnostics.length + (projectDiags?.reduce((a, g) => a + g.diagnostics.length, 0) ?? 0);
   const [validating, setValidating] = useState(false);
   const [renamePreview, setRenamePreview] = useState<{ oldName: string; newName: string; kind: "keyword" | "variable"; hits: { file: string; replacements: number }[] } | null>(null);
   const [toast, setToast] = useState("");
@@ -176,6 +247,7 @@ export default function App() {
       setRecents(recordRecent(path));
       setOpening({ path, stage: 2 });
       await refreshIndex(path);
+      void refreshGitBadges(path);
     } catch (e: any) {
       setOpening({ path, stage: -1, error: String(e?.message ?? e) });
       return;
@@ -389,7 +461,7 @@ export default function App() {
     if (!root || !file.endsWith(".robot")) return;
     const rel = file.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
     setRunRequest({ suites: [rel], tests: [], vars: [], nonce: Date.now() });
-    setBottom("run");
+    focusPanel("run");
   }
 
   // Test containing the cursor (outline order defines block extents).
@@ -409,13 +481,13 @@ export default function App() {
     if (!root || !target) return;
     const rel = target.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
     setRunRequest({ suites: [rel], tests: [testName], vars: [], nonce: Date.now() });
-    setBottom("run");
+    focusPanel("run");
   }
 
   function rerunHistory(r: { suites: string[]; vars: string[] }) {
     if (!root) return;
     setRunRequest({ suites: r.suites.length ? r.suites : ["Tests"], tests: [], vars: r.vars ?? [], nonce: Date.now() });
-    setBottom("run");
+    focusPanel("run");
   }
 
   function rerunSuite(suiteName: string) {
@@ -439,7 +511,7 @@ export default function App() {
       return;
     }
     setRunRequest({ suites: [hit.rel], tests: [], vars: [], nonce: Date.now() });
-    setBottom("run");
+    focusPanel("run");
   }
 
   async function rerunFailed(xml: string, r: { suites: string[]; vars: string[] }) {
@@ -451,9 +523,23 @@ export default function App() {
         return;
       }
       setRunRequest({ suites: r.suites.length ? r.suites : ["Tests"], tests: names, vars: r.vars ?? [], nonce: Date.now() });
-      setBottom("run");
+      focusPanel("run");
     } catch (e: any) {
       showToast(String(e));
+    }
+  }
+
+  async function refreshGitBadges(proj?: string) {
+    const r = proj ?? root;
+    if (!r || !settings.git.showTreeBadges) {
+      if (!settings.git.showTreeBadges) setGitBadges(null);
+      return;
+    }
+    try {
+      const s = await api.gitStatus(r);
+      setGitBadges({ staged: s.staged.map((f) => f.path), unstaged: s.unstaged.map((f) => f.path), untracked: s.untracked });
+    } catch {
+      setGitBadges(null);
     }
   }
 
@@ -486,7 +572,7 @@ export default function App() {
       const out = await api.validateProject(root);
       setProjectDiags(out);
       if (!out.length) showToast(t("toast.projectClean"));
-      else setBottom("problems");
+      else focusPanel("problems");
     } catch (e: any) {
       showToast(String(e));
     } finally {
@@ -552,14 +638,15 @@ export default function App() {
     } },
     { id: "new-kw", title: t("cmd.newKw"), hint: "name, doc, args, returns", run: () => file && openBuilder() },
     { id: "new-test", title: t("cmd.newTest"), hint: "docs, tags, setup, steps, teardown", run: () => root && openTestBuilder() },
-    { id: "run", title: t("cmd.run"), hint: "suites", run: () => setBottom("run") },
-    { id: "results", title: t("cmd.results"), run: () => setBottom("results") },
-    { id: "search", title: t("cmd.search"), run: () => setBottom("search") },
-    { id: "terminal", title: t("cmd.terminal"), run: () => setBottom("terminal") },
-    { id: "problems", title: t("cmd.problems"), run: () => setBottom("problems") },
+    { id: "run", title: t("cmd.run"), hint: "suites", run: () => focusPanel("run") },
+    { id: "results", title: t("cmd.results"), run: () => focusPanel("results") },
+    { id: "search", title: t("cmd.search"), run: () => focusPanel("search") },
+    { id: "terminal", title: t("cmd.terminal"), run: () => focusPanel("terminal") },
+    { id: "problems", title: t("cmd.problems"), run: () => focusPanel("problems") },
     { id: "reindex", title: t("cmd.reindex"), run: () => refreshIndex() },
     { id: "organize", title: t("cmd.organize"), hint: "dedupe + drop unused", run: () => organizeCurrentFile() },
-    { id: "stats", title: t("cmd.stats"), run: () => setBottom("stats") },
+    { id: "stats", title: t("cmd.stats"), run: () => focusPanel("stats") },
+    { id: "reset-layout", title: t("cmd.resetLayout"), hint: "docks", run: () => resetLayout() },
     { id: "env", title: t("cmd.env"), hint: "easyrf.toml", run: () => setShowEnv(true) },
     { id: "theme", title: theme === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark"), hint: "theme", run: () => toggleTheme() },
     { id: "lang", title: lang === "en" ? t("topbar.lang.title") : t("topbar.lang.title.ar"), hint: lang === "en" ? "عربي" : "EN", run: () => setLang(lang === "en" ? "ar" : "en") },
@@ -716,6 +803,189 @@ export default function App() {
     }
   }
 
+  // ---- dockable panels (explorer / tools can live in left, right or bottom) ----
+  function renderExplorer() {
+    return (
+      <>
+        {tree ? (
+          <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} onOpen={openFile} onRefresh={refreshTree}
+            onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNotify={showToast} />
+        ) : (
+          <div style={{ color: "var(--muted)", padding: 8 }}>{t("explorer.openHint")}</div>
+        )}
+        {outline.length > 0 && (
+          <div style={{ borderTop: "1px solid var(--border)", padding: 8, maxHeight: 180, overflow: "auto" }}>
+            <div style={{ color: "var(--muted)", fontSize: 11 }}>{t("explorer.outline")}{file.endsWith(".robot") ? t("explorer.outline.tests") : ""}</div>
+            {outline.map((k) => (
+              <div key={`${k.kind}${k.name}${k.line}`} className="tnode" title={k.docType ?? (k.kind === "test" ? "Test case" : "")} onClick={() => reveal(k.line)}>
+                {k.kind === "test" ? "🧪" : "◈"} {k.name}
+                {k.kind === "test" && (
+                  <span style={{ marginInlineStart: 6, opacity: 0.7 }}>
+                      <span title={t("tip.runTest", { n: k.name })} style={{ cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); runSingleTest(k.name); }}>▶</span>
+                      <span title={t("tip.duplicateTest", { n: k.name })} style={{ cursor: "pointer", marginInlineStart: 4 }} onClick={(e) => { e.stopPropagation(); duplicateTest(k.name); }}>⧉</span>
+                    </span>
+                )}
+                {k.kind === "kw" && !file.endsWith(".py") && (
+                  <span style={{ marginInlineStart: 6, opacity: 0.7 }}>
+                      <span title={t("tip.duplicateKeyword", { n: k.name })} style={{ cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); duplicateKeyword(k.name); }}>⧉</span>
+                    </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  function renderProblems() {
+    return (
+      <>
+        <div style={{ marginBottom: 6, display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button onClick={fixMissingImports} disabled={!file} title={t("tip.fixImports")}>{t("bottom.problems.fix")}</button>
+          <button onClick={validateWholeProject} disabled={!root || validating} title={t("tip.validateProject")}>
+            {validating ? t("bottom.problems.validating") : t("bottom.problems.validate")}
+          </button>
+        </div>
+        {diagnostics.map((d, i) => (
+          <div key={`cur${i}`} onClick={() => reveal(d.line)} title={t("tip.jumpToLine", { n: d.line })}
+            style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
+            ⚠ L{d.line}: {d.message}
+          </div>
+        ))}
+        {projectDiags && (
+          projectDiags.length === 0 ? (
+            <div className="muted">{t("bottom.problems.projectClean")}</div>
+          ) : (
+            projectDiags.map((g) => (
+              <div key={g.file} style={{ marginTop: 4 }}>
+                <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 12 }}>📄 {g.file} ({g.diagnostics.length})</div>
+                {g.diagnostics.map((d, i) => (
+                  <div key={i} onClick={() => openAt(`${root.replace(/\/$/, "")}/${g.file}`, d.line)} title={t("tip.jumpToLine", { n: d.line })}
+                    style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", marginInlineStart: 12 }}>
+                    ⚠ L{d.line}: {d.message}
+                  </div>
+                ))}
+              </div>
+            ))
+          )
+        )}
+        {!diagnostics.length && !projectDiags && <div className="muted">{t("bottom.problems.none")}</div>}
+      </>
+    );
+  }
+
+  function renderPanel(id: PanelId) {
+    switch (id) {
+      case "explorer": return renderExplorer();
+      case "keywords": return <RightPanel projectRoot={root} index={index} importedSources={fileImports} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} onRenameVar={renameVariable} />;
+      case "ai": return <AiPanel settings={settings} currentFile={file} currentContent={content} diagnostics={diagnostics.map((d) => `L${d.line}: ${d.message}`)} sessionKey={aiKey} onSessionKey={setAiKey} />;
+      case "run": return <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} onFinished={(s) => {
+        if (s) {
+          showToast(t("toast.runDone", { p: s.passed, f: s.failed, s: s.skipped }));
+          focusPanel("results");
+        }
+      }} />;
+      case "results": return <Results root={root} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunSuite={rerunSuite} />;
+      case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const tt = await api.readFile(file); setContent(tt); setSavedContent(tt); setDiagnostics(await api.validateLayer(file)); } catch { /* ignore */ } } }} />;
+      case "terminal": return <Terminal root={root} onChanged={() => refreshTree()} />;
+      case "git": return <GitPanel root={root} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async () => { await refreshTree(); void refreshGitBadges(); if (file) { try { const tt = await api.readFile(file); setContent(tt); setSavedContent(tt); setDiagnostics(await api.validateLayer(file)); } catch { /* ignore */ } } }} />;
+      case "stats": return <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
+      case "problems": return renderProblems();
+    }
+  }
+
+  function zoneLabel(z: DockZone): string {
+    return z === "left" ? t("dock.left") : z === "right" ? t("dock.right") : t("dock.bottom");
+  }
+
+  function openDockMenu(id: PanelId, x: number, y: number) {
+    setDockMenu({ id, x, y });
+  }
+
+  function isPanelDrag(e: React.DragEvent): boolean {
+    try {
+      return Array.from(e.dataTransfer.types).includes("application/x-easyrf-panel");
+    } catch {
+      return false;
+    }
+  }
+
+  function dropIndex(zone: DockZone, clientX: number, barEl: HTMLElement | null): number {
+    const tabs = layout.zones[zone];
+    if (!barEl) return tabs.length;
+    const btns = Array.from(barEl.querySelectorAll("[data-panel-tab]")) as HTMLElement[];
+    if (!btns.length) return tabs.length;
+    const rtl = getComputedStyle(barEl).direction === "rtl";
+    for (let i = 0; i < btns.length; i++) {
+      const r = btns[i].getBoundingClientRect();
+      const mid = r.left + r.width / 2;
+      if (!rtl ? clientX < mid : clientX > mid) return i;
+    }
+    return tabs.length;
+  }
+
+  function onTabBarDragOver(e: React.DragEvent, zone: DockZone) {
+    if (!isPanelDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setDragOverZone(zone);
+  }
+
+  function onTabBarDrop(e: React.DragEvent, zone: DockZone) {
+    const id = e.dataTransfer.getData("application/x-easyrf-panel") as PanelId;
+    if (!id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const bar = (e.currentTarget as HTMLElement).closest(".docktabbar") as HTMLElement | null ?? (e.currentTarget as HTMLElement);
+    movePanel(id, zone, dropIndex(zone, e.clientX, bar));
+  }
+
+  function onDockDragOver(e: React.DragEvent, zone: DockZone) {
+    if (!isPanelDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setDragOverZone(zone);
+  }
+
+  function onDockDrop(e: React.DragEvent, zone: DockZone) {
+    const id = e.dataTransfer.getData("application/x-easyrf-panel") as PanelId;
+    if (!id) return;
+    e.preventDefault();
+    movePanel(id, zone);
+  }
+
+  function renderDockTabs(zone: DockZone, tabsClass: string) {
+    const tabs = layout.zones[zone];
+    const active = activeOf(zone) ?? tabs[0];
+    return (
+      <div
+        className={`${tabsClass} docktabbar${dragOverZone === zone ? " drop-hint" : ""}`}
+        onDragOver={(e) => onTabBarDragOver(e, zone)}
+        onDragLeave={() => setDragOverZone((z) => (z === zone ? null : z))}
+        onDrop={(e) => onTabBarDrop(e, zone)}
+      >
+        {tabs.map((id) => (
+          <span key={id} style={{ display: "inline-flex", alignItems: "center" }}>
+            <button
+              data-panel-tab={id}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData("application/x-easyrf-panel", id);
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              onDragEnd={() => setDragOverZone(null)}
+              className={id === active ? "active" : ""}
+              onClick={() => focusPanel(id)}
+              title={panelTitle(id)}
+              onContextMenu={(e) => { e.preventDefault(); openDockMenu(id, e.clientX, e.clientY); }}
+            >{panelTitle(id)}</button>
+          </span>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <I18nProvider value={{ lang, t }}>
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
@@ -772,35 +1042,17 @@ export default function App() {
         </div>
       ) : (
       <div className="workbench">
-        <div className="explorer">
-          {tree ? (
-            <Tree root={root} tree={tree} activeFile={file} onOpen={openFile} onRefresh={refreshTree}
-              onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNotify={showToast} />
-          ) : (
-            <div style={{ color: "var(--muted)", padding: 8 }}>{t("explorer.openHint")}</div>
-          )}
-          {outline.length > 0 && (
-            <div style={{ borderTop: "1px solid var(--border)", padding: 8, maxHeight: 180, overflow: "auto" }}>
-              <div style={{ color: "var(--muted)", fontSize: 11 }}>{t("explorer.outline")}{file.endsWith(".robot") ? t("explorer.outline.tests") : ""}</div>
-              {outline.map((k) => (
-                <div key={`${k.kind}${k.name}${k.line}`} className="tnode" title={k.docType ?? (k.kind === "test" ? "Test case" : "")} onClick={() => reveal(k.line)}>
-                  {k.kind === "test" ? "🧪" : "◈"} {k.name}
-                  {k.kind === "test" && (
-                    <span style={{ marginInlineStart: 6, opacity: 0.7 }}>
-                        <span title={t("tip.runTest", { n: k.name })} style={{ cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); runSingleTest(k.name); }}>▶</span>
-                        <span title={t("tip.duplicateTest", { n: k.name })} style={{ cursor: "pointer", marginInlineStart: 4 }} onClick={(e) => { e.stopPropagation(); duplicateTest(k.name); }}>⧉</span>
-                      </span>
-                  )}
-                  {k.kind === "kw" && !file.endsWith(".py") && (
-                    <span style={{ marginInlineStart: 6, opacity: 0.7 }}>
-                        <span title={t("tip.duplicateKeyword", { n: k.name })} style={{ cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); duplicateKeyword(k.name); }}>⧉</span>
-                      </span>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        {layout.zones.left.length > 0 && (
+          <div
+            className="explorer"
+            onDragOver={(e) => onDockDragOver(e, "left")}
+            onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
+            onDrop={(e) => onDockDrop(e, "left")}
+          >
+            {renderDockTabs("left", "bottomtabs")}
+            <div className="dockbody">{renderPanel(activeOf("left")!)}</div>
+          </div>
+        )}
 
         <div className="center">
           <div className="tabs">
@@ -987,78 +1239,41 @@ export default function App() {
                   <div className="empty-title">{t("empty.title")}</div>
                   <div className="muted">{t("empty.hint")}</div>
                   <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
-                    <button onClick={() => setBottom("search")}>{t("empty.search")}</button>
+                    <button onClick={() => focusPanel("search")}>{t("empty.search")}</button>
                     <button onClick={() => setShowPalette(true)}>{t("empty.palette")}</button>
                   </div>
                 </div>
               </div>
             )}
           </div>
-          <div className="bottom">
-            <div className="bottomtabs">
-              <button className={bottom === "run" ? "active" : ""} onClick={() => setBottom("run")}>{t("tabs.run")}</button>
-              <button className={bottom === "results" ? "active" : ""} onClick={() => setBottom("results")}>{t("tabs.results")}</button>
-              <button className={bottom === "search" ? "active" : ""} onClick={() => setBottom("search")}>{t("tabs.search")}</button>
-              <button className={bottom === "terminal" ? "active" : ""} onClick={() => setBottom("terminal")}>{t("tabs.terminal")}</button>
-              <button className={bottom === "stats" ? "active" : ""} onClick={() => setBottom("stats")}>{t("tabs.stats")}</button>
-              <button className={bottom === "problems" ? "active" : ""} onClick={() => setBottom("problems")}>{t("tabs.problems")} ({diagnostics.length + (projectDiags?.reduce((a, g) => a + g.diagnostics.length, 0) ?? 0)})</button>
-            </div>
+          {layout.zones.bottom.length > 0 && (
+          <div
+            className="bottom"
+            onDragOver={(e) => onDockDragOver(e, "bottom")}
+            onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
+            onDrop={(e) => onDockDrop(e, "bottom")}
+          >
+            {renderDockTabs("bottom", "bottomtabs")}
             <div className="bottombody">
-              {bottom === "run" && <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} onFinished={(s) => {
-                if (s) {
-                  showToast(t("toast.runDone", { p: s.passed, f: s.failed, s: s.skipped }));
-                  setBottom("results");
-                }
-              }} />}
-              {bottom === "results" && <Results root={root} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunSuite={rerunSuite} />}
-              {bottom === "search" && <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const t = await api.readFile(file); setContent(t); setSavedContent(t); setDiagnostics(await api.validateLayer(file)); } catch { /* ignore */ } } }} />}
-              {bottom === "terminal" && <Terminal root={root} onChanged={() => refreshTree()} />}
-              {bottom === "stats" && <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />}
-              {bottom === "problems" && (<>
-                <div style={{ marginBottom: 6, display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button onClick={fixMissingImports} disabled={!file} title={t("tip.fixImports")}>{t("bottom.problems.fix")}</button>
-                  <button onClick={validateWholeProject} disabled={!root || validating} title={t("tip.validateProject")}>
-                    {validating ? t("bottom.problems.validating") : t("bottom.problems.validate")}
-                  </button>
-                </div>
-                {diagnostics.map((d, i) => (
-                  <div key={`cur${i}`} onClick={() => reveal(d.line)} title={t("tip.jumpToLine", { n: d.line })}
-                    style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
-                    ⚠ L{d.line}: {d.message}
-                  </div>
-                ))}
-                {projectDiags && (
-                  projectDiags.length === 0 ? (
-                    <div className="muted">{t("bottom.problems.projectClean")}</div>
-                  ) : (
-                    projectDiags.map((g) => (
-                      <div key={g.file} style={{ marginTop: 4 }}>
-                        <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 12 }}>📄 {g.file} ({g.diagnostics.length})</div>
-                        {g.diagnostics.map((d, i) => (
-                          <div key={i} onClick={() => openAt(`${root.replace(/\/$/, "")}/${g.file}`, d.line)} title={t("tip.jumpToLine", { n: d.line })}
-                            style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", marginInlineStart: 12 }}>
-                            ⚠ L{d.line}: {d.message}
-                          </div>
-                        ))}
-                      </div>
-                    ))
-                  )
-                )}
-                {!diagnostics.length && !projectDiags && <div className="muted">{t("bottom.problems.none")}</div>}
-              </>)}
+              {renderPanel(activeOf("bottom")!)}
             </div>
           </div>
+          )}
         </div>
 
-        <div className="side">
-          <div className="sidetabs">
-            <button className={side === "kw" ? "active" : ""} onClick={() => setSide("kw")}>{t("side.keywordsVars")}</button>
-            <button className={side === "ai" ? "active" : ""} onClick={() => setSide("ai")}>{t("side.ai")}</button>
-          </div>
+        {layout.zones.right.length > 0 && (
+        <div
+          className="side"
+          onDragOver={(e) => onDockDragOver(e, "right")}
+          onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
+          onDrop={(e) => onDockDrop(e, "right")}
+        >
+          {renderDockTabs("right", "sidetabs")}
           <div className="sidebody">
-            {side === "kw" ? <RightPanel projectRoot={root} index={index} importedSources={fileImports} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} onRenameVar={renameVariable} /> : <AiPanel settings={settings} currentFile={file} currentContent={content} diagnostics={diagnostics.map((d) => `L${d.line}: ${d.message}`)} />}
+            {renderPanel(activeOf("right")!)}
           </div>
         </div>
+        )}
       </div>
       )}
 
@@ -1066,7 +1281,7 @@ export default function App() {
         { label: `📁 ${root ? root.split("/").slice(-1)[0] : t("topbar.noProject")}`, title: root || "no project open" },
         ...(projectConfig ? [{ label: `🧪 ${projectConfig.easyrf.run.env} · ${projectConfig.easyrf.run.variable_set}`, title: "env · variable set — open Env panel", onClick: () => setShowEnv(true) }] : []),
         ...(projectConfig ? [{ label: `🤖 ${projectConfig.easyrf.run.log_level}`, title: `log level · out: ${projectConfig.easyrf.run.output_dir} — open Env panel`, onClick: () => setShowEnv(true) }] : []),
-        { label: `🔧 ${index?.keywords.length ?? 0} 📦 ${index?.variables.length ?? 0}`, title: "indexed keywords / variables — open panel", onClick: () => setSide("kw") },
+        { label: `🔧 ${index?.keywords.length ?? 0} 📦 ${index?.variables.length ?? 0}`, title: "indexed keywords / variables — open panel", onClick: () => focusPanel("keywords") },
         { label: `🐍 ${pyInfo}`, title: "python — open Env panel", onClick: () => setShowEnv(true) },
         { label: saving ? t("diag.saving") : dirty ? t("diag.unsaved") : t("diag.saved"), tone: (saving || dirty ? "warn" : "ok") as "warn" | "ok", title: "save state — click to save", onClick: () => save() },
       ]} />
@@ -1074,6 +1289,20 @@ export default function App() {
       {showPalette && (
         <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws}
           onOpenFile={openFile} onGoto={openAt} onClose={() => setShowPalette(false)} />
+      )}
+      {dockMenu && (
+        <>
+          <div className="dock-menu-veil" onClick={() => setDockMenu(null)} onContextMenu={(e) => { e.preventDefault(); setDockMenu(null); }} />
+          <div
+            className="dock-menu"
+            style={{ left: Math.min(dockMenu.x, window.innerWidth - 190), top: Math.min(dockMenu.y, window.innerHeight - 160) }}
+          >
+            <div className="dock-menu-head">{panelTitle(dockMenu.id)} · {t("dock.moveTo")}</div>
+            {(["left", "right", "bottom"] as DockZone[]).filter((z) => z !== panelZone(dockMenu.id)).map((z) => (
+              <button key={z} onClick={() => movePanel(dockMenu.id, z)}>{zoneLabel(z)}</button>
+            ))}
+          </div>
+        </>
       )}
       {usages && (
         <UsagesModal name={usages.name} hits={usages.hits} onJump={openAt} onClose={() => setUsages(null)} />

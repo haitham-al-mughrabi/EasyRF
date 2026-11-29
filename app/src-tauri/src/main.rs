@@ -1550,6 +1550,316 @@ async fn git_init(
     Ok(log.join("\n"))
 }
 
+#[derive(Debug, Serialize, Clone)]
+struct GitFile {
+    path: String,
+    /// Porcelain XY code, e.g. "M ", " M", "A ", "R ", "??".
+    code: String,
+}
+
+#[derive(Debug, Serialize)]
+struct GitStatus {
+    branch: String,
+    ahead: usize,
+    behind: usize,
+    staged: Vec<GitFile>,
+    unstaged: Vec<GitFile>,
+    untracked: Vec<String>,
+    clean: bool,
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct GitCommit {
+    hash: String,
+    author: String,
+    date: String,
+    message: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct GitBranch {
+    name: String,
+    current: bool,
+}
+
+fn git_in_repo(project_root: &str) -> bool {
+    std::process::Command::new("git")
+        .current_dir(project_root)
+        .args(["rev-parse", "--is-inside-work-tree"])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+/// Structured `git status` for the Git panel. Errors when not a repo.
+#[tauri::command]
+async fn git_status(project_root: String) -> Result<GitStatus, String> {
+    if !git_in_repo(&project_root) {
+        return Err("not a git repository — initialize it first".into());
+    }
+    let out = run_git(&project_root, &["status", "--porcelain=v1", "-b", "--untracked-files=normal"]).await?;
+    let mut st = GitStatus { branch: String::new(), ahead: 0, behind: 0, staged: vec![], unstaged: vec![], untracked: vec![], clean: true };
+    for line in out.lines() {
+        if let Some(head) = line.strip_prefix("## ") {
+            // e.g. "main...origin/main [ahead 2, behind 1]" or "main" or "No commits yet on main"
+            let head = head.strip_prefix("No commits yet on ").unwrap_or(head);
+            let branch = head.split("...").next().unwrap_or(head);
+            st.branch = branch.trim().to_string();
+            for part in head.split([',', '[', ']']) {
+                let p = part.trim();
+                if let Some(n) = p.strip_prefix("ahead ") {
+                    st.ahead = n.trim().parse().unwrap_or(0);
+                } else if let Some(n) = p.strip_prefix("behind ") {
+                    st.behind = n.trim().parse().unwrap_or(0);
+                }
+            }
+            continue;
+        }
+        if line.len() < 4 {
+            continue;
+        }
+        let (code, mut path) = line.split_at(2);
+        path = path.trim();
+        // Renames look like "R  old -> new".
+        let path = path.split(" -> ").last().unwrap_or(path).trim().to_string();
+        if path.is_empty() {
+            continue;
+        }
+        st.clean = false;
+        let x = code.chars().next().unwrap_or(' ');
+        let y = code.chars().nth(1).unwrap_or(' ');
+        if code == "??" {
+            st.untracked.push(path);
+        } else {
+            if x != ' ' {
+                st.staged.push(GitFile { path: path.clone(), code: code.to_string() });
+            }
+            if y != ' ' {
+                st.unstaged.push(GitFile { path, code: code.to_string() });
+            }
+        }
+    }
+    st.staged.sort_by(|a, b| a.path.cmp(&b.path));
+    st.unstaged.sort_by(|a, b| a.path.cmp(&b.path));
+    st.untracked.sort();
+    Ok(st)
+}
+
+#[tauri::command]
+async fn git_log(project_root: String, cap: Option<usize>) -> Result<Vec<GitCommit>, String> {
+    if !git_in_repo(&project_root) {
+        return Err("not a git repository — initialize it first".into());
+    }
+    let n = cap.unwrap_or(20).clamp(1, 100).to_string();
+    let out = run_git(&project_root, &["log", &format!("-n{n}"), "--pretty=format:%H%x1f%an%x1f%ad%x1f%s", "--date=short"]).await?;
+    Ok(out
+        .lines()
+        .filter_map(|l| {
+            let mut p = l.split('\u{1f}');
+            Some(GitCommit {
+                hash: p.next()?.to_string(),
+                author: p.next().unwrap_or("").to_string(),
+                date: p.next().unwrap_or("").to_string(),
+                message: p.next().unwrap_or("").to_string(),
+            })
+        })
+        .collect())
+}
+
+#[tauri::command]
+async fn git_stage(project_root: String, paths: Vec<String>) -> Result<String, String> {
+    if paths.is_empty() {
+        run_git(&project_root, &["add", "-A"]).await
+    } else {
+        let mut args = vec!["add", "--"];
+        args.extend(paths.iter().map(|s| s.as_str()));
+        run_git(&project_root, &args).await
+    }
+}
+
+#[tauri::command]
+async fn git_unstage(project_root: String, paths: Vec<String>) -> Result<String, String> {
+    if paths.is_empty() {
+        run_git(&project_root, &["reset"]).await
+    } else {
+        let mut args = vec!["reset", "--"];
+        args.extend(paths.iter().map(|s| s.as_str()));
+        run_git(&project_root, &args).await
+    }
+}
+
+#[tauri::command]
+async fn git_commit(project_root: String, message: String, author: Option<String>, email: Option<String>) -> Result<String, String> {
+    let msg = message.trim();
+    if msg.is_empty() {
+        return Err("commit message is empty".into());
+    }
+    let who = author.map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).unwrap_or_else(|| "EasyRF".to_string());
+    let mail = email.map(|e| e.trim().to_string()).filter(|e| !e.is_empty()).unwrap_or_else(|| "easyrf@local".to_string());
+    run_git(
+        &project_root,
+        &["-c", &format!("user.name={who}"), "-c", &format!("user.email={mail}"), "commit", "-m", msg],
+    )
+    .await
+}
+
+#[tauri::command]
+async fn git_push(project_root: String) -> Result<String, String> {
+    run_git(&project_root, &["push"]).await
+}
+
+#[tauri::command]
+async fn git_pull(project_root: String) -> Result<String, String> {
+    run_git(&project_root, &["pull", "--ff-only"]).await
+}
+
+#[tauri::command]
+async fn git_branches(project_root: String) -> Result<Vec<GitBranch>, String> {
+    if !git_in_repo(&project_root) {
+        return Err("not a git repository — initialize it first".into());
+    }
+    let out = run_git(&project_root, &["branch", "--format=%(refname:short)%00%(HEAD)"]).await?;
+    let mut branches: Vec<GitBranch> = out
+        .lines()
+        .filter_map(|l| {
+            let (name, head) = l.split_once('\0')?;
+            let name = name.trim().to_string();
+            if name.is_empty() {
+                return None;
+            }
+            Some(GitBranch { name, current: head.trim() == "*" })
+        })
+        .collect();
+    branches.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(branches)
+}
+
+#[tauri::command]
+async fn git_checkout(project_root: String, branch: String, create: bool) -> Result<String, String> {
+    let br = branch.trim();
+    if br.is_empty() || br.contains("..") || br.contains('~') || br.contains('^') || br.contains(':') || br.contains(' ') {
+        return Err(format!("invalid branch name: {br}"));
+    }
+    if create {
+        run_git(&project_root, &["checkout", "-b", br]).await
+    } else {
+        run_git(&project_root, &["checkout", br]).await
+    }
+}
+
+#[tauri::command]
+async fn git_diff(project_root: String, path: Option<String>, staged: bool) -> Result<String, String> {
+    let mut args: Vec<&str> = vec!["diff", "--no-color"];
+    if staged {
+        args.push("--staged");
+    }
+    let owned;
+    if let Some(p) = path.as_ref().filter(|p| !p.trim().is_empty()) {
+        args.push("--");
+        owned = p.clone();
+        args.push(&owned);
+    }
+    let mut s = run_git(&project_root, &args).await?;
+    if s.len() > 20000 {
+        s = format!("{}…(truncated, {} chars total)", &s[..20000], s.len());
+    }
+    Ok(s)
+}
+
+/// Discard worktree + staged changes for the given paths (unstaged restore
+/// to HEAD). Untracked files are never touched — no data loss beyond the
+/// confirmed edit loss.
+#[tauri::command]
+async fn git_discard(project_root: String, paths: Vec<String>) -> Result<String, String> {
+    let clean: Vec<&str> = paths.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+    if clean.is_empty() {
+        return Err("no paths given".into());
+    }
+    let mut args = vec!["restore", "--source=HEAD", "--staged", "--worktree", "--"];
+    args.extend(clean);
+    run_git(&project_root, &args).await
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct GitStash {
+    index: usize,
+    message: String,
+}
+
+#[tauri::command]
+async fn git_stash_list(project_root: String) -> Result<Vec<GitStash>, String> {
+    if !git_in_repo(&project_root) {
+        return Err("not a git repository — initialize it first".into());
+    }
+    let out = run_git(&project_root, &["stash", "list", "--pretty=format:%gd%x1f%s"]).await?;
+    Ok(out
+        .lines()
+        .filter_map(|l| {
+            let (name, msg) = l.split_once('\u{1f}').unwrap_or((l, ""));
+            let index = name.strip_prefix("stash@{")?.strip_suffix('}')?.parse().ok()?;
+            Some(GitStash { index, message: msg.to_string() })
+        })
+        .collect())
+}
+
+#[tauri::command]
+async fn git_stash_push(project_root: String, message: Option<String>) -> Result<String, String> {
+    let msg = message.map(|m| m.trim().to_string()).filter(|m| !m.is_empty());
+    let mut args = vec!["stash", "push", "-u"];
+    let owned;
+    if let Some(m) = msg.as_ref() {
+        args.push("-m");
+        owned = m.clone();
+        args.push(&owned);
+    }
+    run_git(&project_root, &args).await
+}
+
+#[tauri::command]
+async fn git_stash_pop(project_root: String) -> Result<String, String> {
+    run_git(&project_root, &["stash", "pop"]).await
+}
+
+#[tauri::command]
+async fn git_stash_drop(project_root: String, index: Option<usize>) -> Result<String, String> {
+    match index {
+        Some(i) => run_git(&project_root, &["stash", "drop", &format!("stash@{{{i}}}")]).await,
+        None => run_git(&project_root, &["stash", "clear"]).await,
+    }
+}
+
+/// Amend the last commit. Empty message keeps the old one (--no-edit).
+#[tauri::command]
+async fn git_amend(project_root: String, message: Option<String>) -> Result<String, String> {
+    let msg = message.map(|m| m.trim().to_string()).filter(|m| !m.is_empty());
+    let mut args = vec!["-c", "user.name=EasyRF", "-c", "user.email=easyrf@local", "commit", "--amend"];
+    let owned;
+    if let Some(m) = msg.as_ref() {
+        args.push("-m");
+        owned = m.clone();
+        args.push(&owned);
+    } else {
+        args.push("--no-edit");
+    }
+    run_git(&project_root, &args).await
+}
+
+/// Undo the last commit but keep its changes staged.
+#[tauri::command]
+async fn git_uncommit(project_root: String) -> Result<String, String> {
+    run_git(&project_root, &["reset", "--soft", "HEAD~1"]).await
+}
+
+#[tauri::command]
+async fn git_fetch(project_root: String) -> Result<String, String> {
+    run_git(&project_root, &["fetch"]).await
+}
+
+#[tauri::command]
+async fn git_push_upstream(project_root: String) -> Result<String, String> {
+    run_git(&project_root, &["push", "-u", "origin", "HEAD"]).await
+}
+
 #[derive(Debug, Serialize)]
 struct UsageHit {
     file: String,
@@ -2985,6 +3295,10 @@ fn main() {
             find_usages, project_stats, report_tree, list_runs,
             test_block, get_test_block, upsert_test_in_file, list_tests,
             git_init, stop_run, rename_keyword, rename_variable, organize_imports, find_unused, ai_ask,
+            git_status, git_log, git_stage, git_unstage, git_commit, git_push, git_pull,
+            git_branches, git_checkout, git_diff, git_discard,
+            git_stash_list, git_stash_push, git_stash_pop, git_stash_drop,
+            git_amend, git_uncommit, git_fetch, git_push_upstream,
             failed_tests, remove_block, resolve_import_file,
             update_imports, add_variable, search_replace
         ])
@@ -3381,6 +3695,95 @@ mod tests {
         assert!(!std::fs::read_to_string(dir2.join("Tests").join("Smoke.robot")).unwrap().contains("Template Is Alive"));
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[tokio::test]
+    async fn git_panel_flow_covers_status_stage_commit_log_branches() {
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .map(|o| !o.status.success())
+            .unwrap_or(true)
+        {
+            return; // git not available on this machine
+        }
+        let dir = std::env::temp_dir().join(format!("easyrf-gitflow-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = dir.to_string_lossy().to_string();
+        // Fresh dir is not a repo.
+        assert!(git_status(root.clone()).await.is_err());
+        git_init(root.clone(), None, Some("Tester".into()), Some("tester@example.com".into()), Some("main".into())).await.unwrap();
+        std::fs::write(dir.join("note.txt"), "hello\n").unwrap();
+        let st = git_status(root.clone()).await.unwrap();
+        assert_eq!(st.untracked, vec!["note.txt".to_string()]);
+        assert!(st.clean == false);
+        git_stage(root.clone(), vec!["note.txt".into()]).await.unwrap();
+        let st = git_status(root.clone()).await.unwrap();
+        assert!(st.staged.iter().any(|f| f.path == "note.txt"));
+        git_commit(root.clone(), "add note".into(), None, None).await.unwrap();
+        let st = git_status(root.clone()).await.unwrap();
+        assert!(st.clean, "got: {st:?}");
+        let log = git_log(root.clone(), Some(5)).await.unwrap();
+        assert!(log.iter().any(|c| c.message == "add note"), "got: {log:?}");
+        // Branch round-trip + diff.
+        git_checkout(root.clone(), "feature".into(), true).await.unwrap();
+        let branches = git_branches(root.clone()).await.unwrap();
+        assert!(branches.iter().any(|b| b.name == "feature" && b.current));
+        std::fs::write(dir.join("note.txt"), "hello\nmore\n").unwrap();
+        let d = git_diff(root.clone(), Some("note.txt".into()), false).await.unwrap();
+        assert!(d.contains("+more"), "got:\n{d}");
+        assert!(git_checkout(root.clone(), "bad name!".into(), true).await.is_err());
+        // Empty message rejected without touching the repo.
+        assert!(git_commit(root.clone(), "   ".into(), None, None).await.is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn git_panel_extras_discard_stash_amend_uncommit() {
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .map(|o| !o.status.success())
+            .unwrap_or(true)
+        {
+            return; // git not available on this machine
+        }
+        let dir = std::env::temp_dir().join(format!("easyrf-gitextras-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = dir.to_string_lossy().to_string();
+        git_init(root.clone(), None, Some("Tester".into()), Some("tester@example.com".into()), Some("main".into())).await.unwrap();
+        std::fs::write(dir.join("f.txt"), "one\n").unwrap();
+        git_stage(root.clone(), vec!["f.txt".into()]).await.unwrap();
+        git_commit(root.clone(), "first".into(), None, None).await.unwrap();
+        // Discard restores HEAD content.
+        std::fs::write(dir.join("f.txt"), "changed\n").unwrap();
+        git_discard(root.clone(), vec!["f.txt".into()]).await.unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("f.txt")).unwrap(), "one\n");
+        assert!(git_discard(root.clone(), vec![]).await.is_err());
+        // Stash round-trip.
+        std::fs::write(dir.join("f.txt"), "changed\n").unwrap();
+        git_stash_push(root.clone(), Some("wip".into())).await.unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("f.txt")).unwrap(), "one\n");
+        let stashes = git_stash_list(root.clone()).await.unwrap();
+        assert_eq!(stashes.len(), 1);
+        assert!(stashes[0].message.contains("wip"), "got: {:?}", stashes[0].message);
+        git_stash_pop(root.clone()).await.unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("f.txt")).unwrap(), "changed\n");
+        assert!(git_stash_list(root.clone()).await.unwrap().is_empty());
+        // Amend renames the tip commit; uncommit keeps changes staged.
+        git_stage(root.clone(), vec!["f.txt".into()]).await.unwrap();
+        git_commit(root.clone(), "second".into(), None, None).await.unwrap();
+        git_amend(root.clone(), Some("second-amended".into())).await.unwrap();
+        let log = git_log(root.clone(), Some(3)).await.unwrap();
+        assert!(log.iter().any(|c| c.message == "second-amended"), "got: {log:?}");
+        git_uncommit(root.clone()).await.unwrap();
+        let st = git_status(root.clone()).await.unwrap();
+        assert!(st.staged.iter().any(|f| f.path == "f.txt"), "got: {st:?}");
+        let log = git_log(root.clone(), Some(3)).await.unwrap();
+        assert!(!log.iter().any(|c| c.message == "second-amended"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
