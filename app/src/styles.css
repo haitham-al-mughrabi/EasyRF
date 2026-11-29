@@ -1657,6 +1657,11 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 .git-panel { display: flex; flex-direction: column; gap: 10px; font-size: 12px; padding: 2px; }
 .git-card { background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 10px 12px; }
 .git-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* ---- generic panel system (shared by all dock panels) ---- */
+.panel { display: flex; flex-direction: column; gap: 10px; padding: 2px; font-size: 12px; }
+.panel-card { background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 10px 12px; }
+.panel-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .git-group { margin-bottom: 10px; padding: 2px 0; }
 .git-group:last-child { margin-bottom: 2px; }
 .git-group-title { margin-bottom: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }

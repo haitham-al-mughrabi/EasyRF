@@ -2260,13 +2260,14 @@ export default function App() {
 
   function renderProblems() {
     return (
-      <>
-        <div style={{ marginBottom: 6, display: "flex", gap: 6, flexWrap: "wrap" }}>
+      <div className="panel">
+        <div className="panel-card panel-toolbar">
           <button onClick={fixMissingImports} disabled={!file} title={t("tip.fixImports")}>{t("bottom.problems.fix")}</button>
           <button onClick={validateWholeProject} disabled={!root || validating} title={t("tip.validateProject")}>
             {validating ? t("bottom.problems.validating") : t("bottom.problems.validate")}
           </button>
         </div>
+        <div className="panel-card">
         {diagnostics.map((d, i) => (
           <div key={`cur${i}`} onClick={() => reveal(d.line)} title={t("tip.jumpToLine", { n: d.line })}
             style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
@@ -2305,7 +2306,8 @@ export default function App() {
           )
         )}
         {!diagnostics.length && !rfDiags.length && !projectDiags && <div className="muted">{t("bottom.problems.none")}</div>}
-      </>
+        </div>
+      </div>
     );
   }
 

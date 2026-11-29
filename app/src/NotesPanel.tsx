@@ -184,7 +184,7 @@ export default function NotesPanel({ root, onJump }: { root: string; onJump: (ab
   if (!root) return <div className="muted">{t("notes.openProject")}</div>;
 
   return (
-    <div className="notes-panel">
+    <div className="notes-panel panel">
       <div className="row" style={{ marginBottom: 6 }}>
         <button className={tab === "notes" ? "active" : ""} onClick={() => setTab("notes")}>{t("notes.tab")}{notes.length ? ` (${notes.length})` : ""}</button>
         <button className={tab === "todos" ? "active" : ""} onClick={() => setTab("todos")}>{t("notes.todosTab")}{todos.length ? ` (${todos.length})` : ""}</button>

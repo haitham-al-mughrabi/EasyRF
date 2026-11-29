@@ -106,16 +106,16 @@ export default function SnippetsPanel({ onInsert }: { onInsert: (text: string) =
   }
 
   return (
-    <div>
-      <div className="row wrap" style={{ marginBottom: 8 }}>
+    <div className="panel">
+      <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
           placeholder={t("snippets.filterPh")} style={{ width: 180 }} />
         <span className="muted" style={{ fontSize: 12 }}>{t("snippets.hint")}</span>
       </div>
       {!shown.length && <div className="muted">{t("snippets.empty")}</div>}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 8 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 10 }}>
         {shown.map((s) => (
-          <div key={s.id} className="card">
+          <div key={s.id} className="panel-card">
             <div className="row" style={{ alignItems: "center" }}>
               <b dir="auto">{t(s.titleKey as any)}</b>
               <span style={{ flex: 1 }} />

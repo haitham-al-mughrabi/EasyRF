@@ -82,8 +82,8 @@ export default function DocsPanel({ root, onJump }: {
   const tPct = cov.tests_total ? ((cov.tests_total - cov.tests_missing.length) / cov.tests_total) * 100 : 100;
 
   return (
-    <div>
-      <div style={{ display: "flex", gap: 24, flexWrap: "wrap", marginBottom: 8 }}>
+    <div className="panel">
+      <div className="panel-card" style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
         <div style={{ flex: 1, minWidth: 220 }}>
           <div className="row" style={{ alignItems: "center" }}>
             <strong dir="auto">{t("docs.keywords")}</strong>
@@ -103,7 +103,7 @@ export default function DocsPanel({ root, onJump }: {
           <div className="row" style={{ alignItems: "center", marginTop: 4 }}><Bar pct={tPct} /></div>
         </div>
       </div>
-      <div className="row wrap" style={{ marginBottom: 8 }}>
+      <div className="panel-card panel-toolbar">
         <button className={tab === "keywords" ? "active" : ""} onClick={() => setTab("keywords")}>
           {t("docs.keywords")} ({cov.keywords_missing.length})
         </button>

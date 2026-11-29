@@ -1014,7 +1014,7 @@ function evaluateRules(rules: Rule[], resp: ApiResult) {
   if (!root) return <div className="muted">{t("api.openProject")}</div>;
 
   return (
-    <div className="api-client" onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") send(); }}>
+    <div className="api-client panel" onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") send(); }}>
       {!!history.length && (
         <div className="row api-history" style={{ flexWrap: "wrap", marginBottom: 6 }}>
           {history.map((h) => (

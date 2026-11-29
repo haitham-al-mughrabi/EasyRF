@@ -47,8 +47,8 @@ export default function TagsPanel({ root, onJump, onRunTag }: {
   const total = tags.reduce((a, x) => a + x.count, 0);
 
   return (
-    <div>
-      <div className="row wrap" style={{ marginBottom: 8 }}>
+    <div className="panel">
+      <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
           placeholder={t("tags.filterPh")} style={{ width: 180 }} />
         <span className="muted" style={{ fontSize: 12 }}>
@@ -60,7 +60,7 @@ export default function TagsPanel({ root, onJump, onRunTag }: {
       </div>
       {!shown.length && <div className="muted">{t("tags.empty")}</div>}
       {shown.map((x) => (
-        <div key={x.tag} className="card" style={{ marginBottom: 6 }}>
+        <div key={x.tag} className="panel-card">
           <div className="row" style={{ alignItems: "center" }}>
             <button className="pill" onClick={() => setOpen(open === x.tag ? null : x.tag)}
               title={t("tags.expandHint")} dir="ltr"

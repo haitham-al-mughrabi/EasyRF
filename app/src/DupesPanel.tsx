@@ -38,8 +38,8 @@ export default function DupesPanel({ root, onJump }: {
   if (err) return <div style={{ color: "var(--red)" }}>{err}</div>;
 
   return (
-    <div>
-      <div className="row wrap" style={{ marginBottom: 8 }}>
+    <div className="panel">
+      <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
           placeholder={t("dupes.filterPh")} style={{ width: 180 }} />
         <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} title={t("dupes.kindHint")} style={{ fontSize: 12 }}>
@@ -56,7 +56,7 @@ export default function DupesPanel({ root, onJump }: {
       {!dupes.length && <div className="muted">{t("dupes.clean")}</div>}
       {dupes.length > 0 && !shown.length && <div className="muted">{t("dupes.empty")}</div>}
       {shown.map((g) => (
-        <div key={`${g.kind}${g.name}`} className="card" style={{ marginBottom: 6 }}>
+        <div key={`${g.kind}${g.name}`} className="panel-card">
           <div className="row" style={{ alignItems: "center" }}>
             <span title={g.kind === "keyword" ? t("dupes.isKeyword") : t("dupes.isTest")}>
               {g.kind === "keyword" ? "🔧" : "🧪"}

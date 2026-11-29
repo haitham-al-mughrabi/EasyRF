@@ -121,8 +121,8 @@ export default function ProfilesPanel({ root, onRun }: {
   if (!root) return <div className="muted">{t("profiles.openProject")}</div>;
 
   return (
-    <div>
-      <div className="row wrap" style={{ marginBottom: 8 }}>
+    <div className="panel">
+      <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
           placeholder={t("profiles.filterPh")} style={{ width: 160 }} />
         <button className="primary" onClick={() => setForm({
@@ -140,7 +140,7 @@ export default function ProfilesPanel({ root, onRun }: {
         </label>
       </div>
       {form && (
-        <div className="card" style={{ marginBottom: 8 }}>
+        <div className="panel-card">
           <div className="row wrap">
             <label style={{ flex: "1 1 200px", fontSize: 12 }}>{t("profiles.name")}
               <input value={form.name} autoFocus onChange={(e) => setForm({ ...form, name: e.target.value })}

@@ -80,8 +80,8 @@ export default function ImportsPanel({ root, onJump, onChanged }: {
   if (err) return <div style={{ color: "var(--red)" }}>{err}</div>;
 
   return (
-    <div>
-      <div className="row wrap" style={{ marginBottom: 8 }}>
+    <div className="panel">
+      <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
           placeholder={t("imports.filterPh")} style={{ width: 180 }} />
         <button className={brokenOnly ? "active" : ""} onClick={() => setBrokenOnly(!brokenOnly)}
@@ -99,7 +99,7 @@ export default function ImportsPanel({ root, onJump, onChanged }: {
       )}
       {!shown.length && <div className="muted">{t("imports.empty")}</div>}
       {shown.map((g) => (
-        <div key={g.file} className="card" style={{ marginBottom: 6 }}>
+        <div key={g.file} className="panel-card">
           <div className="row" style={{ alignItems: "center" }}>
             <span className="git-path" dir="ltr" style={{ cursor: "pointer", fontWeight: 600 }}
               onClick={() => onJump(abs(g.file), 1)} title={t("imports.jumpFile", { n: g.file })}>

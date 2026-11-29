@@ -97,8 +97,8 @@ export default function BookmarksPanel({ root, currentFile, onJump }: {
   if (!root) return <div className="muted">{t("bookmarks.openProject")}</div>;
 
   return (
-    <div>
-      <div className="row wrap" style={{ marginBottom: 8 }}>
+    <div className="panel">
+      <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
           placeholder={t("bookmarks.filterPh")} style={{ width: 150 }} />
         <input value={label} onChange={(e) => setLabel(e.target.value)}

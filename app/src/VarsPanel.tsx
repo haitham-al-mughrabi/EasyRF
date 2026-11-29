@@ -66,8 +66,8 @@ export default function VarsPanel({ root, onJump }: {
   const kinds: Kind[] = ["all", "scalar", "list", "dict", "env"];
 
   return (
-    <div>
-      <div className="row wrap" style={{ marginBottom: 8 }}>
+    <div className="panel">
+      <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
           placeholder={t("vars.filterPh")} style={{ width: 180 }} />
         <select value={kind} onChange={(e) => setKind(e.target.value as Kind)} title={t("vars.kindHint")} style={{ fontSize: 12 }}>

@@ -209,8 +209,8 @@ export default function KanbanPanel({ root, hidden, onHiddenChange }: {
   if (!root) return <div className="muted">{t("kanban.openProject")}</div>;
 
   return (
-    <div className="kanban">
-      <div className="row" style={{ marginBottom: 6 }}>
+    <div className="kanban panel">
+      <div className="panel-card panel-toolbar">
         <strong>{t("kanban.title")}</strong>
         <span className="muted">{t("kanban.count", { n: board.tasks.length })}</span>
         <span style={{ flex: 1 }} />

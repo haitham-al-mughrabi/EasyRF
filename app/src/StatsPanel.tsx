@@ -38,16 +38,16 @@ export default function StatsPanel({ root, onJump, onRemove }: {
   const abs = (rel: string) => `${root.replace(/\/$/, "")}/${rel}`;
 
   return (
-    <div>
+    <div className="panel">
       <div className="cards" style={{ maxWidth: 760 }}>
         <div className="card"><b>{fileTotal}</b>{t("stats.files")}</div>
         <div className="card"><b>{kwTotal}</b>{t("stats.keywords")}</div>
         <div className="card"><b>{stats.variables}</b>{t("stats.variables")}</div>
         <div className="card"><b style={{ color: stats.violation_total ? "var(--red)" : "var(--green)" }}>{stats.violation_total}</b>{t("stats.violations")}</div>
       </div>
-      <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <strong>{t("stats.byLayer")}</strong>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <div className="panel-card" style={{ flex: 1, minWidth: 240 }}>
+          <div className="muted git-group-title">{t("stats.byLayer")}</div>
           {LAYER_ORDER.filter((l) => stats.keywords_by_layer[l]).map((l) => (
             <div key={l} style={{ display: "flex", alignItems: "center", gap: 8, margin: "3px 0", fontSize: 12 }}>
               <span style={{ width: 110 }}>{l}</span>
@@ -59,8 +59,8 @@ export default function StatsPanel({ root, onJump, onRemove }: {
           ))}
           <div className="muted" style={{ marginTop: 6 }}>Files: {Object.entries(stats.files).map(([k, v]) => `.${k}×${v}`).join(" · ")}</div>
         </div>
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <strong>{t("stats.violationsTitle")} ({stats.violation_total})</strong>
+        <div className="panel-card" style={{ flex: 1, minWidth: 240 }}>
+          <div className="muted git-group-title">{t("stats.violationsTitle")} ({stats.violation_total})</div>
           {!stats.violations.length && <div className="muted">{t("stats.clean")}</div>}
           {stats.violations.slice(0, 50).map((v, i) => (
             <div key={`${v.file}${v.line}${i}`} className="kwrow" onClick={() => onJump(abs(v.file), v.line)} title={t("tip.statsOpenLine", { n: v.line })}>
@@ -72,8 +72,8 @@ export default function StatsPanel({ root, onJump, onRemove }: {
             <div className="muted">{t("stats.andMore", { n: stats.violation_total - stats.violations.length })}</div>
           )}
         </div>
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <strong>{t("stats.unused")} ({unused === null ? "…" : unused.length})</strong>
+        <div className="panel-card" style={{ flex: 1, minWidth: 240 }}>
+          <div className="muted git-group-title">{t("stats.unused")} ({unused === null ? "…" : unused.length})</div>
           <div className="muted">{t("stats.unusedHint")}</div>
           {(unused ?? []).slice(0, 60).map((u, i) => (
             <div key={`${u.source}${u.name}${i}`} className="kwrow" onClick={() => onJump(abs(u.source), u.line)} title={t("tip.statsJump")}>

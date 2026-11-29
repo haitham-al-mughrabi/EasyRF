@@ -100,7 +100,7 @@ export default function HealthPanel({ root, onFocus }: {
   const worst = rows.filter((r) => !r.healthy).length;
 
   return (
-    <div>
+    <div className="panel">
       <div className="cards" style={{ maxWidth: 760 }}>
         <div className="card">
           <b style={{ color: total ? "var(--yellow)" : "var(--green)" }}>{total}</b>
@@ -112,6 +112,8 @@ export default function HealthPanel({ root, onFocus }: {
         </div>
       </div>
       {loading && !rows.length && <div className="muted">{t("health.checking")}</div>}
+      {!!rows.length && (
+      <div className="panel-card">
       {rows.map((r) => (
         <div key={r.id} className="git-row">
           <span style={{ fontSize: 15 }}>{r.icon}</span>
@@ -133,6 +135,8 @@ export default function HealthPanel({ root, onFocus }: {
           </button>
         </div>
       ))}
+      </div>
+      )}
       {!loading && !rows.length && <div className="muted">{t("health.noData")}</div>}
       <div className="muted" style={{ fontSize: 11, marginTop: 6 }} dir="auto">{t("health.hint")}</div>
     </div>
