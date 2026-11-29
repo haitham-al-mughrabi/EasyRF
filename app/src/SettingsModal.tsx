@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Settings } from "./settings";
 import { DEFAULT_SETTINGS } from "./settings";
 import { useT } from "./i18n";
-import { APP_THEMES, ACCENT_PRESETS, editorThemeOptions, monacoThemeId, normalizeAppThemeId, normalizeAccent } from "./themes";
+import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors } from "./themes";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -24,12 +24,15 @@ export default function SettingsModal({ settings, onChange, onClose }: {
     { id: "ai", label: t("settings.tab.ai") },
     { id: "git", label: t("settings.tab.git") },
     { id: "kanban", label: t("settings.tab.kanban") },
+    { id: "panels", label: t("settings.tab.panels") },
     { id: "statusbar", label: t("settings.tab.statusbar") },
     { id: "appearance", label: t("settings.tab.appearance") },
     { id: "language", label: t("settings.tab.language") },
   ] as const;
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("editor");
   const [themeQuery, setThemeQuery] = useState("");
+  const [darkOpen, setDarkOpen] = useState(true);
+  const [lightOpen, setLightOpen] = useState(true);
   const set = <K extends keyof Settings, F extends keyof Settings[K]>(section: K, field: F, value: Settings[K][F]) =>
     onChange({ ...settings, [section]: { ...settings[section], [field]: value } });
 
@@ -158,48 +161,103 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                   const cur = normalizeAppThemeId((settings as any).appearance?.theme);
                   const curEditor = (settings as any).appearance?.editorTheme ?? "auto";
                   const curAccent = normalizeAccent((settings as any).appearance?.accent);
+                  const customDark = sanitizeCustomColors((settings as any).appearance?.customDark ?? {});
+                  const customLight = sanitizeCustomColors((settings as any).appearance?.customLight ?? {});
                   const pick = (id: string) =>
                     onChange({ ...settings, appearance: { ...settings.appearance, theme: id } });
                   const pickEditor = (id: string) =>
                     onChange({ ...settings, appearance: { ...settings.appearance, editorTheme: id } });
                   const pickAccent = (id: string) =>
                     onChange({ ...settings, appearance: { ...settings.appearance, accent: id } });
+                  const setCustom = (themeId: string, key: string, value: string) => {
+                    const field = themeId === "custom-light" ? "customLight" : "customDark";
+                    const prev = sanitizeCustomColors((settings as any).appearance?.[field] ?? {});
+                    const next = { ...prev, [key]: value.toLowerCase() };
+                    onChange({ ...settings, appearance: { ...settings.appearance, [field]: next } });
+                  };
+                  const resetCustom = (themeId: string) => {
+                    const field = themeId === "custom-light" ? "customLight" : "customDark";
+                    onChange({ ...settings, appearance: { ...settings.appearance, [field]: {} } });
+                  };
                   const q = themeQuery.trim().toLowerCase();
                   const matches = (th: (typeof APP_THEMES)[number]) =>
                     !q || th.name.toLowerCase().includes(q) || th.blurb.toLowerCase().includes(q) || th.id.includes(q);
+                  // Custom themes preview with live user colors when active.
+                  const previewVarsFor = (th: (typeof APP_THEMES)[number]): Record<string, string> => {
+                    if (th.id === "custom-dark") return buildCustomVars("custom-dark", customDark);
+                    if (th.id === "custom-light") return buildCustomVars("custom-light", customLight);
+                    return th.vars;
+                  };
                   const card = (th: (typeof APP_THEMES)[number]) => {
                     const active = cur === th.id;
+                    const pv = previewVarsFor(th);
+                    const editorBg = isCustomThemeId(th.id)
+                      ? (th.id === "custom-light" ? buildCustomVars("custom-light", customLight)["--bg"] : buildCustomVars("custom-dark", customDark)["--bg"])
+                      : th.monacoColors["editor.background"];
                     return (
                       <button
                         key={th.id}
                         onClick={() => pick(th.id)}
                         title={`${th.name} — ${th.blurb}`}
                         className={active ? "theme-card active" : "theme-card"}
-                        style={{ textAlign: "start" }}
+                        style={th.custom ? { borderStyle: "dashed" } : { textAlign: "start" }}
                       >
-                        <span className="theme-preview" style={{ background: th.vars["--bg"] }}>
-                          <span className="theme-preview-top" style={{ background: th.vars["--panel"] }}>
-                            <span style={{ background: th.vars["--accent"] }} />
-                            <span style={{ background: th.vars["--green"] }} />
-                            <span style={{ background: th.vars["--red"] }} />
-                            <span style={{ background: th.vars["--yellow"] }} />
+                        <span className="theme-preview" style={{ background: pv["--bg"] }}>
+                          <span className="theme-preview-top" style={{ background: pv["--panel"] }}>
+                            <span style={{ background: pv["--accent"] }} />
+                            <span style={{ background: pv["--green"] }} />
+                            <span style={{ background: pv["--red"] }} />
+                            <span style={{ background: pv["--yellow"] }} />
                           </span>
                           <span className="theme-preview-body">
-                            <span style={{ color: th.vars["--text"] }}>Aa</span>
-                            <span className="theme-preview-code" style={{ background: th.monacoColors["editor.background"], borderColor: th.vars["--border"] }}>
-                              <span style={{ color: th.monacoRules.find((r) => r.token === "keyword")?.foreground ? `#${th.monacoRules.find((r) => r.token === "keyword")!.foreground}` : th.vars["--accent"] }}>●</span>
-                              <span style={{ color: th.monacoRules.find((r) => r.token === "string")?.foreground ? `#${th.monacoRules.find((r) => r.token === "string")!.foreground}` : th.vars["--green"] }}>●</span>
-                              <span style={{ color: th.monacoRules.find((r) => r.token === "variable")?.foreground ? `#${th.monacoRules.find((r) => r.token === "variable")!.foreground}` : th.vars["--purple"] }}>●</span>
+                            <span style={{ color: pv["--text"] }}>Aa</span>
+                            <span className="theme-preview-code" style={{ background: editorBg, borderColor: pv["--border"] }}>
+                              <span style={{ color: pv["--accent"] }}>●</span>
+                              <span style={{ color: pv["--green"] }}>●</span>
+                              <span style={{ color: pv["--purple"] }}>●</span>
                             </span>
                           </span>
                         </span>
-                        <span className="theme-card-name">{th.name}{active ? " ✓" : ""}</span>
+                        <span className="theme-card-name">{th.name}{active ? " ✓" : ""}{th.custom ? (lang === "ar" ? " · مخصص" : " · custom") : ""}</span>
                         <span className="muted" style={{ fontSize: 11 }}>{th.blurb}</span>
                       </button>
                     );
                   };
                   const darkList = APP_THEMES.filter((x) => x.mode === "dark" && matches(x));
                   const lightList = APP_THEMES.filter((x) => x.mode === "light" && matches(x));
+                  const isCustom = isCustomThemeId(cur);
+                  const customVals = cur === "custom-light" ? customLight : customDark;
+                  const customDef = customDefaultsFor(cur);
+                  const searching = q.length > 0;
+                  const showDark = searching || darkOpen;
+                  const showLight = searching || lightOpen;
+                  const darkActive = APP_THEMES.find((x) => x.id === cur && x.mode === "dark")?.name;
+                  const lightActive = APP_THEMES.find((x) => x.id === cur && x.mode === "light")?.name;
+                  const groupHead = (
+                    mode: "dark" | "light",
+                    open: boolean,
+                    onToggle: () => void,
+                    count: number,
+                    total: number,
+                    activeName: string | undefined,
+                  ) => (
+                    <button
+                      type="button"
+                      className="theme-group-head"
+                      onClick={onToggle}
+                      aria-expanded={open}
+                      title={open ? (lang === "ar" ? "طي" : "Collapse") : (lang === "ar" ? "فتح" : "Expand")}
+                    >
+                      <span className={`theme-chev${open ? " open" : ""}`}>▸</span>
+                      <span>{mode === "dark" ? t("settings.theme.dark" as any) : t("settings.theme.light" as any)}</span>
+                      <span className="muted">· {count}/{total}</span>
+                      {activeName && !searching && (
+                        <span className="pill ok" style={{ marginInlineStart: 6 }}>{activeName} ✓</span>
+                      )}
+                      <span style={{ flex: 1 }} />
+                      <span className="muted" style={{ fontSize: 11 }}>{open ? (lang === "ar" ? "طي" : "Hide") : (lang === "ar" ? "عرض" : "Show")}</span>
+                    </button>
+                  );
                   return (
                     <>
                       <div className="row" style={{ marginBottom: 8 }}>
@@ -211,23 +269,71 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                         />
                         {themeQuery && <button onClick={() => setThemeQuery("")}>{lang === "ar" ? "مسح" : "Clear"}</button>}
                       </div>
-                      <div style={{ fontSize: 12, fontWeight: 700, margin: "2px 0 6px" }}>{t("settings.theme.dark" as any)} · {darkList.length}/{APP_THEMES.filter((x) => x.mode === "dark").length}</div>
-                      {darkList.length ? (
-                        <div className="theme-grid">
-                          {darkList.map(card)}
-                        </div>
-                      ) : (
-                        <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج داكنة." : "No dark matches."}</div>
-                      )}
-                      <div style={{ fontSize: 12, fontWeight: 700, margin: "10px 0 6px" }}>{t("settings.theme.light" as any)} · {lightList.length}/{APP_THEMES.filter((x) => x.mode === "light").length}</div>
-                      {lightList.length ? (
-                        <div className="theme-grid">
-                          {lightList.map(card)}
-                        </div>
-                      ) : (
-                        <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج فاتحة." : "No light matches."}</div>
-                      )}
+                      <div className="theme-group">
+                        {groupHead("dark", showDark, () => setDarkOpen((v) => !v), darkList.length, APP_THEMES.filter((x) => x.mode === "dark").length, darkActive)}
+                        {showDark && (
+                          darkList.length ? (
+                            <div className="theme-grid">
+                              {darkList.map(card)}
+                            </div>
+                          ) : (
+                            <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج داكنة." : "No dark matches."}</div>
+                          )
+                        )}
+                      </div>
+                      <div className="theme-group">
+                        {groupHead("light", showLight, () => setLightOpen((v) => !v), lightList.length, APP_THEMES.filter((x) => x.mode === "light").length, lightActive)}
+                        {showLight && (
+                          lightList.length ? (
+                            <div className="theme-grid">
+                              {lightList.map(card)}
+                            </div>
+                          ) : (
+                            <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج فاتحة." : "No light matches."}</div>
+                          )
+                        )}
+                      </div>
                       <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 8 }}>{t("settings.theme.hint")}</div>
+                      {isCustom && (
+                        <div className="custom-colors">
+                          <div className="row" style={{ margin: "10px 0 6px", alignItems: "center" }}>
+                            <span style={{ fontSize: 12, fontWeight: 700, flex: 1 }}>
+                              {lang === "ar"
+                                ? cur === "custom-light" ? "خصص الفاتح — يبقى فاتحًا" : "خصص الداكن — يبقى داكنًا"
+                                : cur === "custom-light" ? "Customize Light — stays light" : "Customize Dark — stays dark"}
+                            </span>
+                            <button onClick={() => resetCustom(cur)}>{lang === "ar" ? "إعادة" : "Reset"}</button>
+                          </div>
+                          <div className="custom-grid">
+                            {CUSTOM_COLOR_FIELDS.map((f) => {
+                              const val = (customVals[f.key] ?? customDef[f.key] ?? "#000000").toLowerCase();
+                              return (
+                                <label key={f.key} className="custom-row" title={lang === "ar" ? f.labelAr : f.label}>
+                                  <input
+                                    type="color"
+                                    value={/^#[0-9a-f]{6}$/.test(val) ? val : "#000000"}
+                                    onChange={(e) => setCustom(cur, f.key, e.target.value)}
+                                  />
+                                  <span className="custom-label">{lang === "ar" ? f.labelAr : f.label}</span>
+                                  <code className="mono-break custom-hex">{val}</code>
+                                </label>
+                              );
+                            })}
+                          </div>
+                          <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>
+                            {lang === "ar"
+                              ? "المحرر يتبع نفس الألوان تلقائيًا (الخلفية/النص/التمييز). الأساس الفاتح/الداكن لا يتغير."
+                              : "The code editor follows the same colors automatically (bg/text/accent). The light/dark base never flips."}
+                          </div>
+                        </div>
+                      )}
+                      {!isCustom && (
+                        <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 8 }}>
+                          {lang === "ar"
+                            ? "تلميح: اختر Custom Dark أو Custom Light للتحكم الكامل بالألوان مع بقاء الطابع داكنًا أو فاتحًا."
+                            : "Tip: pick Custom Dark or Custom Light for full color control while keeping the dark/light base."}
+                        </div>
+                      )}
                       <Field label={lang === "ar" ? "لون التمييز" : "Accent color"}>
                         <span className="accent-grid">
                           {ACCENT_PRESETS.map((a) => {
@@ -318,6 +424,102 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                   </Field>
                 ))}
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.kanbanHint")}</div>
+              </>
+            )}
+            {tab === "panels" && (
+              <>
+                {(() => {
+                  const hidden: string[] = Array.isArray((settings as any).panels?.hidden) ? (settings as any).panels.hidden : [];
+                  const isHidden = (id: string) => hidden.includes(id);
+                  const toggle = (id: string, show: boolean) => {
+                    const next = show ? hidden.filter((p) => p !== id) : [...new Set([...hidden, id])];
+                    onChange({ ...settings, panels: { hidden: next as any } });
+                  };
+                  const titleFor = (id: string): string => {
+                    switch (id) {
+                      case "explorer": return t("dock.explorer");
+                      case "keywords": return t("side.keywordsVars");
+                      case "ai": return t("side.ai");
+                      case "run": return t("tabs.run");
+                      case "results": return t("tabs.results");
+                      case "search": return t("tabs.search");
+                      case "kanban": return t("tabs.kanban");
+                      case "notes": return t("tabs.notes");
+                      case "api": return t("tabs.api");
+                      case "terminal": return t("tabs.terminal");
+                      case "git": return t("tabs.git");
+                      case "stats": return t("tabs.stats");
+                      case "problems": return t("tabs.problems");
+                      case "tags": return t("tabs.tags");
+                      case "bookmarks": return t("tabs.bookmarks");
+                      case "snippets": return t("tabs.snippets");
+                      case "profiles": return t("tabs.profiles");
+                      case "imports": return t("tabs.imports");
+                      case "vars": return t("tabs.vars");
+                      case "docs": return t("tabs.docs");
+                      case "dupes": return t("tabs.dupes");
+                      case "health": return t("tabs.health");
+                      default: return id;
+                    }
+                  };
+                  const zones = (settings as any).layout?.zones as Record<string, string[]> | undefined;
+                  const groups: { key: string; label: string; ids: string[] }[] = [
+                    { key: "left", label: t("dock.left"), ids: zones?.left ?? ["explorer"] },
+                    { key: "right", label: t("dock.right"), ids: zones?.right ?? ["keywords", "ai"] },
+                    { key: "bottom", label: t("dock.bottom"), ids: zones?.bottom ?? ["run", "results", "search", "api", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health"] },
+                  ];
+                  const visibleCount = groups.reduce((a, g) => a + g.ids.filter((id) => !isHidden(id)).length, 0);
+                  const totalCount = groups.reduce((a, g) => a + g.ids.length, 0);
+                  return (
+                    <>
+                      <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
+                        {t("settings.panelsHint")} · {visibleCount}/{totalCount} {t("settings.panelsVisible")}
+                      </div>
+                      <div className="row" style={{ marginBottom: 8 }}>
+                        <button onClick={() => onChange({ ...settings, panels: { hidden: [] as any } })}>{t("settings.panelsShowAll")}</button>
+                        <button
+                          onClick={() => {
+                            const bottomIds = groups.find((g) => g.key === "bottom")?.ids ?? [];
+                            onChange({ ...settings, panels: { hidden: bottomIds as any } });
+                          }}
+                          title={t("settings.panelsHideBottomHint")}
+                        >
+                          {t("settings.panelsHideBottom")}
+                        </button>
+                      </div>
+                      {groups.map((g) => {
+                        const vis = g.ids.filter((id) => !isHidden(id)).length;
+                        return (
+                          <div key={g.key} className="theme-group">
+                            <div className="theme-group-head" style={{ cursor: "default" }}>
+                              <span>{g.label}</span>
+                              <span className="muted">· {vis}/{g.ids.length}</span>
+                              <span style={{ flex: 1 }} />
+                              <button
+                                onClick={() => {
+                                  const allHidden = g.ids.every((id) => isHidden(id));
+                                  const next = allHidden ? hidden.filter((p) => !g.ids.includes(p)) : [...new Set([...hidden, ...g.ids])];
+                                  onChange({ ...settings, panels: { hidden: next as any } });
+                                }}
+                              >
+                                {g.ids.every((id) => isHidden(id)) ? t("settings.panelsShowAll") : t("settings.panelsHideAll")}
+                              </button>
+                            </div>
+                            <div className="panels-grid">
+                              {g.ids.map((id) => (
+                                <label key={id} className="checkline">
+                                  <input type="checkbox" checked={!isHidden(id)} onChange={(e) => toggle(id, e.target.checked)} />
+                                  <span>{titleFor(id)}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 8 }}>{t("settings.panelsNote")}</div>
+                    </>
+                  );
+                })()}
               </>
             )}
             {tab === "git" && (

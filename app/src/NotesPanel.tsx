@@ -237,10 +237,10 @@ export default function NotesPanel({ root, onJump }: { root: string; onJump: (ab
             {shownNotes.map((n) => (
               <button key={n.id} className={`note-card${sel === n.id ? " active" : ""}`} onClick={() => { setSel(n.id); openEditor(n); }} title={n.body.slice(0, 200)}>
                 <b>{n.pinned ? "📌 " : ""}{n.title || t("notes.untitled")}</b>
-                <span className="muted">{n.body ? n.body.slice(0, 80) : t("notes.emptyBody")}</span>
-                <span className="row" style={{ justifyContent: "space-between" }}>
+                <span className="note-preview">{n.body ? n.body.slice(0, 80) : t("notes.emptyBody")}</span>
+                <span className="note-foot">
                   <span className="muted note-date">{formatDateTime(new Date(n.updated), prefs)}</span>
-                  <span>
+                  <span className="note-actions">
                     <span role="button" tabIndex={0} title={n.pinned ? t("notes.unpin") : t("notes.pin")} style={{ cursor: "pointer", fontSize: 12, opacity: n.pinned ? 1 : 0.45, marginInlineEnd: 6 }}
                       onClick={(e) => { e.stopPropagation(); update(n.id, { pinned: !n.pinned }); }}
                       onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); update(n.id, { pinned: !n.pinned }); } }}>📌</span>

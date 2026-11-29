@@ -61,7 +61,7 @@ import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarke
 import NewFileDialog, { ConfirmDialog, type NewFileKind } from "./FileDialogs";
 import { I18nProvider, dirFor, makeT } from "./i18n";
 import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
-import { normalizeAppThemeId, themeModeOf, resolveMonacoThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, APP_THEMES, normalizeAccent, accentOverrideVars } from "./themes";
+import { normalizeAppThemeId, themeModeOf, resolveMonacoThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, APP_THEMES, normalizeAccent, accentOverrideVars, isCustomThemeId, buildCustomVars, buildCustomMonaco, sanitizeCustomColors } from "./themes";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
 import { loadSession, saveSession, clearSession, type SessionState } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
@@ -74,6 +74,10 @@ export default function App() {
   const themeMode = themeModeOf(appThemeId);
   const editorMonacoId = resolveMonacoThemeId(appThemeId, (settings as any).appearance?.editorTheme);
   const accentId = normalizeAccent((settings as any).appearance?.accent);
+  const customColors = (appThemeId === "custom-light"
+    ? (settings as any).appearance?.customLight
+    : (settings as any).appearance?.customDark) as Record<string, string> | undefined;
+  const customKey = appThemeId.startsWith("custom-") ? JSON.stringify(sanitizeCustomColors(customColors ?? {})) : "";
   // Legacy name kept for minimal downstream churn: "theme" is now the app theme id.
   const theme = appThemeId;
   const t = makeT(lang);
@@ -82,16 +86,41 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = appThemeId;
     document.documentElement.dataset.mode = themeMode;
-    // Custom accent override ("auto" = theme default).
+    // Controllable custom themes: apply user colors as inline vars (base light/dark kept).
     try {
       const root = document.documentElement;
-      if (accentId !== "auto") {
-        const vars = accentOverrideVars(accentId);
+      if (isCustomThemeId(appThemeId)) {
+        const vars = buildCustomVars(appThemeId, sanitizeCustomColors(customColors ?? {}));
         for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+        // Editor follows the same custom colors.
+        try {
+          const mon = monacoRef.current;
+          if (mon?.editor?.defineTheme) {
+            const m = buildCustomMonaco(appThemeId, sanitizeCustomColors(customColors ?? {}));
+            mon.editor.defineTheme(editorMonacoId, { base: m.base, inherit: true, rules: m.rules, colors: m.colors });
+          }
+        } catch { /* ignore */ }
       } else {
-        root.style.removeProperty("--accent");
-        root.style.removeProperty("--accent-deep");
-        root.style.removeProperty("--accent-soft");
+        // Leaving a custom theme: drop its inline overrides so the next theme is clean.
+        try {
+          const probe = buildCustomVars(appThemeId === "custom-light" ? "custom-dark" : "custom-light", {});
+          for (const k of Object.keys(probe)) root.style.removeProperty(k);
+        } catch { /* ignore */ }
+        root.style.removeProperty("--body-bg");
+      }
+    } catch { /* ignore */ }
+    // Custom accent override ("auto" = theme default). Skipped for custom themes (accent is controlled above).
+    try {
+      const root = document.documentElement;
+      if (!isCustomThemeId(appThemeId)) {
+        if (accentId !== "auto") {
+          const vars = accentOverrideVars(accentId);
+          for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+        } else {
+          root.style.removeProperty("--accent");
+          root.style.removeProperty("--accent-deep");
+          root.style.removeProperty("--accent-soft");
+        }
       }
     } catch { /* ignore */ }
     if (monacoRef.current) {
@@ -99,7 +128,7 @@ export default function App() {
     }
     document.documentElement.dir = dir;
     document.documentElement.lang = lang;
-  }, [appThemeId, themeMode, editorMonacoId, accentId, dir, lang]);
+  }, [appThemeId, themeMode, editorMonacoId, accentId, customKey, dir, lang]);
 
   function updateSettings(s: Settings) {
     setSettingsState(s);
@@ -197,6 +226,14 @@ export default function App() {
   const [dragOverZone, setDragOverZone] = useState<DockZone | null>(null);
   const [draggingId, setDraggingId] = useState<PanelId | null>(null);
   const layout: DockLayout = useMemo(() => sanitizeDockLayout(settings.layout), [settings.layout]);
+  const hiddenPanels = useMemo(
+    () => new Set<string>(Array.isArray((settings as any).panels?.hidden) ? (settings as any).panels.hidden : []),
+    [settings],
+  );
+  const visibleTabs = useCallback(
+    (zone: DockZone): PanelId[] => layout.zones[zone].filter((p) => !hiddenPanels.has(p)),
+    [layout, hiddenPanels],
+  );
 
   function setLayout(next: DockLayout) {
     updateSettings({ ...settings, layout: sanitizeDockLayout(next) });
@@ -207,13 +244,26 @@ export default function App() {
   }
 
   function focusPanel(id: PanelId) {
+    // A hidden panel is revealed first so palette / health links keep working.
+    const curHidden: string[] = Array.isArray((settings as any).panels?.hidden) ? (settings as any).panels.hidden : [];
+    const panels = curHidden.includes(id)
+      ? { hidden: curHidden.filter((p) => p !== id) as PanelId[] }
+      : (settings as any).panels;
     const zone = panelZone(id);
     if (layout.hidden[zone]) {
-      setLayout({ ...layout, hidden: { ...layout.hidden, [zone]: false }, active: { ...layout.active, [zone]: id } });
+      updateSettings({
+        ...settings,
+        panels,
+        layout: sanitizeDockLayout({ ...layout, hidden: { ...layout.hidden, [zone]: false }, active: { ...layout.active, [zone]: id } }),
+      });
       return;
     }
-    if (layout.active[zone] === id) return;
-    setLayout({ ...layout, active: { ...layout.active, [zone]: id } });
+    if (layout.active[zone] === id && !curHidden.includes(id)) return;
+    updateSettings({
+      ...settings,
+      panels,
+      layout: sanitizeDockLayout({ ...layout, active: { ...layout.active, [zone]: id } }),
+    });
   }
 
   function movePanel(id: PanelId, to: DockZone, index?: number) {
@@ -312,7 +362,7 @@ export default function App() {
   }
 
   function activeOf(zone: DockZone): PanelId | undefined {
-    const tabs = layout.zones[zone];
+    const tabs = visibleTabs(zone);
     if (!tabs.length) return undefined;
     return tabs.includes(layout.active[zone]) ? layout.active[zone] : tabs[0];
   }
@@ -2361,8 +2411,9 @@ export default function App() {
   }
 
   function renderDockTabs(zone: DockZone) {
-    const tabs = layout.zones[zone];
+    const tabs = visibleTabs(zone);
     const active = activeOf(zone) ?? tabs[0];
+    if (!tabs.length) return null;
     return (
       <div
         className={`docktabs docktabbar${dragOverZone === zone ? " drop-hint" : ""}`}
@@ -3577,7 +3628,6 @@ export default function App() {
             <button onClick={() => setShowEnv(true)} disabled={!root} title={t("tip.envPanel")}>{t("topbar.env")}</button>
           </>
         )}
-        <button onClick={toggleTheme} title={themeMode === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark")}>{themeMode === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark")}</button>
         <span className="seg" role="group" aria-label="Language">
           <button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")} title="English (LTR)">EN</button>
           <button className={lang === "ar" ? "on" : ""} onClick={() => setLang("ar")} title={lang === "ar" ? t("topbar.lang.title.ar") : t("topbar.lang.title")}>عربي</button>
@@ -3636,7 +3686,7 @@ export default function App() {
         </div>
       ) : (
       <div className="workbench">
-        {layout.zones.left.length > 0 && (layout.hidden.left ? (
+        {visibleTabs("left").length > 0 && (layout.hidden.left ? (
           <div className="dock-rail-v" title={dockShowTitle("left")}>
             <button className="dock-rail-btn" onClick={() => toggleDock("left")} title={dockShowTitle("left")}>
               <span className="flip-rtl">{dockExpandChev("left")}</span>
@@ -3651,7 +3701,7 @@ export default function App() {
             onDrop={(e) => onDockDrop(e, "left")}
           >
             {renderDockTabs("left")}
-            <div className="dockbody">{renderPanel(activeOf("left")!)}</div>
+            <div className="dockbody">{activeOf("left") ? renderPanel(activeOf("left")!) : null}</div>
             <div className="dock-resizer-v end" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "left")} />
           </div>
         ))}
@@ -3755,7 +3805,7 @@ export default function App() {
               ><span>⫿ {t("split.down")}</span></div>
             </>
           )}
-          {layout.zones.bottom.length > 0 && (layout.hidden.bottom ? (
+          {visibleTabs("bottom").length > 0 && (layout.hidden.bottom ? (
           <div className="dock-rail-h" title={dockShowTitle("bottom")}>
             <button className="dock-rail-btn" onClick={() => toggleDock("bottom")} title={dockShowTitle("bottom")}>
               <span>{dockExpandChev("bottom")}</span>
@@ -3772,13 +3822,13 @@ export default function App() {
             <div className="dock-resizer-h" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "bottom")} />
             {renderDockTabs("bottom")}
             <div className="bottombody">
-              {renderPanel(activeOf("bottom")!)}
+              {activeOf("bottom") ? renderPanel(activeOf("bottom")!) : null}
             </div>
           </div>
           ))}
         </div>
 
-        {layout.zones.right.length > 0 && (layout.hidden.right ? (
+        {visibleTabs("right").length > 0 && (layout.hidden.right ? (
         <div className="dock-rail-v" title={dockShowTitle("right")}>
           <button className="dock-rail-btn" onClick={() => toggleDock("right")} title={dockShowTitle("right")}>
             <span className="flip-rtl">{dockExpandChev("right")}</span>
@@ -3794,7 +3844,7 @@ export default function App() {
         >
           {renderDockTabs("right")}
           <div className="sidebody">
-            {renderPanel(activeOf("right")!)}
+            {activeOf("right") ? renderPanel(activeOf("right")!) : null}
           </div>
           <div className="dock-resizer-v start" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "right")} />
         </div>

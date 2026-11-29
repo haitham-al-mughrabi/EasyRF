@@ -7,6 +7,8 @@ export type AppThemeId = string;
 export type EditorThemeId = string;
 /** Accent override: "auto" (theme default) or "#rrggbb". */
 export type AccentId = string;
+/** User-controlled solid colors for Custom Dark / Custom Light (key = CSS var, value = #rrggbb). */
+export type CustomColors = Record<string, string>;
 export type Lang = "en" | "ar";
 // Display-only digit shaping. Never touches code, files or commands.
 export type Numerals = "latn" | "arab";
@@ -101,7 +103,8 @@ export type Settings = {
   ai: { provider: AiProvider; model: string; endpoint: string };
   git: { showTreeBadges: boolean };
   kanban: { hidden: string[] };
-  appearance: { theme: AppThemeId; editorTheme: EditorThemeId; accent: AccentId };
+  panels: { hidden: PanelId[] };
+  appearance: { theme: AppThemeId; editorTheme: EditorThemeId; accent: AccentId; customDark: CustomColors; customLight: CustomColors };
   locale: { lang: Lang; numerals: Numerals; calendar: CalendarKind };
   statusbar: StatusBarSettings;
   layout: DockLayout;
@@ -114,7 +117,8 @@ export const DEFAULT_SETTINGS: Settings = {
   ai: { provider: "ollama", model: "llama3.1", endpoint: "http://localhost:11434" },
   git: { showTreeBadges: true },
   kanban: { hidden: [] as string[] },
-  appearance: { theme: "midnight", editorTheme: "auto", accent: "auto" },
+  panels: { hidden: [] as PanelId[] },
+  appearance: { theme: "midnight", editorTheme: "auto", accent: "auto", customDark: {}, customLight: {} },
   locale: { lang: "en", numerals: "latn", calendar: "gregory" },
   statusbar: {
     showDate: true,
@@ -150,6 +154,18 @@ export function loadSettings(): Settings {
       typeof rawAccent === "string" && /^#([0-9a-fA-F]{6})$/.test(rawAccent.trim())
         ? rawAccent.trim().toLowerCase()
         : "auto";
+    const sanitizeColors = (v: unknown): Record<string, string> => {
+      const out: Record<string, string> = {};
+      if (!v || typeof v !== "object") return out;
+      for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+        if (typeof k === "string" && k.startsWith("--") && typeof val === "string" && /^#([0-9a-fA-F]{6})$/.test(val.trim())) {
+          out[k] = val.trim().toLowerCase();
+        }
+      }
+      return out;
+    };
+    const customDark = sanitizeColors((p as any).appearance?.customDark);
+    const customLight = sanitizeColors((p as any).appearance?.customLight);
     const lang = p.locale?.lang === "ar" || p.lang === "ar" ? "ar" : "en";
     const numerals = (p.locale as any)?.numerals === "arab" ? "arab" : "latn";
     const calendar = (p.locale as any)?.calendar === "hijri" ? "hijri" : "gregory";
@@ -176,7 +192,12 @@ export function loadSettings(): Settings {
       ai: { ...DEFAULT_SETTINGS.ai, ...(p.ai ?? {}) },
       git: { ...DEFAULT_SETTINGS.git, ...((p as any).git ?? {}) },
       kanban: { hidden: Array.isArray((p as any).kanban?.hidden) ? (p as any).kanban.hidden.filter((x: unknown) => typeof x === "string") : [] },
-      appearance: { theme, editorTheme, accent },
+      panels: {
+        hidden: Array.isArray((p as any).panels?.hidden)
+          ? (p as any).panels.hidden.filter((x: unknown) => typeof x === "string" && (ALL_PANELS as string[]).includes(x as string))
+          : [],
+      },
+      appearance: { theme, editorTheme, accent, customDark, customLight },
       locale: { lang, numerals, calendar },
       statusbar: { ...DEFAULT_SETTINGS.statusbar, ...((p as any).statusbar ?? {}) },
       layout: sanitizeDockLayout((p as any).layout),
