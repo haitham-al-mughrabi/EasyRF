@@ -5,14 +5,32 @@ import { useT } from "./i18n";
 
 type TemplateId = "minimal" | "browser" | "selenium";
 
-const TEMPLATE_TREE = [
-  "POM/Locators/Shared/ (+ DynamicLocators)",
-  "POM/Keywords/UI/{Generic,Pages/Shared,Modules}",
-  "POM/Keywords/API/{Calls/Shared,Actions}",
-  "POM/Keywords/DB/ · Libraries/* · Utilities/*",
-  "Resources/{Variables/*,Configurations,DataSources,Setup,Downloads,Uploads}",
-  "Tests/Smoke.robot · Results/ · robot.toml · robot.args · easyrf.toml",
+// Structured template outline (rendered as a real tree, always LTR so paths
+// never get jumbled inside RTL layouts).
+const TEMPLATE_TREE: { path: string; meta?: string; files?: boolean }[] = [
+  { path: "POM/Locators/Shared/", meta: "+ DynamicLocators" },
+  { path: "POM/Keywords/UI/", meta: "Generic · Pages · Modules" },
+  { path: "POM/Keywords/API/", meta: "Calls · Actions" },
+  { path: "POM/Keywords/DB/" },
+  { path: "Libraries/ · Utilities/" },
+  { path: "Resources/", meta: "Variables · Configurations · DataSources · Setup · Downloads · Uploads" },
+  { path: "Tests/", meta: "Smoke.robot" },
+  { path: "robot.toml · robot.args · easyrf.toml", files: true },
 ];
+
+function TemplateTree() {
+  return (
+    <div className="tpl-tree" dir="ltr">
+      {TEMPLATE_TREE.map((n) => (
+        <div key={n.path} className="tpl-row">
+          <span className="tpl-ico" aria-hidden="true">{n.files ? "📄" : "📁"}</span>
+          <span className="tpl-path">{n.path}</span>
+          {n.meta && <span className="tpl-meta">{n.meta}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const TEMPLATES: { id: TemplateId; title: string; icon: string; blurb: string; tags: string[] }[] = [
   {
@@ -113,12 +131,13 @@ Template: ${template}${author.trim() ? `\n\nAuthor: ${author.trim()}` : ""}
 }
 
 export function AiProviderSelect({ value, onChange }: { value: AiProvider; onChange: (p: AiProvider) => void }) {
+  const { t } = useT();
   return (
     <select value={value} onChange={(e) => setValue(e.target.value as AiProvider)}>
       <option value="ollama">Ollama (local)</option>
       <option value="openai">OpenAI</option>
       <option value="anthropic">Anthropic</option>
-      <option value="custom">Custom OpenAI-compatible</option>
+      <option value="custom">{t("settings.customProvider")}</option>
     </select>
   );
   function setValue(_v: AiProvider) {
@@ -417,32 +436,35 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
                   </div>
                   {isFull && (
                     <>
-                      <div style={{ fontSize: 12, margin: "8px 0 4px" }}><b>{t("wizard.excludeTitle")}</b> <span className="muted">— {t("wizard.excludeNote")}</span></div>
+                      <div className="opt-head"><b>{t("wizard.excludeTitle")}</b> <span className="muted">{t("wizard.excludeNote")}</span></div>
+                      <div className="opt-cards">
                       {[
                         { id: "ui", label: t("wizard.sampleUI"), desc: t("wizard.sampleUIDesc") },
                         { id: "api", label: t("wizard.sampleAPI"), desc: t("wizard.sampleAPIDesc") },
                         { id: "tests", label: t("wizard.sampleTests"), desc: t("wizard.sampleTestsDesc") },
                       ].map((g) => {
-                        const on = EXCLUDE_GROUPS.filter((x) => x.id === g.id).every((x) => x.prefixes.every((p) => excludedGroups.includes(p)));
+                        const excluded = EXCLUDE_GROUPS.filter((x) => x.id === g.id).every((x) => x.prefixes.every((p) => excludedGroups.includes(p)));
                         return (
-                          <label key={g.id} className="checkline">
-                            <input type="checkbox" checked={!on} onChange={(e) => {
+                          <label key={g.id} className={`opt-card${excluded ? " off" : ""}`}>
+                            <input type="checkbox" checked={!excluded} onChange={(e) => {
                               const prefixes = EXCLUDE_GROUPS.filter((x) => x.id === g.id).flatMap((x) => x.prefixes);
                               setExcludedGroups((prev) => e.target.checked
                                 ? prev.filter((p) => !prefixes.includes(p))
                                 : [...new Set([...prev, ...prefixes])]);
                             }} />
-                            <span><b>{g.label}</b> <span className="muted">— {g.desc}</span></span>
+                            <span className="opt-title">{g.label}</span>
+                            <span className="opt-desc">{g.desc}</span>
                           </label>
                         );
                       })}
+                      </div>
                       <div className="muted" style={{ marginTop: 4 }}>{t("wizard.excludeSkipped")}</div>
                     </>
                   )}
                   {!isFull && <div className="muted">{t("wizard.minimalOnly")}</div>}
-                  <details style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>
+                  <details className="tpl-details">
                     <summary>{t("wizard.templateContents")}</summary>
-                    {TEMPLATE_TREE.map((x) => <div key={x} style={{ fontFamily: "var(--mono)", overflowWrap: "anywhere" }}>{x}</div>)}
+                    <TemplateTree />
                   </details>
                 </div>
               )}
@@ -454,15 +476,15 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
                     <select value={pythonSel} onChange={(e) => setPythonSel(e.target.value)} style={{ flex: 1, minWidth: 0 }} title={t("tip.wizardInterp")}>
                       <option value="">{t("wizard.auto")}</option>
                       {pyGroups.pyenv.length > 0 && (
-                        <optgroup label="pyenv (managed)">
+                        <optgroup label={t("wizard.grpPyenv")}>
                           {pyGroups.pyenv.map((p) => <option key={p.path} value={p.path}>🐍 {p.version} — {p.path}</option>)}
                         </optgroup>
                       )}
-                      <optgroup label="System">
+                      <optgroup label={t("wizard.grpSystem")}>
                         {pyGroups.system.length ? pyGroups.system.map((p) => <option key={p.path} value={p.path}>{p.version} — {p.path}</option>) : <option value="" disabled>{t("wizard.noPython")}</option>}
                       </optgroup>
                       {pyGroups.venv.length > 0 && (
-                        <optgroup label="Detected venvs">
+                        <optgroup label={t("wizard.grpVenvs")}>
                           {pyGroups.venv.map((p) => <option key={p.path} value={p.path}>{p.version} — {p.path}</option>)}
                         </optgroup>
                       )}
@@ -500,8 +522,13 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
                     </select>
                   </div>
                   {(preset === "custom" || installDeps) && (
-                    <input value={pkgs} onChange={(e) => { setPkgs(e.target.value); setPreset("custom"); }} title={t("tip.wizardPipPkgs")}
-                      style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)", fontSize: 12, overflowWrap: "anywhere" }} />
+                    <>
+                      <div className="muted pkgs-hint">{t("wizard.pkgsHint", { n: pkgs.split(/\s+/).filter(Boolean).length })}</div>
+                      <textarea value={pkgs.split(/\s+/).filter(Boolean).join("\n")} dir="ltr"
+                        rows={Math.min(10, Math.max(4, pkgs.split(/\s+/).filter(Boolean).length + 1))}
+                        onChange={(e) => { setPkgs(e.target.value.split(/\s+/).filter(Boolean).join(" ")); setPreset("custom"); }}
+                        title={t("tip.wizardPipPkgs")} className="pkgs-area" />
+                    </>
                   )}
                   {mainLib === "browser" && (
                     <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center", marginTop: 6 }}>
@@ -568,9 +595,9 @@ export default function ProjectWizard({ onClose, onCreated }: { onClose: () => v
               <div><span className="k">{t("wizard.sumExtras")}</span><br /><span className="v">{extrasLabel}</span></div>
               <div><span className="k">{t("wizard.sumDest")}</span><br /><span className="v">{dest || "—"}</span></div>
             </div>
-            <details style={{ fontSize: 12, color: "var(--muted)" }}>
+            <details className="tpl-details">
               <summary>{t("wizard.templateContents")}</summary>
-              {TEMPLATE_TREE.map((x) => <div key={x} style={{ fontFamily: "var(--mono)", overflowWrap: "anywhere" }}>{x}</div>)}
+              <TemplateTree />
             </details>
           </div>
         </div>

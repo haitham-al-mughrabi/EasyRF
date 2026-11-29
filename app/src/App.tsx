@@ -695,17 +695,19 @@ export default function App() {
       <div className="topbar" data-tauri-drag-region>
         <img className="brand-icon" src="/app-icon.png" alt="EasyRF" />
         <div className="brand">Easy<span>RF</span></div>
-        <span className="pill" title={t("tip.projectRoot")}>{root || t("topbar.noProject")}</span>
-        <span className={`pill ${pyInfo.includes("MISSING") ? "bad" : "ok"}`} title="python">{pyInfo}</span>
-        <span style={{ flex: 1 }} />
+        <span style={{ flex: "1 0 auto" }} />
         <button onClick={browseOpen} title={t("tip.openFolder")}>{t("topbar.open")}</button>
         <button onClick={() => setShowWizard(true)} title={t("tip.newProject")}>{t("topbar.new")}</button>
-        <span className="topbar-sep" />
-        <button onClick={save} disabled={!file || !dirty} title={t("tip.saveFile")}>{dirty ? t("topbar.save.dot") : t("topbar.save")}</button>
-        <button onClick={() => openBuilder()} disabled={!file} title={t("tip.kwBuilder")}>{t("topbar.newKeyword")}</button>
-        <button onClick={() => openTestBuilder()} disabled={!root} title={t("tip.testBuilder")}>{t("topbar.newTest")}</button>
-        <span className="topbar-sep" />
-        <button onClick={() => setShowEnv(true)} disabled={!root} title={t("tip.envPanel")}>{t("topbar.env")}</button>
+        {root && (
+          <>
+            <span className="topbar-sep" />
+            <button onClick={save} disabled={!file || !dirty} title={t("tip.saveFile")}>{dirty ? t("topbar.save.dot") : t("topbar.save")}</button>
+            <button onClick={() => openBuilder()} disabled={!file} title={t("tip.kwBuilder")}>{t("topbar.newKeyword")}</button>
+            <button onClick={() => openTestBuilder()} disabled={!root} title={t("tip.testBuilder")}>{t("topbar.newTest")}</button>
+            <span className="topbar-sep" />
+            <button onClick={() => setShowEnv(true)} disabled={!root} title={t("tip.envPanel")}>{t("topbar.env")}</button>
+          </>
+        )}
         <button onClick={toggleTheme} title={theme === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark")}>{theme === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark")}</button>
         <span className="seg" role="group" aria-label="Language">
           <button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")} title="English (LTR)">EN</button>

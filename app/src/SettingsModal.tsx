@@ -93,7 +93,7 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                     <option value="ollama">Ollama (local)</option>
                     <option value="openai">OpenAI</option>
                     <option value="anthropic">Anthropic</option>
-                    <option value="custom">Custom OpenAI-compatible</option>
+                    <option value="custom">{t("settings.customProvider")}</option>
                   </select>
                 </Field>
                 <Field label={t("settings.model")}>

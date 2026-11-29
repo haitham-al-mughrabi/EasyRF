@@ -17,7 +17,7 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
   onRemove: (path: string) => void;
   onClear: () => void;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   return (
     <div className="welcome">
       <div className="welcome-bg" aria-hidden="true" />
@@ -28,6 +28,11 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
           <div className="tagline">
             {t("welcome.tagline")}
           </div>
+          <div className="layer-strip">
+            <span className="lbl">{t("welcome.layersTitle")}</span>
+            <code className="term" dir="ltr">Generic → Pages → Modules</code>
+            <code className="term" dir="ltr">Calls → Actions</code>
+          </div>
           <div className="welcome-cta">
             <button className="primary big-btn" onClick={onNew}>{t("welcome.new")}</button>
             <button className="big-btn" onClick={onBrowse}>{t("welcome.open")}</button>
@@ -37,11 +42,11 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
             <span className="pill">{t("welcome.chip2")}</span>
             <span className="pill">{t("welcome.chip3")}</span>
           </div>
-          <div className="feat-list">
-            <div><b>⌘K</b> {t("welcome.f1")}</div>
-            <div><b>🧩 {t("welcome.tagBuilder")}</b> {t("welcome.f2")}</div>
-            <div><b>🧪 {t("welcome.tagEnv")}</b> {t("welcome.f3")}</div>
-            <div><b>▶ {t("welcome.tagRun")}</b> {t("welcome.f4")} <b>📊 {t("welcome.tagRes")}</b> {t("welcome.f4c")}</div>
+          <div className="feat-grid">
+            <div className="feat-card"><span className="feat-ic">⌘K</span><div><b>{t("welcome.c1t")}</b><span>{t("welcome.c1d")}</span></div></div>
+            <div className="feat-card"><span className="feat-ic">🧩</span><div><b>{t("welcome.c2t")}</b><span>{t("welcome.c2d")}</span></div></div>
+            <div className="feat-card"><span className="feat-ic">🧪</span><div><b>{t("welcome.c3t")}</b><span>{t("welcome.c3d")}</span></div></div>
+            <div className="feat-card"><span className="feat-ic">▶</span><div><b>{t("welcome.c4t")}</b><span>{t("welcome.c4d")}</span></div></div>
           </div>
           <div className="shortcuts">
             <span><kbd>⌘K</kbd> {t("welcome.shortcuts.commands")}</span>
@@ -79,7 +84,7 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
                 <div key={s.dir}>
                   <div className="tnode">📁 {s.dir}</div>
                   {s.kids.map((k) => (
-                    <div key={k} className="tnode" style={{ paddingInlineStart: 26 }}>└ {k}</div>
+                    <div key={k} className="tnode" style={{ paddingInlineStart: 26 }}>{lang === "ar" ? "┘" : "└"} {k}</div>
                   ))}
                 </div>
               ))}
