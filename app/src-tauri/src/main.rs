@@ -656,7 +656,24 @@ struct VarEntry {
     value: String,
 }
 
-fn collect_index_files(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usize) {    if out.len() >= cap {
+fn collect_index_files(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usize) {
+    let mut seen = std::collections::HashSet::new();
+    collect_index_files_inner(dir, root, out, cap, &mut seen);
+}
+
+fn collect_index_files_inner(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usize, seen: &mut std::collections::HashSet<PathBuf>) {
+    // Cycle guard: symlinked dirs (a loop back to an ancestor, a venv-style
+    // self-link, ...) would otherwise recurse forever and pin the app at
+    // 100% CPU the moment such a folder is opened. Canonical paths make
+    // repeats — including cycles through symlinks — detectable.
+    let canon = match dir.canonicalize() {
+        Ok(c) => c,
+        Err(_) => return,
+    };
+    if !seen.insert(canon) {
+        return;
+    }
+    if out.len() >= cap {
         return;
     }
     let rd = match std::fs::read_dir(dir) {
@@ -686,7 +703,7 @@ fn collect_index_files(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usi
             {
                 continue;
             }
-            collect_index_files(&p, root, out, cap);
+            collect_index_files_inner(&p, root, out, cap, seen);
         } else {
             let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
             if ext == "resource" || ext == "robot" || ext == "py" {
@@ -3691,6 +3708,24 @@ mod tests {
         assert_eq!(parsed.keywords[0].args, vec!["url"]);
         assert_eq!(parsed.keywords[0].doc, "Does it.");
         assert!(parsed.imports.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn collect_index_files_terminates_on_symlink_cycles() {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir().join(format!("easyrf-symlink-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("a").join("b")).unwrap();
+        std::fs::write(dir.join("a").join("real.robot"), "*** Test Cases ***\nT\n    No Operation\n").unwrap();
+        // Loop back to an ancestor — this used to recurse forever at 100% CPU.
+        symlink(dir.join("a"), dir.join("a").join("b").join("loop")).unwrap();
+        // And a self-link, for good measure.
+        symlink(&dir, dir.join("self")).unwrap();
+        let mut files = Vec::new();
+        collect_index_files(&dir, &dir, &mut files, 2000);
+        assert_eq!(files.len(), 1, "got: {files:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
