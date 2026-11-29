@@ -50,7 +50,7 @@ export default function BrowserPanel({ kws, vars, hasIndex, onAddKeyword, onAddV
 
   return (
     <>
-      <div className="row">
+      <div className="row wrap">
         <button className={tab === "kw" ? "active" : ""} onClick={() => setTab("kw")}>{t("browser.kw")} ({kws.length})</button>
         <button className={tab === "vars" ? "active" : ""} onClick={() => setTab("vars")}>{t("browser.vars")} ({vars.length})</button>
         <button onClick={onReload} title={t("common.refresh")}>↻</button>

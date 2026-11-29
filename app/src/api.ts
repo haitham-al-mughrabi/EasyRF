@@ -3,7 +3,7 @@ import type { AiProvider } from "./settings";
 
 export type TreeNode = { path: string; name: string; is_dir: boolean; children?: TreeNode[] };
 export type ImportKind = "Resource" | "Library" | "Variables";
-export type Diag = { message: string; line: number };
+export type Diag = { message: string; line: number; fix?: string };
 export type KwDef = { name: string; source: string; docType?: string; line: number; args: string[]; doc?: string };
 export type VarDef = { name: string; source: string; line: number; value: string };
 
@@ -24,9 +24,19 @@ export type ProjectConfig = {
   robot_toml_path?: string;
 };
 
+export type OpenedFile = {
+  content: string;
+  diagnostics: Diag[];
+  keywords: { name: string; docType?: string; line: number; args: string[]; doc: string }[];
+  imports: { kind: ImportKind; path: string; line: number }[];
+  tests: { name: string; line: number }[];
+};
+
 export const api = {
   listTree: (root: string) => invoke<TreeNode>("list_tree", { root }),
   readFile: (path: string) => invoke<string>("read_file", { path }),
+  pathsExist: (paths: string[]) => invoke<boolean[]>("paths_exist", { paths }),
+  openFileFull: (path: string) => invoke<OpenedFile>("open_file_full", { path }),
   writeFile: (path: string, content: string) => invoke<void>("write_file", { path, content }),
   parseFile: (path: string) => invoke<{ keywords: { name: string; docType?: string; line: number; args: string[]; doc?: string }[]; imports: { kind: ImportKind; path: string; line: number }[] }>("parse_file", { path }),
   validateLayer: (file: string) => invoke<Diag[]>("validate_layer", { file }),
@@ -46,17 +56,28 @@ export const api = {
   gitPush: (projectRoot: string) => invoke<string>("git_push", { projectRoot }),
   gitPull: (projectRoot: string) => invoke<string>("git_pull", { projectRoot }),
   gitBranches: (projectRoot: string) => invoke<{ name: string; current: boolean }[]>("git_branches", { projectRoot }),
+  gitDeleteBranch: (projectRoot: string, name: string) => invoke<string>("git_delete_branch", { projectRoot, name }),
   gitCheckout: (projectRoot: string, branch: string, create: boolean) => invoke<string>("git_checkout", { projectRoot, branch, create }),
   gitDiff: (projectRoot: string, path?: string, staged?: boolean) => invoke<string>("git_diff", { projectRoot, path: path ?? null, staged: staged ?? false }),
   gitDiscard: (projectRoot: string, paths: string[]) => invoke<string>("git_discard", { projectRoot, paths }),
   gitStashList: (projectRoot: string) => invoke<{ index: number; message: string }[]>("git_stash_list", { projectRoot }),
   gitStashPush: (projectRoot: string, message?: string) => invoke<string>("git_stash_push", { projectRoot, message: message ?? null }),
+  gitStashApply: (projectRoot: string, index?: number) => invoke<string>("git_stash_apply", { projectRoot, index: index ?? null }),
+  gitPushTags: (projectRoot: string) => invoke<string>("git_push_tags", { projectRoot }),
   gitStashPop: (projectRoot: string) => invoke<string>("git_stash_pop", { projectRoot }),
   gitStashDrop: (projectRoot: string, index?: number) => invoke<string>("git_stash_drop", { projectRoot, index: index ?? null }),
   gitAmend: (projectRoot: string, message?: string) => invoke<string>("git_amend", { projectRoot, message: message ?? null }),
   gitUncommit: (projectRoot: string) => invoke<string>("git_uncommit", { projectRoot }),
+  gitRevert: (projectRoot: string, hash: string) => invoke<string>("git_revert", { projectRoot, hash }),
+  gitTags: (projectRoot: string) => invoke<{ name: string; date: string }[]>("git_tags", { projectRoot }),
+  gitCreateTag: (projectRoot: string, name: string, message?: string) => invoke<string>("git_create_tag", { projectRoot, name, message: message ?? null }),
   gitFetch: (projectRoot: string) => invoke<string>("git_fetch", { projectRoot }),
   gitPushUpstream: (projectRoot: string) => invoke<string>("git_push_upstream", { projectRoot }),
+  gitShow: (projectRoot: string, hash: string) => invoke<string>("git_show", { projectRoot, hash }),
+  gitFileLog: (projectRoot: string, relPath: string, cap?: number) => invoke<{ hash: string; author: string; date: string; message: string }[]>("git_file_log", { projectRoot, relPath, cap: cap ?? null }),
+  apiSend: (method: string, url: string, headers: [string, string][], query: [string, string][], body: string | undefined, timeoutSecs: number) =>
+    invoke<{ status: number; status_text: string; elapsed_ms: number; size: number; timings: { dns_ms: number; tcp_ms: number; tls_ms: number; ttfb_ms: number; total_ms: number }; headers: { name: string; value: string }[]; body: string }>("api_send", { method, url, headers, query, body: body ?? null, timeoutSecs }),
+  scanTodos: (projectRoot: string, cap?: number) => invoke<{ file: string; line: number; kind: string; text: string }[]>("scan_todos", { projectRoot, cap: cap ?? null }),
   detectPython: () => invoke<{ python: string; robot: boolean }>("detect_python"),
   runTests: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string, outputDir: string, tests: string[], tagsInclude: string[], tagsExclude: string[], dryRun: boolean, parallel: number) =>
     invoke<string>("run_tests", { projectRoot, suites, extraVars, logLevel, python, outputDir, tests, tagsInclude, tagsExclude, dryRun, parallel }),
@@ -93,8 +114,20 @@ export const api = {
     invoke<{ kept: string[]; removed: string[] }>("organize_imports", { projectRoot, path }),
   projectStats: (projectRoot: string) =>
     invoke<{ files: Record<string, number>; keywords_by_layer: Record<string, number>; variables: number; violation_total: number; violations: { file: string; message: string; line: number }[] }>("project_stats", { projectRoot }),
+  projectTags: (projectRoot: string) =>
+    invoke<{ tag: string; count: number; files: { file: string; tests: string[] }[] }[]>("project_tags", { projectRoot }),
+  projectImports: (projectRoot: string) =>
+    invoke<{ file: string; imports: { kind: string; path: string; line: number; broken: boolean }[] }[]>("project_imports", { projectRoot }),
+  projectDocs: (projectRoot: string) =>
+    invoke<{ keywords_total: number; keywords_missing: { kind: string; name: string; file: string; line: number }[]; tests_total: number; tests_missing: { kind: string; name: string; file: string; line: number }[] }>("project_docs", { projectRoot }),
+  projectDuplicates: (projectRoot: string) =>
+    invoke<{ kind: string; name: string; defs: { file: string; line: number }[] }[]>("project_duplicates", { projectRoot }),
+  tidyRobot: (content: string) =>
+    invoke<{ formatted: string; changed: number }>("tidy_robot", { content }),
   createDir: (path: string) => invoke<void>("create_dir", { path }),
-  createFile: (path: string, template?: string) => invoke<void>("create_file", { path, template }),
+  createFile: (path: string, template?: string | null, content?: string | null) =>
+    invoke<void>("create_file", { path, template: template ?? null, content: content ?? null }),
+  createStubFile: (path: string) => invoke<string>("create_stub_file", { path }),
   renamePath: (old: string, next: string) => invoke<void>("rename_path", { old, new: next }),
   movePath: (src: string, destDir: string) => invoke<string>("move_path", { src, destDir }),
   deletePath: (path: string) => invoke<void>("delete_path", { path }),

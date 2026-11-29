@@ -1,5 +1,6 @@
 import type { RecentProject } from "./settings";
 import { useT } from "./i18n";
+import { formatDateTime } from "./format";
 import { TEMPLATE_ORDER, TEMPLATE_ICONS, TEMPLATE_TITLE_KEYS, TEMPLATE_DESC_KEYS, type TemplateId } from "./ProjectWizard";
 
 export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, onClear }: {
@@ -10,7 +11,8 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
   onRemove: (path: string) => void;
   onClear: () => void;
 }) {
-  const { t } = useT();
+  const { t, lang, numerals, calendar } = useT();
+  const prefs = { lang, numerals, calendar };
   return (
     <div className="welcome">
       <div className="welcome-bg" aria-hidden="true" />
@@ -61,7 +63,7 @@ export default function Welcome({ recents, onOpen, onBrowse, onNew, onRemove, on
                 <div key={r.path} className="recent-row" onClick={() => onOpen(r.path)} title={r.path}>
                   <div style={{ minWidth: 0 }}>
                     <div className="recent-name">📁 {r.name}</div>
-                    <div className="src">{r.path} · {new Date(r.openedAt).toLocaleString()}</div>
+                    <div className="src">{r.path} · {formatDateTime(new Date(r.openedAt), prefs)}</div>
                   </div>
                   <button onClick={(e) => { e.stopPropagation(); onRemove(r.path); }} title={t("welcome.recent.remove")}>✕</button>
                 </div>

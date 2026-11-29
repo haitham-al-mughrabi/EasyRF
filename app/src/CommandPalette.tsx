@@ -17,6 +17,13 @@ function fuzzy(hay: string, needle: string): boolean {
   return true;
 }
 
+function matchesCmd(title: string, hint: string | undefined, q: string): boolean {
+  if (!q) return true;
+  return fuzzy(`${title} ${hint ?? ""}`, q);
+}
+
+type Row = { kind: "cmd" | "file" | "kw"; label: string; sub: string; act: () => void };
+
 export default function CommandPalette({ commands, files, keywords, onOpenFile, onGoto, onClose }: {
   commands: PaletteCommand[];
   files: PaletteFile[];
@@ -29,26 +36,61 @@ export default function CommandPalette({ commands, files, keywords, onOpenFile, 
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
-  const cmdHits = useMemo(() => (q ? commands.filter((c) => fuzzy(c.title, q)) : commands).slice(0, 8), [q, commands]);
-  const fileHits = useMemo(() => (q ? files.filter((f) => fuzzy(f.path, q)) : []).slice(0, 8), [q, files]);
-  const kwHits = useMemo(() => (q ? keywords.filter((k) => fuzzy(k.name, q)) : []).slice(0, 8), [q, keywords]);
+  const query = q.trim();
+  const cmdHits = useMemo(
+    () => (query ? commands.filter((c) => matchesCmd(c.title, c.hint, query)) : commands).slice(0, 30),
+    [query, commands],
+  );
+  const fileHits = useMemo(
+    () => (query ? files.filter((f) => fuzzy(`${f.name} ${f.path}`, query)) : []).slice(0, 10),
+    [query, files],
+  );
+  const kwHits = useMemo(
+    () => (query ? keywords.filter((k) => fuzzy(`${k.name} ${k.source}`, query)) : []).slice(0, 10),
+    [query, keywords],
+  );
 
-  const rows: { kind: string; label: string; sub: string; act: () => void }[] = [
-    ...cmdHits.map((c) => ({ kind: "cmd", label: c.title, sub: c.hint ?? "", act: c.run })),
-    ...fileHits.map((f) => ({ kind: "file", label: f.name, sub: f.path, act: () => onOpenFile(f.path) })),
-    ...kwHits.map((k) => ({ kind: "kw", label: k.name, sub: k.source, act: () => onGoto(k.source, k.line) })),
-  ];
+  const rows: Row[] = useMemo(() => [
+    ...cmdHits.map((c) => ({ kind: "cmd" as const, label: c.title, sub: c.hint ?? "", act: c.run })),
+    ...fileHits.map((f) => ({ kind: "file" as const, label: f.name, sub: f.path, act: () => onOpenFile(f.path) })),
+    ...kwHits.map((k) => ({ kind: "kw" as const, label: k.name, sub: k.source, act: () => onGoto(k.source, k.line) })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [cmdHits, fileHits, kwHits]);
 
   useEffect(() => setSel(0), [q]);
 
+  // Keep the selected row visible while navigating a long list.
+  useEffect(() => {
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-idx="${sel}"]`);
+    el?.scrollIntoView({ block: "nearest" });
+  }, [sel]);
+
+  function sectionOf(i: number): string | null {
+    const cmdN = cmdHits.length;
+    const fileN = fileHits.length;
+    if (i === 0 && cmdN > 0) return t("palette.groupActions");
+    if (i === cmdN && fileN > 0) return t("palette.groupFiles");
+    if (i === cmdN + fileN && kwHits.length > 0) return t("palette.groupKeywords");
+    return null;
+  }
+
+  function move(d: number) {
+    setSel((s) => Math.max(0, Math.min(s + d, rows.length - 1)));
+  }
+
   function onKey(e: React.KeyboardEvent) {
-    if (e.key === "ArrowDown") { e.preventDefault(); setSel((s) => Math.min(s + 1, rows.length - 1)); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
+    if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
+    else if (e.key === "PageDown") { e.preventDefault(); move(5); }
+    else if (e.key === "PageUp") { e.preventDefault(); move(-5); }
+    else if (e.key === "Home") { e.preventDefault(); setSel(0); }
+    else if (e.key === "End") { e.preventDefault(); setSel(rows.length - 1); }
     else if (e.key === "Enter") { e.preventDefault(); rows[sel]?.act(); onClose(); }
     else if (e.key === "Escape") onClose();
   }
@@ -61,15 +103,26 @@ export default function CommandPalette({ commands, files, keywords, onOpenFile, 
           <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)}
             placeholder={t("palette.placeholder")} />
         </div>
-        <div className="palette-list">
+        <div className="palette-list" ref={listRef}>
           {!rows.length && <div className="muted" style={{ padding: 8 }}>{t("palette.empty")}</div>}
-          {rows.map((r, i) => (
-            <div key={`${r.kind}${r.label}${i}`} className={`palette-row${i === sel ? " sel" : ""}`}
-              onMouseEnter={() => setSel(i)} onClick={() => { r.act(); onClose(); }}>
-              <span>{r.kind === "cmd" ? "⚡" : r.kind === "file" ? "📄" : "🔧"} {r.label}</span>
-              <span className="src">{r.sub}</span>
-            </div>
-          ))}
+          {rows.map((r, i) => {
+            const section = sectionOf(i);
+            return (
+              <div key={`${r.kind}${r.label}${i}`}>
+                {section && (
+                  <div className="muted" style={{ padding: "8px 12px 2px", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                    {section}
+                  </div>
+                )}
+                <div data-idx={i}
+                  className={`palette-row${i === sel ? " sel" : ""}`}
+                  onMouseEnter={() => setSel(i)} onClick={() => { r.act(); onClose(); }}>
+                  <span>{r.kind === "cmd" ? "⚡" : r.kind === "file" ? "📄" : "🔧"} {r.label}</span>
+                  <span className="src">{r.sub}</span>
+                </div>
+              </div>
+            );
+          })}
         </div>
         <div className="muted" style={{ padding: "4px 8px", fontSize: 11 }}>{t("palette.hint")}</div>
       </div>

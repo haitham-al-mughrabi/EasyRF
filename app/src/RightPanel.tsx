@@ -148,7 +148,7 @@ export default function RightPanel({ projectRoot, index, importedSources, onRelo
 
   return (
     <div style={{ padding: 8 }}>
-      <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+      <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
         <button onClick={() => setTab("kw")} style={{ fontWeight: tab === "kw" ? "bold" : undefined }}>{t("side.keywords")}{loaded ? ` (${kws.length})` : ""}</button>
         <button onClick={() => setTab("vars")} style={{ fontWeight: tab === "vars" ? "bold" : undefined }}>{t("side.variables")}{loaded ? ` (${vars.length})` : ""}</button>
         <button onClick={onReload} disabled={!projectRoot} title={t("common.refresh")}>↻</button>

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { api, type TreeNode } from "./api";
 import { useT } from "./i18n";
+import NewFileDialog, { ConfirmDialog, type NewFileKind } from "./FileDialogs";
 
 function badge(path: string): { label: string; cls: string } | null {
   const p = path.replace(/\\/g, "/");
@@ -27,7 +28,7 @@ export function suggestTemplate(dir: string): { template: string; ext: string } 
 
 type Menu = { x: number; y: number; path: string; isDir: boolean };
 
-export default function Tree({
+export function TreeView({
   root,
   tree,
   activeFile,
@@ -39,7 +40,10 @@ export default function Tree({
   onDuplicate,
   onNewKeyword,
   onNewTest,
+  onHistory,
   onNotify,
+  revealPath,
+  revealNonce,
 }: {
   root: string;
   tree: TreeNode;
@@ -52,7 +56,10 @@ export default function Tree({
   onDuplicate: (path: string) => void;
   onNewKeyword: (file: string) => void;
   onNewTest: (file: string) => void;
+  onHistory: (absPath: string) => void;
   onNotify: (msg: string) => void;
+  revealPath?: string | null;
+  revealNonce?: number;
 }) {
   const [filter, setFilter] = useState("");
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -60,6 +67,10 @@ export default function Tree({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  // Dialog state replaces window.prompt/confirm (blocked in Tauri webviews,
+  // which is why New file/folder appeared to do nothing).
+  const [createDlg, setCreateDlg] = useState<{ dir: string; kind: NewFileKind } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
   // Git change sets, keyed by repo-relative path. Folders inherit a dot when
   // any descendant is dirty (computed once per status refresh, not per row).
@@ -100,6 +111,24 @@ export default function Tree({
     walk(tree, 0);
     setExpanded(init);
   }, [tree]);
+
+  // "Reveal in explorer": expand all ancestors of the requested path so the
+  // active file becomes visible (runs after the default-expand effect above).
+  useEffect(() => {
+    if (!revealPath) return;
+    const trail: string[] = [];
+    const walk = (n: TreeNode): boolean => {
+      if (n.path === revealPath) return true;
+      for (const c of n.children ?? []) {
+        if (c.is_dir) trail.push(c.path);
+        if (walk(c)) return true;
+        if (c.is_dir) trail.pop();
+      }
+      return false;
+    };
+    if (walk(tree)) setExpanded((prev) => new Set([...prev, ...trail]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealPath, revealNonce, tree]);
 
   function allDirPaths(n: TreeNode, out: string[] = []): string[] {
     if (n.is_dir) {
@@ -165,20 +194,30 @@ export default function Tree({
   }
 
   async function newFolder(base: string) {
-    const name = prompt(t("tree.folderPrompt"));
-    if (!name) return;
-    await api.createDir(`${base}/${name}`);
-    await refresh();
+    setMenu(null);
+    setCreateDlg({ dir: base, kind: "folder" });
   }
 
   async function newFile(base: string) {
-    const { template, ext } = suggestTemplate(base);
-    const name = prompt(t("tree.filePrompt", { t: template, e: ext }));
-    if (!name) return;
-    const withExt = /\.[a-z]+$/i.test(name) ? name : `${name}${ext}`;
-    await api.createFile(`${base}/${withExt}`, template);
+    setMenu(null);
+    const { template } = suggestTemplate(base);
+    // Map location-aware template to a dialog kind.
+    const kind: NewFileKind =
+      template === "test" ? "robot"
+      : template === "locators" || template === "constants" || template === "db-command" ? "variables"
+      : "resource";
+    setCreateDlg({ dir: base, kind });
+  }
+
+  async function handleCreated(absPath: string) {
     await refresh();
-    onOpen(`${base}/${withExt}`);
+    // Only auto-open files, not folders.
+    if (/\.(resource|robot|py|yaml|yml|toml|txt|md|json)$/i.test(absPath) || !absPath.endsWith("/")) {
+      try {
+        const looksFile = absPath.split("/").pop()?.includes(".");
+        if (looksFile) onOpen(absPath);
+      } catch { /* ignore */ }
+    }
   }
 
   async function doRename(old: string) {
@@ -209,14 +248,25 @@ export default function Tree({
       }
       await refresh();
     } catch (e: any) {
-      alert(String(e));
+      onNotify(String(e));
     }
   }
 
   async function doDelete(path: string) {
-    if (!confirm(t("tree.deleteConfirm", { n: path.split("/").pop() ?? path }))) return;
-    await api.deletePath(path);
-    await refresh();
+    setMenu(null);
+    setDeleteTarget(path);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    const p = deleteTarget;
+    setDeleteTarget(null);
+    try {
+      await api.deletePath(p);
+      await refresh();
+    } catch (e: any) {
+      onNotify(String(e));
+    }
   }
 
   function renderNode(n: TreeNode, depth = 0): React.ReactNode {
@@ -225,11 +275,15 @@ export default function Tree({
     if (n.is_dir) {
       if (f && !n.path.toLowerCase().includes(f) && kids.every((k) => k == null)) return null;
       const open = !!f || expanded.has(n.path);
+      // NOTE: indentation comes from nesting alone (fixed ~15px per level via
+      // the child wrapper below). Do NOT add `depth * N` padding here — combined
+      // with nesting it grows quadratically and pushes deep levels off-screen
+      // (names collapse to just "…").
       return (
         <div key={n.path}>
           <div
             className="tnode"
-            style={{ paddingInlineStart: 6 + depth * 14 }}
+            style={{ paddingInlineStart: 6 }}
             title={n.path}
             draggable
             onDragStart={(e) => e.dataTransfer.setData("text/easyrf-move", n.path)}
@@ -257,7 +311,7 @@ export default function Tree({
               return null;
             })()}
           </div>
-          {open && <div style={{ marginInlineStart: 11 + depth * 14, borderInlineStart: "1px solid var(--border)", paddingInlineStart: 4 }}>{kids}</div>}
+          {open && <div className="tree-children">{kids}</div>}
         </div>
       );
     }
@@ -265,13 +319,13 @@ export default function Tree({
     const b = badge(n.path);
     if (renaming === n.path) {
       return (
-        <div key={n.path} style={{ paddingInlineStart: 22 + depth * 14 }}>
+        <div key={n.path} style={{ paddingInlineStart: 20 }}>
           <input
             autoFocus
             value={renameVal}
             onChange={(e) => setRenameVal(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") doRename(n.path).catch((err) => alert(String(err)));
+              if (e.key === "Enter") doRename(n.path).catch((err) => onNotify(String(err)));
               if (e.key === "Escape") setRenaming(null);
             }}
             onBlur={() => setRenaming(null)}
@@ -284,7 +338,7 @@ export default function Tree({
       <div
         key={n.path}
         className={`tnode file${activeFile === n.path ? " active" : ""}`}
-        style={{ paddingInlineStart: 22 + depth * 14 }}
+        style={{ paddingInlineStart: 20 }}
         onClick={() => onOpen(n.path)}
         draggable
         onDragStart={(e) => e.dataTransfer.setData("text/easyrf-move", n.path)}
@@ -312,8 +366,8 @@ export default function Tree({
         <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("tree.filter")} style={{ flex: 1, minWidth: 0 }} />
         <button title={t("tree.expand")} onClick={expandAll}>⤢</button>
         <button title={t("tree.collapse")} onClick={collapseAll}>⤡</button>
-        <button title={t("tree.newFileRoot")} onClick={() => newFile(root).catch((e) => alert(String(e)))}>+F</button>
-        <button title={t("tree.newFolderRoot")} onClick={() => newFolder(root).catch((e) => alert(String(e)))}>+D</button>
+        <button title={t("tree.newFileRoot")} onClick={() => newFile(root).catch((e) => onNotify(String(e)))}>+F</button>
+        <button title={t("tree.newFolderRoot")} onClick={() => newFolder(root).catch((e) => onNotify(String(e)))}>+D</button>
         <button title={t("tree.refresh")} onClick={() => refresh()}>↻</button>
       </div>
       <div className="tree" onClick={() => setMenu(null)}>
@@ -330,8 +384,8 @@ export default function Tree({
           </div>
           {menu.isDir && (
             <>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFile(menu.path).catch((e) => alert(String(e)))}>{t("tree.newFile")}</button>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFolder(menu.path).catch((e) => alert(String(e)))}>{t("tree.newFolder")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFile(menu.path).catch((e) => onNotify(String(e)))}>{t("tree.newFile")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFolder(menu.path).catch((e) => onNotify(String(e)))}>{t("tree.newFolder")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, true); setMenu(null); }}>{t("tree.expandSub")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, false); setMenu(null); }}>{t("tree.collapseSub")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => {
@@ -371,6 +425,9 @@ export default function Tree({
               {t("tree.duplicate")}
             </button>
           )}
+          <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onHistory(menu.path); setMenu(null); }}>
+            {t("tree.history")}
+          </button>
           {!menu.isDir && menu.path.endsWith(".resource") && (
             <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onNewKeyword(menu.path); setMenu(null); }}>
               {t("tree.kwHere")}
@@ -381,11 +438,36 @@ export default function Tree({
               {t("tree.testHere")}
             </button>
           )}
-          <button className="danger" style={{ width: "100%", textAlign: "start", color: "var(--red)" }} onClick={() => doDelete(menu.path).catch((e) => alert(String(e)))}>
+          <button className="danger" style={{ width: "100%", textAlign: "start", color: "var(--red)" }} onClick={() => doDelete(menu.path).catch((e) => onNotify(String(e)))}>
             {t("tree.delete")}
           </button>
         </div>
       )}
+      {deleteTarget && (
+        <ConfirmDialog
+          title={t("tree.delete")}
+          body={t("tree.deleteConfirm", { n: deleteTarget.split("/").pop() ?? deleteTarget })}
+          confirmLabel={t("tree.delete")}
+          danger
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => void confirmDelete()}
+        />
+      )}
+      {createDlg && (
+        <NewFileDialog
+          kind={createDlg.kind}
+          defaultDir={createDlg.dir}
+          root={root}
+          onClose={() => setCreateDlg(null)}
+          onCreated={(p) => void handleCreated(p)}
+        />
+      )}
     </div>
   );
 }
+
+function TreeInner(props: Parameters<typeof TreeView>[0]) {
+  return TreeView(props);
+}
+const Tree = memo(TreeInner);
+export default Tree;

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import { confirmNative } from "./dialog";
 
 type ReplaceHit = { file: string; line: number; before: string; after: string };
 
@@ -46,7 +47,7 @@ export default function SearchPanel({ root, onJump, onChanged }: {
 
   async function applyReplace() {
     if (!root || !q.trim() || !preview?.length) return;
-    if (!confirm(t("dlg.replacePlaces", { n: preview.length }))) return;
+    if (!(await confirmNative(t("dlg.replacePlaces", { n: preview.length })))) return;
     setBusy(true);
     try {
       const done = await api.searchReplace(root, q, repl, caseSensitive, wholeWord, false);
@@ -95,7 +96,7 @@ export default function SearchPanel({ root, onJump, onChanged }: {
           {note && <div style={{ fontSize: 12, color: "var(--green)", marginTop: 4 }}>{note}</div>}
           {preview !== null && (
             <div style={{ marginTop: 6 }}>
-              <div className="row" style={{ justifyContent: "space-between" }}>
+              <div className="row wrap" style={{ justifyContent: "space-between" }}>
                 <span className="muted">{preview.length} {t("search.review")}</span>
                 <button className="primary" onClick={applyReplace} disabled={!preview.length || busy}>{t("search.apply")} {t("search.to")} {preview.length} {t("search.places")}</button>
               </div>

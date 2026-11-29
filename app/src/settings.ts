@@ -2,30 +2,43 @@ export type AiProvider = "openai" | "anthropic" | "ollama" | "custom";
 
 export type Theme = "dark" | "light";
 export type Lang = "en" | "ar";
+// Display-only digit shaping. Never touches code, files or commands.
+export type Numerals = "latn" | "arab";
+// Display-only calendar for dates. Hijri uses the Umm al-Qura calendar.
+export type CalendarKind = "gregory" | "hijri";
 
 export type DockZone = "left" | "right" | "bottom";
 export type PanelId =
   | "explorer" | "keywords" | "ai"
-  | "run" | "results" | "search" | "terminal" | "git" | "stats" | "problems";
+  | "run" | "results" | "search" | "api" | "notes" | "kanban" | "terminal" | "git" | "stats" | "problems"
+  | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health";
 
 export type DockLayout = {
   zones: Record<DockZone, PanelId[]>;
   active: Record<DockZone, PanelId>;
+  sizes: { left: number; right: number; bottom: number };
+  hidden: Record<DockZone, boolean>;
 };
 
 export const ALL_PANELS: PanelId[] = [
   "explorer", "keywords", "ai",
-  "run", "results", "search", "terminal", "git", "stats", "problems",
+  "run", "results", "search", "api", "notes", "kanban", "terminal", "git", "stats", "problems",
+  "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health",
 ];
 
 export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   zones: {
     left: ["explorer"],
     right: ["keywords", "ai"],
-    bottom: ["run", "results", "search", "terminal", "git", "stats", "problems"],
+    bottom: ["run", "results", "search", "api", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health"],
   },
   active: { left: "explorer", right: "keywords", bottom: "run" },
+  sizes: { left: 284, right: 348, bottom: 238 },
+  hidden: { left: false, right: false, bottom: false },
 };
+
+const clampSize = (v: unknown, lo: number, hi: number, fb: number) =>
+  typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fb;
 
 export function sanitizeDockLayout(raw: unknown): DockLayout {
   const zones: Record<DockZone, PanelId[]> = { left: [], right: [], bottom: [] };
@@ -52,28 +65,60 @@ export function sanitizeDockLayout(raw: unknown): DockLayout {
   for (const z of ["left", "right", "bottom"] as DockZone[]) {
     if (!zones[z].includes(active[z])) active[z] = zones[z][0] ?? DEFAULT_DOCK_LAYOUT.active[z];
   }
-  return { zones, active };
+  const sizes = {
+    left: clampSize((r.sizes as any)?.left, 180, 720, DEFAULT_DOCK_LAYOUT.sizes.left),
+    right: clampSize((r.sizes as any)?.right, 180, 720, DEFAULT_DOCK_LAYOUT.sizes.right),
+    bottom: clampSize((r.sizes as any)?.bottom, 120, 640, DEFAULT_DOCK_LAYOUT.sizes.bottom),
+  };
+  const hidden = {
+    left: (r.hidden as any)?.left === true,
+    right: (r.hidden as any)?.right === true,
+    bottom: (r.hidden as any)?.bottom === true,
+  };
+  return { zones, active, sizes, hidden };
 }
 
+export type StatusBarSettings = {
+  showDate: boolean;
+  showTime: boolean;
+  showWeekday: boolean;
+  showSeconds: boolean;
+  showTimer: boolean;
+  showStopwatch: boolean;
+  use24Hour: boolean;
+};
+
 export type Settings = {
-  editor: { fontSize: number; wordWrap: boolean; minimap: boolean };
+  editor: { fontSize: number; wordWrap: boolean; minimap: boolean; spellcheck: boolean; completion: boolean; completionArgs: boolean; autoImport: boolean; customWords: string[]; formatOnSave: boolean; trimTrailingWhitespace: boolean };
   autosave: { enabled: boolean; delayMs: number };
   robot: { python: string; logLevel: string; defaultVars: string };
   ai: { provider: AiProvider; model: string; endpoint: string };
   git: { showTreeBadges: boolean };
+  kanban: { hidden: string[] };
   appearance: { theme: Theme };
-  locale: { lang: Lang };
+  locale: { lang: Lang; numerals: Numerals; calendar: CalendarKind };
+  statusbar: StatusBarSettings;
   layout: DockLayout;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  editor: { fontSize: 13, wordWrap: true, minimap: false },
+  editor: { fontSize: 13, wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true },
   autosave: { enabled: true, delayMs: 1500 },
   robot: { python: "", logLevel: "INFO", defaultVars: "DEVELOPMENT_ENVIRONMENT:uat" },
   ai: { provider: "ollama", model: "llama3.1", endpoint: "http://localhost:11434" },
   git: { showTreeBadges: true },
+  kanban: { hidden: [] as string[] },
   appearance: { theme: "dark" },
-  locale: { lang: "en" },
+  locale: { lang: "en", numerals: "latn", calendar: "gregory" },
+  statusbar: {
+    showDate: true,
+    showTime: true,
+    showWeekday: true,
+    showSeconds: true,
+    showTimer: true,
+    showStopwatch: true,
+    use24Hour: false,
+  },
   layout: DEFAULT_DOCK_LAYOUT,
 };
 
@@ -86,14 +131,33 @@ export function loadSettings(): Settings {
     const p = JSON.parse(raw);
     const theme = p.appearance?.theme === "light" ? "light" : p.theme === "light" ? "light" : "dark";
     const lang = p.locale?.lang === "ar" || p.lang === "ar" ? "ar" : "en";
+    const numerals = (p.locale as any)?.numerals === "arab" ? "arab" : "latn";
+    const calendar = (p.locale as any)?.calendar === "hijri" ? "hijri" : "gregory";
+    const editorRaw = (p as any).editor ?? {};
+    const customWords = Array.isArray(editorRaw.customWords)
+      ? editorRaw.customWords.filter((x: unknown) => typeof x === "string").slice(0, 2000)
+      : [];
+    const bool = (v: unknown, fb: boolean) => (typeof v === "boolean" ? v : fb);
     return {
-      editor: { ...DEFAULT_SETTINGS.editor, ...(p.editor ?? {}) },
+      editor: {
+        ...DEFAULT_SETTINGS.editor,
+        ...editorRaw,
+        customWords,
+        formatOnSave: bool(editorRaw.formatOnSave, DEFAULT_SETTINGS.editor.formatOnSave),
+        trimTrailingWhitespace: bool(editorRaw.trimTrailingWhitespace, DEFAULT_SETTINGS.editor.trimTrailingWhitespace),
+        spellcheck: bool(editorRaw.spellcheck, DEFAULT_SETTINGS.editor.spellcheck),
+        completion: bool(editorRaw.completion, DEFAULT_SETTINGS.editor.completion),
+        completionArgs: bool(editorRaw.completionArgs, DEFAULT_SETTINGS.editor.completionArgs),
+        autoImport: bool(editorRaw.autoImport, DEFAULT_SETTINGS.editor.autoImport),
+      },
       autosave: { ...DEFAULT_SETTINGS.autosave, ...(p.autosave ?? {}) },
       robot: { ...DEFAULT_SETTINGS.robot, ...(p.robot ?? {}) },
       ai: { ...DEFAULT_SETTINGS.ai, ...(p.ai ?? {}) },
       git: { ...DEFAULT_SETTINGS.git, ...((p as any).git ?? {}) },
+      kanban: { hidden: Array.isArray((p as any).kanban?.hidden) ? (p as any).kanban.hidden.filter((x: unknown) => typeof x === "string") : [] },
       appearance: { theme },
-      locale: { lang },
+      locale: { lang, numerals, calendar },
+      statusbar: { ...DEFAULT_SETTINGS.statusbar, ...((p as any).statusbar ?? {}) },
       layout: sanitizeDockLayout((p as any).layout),
     };
   } catch {
@@ -137,4 +201,90 @@ export function removeRecent(path: string): RecentProject[] {
 export function clearRecents(): RecentProject[] {
   localStorage.removeItem(RECENTS_KEY);
   return [];
+}
+
+// ---- Last open project / workspace session (survives reload) ----
+export type SessionState = {
+  root: string;
+  mainTabs: string[];
+  splitTabs: string[];
+  pinned: string[];
+  mainFile: string;
+  splitFile: string;
+  focusedPane: "main" | "split";
+  splitDirection: null | "vertical" | "horizontal";
+  updatedAt: number;
+  /** Unsaved editor buffers keyed by absolute path (restored as dirty). */
+  dirtyBuffers?: Record<string, string>;
+};
+
+const SESSION_KEY = "easyrf.session.v1";
+const MAX_DIRTY_BYTES_PER_FILE = 100 * 1024;
+const MAX_DIRTY_FILES = 10;
+
+function isStrArr(v: unknown): v is string[] {
+  return Array.isArray(v) && v.every((x) => typeof x === "string");
+}
+
+export function loadSession(): SessionState | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    if (!p || typeof p.root !== "string" || !p.root.trim()) return null;
+    const strList = (v: unknown): string[] => (isStrArr(v) ? [...new Set(v.filter(Boolean))].slice(0, 100) : []);
+    const mainTabs = strList((p as any).mainTabs);
+    const splitTabs = strList((p as any).splitTabs);
+    const pinned = strList((p as any).pinned).filter((x) => mainTabs.includes(x) || splitTabs.includes(x)).slice(0, 100);
+    const mainFile = typeof (p as any).mainFile === "string" ? (p as any).mainFile : "";
+    const splitFile = typeof (p as any).splitFile === "string" ? (p as any).splitFile : "";
+    const focusedPane = (p as any).focusedPane === "split" ? "split" as const : "main" as const;
+    const sd = (p as any).splitDirection;
+    const splitDirection = sd === "vertical" || sd === "horizontal" ? sd : null;
+    let dirtyBuffers: Record<string, string> | undefined;
+    const rawBuffers = (p as any).dirtyBuffers;
+    if (rawBuffers && typeof rawBuffers === "object") {
+      const entries = Object.entries(rawBuffers as Record<string, unknown>)
+        .filter(([k, v]) => typeof k === "string" && k && typeof v === "string" && v.length > 0 && v.length <= MAX_DIRTY_BYTES_PER_FILE)
+        .slice(0, MAX_DIRTY_FILES);
+      if (entries.length) dirtyBuffers = Object.fromEntries(entries) as Record<string, string>;
+    }
+    return {
+      root: (p as any).root,
+      mainTabs,
+      splitTabs,
+      pinned,
+      mainFile,
+      splitFile,
+      focusedPane,
+      splitDirection: splitTabs.length && splitFile ? splitDirection : null,
+      updatedAt: typeof (p as any).updatedAt === "number" ? (p as any).updatedAt : 0,
+      ...(dirtyBuffers ? { dirtyBuffers } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveSession(s: SessionState): void {
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+  } catch {
+    // Quota exceeded (large unsaved buffers) — retry without buffers so the
+    // project + tabs still survive the reload.
+    try {
+      const { dirtyBuffers: _drop, ...rest } = s;
+      localStorage.setItem(SESSION_KEY, JSON.stringify(rest));
+    } catch {
+      /* storage unavailable — session simply won't survive reload */
+    }
+  }
+}
+
+export function clearSession(): void {
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    /* ignore */
+  }
 }

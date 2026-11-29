@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Editor from "@monaco-editor/react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
-import { open as pickDir } from "@tauri-apps/plugin-dialog";
+import { open as pickDialog } from "@tauri-apps/plugin-dialog";
 import RightPanel from "./RightPanel";
 import Tree from "./Tree";
 import Runner from "./Runner";
 import Results from "./Results";
 import SearchPanel from "./SearchPanel";
+import NotesPanel from "./NotesPanel";
+import KanbanPanel from "./KanbanPanel";
 import Terminal from "./Terminal";
 import GitPanel from "./GitPanel";
+import ApiClient from "./ApiClient";
 import StatusBar from "./StatusBar";
 import Welcome from "./Welcome";
 import CommandPalette, { type PaletteCommand } from "./CommandPalette";
@@ -17,14 +19,45 @@ import LoadingScreen from "./LoadingScreen";
 import KeywordBuilder from "./KeywordBuilder";
 import TestBuilder from "./TestBuilder";
 import StatsPanel from "./StatsPanel";
+import TagsPanel from "./TagsPanel";
+import ImportsPanel from "./ImportsPanel";
+import ProfilesPanel from "./ProfilesPanel";
+import VarsPanel from "./VarsPanel";
+import DocsPanel from "./DocsPanel";
+import DupesPanel from "./DupesPanel";
+import HealthPanel from "./HealthPanel";
+import BookmarksPanel from "./BookmarksPanel";
+import SnippetsPanel from "./SnippetsPanel";
 import UsagesModal from "./UsagesModal";
 import ProjectWizard, { type TemplateId } from "./ProjectWizard";
 import ProjectSetupModal from "./ProjectSetupModal";
 import AiPanel from "./AiPanel";
 import SettingsModal from "./SettingsModal";
+import EditorPane from "./EditorPane";
+import { isRobotFile } from "./robotLanguage";
+import {
+  API_KEYWORDS,
+  BROWSER_KEYWORDS,
+  BUILTIN_KEYWORDS,
+  LIBRARY_NAMES,
+  ROBOT_BDD,
+  ROBOT_CONTROL,
+  ROBOT_SECTIONS,
+  ROBOT_SETTINGS,
+  ROBOT_SNIPPETS,
+  ROBOT_TAGS,
+  fuzzyScore,
+  getRobotCell,
+  getRobotSection,
+  keywordInsertText,
+} from "./robotLanguage";
+import { findMisspellings, loadCustomDict, suggestionsFor } from "./spellcheck";
+import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, relativeImportPath, syncRfMarkers, computeRfDiagnostics, formatElapsed } from "./robotEditorFeatures";
+import NewFileDialog, { ConfirmDialog, type NewFileKind } from "./FileDialogs";
 import { I18nProvider, dirFor, makeT } from "./i18n";
 import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
+import { loadSession, saveSession, clearSession, type SessionState } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
 import { open as openPath } from "@tauri-apps/plugin-shell";
 
@@ -52,15 +85,61 @@ export default function App() {
     updateSettings({ ...settings, appearance: { theme: theme === "dark" ? "light" : "dark" } });
   }
   function setLang(l: "en" | "ar") {
-    updateSettings({ ...settings, locale: { lang: l } });
+    updateSettings({ ...settings, locale: { ...settings.locale, lang: l } });
   }
   const [root, setRoot] = useState("");
   const [tree, setTree] = useState<TreeNode | null>(null);
   const [pyInfo, setPyInfo] = useState(t("topbar.pyCheck"));
-  const [openFiles, setOpenFiles] = useState<string[]>([]);
-  const [file, setFile] = useState("");
-  const [content, setContent] = useState(t("editor.placeholder"));
-  const [savedContent, setSavedContent] = useState("");
+  // Per-pane tab lists: each split view owns its own tabs, so opening or
+  // closing a file in one view never touches the other view.
+  const [mainTabs, setMainTabs] = useState<string[]>([]);
+  const [splitTabs, setSplitTabs] = useState<string[]>([]);
+  // Pinned tabs (shown first with a 📌 marker).
+  const [pinned, setPinned] = useState<string[]>([]);
+  // ---- split editor: two slots, one focused. `file`/`content`/`savedContent`
+  // below are derived from the focused slot so all single-file features
+  // (diagnostics, outline, run, AI, builders…) follow focus automatically.
+  type EditorSlot = { file: string; content: string; saved: string };
+  const [mainSlot, setMainSlot] = useState<EditorSlot>({ file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") });
+  const [splitSlot, setSplitSlot] = useState<EditorSlot>({ file: "", content: "", saved: "" });
+  const [splitDirection, setSplitDirection] = useState<null | "vertical" | "horizontal">(null);
+  const [focusedPane, setFocusedPane] = useState<"main" | "split">("main");
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string; pane: "main" | "split" } | null>(null);
+  // Cross-pane tab drag (HTML5 DnD): source tab + highlighted drop target.
+  const [dragTab, setDragTab] = useState<{ path: string; from: "main" | "split" } | null>(null);
+  const [tabDropPane, setTabDropPane] = useState<"main" | "split" | null>(null);
+  const tabDragGuard = useRef(false);
+  // Explorer reveal: expand ancestors of this path in the file tree.
+  const [revealPath, setRevealPath] = useState<string | null>(null);
+  const [revealNonce, setRevealNonce] = useState(0);
+  // Project-relative display path (the diagbar used to show the full
+  // absolute path, which eats the whole bar on deep projects).
+  function relPath(abs: string): string {
+    return abs.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
+  }
+  function revealInExplorer(path: string) {
+    setRevealPath(path);
+    setRevealNonce((n) => n + 1);
+    focusPanel("explorer");
+  }
+  const file = focusedPane === "main" ? mainSlot.file : splitSlot.file;
+  const content = focusedPane === "main" ? mainSlot.content : splitSlot.content;
+  const savedContent = focusedPane === "main" ? mainSlot.saved : splitSlot.saved;
+  function setFile(v: string) {
+    if (focusedPane === "main") setMainSlot((s) => ({ ...s, file: v }));
+    else setSplitSlot((s) => ({ ...s, file: v }));
+  }
+  function setContent(v: string) {
+    if (focusedPane === "main") setMainSlot((s) => ({ ...s, content: v }));
+    else setSplitSlot((s) => ({ ...s, content: v }));
+  }
+  function setSavedContent(v: string) {
+    if (focusedPane === "main") setMainSlot((s) => ({ ...s, saved: v }));
+    else setSplitSlot((s) => ({ ...s, saved: v }));
+  }
+  function slotOf(pane: "main" | "split"): EditorSlot {
+    return pane === "main" ? mainSlot : splitSlot;
+  }
   const [diagnostics, setDiagnostics] = useState<Diag[]>([]);
   const [outline, setOutline] = useState<{ kind: "kw" | "test"; name: string; docType?: string; line: number }[]>([]);
   // Root-relative import paths of the currently open file (for ✓ badges + drop checks).
@@ -69,10 +148,12 @@ export default function App() {
   const [aiKey, setAiKey] = useState("");
   // Repo-relative git change sets for explorer badges (null = off/unavailable).
   const [gitBadges, setGitBadges] = useState<{ staged: string[]; unstaged: string[]; untracked: string[] } | null>(null);
-  const [runRequest, setRunRequest] = useState<{ suites: string[]; tests: string[]; vars: string[]; nonce: number } | null>(null);
+  const [gitFile, setGitFile] = useState<string | null>(null);
+  const [runRequest, setRunRequest] = useState<{ suites: string[]; tests: string[]; vars: string[]; tagsInclude?: string[]; tagsExclude?: string[]; nonce: number } | null>(null);
   const [statsNonce, setStatsNonce] = useState(0);
   const [dockMenu, setDockMenu] = useState<{ id: PanelId; x: number; y: number } | null>(null);
   const [dragOverZone, setDragOverZone] = useState<DockZone | null>(null);
+  const [draggingId, setDraggingId] = useState<PanelId | null>(null);
   const layout: DockLayout = useMemo(() => sanitizeDockLayout(settings.layout), [settings.layout]);
 
   function setLayout(next: DockLayout) {
@@ -85,6 +166,10 @@ export default function App() {
 
   function focusPanel(id: PanelId) {
     const zone = panelZone(id);
+    if (layout.hidden[zone]) {
+      setLayout({ ...layout, hidden: { ...layout.hidden, [zone]: false }, active: { ...layout.active, [zone]: id } });
+      return;
+    }
     if (layout.active[zone] === id) return;
     setLayout({ ...layout, active: { ...layout.active, [zone]: id } });
   }
@@ -106,13 +191,82 @@ export default function App() {
       if (zones[z].length && !zones[z].includes(active[z])) active[z] = zones[z][zones[z].length - 1];
     }
     if (zones[to].length) active[to] = id;
-    setLayout({ zones, active });
+    setLayout({ zones, active, sizes: layout.sizes, hidden: layout.hidden });
     setDockMenu(null);
     setDragOverZone(null);
   }
 
   function resetLayout() {
     setLayout(DEFAULT_DOCK_LAYOUT);
+  }
+
+  function toggleDock(zone: DockZone) {
+    setLayout({ ...layout, hidden: { ...layout.hidden, [zone]: !layout.hidden[zone] } });
+  }
+
+  function dockShowTitle(zone: DockZone): string {
+    return zone === "left" ? t("dock.showLeft") : zone === "right" ? t("dock.showRight") : t("dock.showBottom");
+  }
+
+  function dockHideTitle(zone: DockZone): string {
+    return zone === "left" ? t("dock.hideLeft") : zone === "right" ? t("dock.hideRight") : t("dock.hideBottom");
+  }
+
+  function dockChev(zone: DockZone): string {
+    // Points outward (where the dock collapses to). Mirrored for RTL via .flip-rtl.
+    return zone === "left" ? "«" : zone === "right" ? "»" : "∨";
+  }
+
+  function dockExpandChev(zone: DockZone): string {
+    // Points inward (where the dock reappears from).
+    return zone === "left" ? "»" : zone === "right" ? "«" : "∧";
+  }
+
+  const sizeDrag = useRef<null | { zone: DockZone; base: DockLayout; parentLeft: number; parentRight: number; parentBottom: number; el: HTMLElement }>(null);
+  const sizeRaf = useRef(0);
+
+  function clampDockSize(zone: DockZone, v: number): number {
+    if (zone === "bottom") return Math.min(640, Math.max(120, Math.round(v)));
+    return Math.min(720, Math.max(180, Math.round(v)));
+  }
+
+  function onResizerDown(e: React.PointerEvent, zone: DockZone) {
+    const col = (e.currentTarget as HTMLElement).parentElement;
+    const wb = col?.closest(".workbench");
+    const r = wb?.getBoundingClientRect();
+    if (!col || !r) return;
+    e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    sizeDrag.current = { zone, base: layout, parentLeft: r.left, parentRight: r.right, parentBottom: r.bottom, el: e.currentTarget as HTMLElement };
+    (e.currentTarget as HTMLElement).classList.add("dragging");
+    document.body.classList.add(zone === "bottom" ? "docking-h" : "docking-v");
+    const move = (ev: PointerEvent) => {
+      const d = sizeDrag.current;
+      if (!d) return;
+      const rect = col.getBoundingClientRect();
+      // Physical side: compare dock edges to workbench edges (direction-agnostic).
+      const onLeftEdge = Math.abs(rect.left - d.parentLeft) < Math.abs(rect.right - d.parentRight);
+      const raw = d.zone === "bottom" ? d.parentBottom - ev.clientY : onLeftEdge ? ev.clientX - d.parentLeft : d.parentRight - ev.clientX;
+      const size = clampDockSize(d.zone, raw);
+      cancelAnimationFrame(sizeRaf.current);
+      sizeRaf.current = requestAnimationFrame(() => {
+        const cur = sizeDrag.current;
+        if (!cur) return;
+        const l = sanitizeDockLayout({ ...cur.base, sizes: { ...cur.base.sizes, [cur.zone]: size } });
+        updateSettings({ ...settings, layout: l });
+      });
+    };
+    const up = () => {
+      sizeDrag.current?.el.classList.remove("dragging");
+      sizeDrag.current = null;
+      document.body.classList.remove("docking-v", "docking-h");
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   }
 
   function activeOf(zone: DockZone): PanelId | undefined {
@@ -129,10 +283,22 @@ export default function App() {
       case "run": return t("tabs.run");
       case "results": return t("tabs.results");
       case "search": return t("tabs.search");
+      case "kanban": return t("tabs.kanban");
+      case "notes": return t("tabs.notes");
+      case "api": return t("tabs.api");
       case "terminal": return t("tabs.terminal");
       case "git": return t("tabs.git");
       case "stats": return t("tabs.stats");
-      case "problems": return `${t("tabs.problems")} (${problemsCount})`;
+      case "problems": return t("tabs.problems");
+      case "tags": return t("tabs.tags");
+      case "bookmarks": return t("tabs.bookmarks");
+      case "snippets": return t("tabs.snippets");
+      case "profiles": return t("tabs.profiles");
+      case "imports": return t("tabs.imports");
+      case "vars": return t("tabs.vars");
+      case "docs": return t("tabs.docs");
+      case "dupes": return t("tabs.dupes");
+      case "health": return t("tabs.health");
     }
   }
   const [showWizard, setShowWizard] = useState(false);
@@ -156,9 +322,11 @@ export default function App() {
   } | null }>({ root: "", file: "", index: null });
   const [usages, setUsages] = useState<{ name: string; hits: { file: string; line: number; preview: string }[] } | null>(null);
   const [projectDiags, setProjectDiags] = useState<{ file: string; diagnostics: Diag[] }[] | null>(null);
-  const problemsCount = diagnostics.length + (projectDiags?.reduce((a, g) => a + g.diagnostics.length, 0) ?? 0);
   const [validating, setValidating] = useState(false);
   const [renamePreview, setRenamePreview] = useState<{ oldName: string; newName: string; kind: "keyword" | "variable"; hits: { file: string; replacements: number }[] } | null>(null);
+  // Replaces window.prompt (broken in Tauri webviews): {title, initial, onSubmit}.
+  const [promptDlg, setPromptDlg] = useState<{ title: string; initial: string; onSubmit: (v: string) => void } | null>(null);
+  const [promptVal, setPromptVal] = useState("");
   const [toast, setToast] = useState("");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -170,38 +338,103 @@ export default function App() {
   const [recents, setRecents] = useState<RecentProject[]>(loadRecents);
   const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(null);
   const [opening, setOpening] = useState<{ path: string; stage: number; error?: string } | null>(null);
-  const editorRef = useRef<any>(null);
-  const cursorDisp = useRef<any>(null);
-  const [cursorLine, setCursorLine] = useState(1);
+  // Boot gate: while false we are still trying to restore the last session,
+  // so render a loader instead of flashing the welcome screen.
+  const [booted, setBooted] = useState(false);
+  const bootedRef = useRef(false);
+  const restoreGuard = useRef(false);
+  const mainEditorRef = useRef<any>(null);
+  const splitEditorRef = useRef<any>(null);
+  const monacoRef = useRef<any>(null);
+  const spellTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [spellCount, setSpellCount] = useState(0);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  // Latest app callbacks for editor actions (avoids stale closures in onMount).
+  const actionsRef = useRef<any>({});
+  const gutterDecosMain = useRef<string[]>([]);
+  const gutterDecosSplit = useRef<string[]>([]);
+  const scmDecosMain = useRef<string[]>([]);
+  const scmDecosSplit = useRef<string[]>([]);
+  const blockDecosMain = useRef<string[]>([]);
+  const blockDecosSplit = useRef<string[]>([]);
+  const rfTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [rfCount, setRfCount] = useState(0);
+  const [rfDiags, setRfDiags] = useState<{ message: string; line: number }[]>([]);
+  const testStatusRef = useRef<Record<string, { status: string; elapsed: number }>>({});
+  const [runSeq, setRunSeq] = useState(0);
+  const [runStatusNonce, setRunStatusNonce] = useState(0);
+  const problemsCount = diagnostics.length + rfDiags.length + (projectDiags?.reduce((a, g) => a + g.diagnostics.length, 0) ?? 0);
+  const slotsRef = useRef({ mainFile: "", splitFile: "" });
+  const fileImportsRef = useRef<string[]>([]);
+  const mainCursorDisp = useRef<any>(null);
+  const splitCursorDisp = useRef<any>(null);
+  const [cursorLineMain, setCursorLineMain] = useState(1);
+  const [cursorLineSplit, setCursorLineSplit] = useState(1);
+  const cursorLine = focusedPane === "main" ? cursorLineMain : cursorLineSplit;
   const pendingLine = useRef<number | null>(null);
+  const pendingPane = useRef<"main" | "split">("main");
   const dirty = content !== savedContent;
+  function isDirtyPath(p: string): boolean {
+    if (mainSlot.file === p && mainSlot.content !== mainSlot.saved) return true;
+    if (splitDirection && splitSlot.file === p && splitSlot.content !== splitSlot.saved) return true;
+    return false;
+  }
+  // Pinned tabs first (pin order), then the rest in open order — per pane.
+  // The Set guards the render against duplicate entries in state.
+  function orderedTabsFor(pane: "main" | "split"): string[] {
+    const tabs = [...new Set(pane === "main" ? mainTabs : splitTabs)];
+    const open = new Set(tabs);
+    return [...pinned.filter((p) => open.has(p)), ...tabs.filter((p) => !pinned.includes(p))];
+  }
+  const isPinned = (p: string) => pinned.includes(p);
+  function togglePin(p: string) {
+    setPinned((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]));
+  }
 
-  function reveal(line: number) {
-    editorRef.current?.revealLineInCenter?.(line);
-    editorRef.current?.setPosition?.({ lineNumber: line, column: 1 });
-    editorRef.current?.focus?.();
+  function reveal(line: number, pane?: "main" | "split") {
+    const ed = ((pane ?? focusedPane) === "main" ? mainEditorRef : splitEditorRef).current;
+    ed?.revealLineInCenter?.(line);
+    ed?.setPosition?.({ lineNumber: line, column: 1 });
+    ed?.focus?.();
   }
 
   // Reveal a pending line once the new file content is in the editor.
   useEffect(() => {
-    if (pendingLine.current && editorRef.current) {
-      const l = pendingLine.current;
-      pendingLine.current = null;
-      reveal(l);
+    if (pendingLine.current) {
+      const ed = (pendingPane.current === "main" ? mainEditorRef : splitEditorRef).current;
+      if (ed) {
+        const l = pendingLine.current;
+        pendingLine.current = null;
+        reveal(l, pendingPane.current);
+      }
     }
-  }, [content]);
+  }, [mainSlot.content, splitSlot.content]);
   const [index, setIndex] = useState<{
     keywords: { name: string; source: string; docType?: string; line: number; args: string[]; doc?: string }[];
     variables: { name: string; source: string; line: number; value: string }[];
   } | null>(null);
   const [saving, setSaving] = useState(false);
   const indexing = useRef(false);
+  const indexQueued = useRef(false);
   const indexTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const splitSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Single-flight content cache: tab switches reuse memory instead of disk+IPC.
+  const contentCache = useRef(new Map<string, string>());
+  function cachePut(p: string, text: string) {
+    const m = contentCache.current;
+    m.set(p, text);
+    if (m.size > 40) {
+      const first = m.keys().next().value;
+      if (first) m.delete(first);
+    }
+  }
 
   const refreshIndex = useCallback(async (proj?: string) => {
     const r = proj ?? root;
-    if (!r || indexing.current) return;
+    if (!r) return;
+    if (indexing.current) { indexQueued.current = true; return; }
     indexing.current = true;
     try {
       setIndex(await api.indexWorkspace(r));
@@ -209,24 +442,392 @@ export default function App() {
       // keep previous index on failure
     }
     indexing.current = false;
+    if (indexQueued.current) {
+      indexQueued.current = false;
+      void refreshIndex(proj);
+    }
   }, [root]);
   lookupRef.current = { root, file, index };
+  // Fresh closures for editor actions / gutter clicks (registered once per mount).
+  actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, organizeCurrentFile, openTestBuilder, openBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings };
+  slotsRef.current = { mainFile: mainSlot.file, splitFile: splitSlot.file };
+  fileImportsRef.current = fileImports;
+
+  // ---- spellcheck (debounced, Robot prose only) ----
+  useEffect(() => {
+    if (spellTimer.current) clearTimeout(spellTimer.current);
+    const mon = monacoRef.current;
+    if (!settings.editor.spellcheck || !mon) {
+      try {
+        if (mon) {
+          for (const ed of [mainEditorRef.current, splitEditorRef.current]) {
+            const model = ed?.getModel?.();
+            if (model) mon.editor.setModelMarkers(model, "spell", []);
+          }
+        }
+      } catch { /* ignore */ }
+      setSpellCount(0);
+      return;
+    }
+    spellTimer.current = setTimeout(() => {
+      try {
+        const m = monacoRef.current;
+        if (!m) return;
+        const customLocal = loadCustomDict();
+        const customSettings = new Set((settings.editor.customWords ?? []).map((w) => String(w).toLowerCase()));
+        const custom = new Set<string>([...customLocal, ...customSettings]);
+        const knownKeywords = [
+          ...(index?.keywords ?? []).map((k) => k.name),
+          ...BUILTIN_KEYWORDS.map((k) => k.name),
+          ...BROWSER_KEYWORDS.map((k) => k.name),
+          ...API_KEYWORDS.map((k) => k.name),
+          ...ROBOT_CONTROL,
+          ...ROBOT_BDD,
+          ...ROBOT_SETTINGS,
+          ...ROBOT_TAGS,
+        ];
+        const knownVariables = (index?.variables ?? []).map((v) => v.name);
+        const panes = [
+          { ed: mainEditorRef.current, f: mainSlot.file, c: mainSlot.content },
+          ...(splitDirection ? [{ ed: splitEditorRef.current, f: splitSlot.file, c: splitSlot.content }] : []),
+        ];
+        let focused = 0;
+        for (const p of panes) {
+          const model = p.ed?.getModel?.();
+          if (!model || !p.f || !isRobotFile(p.f)) continue;
+          if (!p.c || p.c.length > 200_000) {
+            m.editor.setModelMarkers(model, "spell", []);
+            continue;
+          }
+          const miss = findMisspellings(p.c, { knownKeywords, knownVariables, customDict: custom });
+          const markers = miss.map((mm) => ({
+            severity: m.MarkerSeverity.Hint,
+            message: mm.suggestions.length
+              ? `Possible typo: "${mm.word}" — did you mean ${mm.suggestions.map((s) => `"${s}"`).join(", ")}?`
+              : `Unknown word "${mm.word}" (spellcheck)`,
+            startLineNumber: mm.line,
+            startColumn: mm.column,
+            endLineNumber: mm.line,
+            endColumn: mm.column + mm.length,
+            source: "spell",
+          }));
+          m.editor.setModelMarkers(model, "spell", markers);
+          if (p.f === file) focused = markers.length;
+        }
+        setSpellCount(focused);
+      } catch { /* ignore */ }
+    }, 800);
+    return () => {
+      if (spellTimer.current) clearTimeout(spellTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mainSlot.content, splitSlot.content, mainSlot.file, splitSlot.file, splitDirection, settings.editor.spellcheck, settings.editor.customWords, index, file]);
+
+  // ---- inline layer diagnostics (mirror Problems panel as editor squiggles) ----
+  useEffect(() => {
+    try {
+      const mon = monacoRef.current;
+      if (!mon) return;
+      syncLayerMarkers(
+        mon,
+        [
+          { ed: mainEditorRef.current, file: mainSlot.file },
+          ...(splitDirection ? [{ ed: splitEditorRef.current, file: splitSlot.file }] : []),
+        ],
+        diagnostics,
+        file
+      );
+    } catch { /* ignore */ }
+  }, [diagnostics, file, mainSlot.file, splitSlot.file, splitDirection, mainSlot.content, splitSlot.content]);
+
+  // ---- test gutter: ▶ in the glyph margin for every Test/Task (click to run) ----
+  // + bold definition lines for tests *and* keywords.
+  useEffect(() => {
+    try {
+      const mon = monacoRef.current;
+      if (!mon) return;
+      const panes = [
+        { ed: mainEditorRef.current, f: mainSlot.file, c: mainSlot.content, ref: gutterDecosMain },
+        ...(splitDirection ? [{ ed: splitEditorRef.current, f: splitSlot.file, c: splitSlot.content, ref: gutterDecosSplit }] : []),
+      ];
+      for (const p of panes) {
+        const model = p.ed?.getModel?.();
+        if (!model || !p.f || !(p.f.endsWith(".robot") || p.f.endsWith(".resource"))) {
+          try {
+            if (p.ed) p.ref.current = p.ed.deltaDecorations(p.ref.current, []);
+          } catch { /* ignore */ }
+          continue;
+        }
+        if (!p.c || p.c.length > 300_000) continue;
+        const lines = p.c.split("\n");
+        let current = "";
+        const decos: any[] = [];
+        const isSuite = p.f.endsWith(".robot");
+        for (let i = 0; i < lines.length; i++) {
+          const raw = lines[i] ?? "";
+          const sec = raw.match(/^\s*\*{3}\s*(.+?)\s*\*{3}\s*$/);
+          if (sec) {
+            const n = sec[1].toLowerCase();
+            current = n.includes("task")
+              ? "tasks"
+              : n.includes("test")
+                ? "test cases"
+                : n.includes("keyword")
+                  ? "keywords"
+                  : "";
+            continue;
+          }
+          const tr = raw.trim();
+          if (!tr || tr.startsWith("#")) continue;
+          if (!/^[^\s#*|]/.test(raw)) continue;
+          const isTest = current === "test cases" || current === "tasks";
+          const isKw = current === "keywords";
+          if (!isTest && !isKw) continue;
+          if (isTest && isSuite) {
+            const st = testStatusRef.current[tr];
+            const elapsed = st && Number.isFinite(st.elapsed) && st.elapsed > 0 ? formatElapsed(st.elapsed) : "";
+            const glyph =
+              !st || !st.status ? { cls: "easyrf-glyph-run", hover: `▶ Run "${tr}"` }
+              : st.status === "PASS" ? { cls: "easyrf-glyph-pass", hover: `✓ Passed${elapsed ? ` in ${elapsed}` : ""} — click to re-run` }
+              : st.status === "SKIP" ? { cls: "easyrf-glyph-skip", hover: `○ Skipped${elapsed ? ` after ${elapsed}` : ""} — click to re-run` }
+              : { cls: "easyrf-glyph-fail", hover: `✗ Failed${elapsed ? ` after ${elapsed}` : ""} — click to re-run` };
+            decos.push({
+              range: new mon.Range(i + 1, 1, i + 1, 1),
+              options: {
+                isWholeLine: false,
+                glyphMarginClassName: glyph.cls,
+                glyphMarginHoverMessage: { value: glyph.hover },
+                stickiness: 1,
+              },
+            });
+            if (elapsed) {
+              decos.push({
+                range: new mon.Range(i + 1, 1, i + 1, 1),
+                options: {
+                  isWholeLine: false,
+                  after: {
+                    content: `  ${elapsed}`,
+                    inlineClassName: "easyrf-run-after",
+                    hoverMessage: { value: glyph.hover },
+                  },
+                  stickiness: 1,
+                },
+              });
+            }
+          }
+          decos.push({
+            range: new mon.Range(i + 1, 1, i + 1, (model.getLineLength?.(i + 1) ?? raw.length) + 1),
+            options: { isWholeLine: false, inlineClassName: "easyrf-def-line", stickiness: 1 },
+          });
+          if (decos.length >= 400) break;
+        }
+        try {
+          p.ref.current = p.ed.deltaDecorations(p.ref.current, decos);
+        } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
+  }, [mainSlot.content, splitSlot.content, mainSlot.file, splitSlot.file, splitDirection, runStatusNonce]);
+
+  // ---- SCM gutter: added / modified / deleted lines vs HEAD (disk state) ----
+  useEffect(() => {
+    let cancelled = false;
+    const t = setTimeout(() => {
+      void (async () => {
+        try {
+          const mon = monacoRef.current;
+          if (!mon || !root || cancelled) return;
+          const base = root.replace(/\/$/, "");
+          const panes = [
+            { ed: mainEditorRef.current, f: mainSlot.file, ref: scmDecosMain },
+            ...(splitDirection ? [{ ed: splitEditorRef.current, f: splitSlot.file, ref: scmDecosSplit }] : []),
+          ];
+          for (const p of panes) {
+            const model = p.ed?.getModel?.();
+            if (!model || !p.f || !isRobotFile(p.f)) {
+              try {
+                if (p.ed) p.ref.current = p.ed.deltaDecorations(p.ref.current, []);
+              } catch { /* ignore */ }
+              continue;
+            }
+            let rel = p.f.startsWith(base) ? p.f.slice(base.length).replace(/^[/\\]/, "") : p.f;
+            let diff = "";
+            try {
+              diff = await api.gitDiff(root, rel, false);
+            } catch {
+              try {
+                if (p.ed) p.ref.current = p.ed.deltaDecorations(p.ref.current, []);
+              } catch { /* ignore */ }
+              continue;
+            }
+            if (cancelled) return;
+            let lineCount = 1;
+            try {
+              lineCount = model.getLineCount?.() ?? 1;
+            } catch { /* ignore */ }
+            try {
+              p.ref.current = p.ed.deltaDecorations(p.ref.current, scmDecorations(mon, diff, lineCount));
+            } catch { /* ignore */ }
+          }
+        } catch { /* ignore */ }
+      })();
+    }, 600);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [root, mainSlot.file, splitSlot.file, mainSlot.saved, splitSlot.saved, splitDirection]);
+
+  // ---- current block highlight: subtle background on the test/keyword under the cursor ----
+  useEffect(() => {
+    try {
+      const mon = monacoRef.current;
+      if (!mon) return;
+      const panes = [
+        { ed: mainEditorRef.current, f: mainSlot.file, c: mainSlot.content, cursor: cursorLineMain, ref: blockDecosMain },
+        ...(splitDirection
+          ? [{ ed: splitEditorRef.current, f: splitSlot.file, c: splitSlot.content, cursor: cursorLineSplit, ref: blockDecosSplit }]
+          : []),
+      ];
+      for (const p of panes) {
+        const model = p.ed?.getModel?.();
+        if (!model || !p.f || !isRobotFile(p.f) || !p.c || p.c.length > 300_000) {
+          try {
+            if (p.ed) p.ref.current = p.ed.deltaDecorations(p.ref.current, []);
+          } catch { /* ignore */ }
+          continue;
+        }
+        const owner = parseRobotBlocks(p.c)
+          .filter((b) => b.kind !== "section" && b.line <= p.cursor && p.cursor <= b.endLine)
+          .sort((a, b) => b.line - a.line)[0];
+        const decos = owner
+          ? [
+              {
+                range: new mon.Range(owner.line, 1, owner.endLine, model.getLineMaxColumn(owner.endLine)),
+                options: { isWholeLine: true, className: "easyrf-cur-block", stickiness: 1 },
+              },
+            ]
+          : [];
+        try {
+          p.ref.current = p.ed.deltaDecorations(p.ref.current, decos);
+        } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
+  }, [cursorLineMain, cursorLineSplit, mainSlot.content, splitSlot.content, mainSlot.file, splitSlot.file, splitDirection]);
+
+  // ---- RF static checks: arg counts, control blocks, unknown settings (owner "rf") ----
+  useEffect(() => {
+    if (rfTimer.current) clearTimeout(rfTimer.current);
+    const mon = monacoRef.current;
+    if (!mon || !index) {
+      setRfCount(0);
+      setRfDiags([]);
+      return;
+    }
+    rfTimer.current = setTimeout(() => {
+      try {
+        const m = monacoRef.current;
+        if (!m) return;
+        const panes = [{ ed: mainEditorRef.current, file: mainSlot.file }];
+        if (splitDirection) panes.push({ ed: splitEditorRef.current, file: splitSlot.file });
+        const counts = syncRfMarkers(m, panes, index);
+        const slot = focusedPane === "main" ? mainSlot : splitSlot;
+        const order = splitDirection ? [mainSlot.file, splitSlot.file] : [mainSlot.file];
+        const fi = order.indexOf(slot.file);
+        setRfCount(fi >= 0 ? (counts[fi] ?? 0) : 0);
+        if (slot.file && isRobotFile(slot.file) && slot.content && slot.content.length <= 300_000) {
+          setRfDiags(
+            computeRfDiagnostics(slot.content, index)
+              .filter((d) => d.severity === "warning")
+              .slice(0, 50)
+              .map((d) => ({ message: d.message, line: d.line }))
+          );
+        } else {
+          setRfDiags([]);
+        }
+      } catch { /* ignore */ }
+    }, 500);
+    return () => {
+      if (rfTimer.current) clearTimeout(rfTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mainSlot.content, splitSlot.content, mainSlot.file, splitSlot.file, splitDirection, index, file, focusedPane]);
+
+  // ---- last-run test status: map test name -> {status, elapsed} from latest output.xml ----
+  useEffect(() => {
+    let cancelled = false;
+    const t = setTimeout(() => {
+      void (async () => {
+        try {
+          if (!root) {
+            if (!cancelled) {
+              testStatusRef.current = {};
+              setRunStatusNonce((n) => n + 1);
+            }
+            return;
+          }
+          const runs = await api.listRuns(root).catch(() => []);
+          const latest = runs?.[0];
+          const map: Record<string, { status: string; elapsed: number }> = {};
+          if (latest?.output_xml) {
+            try {
+              const tree = await api.reportTree(latest.output_xml);
+              const walk = (s: any) => {
+                for (const tst of s?.tests ?? []) {
+                  if (tst?.name) map[tst.name] = { status: String(tst.status ?? ""), elapsed: Number(tst.elapsed_ms ?? 0) };
+                }
+                for (const c of s?.suites ?? []) walk(c);
+              };
+              if ((tree as any)?.root) walk((tree as any).root);
+            } catch { /* old/unparsable report — leave map empty */ }
+          }
+          if (cancelled) return;
+          testStatusRef.current = map;
+          setRunStatusNonce((n) => n + 1);
+        } catch { /* ignore */ }
+      })();
+    }, 800);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [root, runSeq]);
 
   function indexSoon() {
     if (indexTimer.current) clearTimeout(indexTimer.current);
-    indexTimer.current = setTimeout(() => { void refreshIndex(); }, 1200);
+    // Debounced longer: a full workspace re-index on every keystroke was the
+    // main cause of UI stalls. 2.5s after the last save is plenty.
+    indexTimer.current = setTimeout(() => { void refreshIndex(); }, 2500);
   }
 
   useEffect(() => {
     api.detectPython().then((p) => setPyInfo(`${p.python} · robot=${p.robot ? "yes" : "MISSING"}`)).catch((e) => setPyInfo(String(e)));
   }, []);
 
-  async function openRoot(path: string) {
+  const [openMenu, setOpenMenu] = useState<null | { kind: "open" | "new"; x: number; y: number }>(null);
+  const [newDlg, setNewDlg] = useState<{ kind: NewFileKind; dir: string } | null>(null);
+
+  // Close topbar dropdowns on Escape (outside clicks hit the veil).
+  useEffect(() => {
+    if (!openMenu) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpenMenu(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openMenu]);
+
+  function toggleMenu(kind: "open" | "new", e: React.MouseEvent) {
+    e.stopPropagation();
+    if (openMenu?.kind === kind) { setOpenMenu(null); return; }
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setOpenMenu({ kind, x: Math.min(r.left, window.innerWidth - 270), y: r.bottom + 6 });
+  }
+
+  async function openRoot(path: string, restore?: SessionState | null) {
     const t0 = Date.now();
     const finish = () => {
       const wait = Math.max(0, 600 - (Date.now() - t0));
       setTimeout(() => setOpening(null), wait);
     };
+    const wantRestore = restore && restore.root === path ? restore : null;
     setOpening({ path, stage: 0 });
     try {
       const treeData = await api.listTree(path);
@@ -238,17 +839,103 @@ export default function App() {
         setProjectConfig(null);
       }
       setRoot(path);
-      setOpenFiles([]);
-      setFile("");
-      setContent(t("editor.placeholder"));
-      setSavedContent(t("editor.placeholder"));
+      setTabMenu(null);
+      setDragTab(null);
+      setTabDropPane(null);
       setDiagnostics([]);
       setOutline([]);
       setRecents(recordRecent(path));
+      if (wantRestore) {
+        // ---- Restore tabs / panes from the previous session ----
+        const present = new Set<string>();
+        const walk = (n: TreeNode) => {
+          if (!n.is_dir) present.add(n.path);
+          (n.children ?? []).forEach(walk);
+        };
+        walk(treeData);
+        const totalRequested = wantRestore.mainTabs.length + wantRestore.splitTabs.length;
+        const keptMain = [...new Set(wantRestore.mainTabs.filter((p) => present.has(p)))];
+        const keptSplit = [...new Set(wantRestore.splitTabs.filter((p) => present.has(p)))];
+        const missing = totalRequested - keptMain.length - keptSplit.length;
+        const splitFilePresent = !!wantRestore.splitFile && present.has(wantRestore.splitFile);
+        const hasSplit = !!wantRestore.splitDirection && (keptSplit.length > 0 || splitFilePresent);
+        const nextSplitDir = hasSplit ? wantRestore.splitDirection : null;
+        const nextFocus: "main" | "split" = wantRestore.focusedPane === "split" && nextSplitDir ? "split" : "main";
+        const mainTarget = keptMain.includes(wantRestore.mainFile)
+          ? wantRestore.mainFile
+          : keptMain[keptMain.length - 1] ?? "";
+        const splitTarget = nextSplitDir && wantRestore.splitFile && present.has(wantRestore.splitFile)
+          ? wantRestore.splitFile
+          : nextSplitDir ? keptSplit[keptSplit.length - 1] ?? "" : "";
+        const finalMain = mainTarget && !keptMain.includes(mainTarget) ? [...keptMain, mainTarget] : keptMain;
+        const finalSplit = nextSplitDir
+          ? (splitTarget && !keptSplit.includes(splitTarget) ? [...keptSplit, splitTarget] : keptSplit)
+          : [];
+        const finalSet = new Set([...finalMain, ...finalSplit]);
+        const finalPinned = wantRestore.pinned.filter((p) => finalSet.has(p));
+        setMainTabs(finalMain);
+        setSplitTabs(finalSplit);
+        setPinned(finalPinned);
+        setSplitDirection(nextSplitDir);
+        setFocusedPane(nextFocus);
+        // Load the active file of each open pane (dirty buffers overlay disk).
+        const buffers = wantRestore.dirtyBuffers ?? {};
+        let restoredUnsaved = 0;
+        async function loadRestored(target: string, pane: "main" | "split") {
+          const setSlot = pane === "main" ? setMainSlot : setSplitSlot;
+          if (!target) {
+            setSlot(pane === "main"
+              ? { file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") }
+              : { file: "", content: "", saved: "" });
+            return;
+          }
+          try {
+            const opened = await api.openFileFull(target);
+            cachePut(target, opened.content);
+            const stashed = buffers[target];
+            if (typeof stashed === "string" && stashed !== opened.content) {
+              restoredUnsaved += 1;
+              setSlot({ file: target, content: stashed, saved: opened.content });
+            } else {
+              setSlot({ file: target, content: opened.content, saved: opened.content });
+            }
+            if (pane === nextFocus) applyMeta(opened, target);
+          } catch {
+            // File vanished between tree + read (or unreadable): drop the tab.
+            (pane === "main" ? setMainTabs : setSplitTabs)((prev) => prev.filter((p) => p !== target));
+            setSlot(pane === "main"
+              ? { file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") }
+              : { file: "", content: "", saved: "" });
+          }
+        }
+        // Main first so diagnostics/outline reflect the focused pane ordering.
+        if (nextFocus === "main") {
+          await loadRestored(mainTarget, "main");
+          if (nextSplitDir && splitTarget) await loadRestored(splitTarget, "split");
+        } else {
+          if (nextSplitDir && splitTarget) await loadRestored(splitTarget, "split");
+          await loadRestored(mainTarget, "main");
+        }
+        if (missing > 0) showToast(t("toast.sessionTabsMissing", { n: missing }));
+        else if (restoredUnsaved > 0) showToast(t("toast.sessionUnsaved", { n: restoredUnsaved }));
+      } else {
+        setMainTabs([]);
+        setSplitTabs([]);
+        setPinned([]);
+        setSplitDirection(null);
+        setFocusedPane("main");
+        setMainSlot({ file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") });
+        setSplitSlot({ file: "", content: "", saved: "" });
+      }
       setOpening({ path, stage: 2 });
-      await refreshIndex(path);
+      // Index in the background: the tree shows immediately, keywords arrive
+      // a moment later instead of blocking the open.
+      void refreshIndex(path).catch(() => {});
       void refreshGitBadges(path);
     } catch (e: any) {
+      // Keep the stored session so a failed auto-restore can be retried with
+      // its tabs intact; closing the error screen after a failed restore
+      // clears it (see onClose below) so reloads don't loop on a dead path.
       setOpening({ path, stage: -1, error: String(e?.message ?? e) });
       return;
     }
@@ -267,27 +954,210 @@ export default function App() {
 
   function closeProject() {
     if (saveTimer.current) clearTimeout(saveTimer.current);
+    if (splitSaveTimer.current) clearTimeout(splitSaveTimer.current);
     if (indexTimer.current) clearTimeout(indexTimer.current);
+    clearSession();
     setRoot("");
     setTree(null);
-    setOpenFiles([]);
-    setFile("");
-    setContent(t("editor.placeholder"));
-    setSavedContent(t("editor.placeholder"));
+    setMainTabs([]);
+    setSplitTabs([]);
+    setPinned([]);
+    setSplitDirection(null);
+    setFocusedPane("main");
+    setTabMenu(null);
+    setMainSlot({ file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") });
+    setSplitSlot({ file: "", content: "", saved: "" });
     setIndex(null);
     setProjectConfig(null);
     setDiagnostics([]);
     setOutline([]);
   }
 
-  async function browseOpen() {
-    if ("__TAURI_INTERNALS__" in window || "__TAURI__" in window) {
-      const dir = await pickDir({ directory: true, multiple: false, title: "Open project folder" }).catch(() => null);
-      if (typeof dir === "string" && dir) openRoot(dir);
-    } else {
-      const p = prompt(t("dlg.projectRoot"));
-      if (p) openRoot(p);
+  // ---- Workspace session: survive reloads (project + tabs + unsaved) ----
+  // Refs mirror state so beforeunload/pagehide can flush the latest values
+  // even though the listener is registered once.
+  const rootRef = useRef(root);
+  rootRef.current = root;
+  const mainTabsRef = useRef(mainTabs);
+  mainTabsRef.current = mainTabs;
+  const splitTabsRef = useRef(splitTabs);
+  splitTabsRef.current = splitTabs;
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
+  const mainSlotRef = useRef(mainSlot);
+  mainSlotRef.current = mainSlot;
+  const splitSlotRef = useRef(splitSlot);
+  splitSlotRef.current = splitSlot;
+  const focusedPaneRef = useRef(focusedPane);
+  focusedPaneRef.current = focusedPane;
+  const splitDirectionRef = useRef(splitDirection);
+  splitDirectionRef.current = splitDirection;
+
+  function buildSessionFromRefs(): SessionState | null {
+    const r = rootRef.current;
+    if (!r) return null;
+    const buffers: Record<string, string> = {};
+    const ms = mainSlotRef.current;
+    const ss = splitSlotRef.current;
+    if (ms.file && ms.content !== ms.saved && ms.content.length <= 100 * 1024) {
+      buffers[ms.file] = ms.content;
     }
+    if (splitDirectionRef.current && ss.file && ss.content !== ss.saved && ss.content.length <= 100 * 1024) {
+      if (!(ss.file in buffers)) buffers[ss.file] = ss.content;
+    }
+    return {
+      root: r,
+      mainTabs: [...mainTabsRef.current],
+      splitTabs: [...splitTabsRef.current],
+      pinned: [...pinnedRef.current],
+      mainFile: ms.file,
+      splitFile: ss.file,
+      focusedPane: focusedPaneRef.current,
+      splitDirection: splitDirectionRef.current,
+      updatedAt: Date.now(),
+      ...(Object.keys(buffers).length ? { dirtyBuffers: buffers } : {}),
+    };
+  }
+
+  function flushSession() {
+    try {
+      const s = buildSessionFromRefs();
+      if (s) saveSession(s);
+      else if (bootedRef.current) clearSession();
+    } catch {
+      /* never break the app for persistence */
+    }
+  }
+
+  // Persist on every workspace change (debounced so typing doesn't hammer disk).
+  useEffect(() => {
+    if (!booted) return;
+    if (!root) {
+      clearSession();
+      return;
+    }
+    const id = setTimeout(() => { flushSession(); }, 300);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root, mainTabs, splitTabs, pinned, mainSlot, splitSlot, focusedPane, splitDirection, booted]);
+
+  // Flush synchronously on reload / tab close — the debounced write above
+  // would otherwise be lost.
+  useEffect(() => {
+    window.addEventListener("beforeunload", flushSession);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") flushSession();
+    });
+    window.addEventListener("pagehide", flushSession);
+    return () => {
+      window.removeEventListener("beforeunload", flushSession);
+      window.removeEventListener("pagehide", flushSession);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Boot: reopen the last project automatically. Handles: no session
+  // (welcome), corrupt session (welcome), missing folder (error screen with
+  // retry/close), missing tabs (pruned with toast), unreadable files
+  // (tab dropped), oversized/binary buffers (skipped by size cap).
+  useEffect(() => {
+    if (restoreGuard.current) return;
+    restoreGuard.current = true;
+    // NOTE: intentionally no `cancelled` flag here. Under React StrictMode
+    // (dev) effects mount → cleanup → remount with state/refs preserved: the
+    // cleanup must not orphan this async boot, otherwise `booted` is never
+    // set and the app sticks on the loading screen. setState below is safe
+    // because the component is still mounted when it resolves.
+    const failsafe = setTimeout(() => {
+      // Backend hung (IPC never settled): don't trap the user on the loader.
+      // The pending open still resolves/rejects into the normal UI when able.
+      bootedRef.current = true;
+      setBooted(true);
+    }, 20000);
+    (async () => {
+      try {
+        let sess: SessionState | null = null;
+        try {
+          sess = loadSession();
+        } catch {
+          sess = null;
+        }
+        if (!sess?.root?.trim()) return;
+        try {
+          await openRoot(sess.root, sess);
+        } catch {
+          /* openRoot surfaces failures via the loading screen */
+        }
+      } finally {
+        clearTimeout(failsafe);
+        bootedRef.current = true;
+        setBooted(true);
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function browseOpen() {
+    try {
+      const dir = await pickDialog({ directory: true, multiple: false, title: "Open project folder" }).catch(() => null);
+      if (typeof dir === "string" && dir) openRoot(dir);
+    } catch (e: any) {
+      showToast(String(e));
+    }
+  }
+
+  async function openFilePicker() {
+    setOpenMenu(null);
+    try {
+      const sel = await pickDialog({
+        multiple: false, title: "Open file",
+        filters: [{ name: "Robot", extensions: ["robot", "resource", "py", "yaml", "yml", "toml", "txt", "md"] }, { name: "All", extensions: ["*"] }],
+      }).catch(() => null);
+      if (typeof sel !== "string" || !sel) return;
+      await openOutsideFile(sel);
+    } catch (e: any) {
+      showToast(String(e));
+    }
+  }
+
+  async function openFolderPicker() {
+    setOpenMenu(null);
+    try {
+      const dir = await pickDialog({ directory: true, multiple: false, title: "Open folder as project" }).catch(() => null);
+      if (typeof dir === "string" && dir) openRoot(dir);
+    } catch (e: any) {
+      showToast(String(e));
+    }
+  }
+
+  // Open a file that may live outside the current project: adopt its folder
+  // as the project root when needed, then open the file.
+  async function openOutsideFile(abs: string) {
+    try {
+      if (!root) {
+        const parent = abs.split("/").slice(0, -1).join("/") || abs;
+        await openRoot(parent);
+        await openFile(abs);
+        return;
+      }
+      const base = root.replace(/\/$/, "");
+      if (abs === base || abs.startsWith(base + "/")) {
+        await openFile(abs);
+        return;
+      }
+      const parent = abs.split("/").slice(0, -1).join("/") || root;
+      await openRoot(parent);
+      await openFile(abs);
+    } catch (e: any) {
+      showToast(String(e));
+    }
+  }
+
+  function openNewDialog(kind: NewFileKind) {
+    setOpenMenu(null);
+    if (!root) { showToast(t("explorer.openHint")); return; }
+    const dir = file ? file.split("/").slice(0, -1).join("/") || root : root;
+    setNewDlg({ kind, dir });
   }
 
   async function revealInManager(path: string) {
@@ -295,22 +1165,30 @@ export default function App() {
       const target = path === root || (tree && path === tree.path) ? path : path.split("/").slice(0, -1).join("/") || root;
       await openPath(target || root);
     } catch (e: any) {
-      alert(String(e));
+      showToast(String(e));
     }
   }
 
   async function copyText(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-    } catch {
-      prompt(t("dlg.copyPath"), text);
+      showToast(t("toast.copied"));
+    } catch (e: any) {
+      showToast(String(text).slice(0, 200));
     }
   }
 
   async function duplicateFile(path: string) {
     const dot = path.lastIndexOf(".");
     const next = dot === -1 ? `${path} copy` : `${path.slice(0, dot)} copy${path.slice(dot)}`;
-    await api.writeFile(next, await api.readFile(path));
+    try {
+      const cached = contentCache.current.get(path);
+      const text = cached ?? await api.readFile(path);
+      await api.writeFile(next, text);
+    } catch (e: any) {
+      showToast(String(e));
+      return;
+    }
     await refreshTree();
     openFile(next);
   }
@@ -339,76 +1217,256 @@ export default function App() {
 
   async function refreshTree() {
     if (!root) return;
-    setTree(await api.listTree(root));
-    void refreshIndex();
-    // prune tabs whose files were deleted
-    for (const p of openFiles) {
-      try {
-        await api.readFile(p);
-      } catch {
-        setOpenFiles((o) => o.filter((x) => x !== p));
-        if (file === p) {
-          setFile("");
-          setContent(t("editor.openFile"));
-        }
-      }
-    }
+    const treeData = await api.listTree(root);
+    setTree(treeData);
+    // Re-index in the background so the explorer repaints instantly.
+    void refreshIndex().catch(() => {});
+    // Prune tabs whose files vanished — via the fresh tree, no per-tab IPC.
+    const present = new Set<string>();
+    const walk = (n: TreeNode) => {
+      if (!n.is_dir) present.add(n.path);
+      (n.children ?? []).forEach(walk);
+    };
+    walk(treeData);
+    contentCache.current.forEach((_v, k) => { if (!present.has(k)) contentCache.current.delete(k); });
+    const goneMain = mainTabs.filter((p) => !present.has(p));
+    const goneSplit = splitTabs.filter((p) => !present.has(p));
+    if (goneMain.length) await closePathsInPane(goneMain, "main");
+    if (goneSplit.length) await closePathsInPane(goneSplit, "split");
   }
 
-  async function persist(path: string, text: string) {
+  async function persist(path: string, text: string, pane?: "main" | "split") {
+    const target = pane ?? focusedPane;
+    // Save-time cleanup for Robot files (all undoable in the editor buffer).
+    if ((path.endsWith(".robot") || path.endsWith(".resource")) && text.length <= 500_000) {
+      if (settings.editor.trimTrailingWhitespace) {
+        const t = trimTrailingWhitespace(text);
+        if (t != null) text = t;
+      }
+      if (settings.editor.formatOnSave) {
+        const f = formatRobotText(text);
+        if (f != null) text = f;
+      }
+    }
     setSaving(true);
     try {
       await api.writeFile(path, text);
-      setSavedContent(text);
+      cachePut(path, text);
+      if (target === "main") setMainSlot((s) => (s.file === path ? { ...s, saved: text } : s));
+      else setSplitSlot((s) => (s.file === path ? { ...s, saved: text } : s));
+      // Keep the other pane in sync when both show the same file.
+      if (target === "main" && splitDirection && splitSlot.file === path) setSplitSlot((s) => ({ ...s, saved: text }));
+      if (target === "split" && mainSlot.file === path) setMainSlot((s) => ({ ...s, saved: text }));
     } finally {
       setSaving(false);
     }
-    if (path.endsWith(".resource") || path.endsWith(".robot")) {
-      setDiagnostics(await api.validateLayer(path));
+    if (path === file && (path.endsWith(".resource") || path.endsWith(".robot"))) {
+      try {
+        setDiagnostics(await api.validateLayer(path));
+      } catch { /* keep old diagnostics */ }
     }
     indexSoon();
   }
 
   // Auto-save after the user stops typing (delay + on/off from Settings).
   useEffect(() => {
-    if (!settings.autosave.enabled || !file || content === savedContent) return;
+    if (!settings.autosave.enabled || !mainSlot.file || mainSlot.content === mainSlot.saved) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => { void persist(file, content); }, settings.autosave.delayMs);
+    const p = mainSlot.file, c = mainSlot.content;
+    saveTimer.current = setTimeout(() => { void persist(p, c, "main"); }, settings.autosave.delayMs);
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [content, file, settings.autosave.enabled, settings.autosave.delayMs]);
+  }, [mainSlot.content, mainSlot.file, settings.autosave.enabled, settings.autosave.delayMs]);
 
-  async function openFile(path: string) {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    if (file && dirty) await persist(file, content);
-    setFile(path);
-    if (!openFiles.includes(path)) setOpenFiles((o) => [...o, path]);
-    const text = await api.readFile(path);
-    setContent(text);
-    setSavedContent(text);
-    if (path.endsWith(".resource") || path.endsWith(".robot") || path.endsWith(".py")) {
-      const isRobot = path.endsWith(".resource") || path.endsWith(".robot");
-      setDiagnostics(isRobot ? await api.validateLayer(path) : []);
-      const parsed = await api.parseFile(path);
-      setFileImports(parsed.imports.map((i) => i.path.replace(/\\/g, "/")));
-      const kws = parsed.keywords.map((k) => ({ kind: "kw" as const, name: k.name, docType: k.docType, line: k.line }));
-      if (path.endsWith(".robot")) {
-        try {
-          const tests = await api.listTests(path);
-          setOutline([...kws, ...tests.map((t) => ({ kind: "test" as const, name: t.name, docType: undefined as string | undefined, line: t.line }))]);
-        } catch {
-          setOutline(kws);
-        }
-      } else {
-        setOutline(kws);
-      }
+  useEffect(() => {
+    if (!splitDirection || !settings.autosave.enabled || !splitSlot.file || splitSlot.content === splitSlot.saved) return;
+    if (splitSaveTimer.current) clearTimeout(splitSaveTimer.current);
+    const p = splitSlot.file, c = splitSlot.content;
+    splitSaveTimer.current = setTimeout(() => { void persist(p, c, "split"); }, settings.autosave.delayMs);
+    return () => {
+      if (splitSaveTimer.current) clearTimeout(splitSaveTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [splitSlot.content, splitSlot.file, splitDirection, settings.autosave.enabled, settings.autosave.delayMs]);
+
+  function applyMeta(opened: { diagnostics: Diag[]; keywords: { name: string; docType?: string; line: number }[]; imports: { path: string }[]; tests: { name: string; line: number }[] }, path: string) {
+    setDiagnostics(opened.diagnostics);
+    setFileImports(opened.imports.map((i) => i.path.replace(/\\/g, "/")));
+    const kws = opened.keywords.map((k) => ({ kind: "kw" as const, name: k.name, docType: k.docType, line: k.line }));
+    if (path.endsWith(".robot")) {
+      setOutline([...kws, ...opened.tests.map((t) => ({ kind: "test" as const, name: t.name, docType: undefined as string | undefined, line: t.line }))]);
     } else {
+      setOutline(kws);
+    }
+  }
+
+  async function loadMeta(path: string) {
+    if (!(path.endsWith(".resource") || path.endsWith(".robot") || path.endsWith(".py"))) {
+      setDiagnostics([]);
+      setOutline([]);
+      setFileImports([]);
+      return;
+    }
+    try {
+      const opened = await api.openFileFull(path);
+      applyMeta(opened, path);
+    } catch {
+      // File may be binary/too large — clear stale meta, keep editor text.
       setDiagnostics([]);
       setOutline([]);
       setFileImports([]);
     }
+  }
+
+  async function openFileInPane(path: string, pane: "main" | "split", focus = false) {
+    const timer = pane === "main" ? saveTimer : splitSaveTimer;
+    if (timer.current) clearTimeout(timer.current);
+    const slot = slotOf(pane);
+    if (slot.file && slot.file !== path && slot.content !== slot.saved) {
+      await persist(slot.file, slot.content, pane).catch(() => {});
+    }
+    // Idempotent functional add: safe against queued duplicate calls
+    // (e.g. splitPane sets [path] then this runs with stale state).
+    (pane === "main" ? setMainTabs : setSplitTabs)((o) => (o.includes(path) ? o : [...o, path]));
+    if (focus && pane !== focusedPane) setFocusedPane(pane);
+    const setSlot = pane === "main" ? setMainSlot : setSplitSlot;
+    // Fast path: same file already in memory (tab switch) — no disk read.
+    const otherSlot = pane === "main" ? splitSlot : mainSlot;
+    if (otherSlot.file === path) {
+      setSlot({ file: path, content: otherSlot.content, saved: otherSlot.saved });
+      if (focus || pane === focusedPane) {
+        try {
+          const opened = await api.openFileFull(path);
+          cachePut(path, opened.content);
+          // Prefer the fresher in-memory text when the user has unsaved edits
+          // in the other pane; meta still comes from disk.
+          if (otherSlot.content !== otherSlot.saved) {
+            setSlot({ file: path, content: otherSlot.content, saved: opened.content === otherSlot.content ? opened.content : otherSlot.saved });
+          } else {
+            setSlot({ file: path, content: opened.content, saved: opened.content });
+          }
+          applyMeta(opened, path);
+        } catch (e: any) {
+          showToast(String(e));
+        }
+      }
+      return;
+    }
+    const cached = contentCache.current.get(path);
+    // Serve stale-instantly, then confirm with one batched IPC.
+    if (cached !== undefined && (focus || pane === focusedPane)) {
+      setSlot({ file: path, content: cached, saved: cached });
+      try {
+        const opened = await api.openFileFull(path);
+        cachePut(path, opened.content);
+        // Don't clobber the buffer if the user already typed during the fetch.
+        const cur = (pane === "main" ? mainSlot : splitSlot);
+        if (cur.file === path && cur.content === cached) {
+          setSlot({ file: path, content: opened.content, saved: opened.content });
+        } else if (cur.file !== path) {
+          setSlot({ file: path, content: opened.content, saved: opened.content });
+        }
+        applyMeta(opened, path);
+      } catch (e: any) {
+        showToast(String(e));
+      }
+      return;
+    }
+    try {
+      const opened = await api.openFileFull(path);
+      cachePut(path, opened.content);
+      setSlot({ file: path, content: opened.content, saved: opened.content });
+      if (focus || pane === focusedPane) applyMeta(opened, path);
+    } catch (e: any) {
+      showToast(String(e));
+    }
+  }
+
+  async function openFile(path: string) {
+    await openFileInPane(path, focusedPane, true);
+  }
+
+  function activatePane(pane: "main" | "split") {
+    if (pane === focusedPane) return;
+    const target = pane === "main" ? mainSlot : splitSlot;
+    if (target.file && target.file !== file) void loadMeta(target.file);
+    setFocusedPane(pane);
+  }
+
+  async function splitPane(path: string, direction: "vertical" | "horizontal", from: "main" | "split" = "main") {
+    const other = from === "main" ? "split" : "main";
+    const wasClosed = !splitDirection;
+    setSplitDirection(direction);
+    // Preserve unsaved edits in the target pane before replacing its file.
+    const target = other === "main" ? mainSlot : splitSlot;
+    if (target.file && target.content !== target.saved) {
+      await persist(target.file, target.content, other).catch(() => {});
+    }
+    if (wasClosed) {
+      // A fresh split starts with just the split file (VS Code behavior) so
+      // each view owns a different tab list instead of mirroring the other.
+      (other === "main" ? setMainTabs : setSplitTabs)([path]);
+    }
+    if (focusedPane !== other || (other === "main" ? mainSlot.file : splitSlot.file) !== path) {
+      await openFileInPane(path, other, true);
+    }
+  }
+
+  // Move a tab from one pane to the other (drag & drop, context menu).
+  // The source pane keeps its remaining tabs; only the target pane gains it.
+  async function moveTabToPane(path: string, from: "main" | "split", to: "main" | "split") {
+    if (from === to) return;
+    const srcTabs = (from === "main" ? mainTabs : splitTabs).filter((x) => x !== path);
+    (from === "main" ? setMainTabs : setSplitTabs)(srcTabs);
+    await openFileInPane(path, to, true);
+    const srcSlot = from === "main" ? mainSlot : splitSlot;
+    if (srcSlot.file === path) {
+      if (srcTabs.length) await openFileInPane(srcTabs[srcTabs.length - 1], from);
+      else {
+        await persistPaneDirty(from);
+        if (from === "main") setMainSlot({ file: "", content: t("editor.openFile"), saved: t("editor.openFile") });
+        else setSplitSlot({ file: "", content: "", saved: "" });
+      }
+    }
+  }
+
+  async function moveToOtherPane(path: string, from: "main" | "split") {
+    const other = from === "main" ? "split" : "main";
+    if (!splitDirection) setSplitDirection("vertical");
+    await moveTabToPane(path, from, other);
+  }
+
+  // Drop a tab on the center's right/bottom edge: create the split there and
+  // move the tab into it.
+  async function dropTabToEdge(path: string, from: "main" | "split", direction: "vertical" | "horizontal") {
+    const other = from === "main" ? "split" : "main";
+    setSplitDirection(direction);
+    const srcTabs = (from === "main" ? mainTabs : splitTabs).filter((x) => x !== path);
+    (from === "main" ? setMainTabs : setSplitTabs)(srcTabs);
+    (other === "main" ? setMainTabs : setSplitTabs)([path]);
+    await openFileInPane(path, other, true);
+    const srcSlot = from === "main" ? mainSlot : splitSlot;
+    if (srcSlot.file === path) {
+      if (srcTabs.length) await openFileInPane(srcTabs[srcTabs.length - 1], from);
+      else {
+        await persistPaneDirty(from);
+        if (from === "main") setMainSlot({ file: "", content: t("editor.openFile"), saved: t("editor.openFile") });
+        else setSplitSlot({ file: "", content: "", saved: "" });
+      }
+    }
+  }
+
+  async function closeSplit() {
+    await persistPaneDirty("split");
+    setSplitDirection(null);
+    // A closed split forgets its tabs so the next split starts fresh.
+    setSplitTabs([]);
+    setPinned((o) => o.filter((x) => mainTabs.includes(x)));
+    setSplitSlot({ file: "", content: "", saved: "" });
+    setFocusedPane("main");
+    if (mainSlot.file) void loadMeta(mainSlot.file);
   }
 
   async function duplicateTest(testName: string) {
@@ -529,6 +1587,33 @@ export default function App() {
     }
   }
 
+  // Rerun the failed tests of the latest run, scoped to the current suite file.
+  async function rerunFailedInFile() {
+    if (!root) return;
+    if (!file.endsWith(".robot")) {
+      showToast(t("runner.initial"));
+      return;
+    }
+    const rel = file.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
+    try {
+      const runs = await api.listRuns(root).catch(() => []);
+      const latest = runs?.[0];
+      if (!latest?.output_xml) {
+        showToast(t("results.empty"));
+        return;
+      }
+      const names = await api.failedTests(latest.output_xml);
+      if (!names.length) {
+        showToast(t("toast.noFailed"));
+        return;
+      }
+      setRunRequest({ suites: [rel], tests: names, vars: [], nonce: Date.now() });
+      focusPanel("run");
+    } catch (e: any) {
+      showToast(String(e?.message ?? e));
+    }
+  }
+
   async function refreshGitBadges(proj?: string) {
     const r = proj ?? root;
     if (!r || !settings.git.showTreeBadges) {
@@ -554,8 +1639,7 @@ export default function App() {
       }
       const added = await api.applyImportStatements(file, stmts);
       const text = await api.readFile(file);
-      setContent(text);
-      setSavedContent(text);
+      applyFreshText(file, text);
       const addedPaths = added.map((s) => s.split(/\s+/).pop()?.replace(/\\/g, "/") ?? "").filter(Boolean);
       if (addedPaths.length) setFileImports((p) => [...new Set([...p, ...addedPaths])]);
       setDiagnostics(await api.validateLayer(file));
@@ -580,9 +1664,17 @@ export default function App() {
     }
   }
 
+  const [pendingDelete, setPendingDelete] = useState<{ kind: string; name: string; relSource: string } | null>(null);
+
   async function removeUnused(kind: string, name: string, relSource: string) {
     if (!root) return;
-    if (!confirm(t("dlg.deleteBlock", { kind, name, src: relSource }))) return;
+    setPendingDelete({ kind, name, relSource });
+  }
+
+  async function confirmRemoveUnused() {
+    if (!pendingDelete || !root) { setPendingDelete(null); return; }
+    const { kind, name, relSource } = pendingDelete;
+    setPendingDelete(null);
     try {
       const removed = await api.removeBlock(`${root}/${relSource}`, kind, name);
       if (!removed) {
@@ -590,10 +1682,11 @@ export default function App() {
         return;
       }
       if (file && relSource === file.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "")) {
-        const text = await api.readFile(file);
-        setContent(text);
-        setSavedContent(text);
-        setDiagnostics(await api.validateLayer(file));
+        try {
+          const opened = await api.openFileFull(file);
+          applyFreshText(file, opened.content);
+          setDiagnostics(opened.diagnostics);
+        } catch { /* ignore */ }
       }
       await refreshTree();
       setStatsNonce((n) => n + 1);
@@ -605,6 +1698,28 @@ export default function App() {
 
   async function save() {
     if (file) await persist(file, content);
+  }
+
+  // Conservative formatter: trailing whitespace, blank-line runs, section
+  // header spacing, EOF newline. Preview-free by design — tidy_robot never
+  // reorders or renames; a no-op reports clean instead of touching disk.
+  async function tidyCurrentFile() {
+    if (!file || !isRobotFile(file)) {
+      showToast(t("tidy.notRobot"));
+      return;
+    }
+    try {
+      const r = await api.tidyRobot(content);
+      if (r.formatted === content) {
+        showToast(t("tidy.clean"));
+        return;
+      }
+      setContent(r.formatted);
+      await persist(file, r.formatted);
+      showToast(t("tidy.done", { n: r.changed }));
+    } catch (e: any) {
+      showToast(String(e));
+    }
   }
 
   // ---- command palette data ----
@@ -627,32 +1742,80 @@ export default function App() {
     [index, root]
   );
 
-  const paletteCommands: PaletteCommand[] = useMemo(() => [
-    { id: "open", title: t("cmd.open"), hint: "folder", run: () => browseOpen() },
-    { id: "new-proj", title: t("cmd.new"), run: () => openWizard() },
-    { id: "close", title: t("cmd.close"), run: () => closeProject() },
-    { id: "save", title: t("cmd.save"), hint: "⌘S", run: () => save() },
-    { id: "palette-new-file", title: t("cmd.newFile"), run: async () => {
-      const n = prompt(t("dlg.fileName"));
-      if (n && root) { await api.createFile(`${root}/${n}`); await refreshTree(); }
-    } },
-    { id: "new-kw", title: t("cmd.newKw"), hint: "name, doc, args, returns", run: () => file && openBuilder() },
-    { id: "new-test", title: t("cmd.newTest"), hint: "docs, tags, setup, steps, teardown", run: () => root && openTestBuilder() },
-    { id: "run", title: t("cmd.run"), hint: "suites", run: () => focusPanel("run") },
-    { id: "results", title: t("cmd.results"), run: () => focusPanel("results") },
-    { id: "search", title: t("cmd.search"), run: () => focusPanel("search") },
-    { id: "terminal", title: t("cmd.terminal"), run: () => focusPanel("terminal") },
-    { id: "problems", title: t("cmd.problems"), run: () => focusPanel("problems") },
-    { id: "reindex", title: t("cmd.reindex"), run: () => refreshIndex() },
-    { id: "organize", title: t("cmd.organize"), hint: "dedupe + drop unused", run: () => organizeCurrentFile() },
-    { id: "stats", title: t("cmd.stats"), run: () => focusPanel("stats") },
-    { id: "reset-layout", title: t("cmd.resetLayout"), hint: "docks", run: () => resetLayout() },
-    { id: "env", title: t("cmd.env"), hint: "easyrf.toml", run: () => setShowEnv(true) },
-    { id: "theme", title: theme === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark"), hint: "theme", run: () => toggleTheme() },
-    { id: "lang", title: lang === "en" ? t("topbar.lang.title") : t("topbar.lang.title.ar"), hint: lang === "en" ? "عربي" : "EN", run: () => setLang(lang === "en" ? "ar" : "en") },
-    { id: "settings", title: t("cmd.settings"), run: () => setShowSettings(true) },
+  const paletteCommands: PaletteCommand[] = useMemo(() => {
+    const relOf = (p: string) => p.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
+    const cmds: PaletteCommand[] = [
+      { id: "open", title: t("cmd.open"), hint: "folder", run: () => browseOpen() },
+      { id: "new-proj", title: t("cmd.new"), run: () => openWizard() },
+      { id: "close", title: t("cmd.close"), run: () => closeProject() },
+      { id: "save", title: t("cmd.save"), hint: "⌘S", run: () => save() },
+      { id: "palette-new-file", title: t("cmd.newFile"), hint: "file", run: () => { if (root) setNewDlg({ kind: "resource", dir: root }); } },
+      { id: "palette-new-folder", title: t("cmd.newFolder"), hint: "folder", run: () => { if (root) setNewDlg({ kind: "folder", dir: root }); } },
+      { id: "refresh", title: t("cmd.refresh"), hint: "explorer", run: () => refreshTree() },
+      { id: "reveal", title: t("cmd.reveal"), hint: "file manager", run: () => { if (file) revealInManager(file); } },
+      { id: "copy-path", title: t("cmd.copyPath"), hint: "clipboard", run: () => { if (file) copyText(file); } },
+      { id: "copy-rel", title: t("cmd.copyRel"), hint: "clipboard", run: () => { if (file && root) copyText(relOf(file)); } },
+      { id: "duplicate-file", title: t("cmd.duplicateFile"), hint: "copy", run: () => { if (file) duplicateFile(file); } },
+      { id: "new-kw", title: t("cmd.newKw"), hint: "name, doc, args, returns", run: () => file && openBuilder() },
+      { id: "new-test", title: t("cmd.newTest"), hint: "docs, tags, setup, steps, teardown", run: () => root && openTestBuilder() },
+      { id: "explorer", title: t("cmd.explorer"), hint: "panel", run: () => focusPanel("explorer") },
+      { id: "keywords", title: t("cmd.keywords"), hint: "panel", run: () => focusPanel("keywords") },
+      { id: "ai", title: t("cmd.ai"), hint: "panel", run: () => focusPanel("ai") },
+      { id: "run", title: t("cmd.run"), hint: "suites", run: () => focusPanel("run") },
+      { id: "run-file", title: t("cmd.runFile"), hint: "▶ current", run: () => runCurrentFile() },
+      { id: "run-cursor", title: t("cmd.runCursor"), hint: cursorTest ?? "test", run: () => { if (cursorTest) runSingleTest(cursorTest); } },
+      { id: "results", title: t("cmd.results"), run: () => focusPanel("results") },
+      { id: "search", title: t("cmd.search"), run: () => focusPanel("search") },
+      { id: "kanban", title: t("cmd.kanban"), run: () => focusPanel("kanban") },
+      { id: "notes", title: t("cmd.notes"), run: () => focusPanel("notes") },
+      { id: "api", title: t("cmd.api"), run: () => focusPanel("api") },
+      { id: "terminal", title: t("cmd.terminal"), run: () => focusPanel("terminal") },
+      { id: "git", title: t("cmd.git"), hint: "panel", run: () => focusPanel("git") },
+      { id: "problems", title: t("cmd.problems"), run: () => focusPanel("problems") },
+      { id: "tags", title: t("cmd.tags"), hint: "panel", run: () => focusPanel("tags") },
+      { id: "bookmarks", title: t("cmd.bookmarks"), hint: "panel", run: () => focusPanel("bookmarks") },
+      { id: "snippets", title: t("cmd.snippets"), hint: "panel", run: () => focusPanel("snippets") },
+      { id: "profiles", title: t("cmd.profiles"), hint: "panel", run: () => focusPanel("profiles") },
+      { id: "imports", title: t("cmd.imports"), hint: "panel", run: () => focusPanel("imports") },
+      { id: "vars", title: t("cmd.vars"), hint: "panel", run: () => focusPanel("vars") },
+      { id: "docs", title: t("cmd.docs"), hint: "panel", run: () => focusPanel("docs") },
+      { id: "dupes", title: t("cmd.dupes"), hint: "panel", run: () => focusPanel("dupes") },
+      { id: "health", title: t("cmd.health"), hint: "panel", run: () => focusPanel("health") },
+      { id: "tidy-file", title: t("cmd.tidyFile"), hint: "format", run: () => tidyCurrentFile() },
+      { id: "validate", title: t("cmd.validate"), hint: "project", run: () => validateWholeProject() },
+      { id: "fix-imports", title: t("cmd.fixImports"), hint: "imports", run: () => fixMissingImports() },
+      { id: "reindex", title: t("cmd.reindex"), run: () => refreshIndex() },
+      { id: "organize", title: t("cmd.organize"), hint: "dedupe + drop unused", run: () => organizeCurrentFile() },
+      { id: "find-usages", title: t("cmd.findUsages"), hint: "keyword", run: () => {
+        askPrompt(t("cmd.findUsages"), "", (n) => { if (n.trim()) showUsages(n.trim()); });
+      } },
+      { id: "rename-kw", title: t("cmd.renameKw"), hint: "keyword", run: () => {
+        askPrompt(t("cmd.renameKw"), "", (n) => { if (n.trim()) renameKeyword(n.trim()); });
+      } },
+      { id: "split-right", title: t("cmd.splitRight"), hint: "editor", run: () => { if (file) splitPane(file, "vertical", focusedPane); } },
+      { id: "split-down", title: t("cmd.splitDown"), hint: "editor", run: () => { if (file) splitPane(file, "horizontal", focusedPane); } },
+      { id: "close-split", title: t("cmd.closeSplit"), hint: "editor", run: () => closeSplit() },
+      { id: "pin-tab", title: t("cmd.pinTab"), hint: "tab", run: () => { if (file) togglePin(file); } },
+      { id: "close-tab", title: t("cmd.closeTab"), hint: "tab", run: () => { if (file) closeTab(file); } },
+      { id: "stats", title: t("cmd.stats"), run: () => focusPanel("stats") },
+      { id: "reset-layout", title: t("cmd.resetLayout"), hint: "docks", run: () => resetLayout() },
+      { id: "toggle-left", title: t("cmd.toggleLeft"), hint: "dock", run: () => toggleDock("left") },
+      { id: "toggle-right", title: t("cmd.toggleRight"), hint: "dock", run: () => toggleDock("right") },
+      { id: "toggle-bottom", title: t("cmd.toggleBottom"), hint: "dock", run: () => toggleDock("bottom") },
+      { id: "env", title: t("cmd.env"), hint: "easyrf.toml", run: () => setShowEnv(true) },
+      { id: "theme", title: theme === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark"), hint: "theme", run: () => toggleTheme() },
+      { id: "lang", title: lang === "en" ? t("topbar.lang.title") : t("topbar.lang.title.ar"), hint: lang === "en" ? "عربي" : "EN", run: () => setLang(lang === "en" ? "ar" : "en") },
+      { id: "settings", title: t("cmd.settings"), run: () => setShowSettings(true) },
+      ...recents.map((r) => ({
+        id: `recent:${r.path}`,
+        title: `${t("cmd.openRecent")} — ${r.name}`,
+        hint: r.path,
+        run: () => openRoot(r.path),
+      })),
+    ];
+    return cmds;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [root, file, content, lang, theme]);
+  }, [root, file, content, cursorTest, focusedPane, recents, lang, theme]);
 
   // ⌘K / Ctrl+K palette, ⌘S save.
   useEffect(() => {
@@ -671,14 +1834,67 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file, content]);
 
-  function closeTab(path: string) {
-    setOpenFiles((o) => o.filter((x) => x !== path));
-    if (file === path) {
-      const rest = openFiles.filter((x) => x !== path);
-      if (rest.length) openFile(rest[rest.length - 1]);
+  function closeTab(path: string, pane?: "main" | "split") {
+    void closePathsInPane([path], pane ?? focusedPane);
+  }
+
+  function closeOthers(path: string, pane: "main" | "split") {
+    // Keep the clicked tab plus everything pinned in this pane; the other
+    // pane is untouched.
+    const tabs = pane === "main" ? mainTabs : splitTabs;
+    void closePathsInPane(tabs.filter((p) => p !== path && !pinned.includes(p)), pane);
+  }
+
+  function closeToRight(path: string, pane: "main" | "split") {
+    const list = orderedTabsFor(pane);
+    const idx = list.indexOf(path);
+    if (idx === -1) return;
+    void closePathsInPane(list.slice(idx + 1).filter((p) => !pinned.includes(p)), pane);
+  }
+
+  function closeUnpinned(pane: "main" | "split") {
+    const tabs = pane === "main" ? mainTabs : splitTabs;
+    void closePathsInPane(tabs.filter((p) => !pinned.includes(p)), pane);
+  }
+
+  function closeAll(pane: "main" | "split") {
+    void closePathsInPane([...(pane === "main" ? mainTabs : splitTabs)], pane);
+  }
+
+  // Apply freshly-read text to every pane showing this path (split panes can
+  // show the same file; both must stay in sync).
+  function applyFreshText(path: string, text: string) {
+    cachePut(path, text);
+    if (mainSlot.file === path) setMainSlot((s) => ({ ...s, content: text, saved: text }));
+    if (splitDirection && splitSlot.file === path) setSplitSlot((s) => ({ ...s, content: text, saved: text }));
+  }
+
+  // Persist a pane's dirty buffer (skipping files deleted on disk).
+  async function persistPaneDirty(pane: "main" | "split") {
+    const slot = pane === "main" ? mainSlot : splitSlot;
+    if (slot.file && slot.content !== slot.saved) {
+      await persist(slot.file, slot.content, pane).catch(() => {});
+    }
+  }
+
+  // Close tabs in ONE pane only — the other pane keeps its tabs and files.
+  async function closePathsInPane(paths: string[], pane: "main" | "split") {
+    if (!paths.length) return;
+    const drop = new Set(paths);
+    const tabs = pane === "main" ? mainTabs : splitTabs;
+    const otherTabs = pane === "main" ? splitTabs : mainTabs;
+    // Set-dedupe also heals any duplicate entries already in state.
+    const remaining = [...new Set(tabs.filter((x) => !drop.has(x)))];
+    (pane === "main" ? setMainTabs : setSplitTabs)(remaining);
+    // Drop pins for files that are no longer open anywhere.
+    setPinned((o) => o.filter((x) => !drop.has(x) || otherTabs.includes(x) || remaining.includes(x)));
+    const slot = pane === "main" ? mainSlot : splitSlot;
+    if (drop.has(slot.file)) {
+      if (remaining.length) await openFileInPane(remaining[remaining.length - 1], pane);
       else {
-        setFile("");
-        setContent(t("editor.openFile"));
+        await persistPaneDirty(pane);
+        if (pane === "main") setMainSlot({ file: "", content: t("editor.openFile"), saved: t("editor.openFile") });
+        else setSplitSlot({ file: "", content: "", saved: "" });
       }
     }
   }
@@ -710,15 +1926,21 @@ export default function App() {
     }
   }
 
-  async function openAt(path: string, line: number) {
-    await openFile(path);
+  async function openAt(path: string, line: number, pane?: "main" | "split") {
+    const target = pane ?? focusedPane;
+    const slot = target === "main" ? mainSlot : splitSlot;
+    if (slot.file !== path) await openFileInPane(path, target);
+    else if (target !== focusedPane) void loadMeta(path);
+    pendingPane.current = target;
+    setFocusedPane(target);
     pendingLine.current = line;
     // If the file was already open (content unchanged), reveal immediately.
-    if (editorRef.current) {
+    const ed = (target === "main" ? mainEditorRef : splitEditorRef).current;
+    if (ed) {
       setTimeout(() => {
         if (pendingLine.current) {
           pendingLine.current = null;
-          reveal(line);
+          reveal(line, target);
         }
       }, 50);
     }
@@ -734,36 +1956,47 @@ export default function App() {
     }
   }
 
+  function askPrompt(title: string, initial: string, onSubmit: (v: string) => void) {
+    setPromptVal(initial);
+    setPromptDlg({ title, initial, onSubmit });
+  }
+
   async function renameKeyword(name: string) {
     if (!root || !name.trim()) return;
-    const next = prompt(t("dlg.renameTo", { n: name.trim() }), name.trim());
-    if (!next || !next.trim() || next.trim() === name.trim()) return;
-    try {
-      const hits = await api.renameKeyword(root, name.trim(), next.trim(), true);
-      if (!hits.length) {
-        showToast(t("toast.noOccur", { n: name.trim() }));
-        return;
-      }
-      setRenamePreview({ oldName: name.trim(), newName: next.trim(), kind: "keyword", hits });
-    } catch (e: any) {
-      showToast(String(e));
-    }
+    askPrompt(t("dlg.renameTo", { n: name.trim() }), name.trim(), (next) => {
+      if (!next.trim() || next.trim() === name.trim()) return;
+      void (async () => {
+        try {
+          const hits = await api.renameKeyword(root, name.trim(), next.trim(), true);
+          if (!hits.length) {
+            showToast(t("toast.noOccur", { n: name.trim() }));
+            return;
+          }
+          setRenamePreview({ oldName: name.trim(), newName: next.trim(), kind: "keyword", hits });
+        } catch (e: any) {
+          showToast(String(e));
+        }
+      })();
+    });
   }
 
   async function renameVariable(name: string) {
     if (!root || !name.trim()) return;
-    const next = prompt(t("dlg.renameTo", { n: name.trim() }), name.trim());
-    if (!next || !next.trim() || next.trim() === name.trim()) return;
-    try {
-      const hits = await api.renameVariable(root, name.trim(), next.trim(), true);
-      if (!hits.length) {
-        showToast(t("toast.noOccur", { n: name.trim() }));
-        return;
-      }
-      setRenamePreview({ oldName: name.trim(), newName: next.trim(), kind: "variable", hits });
-    } catch (e: any) {
-      showToast(String(e));
-    }
+    askPrompt(t("dlg.renameTo", { n: name.trim() }), name.trim(), (next) => {
+      if (!next.trim() || next.trim() === name.trim()) return;
+      void (async () => {
+        try {
+          const hits = await api.renameVariable(root, name.trim(), next.trim(), true);
+          if (!hits.length) {
+            showToast(t("toast.noOccur", { n: name.trim() }));
+            return;
+          }
+          setRenamePreview({ oldName: name.trim(), newName: next.trim(), kind: "variable", hits });
+        } catch (e: any) {
+          showToast(String(e));
+        }
+      })();
+    });
   }
 
   async function confirmRename() {
@@ -779,9 +2012,9 @@ export default function App() {
       await refreshTree();
       if (file) {
         try {
-          const text = await api.readFile(file);
-          setContent(text);
-          setSavedContent(text);
+          const opened = await api.openFileFull(file);
+          cachePut(file, opened.content);
+          applyFreshText(file, opened.content);
         } catch { /* file may have been deleted */ }
       }
     } catch (e: any) {
@@ -793,10 +2026,10 @@ export default function App() {
     if (!root || !file) return;
     try {
       const r = await api.organizeImports(root, file);
-      const text = await api.readFile(file);
-      setContent(text);
-      setSavedContent(text);
-      setDiagnostics(await api.validateLayer(file));
+      const opened = await api.openFileFull(file);
+      cachePut(file, opened.content);
+      applyFreshText(file, opened.content);
+      setDiagnostics(opened.diagnostics);
       showToast(r.removed.length ? t("toast.organized", { l: r.removed.join(", ") }) : t("toast.organizedClean"));
     } catch (e: any) {
       showToast(String(e));
@@ -809,7 +2042,11 @@ export default function App() {
       <>
         {tree ? (
           <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} onOpen={openFile} onRefresh={refreshTree}
-            onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNotify={showToast} />
+            onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNotify={showToast} onHistory={(p) => {
+              setGitFile(p.startsWith(root.replace(/\/$/, "")) ? p.slice(root.replace(/\/$/, "").length).replace(/^[/\\]/, "") : p);
+              focusPanel("git");
+            }}
+            revealPath={revealPath} revealNonce={revealNonce} />
         ) : (
           <div style={{ color: "var(--muted)", padding: 8 }}>{t("explorer.openHint")}</div>
         )}
@@ -838,6 +2075,25 @@ export default function App() {
     );
   }
 
+  async function createFixFile(absPath: string) {
+    if (!root) return;
+    try {
+      const msg = await api.createStubFile(absPath);
+      await refreshTree();
+      void refreshGitBadges();
+      if (file) {
+        try {
+          const opened = await api.openFileFull(file);
+          applyFreshText(file, opened.content);
+          setDiagnostics(opened.diagnostics);
+        } catch { /* ignore */ }
+      }
+      showToast(msg);
+    } catch (e: any) {
+      showToast(String(e));
+    }
+  }
+
   function renderProblems() {
     return (
       <>
@@ -849,6 +2105,16 @@ export default function App() {
         </div>
         {diagnostics.map((d, i) => (
           <div key={`cur${i}`} onClick={() => reveal(d.line)} title={t("tip.jumpToLine", { n: d.line })}
+            style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
+            ⚠ L{d.line}: {d.message}
+            {d.fix && (
+              <button onClick={(e) => { e.stopPropagation(); createFixFile(d.fix!); }} title={t("tip.createMissingFile", { n: d.fix })}
+                style={{ marginInlineStart: 8 }}>+ {t("bottom.problems.createFile")}</button>
+            )}
+          </div>
+        ))}
+        {rfDiags.map((d, i) => (
+          <div key={`rf${i}`} onClick={() => reveal(d.line)} title={t("tip.jumpToLine", { n: d.line })}
             style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
             ⚠ L{d.line}: {d.message}
           </div>
@@ -864,13 +2130,17 @@ export default function App() {
                   <div key={i} onClick={() => openAt(`${root.replace(/\/$/, "")}/${g.file}`, d.line)} title={t("tip.jumpToLine", { n: d.line })}
                     style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", marginInlineStart: 12 }}>
                     ⚠ L{d.line}: {d.message}
+                    {d.fix && (
+                      <button onClick={(e) => { e.stopPropagation(); createFixFile(d.fix!); }} title={t("tip.createMissingFile", { n: d.fix })}
+                        style={{ marginInlineStart: 8 }}>+ {t("bottom.problems.createFile")}</button>
+                    )}
                   </div>
                 ))}
               </div>
             ))
           )
         )}
-        {!diagnostics.length && !projectDiags && <div className="muted">{t("bottom.problems.none")}</div>}
+        {!diagnostics.length && !rfDiags.length && !projectDiags && <div className="muted">{t("bottom.problems.none")}</div>}
       </>
     );
   }
@@ -881,17 +2151,38 @@ export default function App() {
       case "keywords": return <RightPanel projectRoot={root} index={index} importedSources={fileImports} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} onRenameVar={renameVariable} />;
       case "ai": return <AiPanel settings={settings} currentFile={file} currentContent={content} diagnostics={diagnostics.map((d) => `L${d.line}: ${d.message}`)} sessionKey={aiKey} onSessionKey={setAiKey} />;
       case "run": return <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} onFinished={(s) => {
+        setRunSeq((n) => n + 1);
         if (s) {
           showToast(t("toast.runDone", { p: s.passed, f: s.failed, s: s.skipped }));
           focusPanel("results");
         }
       }} />;
       case "results": return <Results root={root} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunSuite={rerunSuite} />;
-      case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const tt = await api.readFile(file); setContent(tt); setSavedContent(tt); setDiagnostics(await api.validateLayer(file)); } catch { /* ignore */ } } }} />;
-      case "terminal": return <Terminal root={root} onChanged={() => refreshTree()} />;
-      case "git": return <GitPanel root={root} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async () => { await refreshTree(); void refreshGitBadges(); if (file) { try { const tt = await api.readFile(file); setContent(tt); setSavedContent(tt); setDiagnostics(await api.validateLayer(file)); } catch { /* ignore */ } } }} />;
+      case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
+      case "notes": return <NotesPanel root={root} onJump={openAt} />;
+      case "kanban": return <KanbanPanel root={root} hidden={settings.kanban.hidden} onHiddenChange={(hidden) => updateSettings({ ...settings, kanban: { hidden } })} />;
+      case "terminal": return <Terminal root={root} onChanged={() => refreshTree()} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
+      case "api": return <ApiClient root={root} variables={index?.variables ?? []} />;
+      case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async () => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "stats": return <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
       case "problems": return renderProblems();
+      case "tags": return <TagsPanel root={root} onJump={openAt} onRunTag={(tag) => {
+        if (!root) return;
+        setRunRequest({ suites: ["Tests"], tests: [], vars: [], tagsInclude: [tag], nonce: Date.now() });
+        focusPanel("run");
+      }} />;
+      case "bookmarks": return <BookmarksPanel root={root} currentFile={file} onJump={openAt} />;
+      case "snippets": return <SnippetsPanel onInsert={(text) => void onInsert(text)} />;
+      case "profiles": return <ProfilesPanel root={root} onRun={(p) => {
+        if (!root) return;
+        setRunRequest({ suites: p.suites, tests: p.tests, vars: p.vars, tagsInclude: p.tagsInclude, tagsExclude: p.tagsExclude, nonce: Date.now() });
+        focusPanel("run");
+      }} />;
+      case "imports": return <ImportsPanel root={root} onJump={openAt} onChanged={() => refreshTree()} />;
+      case "vars": return <VarsPanel root={root} onJump={openAt} />;
+      case "docs": return <DocsPanel root={root} onJump={openAt} />;
+      case "dupes": return <DupesPanel root={root} onJump={openAt} />;
+      case "health": return <HealthPanel root={root} onFocus={focusPanel} />;
     }
   }
 
@@ -955,46 +2246,921 @@ export default function App() {
     movePanel(id, zone);
   }
 
-  function renderDockTabs(zone: DockZone, tabsClass: string) {
+  function renderDockTabs(zone: DockZone) {
     const tabs = layout.zones[zone];
     const active = activeOf(zone) ?? tabs[0];
     return (
       <div
-        className={`${tabsClass} docktabbar${dragOverZone === zone ? " drop-hint" : ""}`}
+        className={`docktabs docktabbar${dragOverZone === zone ? " drop-hint" : ""}`}
         onDragOver={(e) => onTabBarDragOver(e, zone)}
-        onDragLeave={() => setDragOverZone((z) => (z === zone ? null : z))}
         onDrop={(e) => onTabBarDrop(e, zone)}
       >
         {tabs.map((id) => (
-          <span key={id} style={{ display: "inline-flex", alignItems: "center" }}>
-            <button
-              data-panel-tab={id}
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.setData("application/x-easyrf-panel", id);
-                e.dataTransfer.effectAllowed = "move";
-              }}
-              onDragEnd={() => setDragOverZone(null)}
-              className={id === active ? "active" : ""}
-              onClick={() => focusPanel(id)}
-              title={panelTitle(id)}
-              onContextMenu={(e) => { e.preventDefault(); openDockMenu(id, e.clientX, e.clientY); }}
-            >{panelTitle(id)}</button>
-          </span>
+          <button
+            key={id}
+            data-panel-tab={id}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData("application/x-easyrf-panel", id);
+              e.dataTransfer.effectAllowed = "move";
+              setDraggingId(id);
+            }}
+            onDragEnd={() => { setDragOverZone(null); setDraggingId(null); }}
+            className={`docktab${id === active ? " active" : ""}${draggingId === id ? " dragging" : ""}`}
+            onClick={() => focusPanel(id)}
+            title={panelTitle(id)}
+            onContextMenu={(e) => { e.preventDefault(); openDockMenu(id, e.clientX, e.clientY); }}
+          >{id === "problems" ? t("tabs.problems") : panelTitle(id)}{id === "problems" && problemsCount > 0 && <span className="dock-count">{problemsCount}</span>}</button>
         ))}
+        <span style={{ flex: 1 }} />
+        <button className="dock-collapse" title={dockHideTitle(zone)} onClick={() => toggleDock(zone)}>
+          <span className="flip-rtl">{dockChev(zone)}</span>
+        </button>
       </div>
     );
   }
 
+  function handleEditorMount(e: any, mon: any, pane: "main" | "split") {
+    if (pane === "main") mainEditorRef.current = e;
+    else splitEditorRef.current = e;
+    if (!monacoRef.current) monacoRef.current = mon;
+    const dispRef = pane === "main" ? mainCursorDisp : splitCursorDisp;
+    const setCur = pane === "main" ? setCursorLineMain : setCursorLineSplit;
+    try { dispRef.current?.dispose?.(); } catch { /* ignore */ }
+    dispRef.current = e.onDidChangeCursorPosition?.((ev: any) => {
+      if (ev?.position?.lineNumber) setCur(ev.position.lineNumber);
+    });
+    // Per-editor actions: right-click + Cmd/Ctrl palette (F1), always fresh via actionsRef.
+    try {
+      e.addAction({
+        id: "easyrf.runTestUnderCursor",
+        label: "▶ Run Test Under Cursor",
+        // NOTE: intentionally no keybinding — Ctrl/Cmd+Enter is the built-in
+        // "insert line below" on some platforms, and sharing it would both run
+        // the test and edit the file. Use the gutter ▶ or F1 for keyboard.
+        contextMenuGroupId: "easyrf",
+        contextMenuOrder: 1,
+        run: (ed: any) => {
+          try {
+            const model = ed.getModel?.();
+            const pos = ed.getPosition?.();
+            if (!model || !pos) return;
+            const text: string = model.getValue() ?? "";
+            // Reuse the block parser (imported lazily to avoid cycles).
+            const lines = text.split("\n");
+            let current = "";
+            let cur: string | null = null;
+            for (let i = 0; i < pos.lineNumber; i++) {
+              const raw = lines[i] ?? "";
+              const sec = raw.match(/^\s*\*{3}\s*(.+?)\s*\*{3}\s*$/);
+              if (sec) {
+                const n = sec[1].toLowerCase();
+                current = n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : "";
+                continue;
+              }
+              const t = raw.trim();
+              if (!t || t.startsWith("#")) continue;
+              if (/^[^\s#*|]/.test(raw) && (current === "test cases" || current === "tasks")) cur = t;
+            }
+            if (cur) actionsRef.current?.runSingleTest?.(cur);
+          } catch { /* ignore */ }
+        },
+      });
+      e.addAction({
+        id: "easyrf.findUsages",
+        label: "Find Keyword Usages",
+        keybindings: [mon.KeyMod.Shift | mon.KeyCode.F12],
+        contextMenuGroupId: "easyrf",
+        contextMenuOrder: 2,
+        run: (ed: any) => {
+          try {
+            const model = ed.getModel?.();
+            const pos = ed.getPosition?.();
+            if (!model || !pos) return;
+            const word = model.getWordAtPosition?.(pos)?.word;
+            if (word && word.length > 1) actionsRef.current?.showUsages?.(word);
+          } catch { /* ignore */ }
+        },
+      });
+      e.addAction({
+        id: "easyrf.renameKeyword",
+        label: "Rename Keyword Under Cursor…",
+        keybindings: [mon.KeyCode.F2],
+        contextMenuGroupId: "easyrf",
+        contextMenuOrder: 3,
+        run: (ed: any) => {
+          try {
+            const model = ed.getModel?.();
+            const pos = ed.getPosition?.();
+            if (!model || !pos) return;
+            const line: string = model.getLineContent(pos.lineNumber) ?? "";
+            // Prefer the full cell under the cursor over a single word.
+            const before: string = line.slice(0, pos.column - 1);
+            const cellM = before.match(/(?:^|(?: {2,}|\t)|\|\s*)([^\s|][^|]*)$/);
+            const needle = (cellM?.[1] ?? model.getWordAtPosition?.(pos)?.word ?? "").trim();
+            if (needle.length > 1) actionsRef.current?.renameKeyword?.(needle);
+          } catch { /* ignore */ }
+        },
+      });
+      e.addAction({
+        id: "easyrf.fixImports",
+        label: "✨ Fix Missing Imports",
+        contextMenuGroupId: "easyrf",
+        contextMenuOrder: 4,
+        run: () => {
+          try { actionsRef.current?.fixMissingImports?.(); } catch { /* ignore */ }
+        },
+      });
+    } catch { /* ignore */ }
+    if (!providersRef.current) {
+      providersRef.current = true;
+      mon.languages.registerCompletionItemProvider("robotframework", {
+        triggerCharacters: [" ", "$", "{", "@", "&", "%", "[", "*", ".", ":"],
+        provideCompletionItems: (model: any, position: any) => {
+          try {
+            if (!settingsRef.current.editor.completion) return { suggestions: [] };
+            const { index: idx } = lookupRef.current;
+            if (!model) return { suggestions: [] };
+            const lineNo = position.lineNumber;
+            const lineText: string = model.getLineContent(lineNo) ?? "";
+            const before: string = lineText.slice(0, position.column - 1);
+            const rangeFor = (startCol: number) => new mon.Range(lineNo, startCol, lineNo, position.column);
+
+            // --- 1) variable tail:  Log  hello ${use  /  ${user  /  ... @{li|
+            const varTail = before.match(/([$@&%]\{[^}]*)$/);
+            if (varTail && varTail[1] != null) {
+              const needle = varTail[1];
+              const startCol = before.length - needle.length + 1;
+              const range = rangeFor(startCol);
+              const scored: { name: string; score: number; v: any }[] = [];
+              for (const v of idx?.variables ?? []) {
+                const s = fuzzyScore(needle, v.name);
+                if (s >= 0) scored.push({ name: v.name, score: s, v });
+              }
+              scored.sort((a, b) => b.score - a.score);
+              return {
+                suggestions: scored.slice(0, 40).map((s) => ({
+                  label: s.name,
+                  kind: mon.languages.CompletionItemKind.Variable,
+                  insertText: s.name,
+                  range,
+                  detail: s.v.source,
+                  documentation: s.v.value ? `Default: ${s.v.value}` : s.v.source,
+                  sortText: String(1000 - s.score).padStart(6, "0"),
+                  filterText: s.name,
+                })),
+              };
+            }
+            // bare sigil:  $  -> suggest ${ / @{ / &{ / %{
+            if (/[$@&%]$/.test(before)) {
+              const sigil = before[before.length - 1];
+              const range = rangeFor(position.column);
+              const pairs: Record<string, string> = { $: "${}", "@": "@{}", "&": "&{}", "%": "%{}" };
+              return {
+                suggestions: [
+                  {
+                    label: pairs[sigil] ?? "${}",
+                    kind: mon.languages.CompletionItemKind.Variable,
+                    insertText: pairs[sigil] ?? "${}",
+                    range,
+                    detail: "Variable",
+                  },
+                ],
+              };
+            }
+
+            // --- 2) section header:  ***  /  *** Set
+            if (/^\s*\*.*$/.test(before) && before.includes("*")) {
+              const trimmed = before.trim();
+              const startCol = Math.max(1, lineText.indexOf(trimmed) + 1 || 1);
+              const range = rangeFor(lineText.slice(0, position.column - 1).match(/^\s*/)![0].length + 1 || startCol);
+              const scored = ROBOT_SECTIONS.map((s) => ({ s, score: fuzzyScore(trimmed.replace(/\*/g, "").trim() || trimmed, s) })).filter((x) => x.score >= 0 || !trimmed.replace(/\*/g, "").trim());
+              void scored;
+              return {
+                suggestions: ROBOT_SECTIONS.map((s) => ({
+                  label: s,
+                  kind: mon.languages.CompletionItemKind.Module,
+                  insertText: s,
+                  range,
+                  detail: "Section",
+                })),
+              };
+            }
+
+            // --- 3) cell tags:  [Doc  /  [Tags]
+            const { cell, startCol } = getRobotCell(lineText, position.column);
+            const cleanCell = cell.replace(/^\.\.\.\s*/, "");
+            const range = rangeFor(startCol + (cell.length - cleanCell.length));
+            const section = getRobotSection(model, position);
+            const isFirstCell = !/[ \t]{2,}|\t|\|/.test(before.slice(0, startCol - 1) + " ") || /^\s*$/.test(lineText.slice(0, startCol - 1));
+
+            if (/^\[/.test(cleanCell.trim()) || /\[ *\w*$/.test(before)) {
+              const needle = cleanCell.trim().replace(/^\[/, "");
+              return {
+                suggestions: ROBOT_TAGS.filter((t) => fuzzyScore(needle, t) >= 0 || !needle).map((t) => ({
+                  label: `[${t}]`,
+                  kind: mon.languages.CompletionItemKind.Property,
+                  insertText: `[${t}]`,
+                  range,
+                  detail: "Setting tag",
+                })),
+              };
+            }
+
+            // --- 4) first cell in *** Settings *** -> setting names
+            if (section === "settings" && isFirstCell) {
+              const needle = cleanCell.trim();
+              const scored = ROBOT_SETTINGS.map((s) => ({ s, score: fuzzyScore(needle, s) })).filter((x) => x.score >= 0 || !needle);
+              scored.sort((a, b) => b.score - a.score);
+              return {
+                suggestions: scored.slice(0, 40).map((x) => ({
+                  label: x.s,
+                  kind: mon.languages.CompletionItemKind.Property,
+                  insertText: x.s,
+                  range,
+                  detail: "Setting",
+                  sortText: String(1000 - x.score).padStart(6, "0"),
+                })),
+              };
+            }
+
+            // --- 4b) value cell in *** Settings *** -> file paths / library names
+            if (section === "settings" && !isFirstCell) {
+              const head = lineText
+                .slice(0, startCol - 1)
+                .split(/(?: {2,}|\t)|\|/)
+                .map((c) => c.trim())
+                .filter(Boolean)[0]?.toLowerCase() ?? "";
+              const needle = cleanCell.trim();
+              if (head === "resource" || head === "variables") {
+                const wantPy = head === "variables";
+                const seen = new Set<string>();
+                const cands: string[] = [];
+                for (const v of idx?.variables ?? []) {
+                  const src: string = (v as any).source ?? "";
+                  const low = src.toLowerCase();
+                  const ok = wantPy
+                    ? low.endsWith(".py") || low.endsWith(".pyw") || low.endsWith(".yaml") || low.endsWith(".yml")
+                    : low.endsWith(".resource") || low.endsWith(".robot");
+                  if (ok && src && !seen.has(src)) {
+                    seen.add(src);
+                    cands.push(src);
+                  }
+                }
+                for (const k of idx?.keywords ?? []) {
+                  if (head !== "resource") break;
+                  const src: string = (k as any).source ?? "";
+                  if (src && !seen.has(src)) {
+                    seen.add(src);
+                    cands.push(src);
+                  }
+                }
+                const scored = cands
+                  .map((s) => ({ s, score: fuzzyScore(needle, s) }))
+                  .filter((x) => x.score >= 0 || !needle);
+                scored.sort((a, b) => b.score - a.score);
+                return {
+                  suggestions: scored.slice(0, 40).map((x) => ({
+                    label: x.s,
+                    kind: mon.languages.CompletionItemKind.File,
+                    insertText: x.s,
+                    range,
+                    detail: head === "variables" ? "Variables file" : "Resource file",
+                    sortText: String(1000 - x.score).padStart(6, "0"),
+                  })),
+                };
+              }
+              if (head === "library") {
+                const scored = LIBRARY_NAMES.map((l) => ({ l, score: fuzzyScore(needle, l.name) })).filter(
+                  (x) => x.score >= 0 || !needle
+                );
+                scored.sort((a, b) => b.score - a.score);
+                return {
+                  suggestions: scored.slice(0, 40).map((x) => ({
+                    label: x.l.name,
+                    kind: mon.languages.CompletionItemKind.Module,
+                    insertText: x.l.name,
+                    range,
+                    detail: "Library",
+                    documentation: x.l.doc,
+                    sortText: String(1000 - x.score).padStart(6, "0"),
+                  })),
+                };
+              }
+            }
+
+            // --- 5) normal keyword cell: workspace + stdlib + Browser/API + control + BDD + snippets
+            const norm = cleanCell.trim();
+            const out: any[] = [];
+            const CONTROL_DOCS: Record<string, string> = {
+              FOR: "Loop: FOR  ${item}  IN  @{LIST} … END",
+              END: "Close FOR / IF / WHILE / TRY block.",
+              IF: "Branch: IF  ${cond} … END",
+              "ELSE IF": "Branch: ELSE IF  ${cond}",
+              ELSE: "Branch fallback: ELSE",
+              WHILE: "Loop while true: WHILE  ${cond} … END (RF 7+)",
+              TRY: "Handle errors: TRY … EXCEPT … END",
+              EXCEPT: "Catch errors: EXCEPT  <pattern>",
+              FINALLY: "Always run: FINALLY",
+              RETURN: "Return values: RETURN  ${x}",
+              BREAK: "Stop the loop: BREAK",
+              CONTINUE: "Skip to next iteration: CONTINUE",
+              GROUP: "Group steps: GROUP  name … END",
+              SKIP: "Skip: SKIP  reason",
+              AS: "Alias: ${x}  AS  ${y}",
+              IN: "Loop over values: IN",
+              "IN RANGE": "Loop N times: IN RANGE  10 / 0  10  2",
+              "IN ENUMERATE": "Loop with index: IN ENUMERATE",
+              "IN ZIP": "Loop two lists: IN ZIP",
+            };
+            const pushScored = (label: string, item: any, boost = 0) => {
+              const s = norm ? fuzzyScore(norm, label) : 50 + boost;
+              if (s < 0) return;
+              out.push({ ...item, label, sortText: String(1000 - s).padStart(6, "0"), filterText: label });
+            };
+
+            for (const k of idx?.keywords ?? []) {
+              if (!k.name) continue;
+              if (out.length > 600) break;
+              const ins = settingsRef.current.editor.completionArgs
+                ? keywordInsertText(k.name, k.args ?? [])
+                : { text: k.name, snippet: false };
+              pushScored(k.name, {
+                kind: mon.languages.CompletionItemKind.Function,
+                insertText: ins.text,
+                ...(ins.snippet
+                  ? { insertTextRules: mon.languages.CompletionItemInsertTextRule.InsertAsSnippet }
+                  : {}),
+                range,
+                detail: `${k.docType ?? "Keyword"} · ${k.source}`,
+                documentation: [k.doc, k.args?.length ? `Arguments: ${k.args.join("  ")}` : "", k.source].filter(Boolean).join("\n\n"),
+                _autoSrc: k.source,
+              });
+            }
+            for (const b of BUILTIN_KEYWORDS) {
+              pushScored(b.name, {
+                kind: mon.languages.CompletionItemKind.Function,
+                insertText: b.name,
+                range,
+                detail: "BuiltIn",
+                documentation: b.doc,
+              });
+            }
+            for (const b of BROWSER_KEYWORDS) {
+              pushScored(
+                b.name,
+                {
+                  kind: mon.languages.CompletionItemKind.Function,
+                  insertText: b.name,
+                  range,
+                  detail: "Browser",
+                  documentation: b.doc,
+                },
+                2
+              );
+            }
+            for (const b of API_KEYWORDS) {
+              pushScored(
+                b.name,
+                {
+                  kind: mon.languages.CompletionItemKind.Function,
+                  insertText: b.name,
+                  range,
+                  detail: "API",
+                  documentation: b.doc,
+                },
+                1
+              );
+            }
+            for (const c of ROBOT_CONTROL) {
+              // Loops / branches must surface first on empty cells — boost them.
+              pushScored(
+                c,
+                {
+                  kind: mon.languages.CompletionItemKind.Keyword,
+                  insertText: c,
+                  range,
+                  detail: "Control",
+                  documentation: CONTROL_DOCS[c] ?? "Robot control structure.",
+                },
+                c === "FOR" || c === "WHILE" || c === "IF" || c === "TRY" || c === "END" ? 30 : 15
+              );
+            }
+            for (const b of ROBOT_BDD) {
+              // BDD is usually a prefix — only suggest on short needles to avoid noise
+              if (!norm || b.toLowerCase().startsWith(norm.toLowerCase()) || norm.length <= 2) {
+                pushScored(b, { kind: mon.languages.CompletionItemKind.Keyword, insertText: b, range, detail: "BDD" }, 5);
+              }
+            }
+            const snippetBoost = !norm ? 25 : 0;
+            for (const sn of ROBOT_SNIPPETS) {
+              if (!norm || fuzzyScore(norm, sn.label) >= 0 || norm.length < 2) {
+                const s = !norm ? 50 + snippetBoost : fuzzyScore(norm, sn.label);
+                if (s < 0) continue;
+                out.push({
+                  label: sn.label,
+                  kind: mon.languages.CompletionItemKind.Snippet,
+                  insertText: sn.insertText,
+                  insertTextRules: mon.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                  range,
+                  detail: "Snippet",
+                  documentation: sn.doc,
+                  sortText: String(1000 - s).padStart(6, "0"),
+                  filterText: sn.label,
+                });
+              }
+            }
+            // variables as well when the cell is a variable prefix without tail match
+            if (/^[$@&%]/.test(norm)) {
+              for (const v of idx?.variables ?? []) {
+                pushScored(v.name, {
+                  kind: mon.languages.CompletionItemKind.Variable,
+                  insertText: v.name,
+                  range,
+                  detail: v.source,
+                });
+              }
+            }
+            out.sort((a, b) => (a.sortText < b.sortText ? -1 : 1));
+            const sliced = out.slice(0, 150);
+            // Auto-import: accepting a workspace keyword also inserts its Resource import.
+            try {
+              if (settingsRef.current.editor.autoImport) {
+                const { root: r, file: cur } = lookupRef.current;
+                const imported = new Set((fileImportsRef.current ?? []).map((p) => String(p).replace(/\\/g, "/")));
+                const needEdit = sliced.some(
+                  (s: any) =>
+                    s._autoSrc &&
+                    typeof s._autoSrc === "string" &&
+                    s._autoSrc.toLowerCase().endsWith(".resource") &&
+                    `${r}/${s._autoSrc}`.replace(/\/\//g, "/") !== cur &&
+                    !imported.has(s._autoSrc.replace(/\\/g, "/"))
+                );
+                if (needEdit && r && cur && model.getLineCount() <= 6000) {
+                  // Anchor: after the last import in *** Settings ***, else after the header.
+                  let header = -1;
+                  let lastImport = -1;
+                  const n = model.getLineCount();
+                  for (let i = 1; i <= n; i++) {
+                    const ln: string = model.getLineContent(i) ?? "";
+                    if (/^\s*\*{3}.*\*{3}\s*$/.test(ln)) {
+                      if (header === -1 && /settings/i.test(ln)) header = i;
+                      else if (header !== -1) break;
+                    } else if (header !== -1 && /^\s*(Resource|Library|Variables)\s+\S+/.test(ln)) {
+                      lastImport = i;
+                    }
+                  }
+                  for (const s of sliced) {
+                    if (
+                      !s._autoSrc ||
+                      typeof s._autoSrc !== "string" ||
+                      !s._autoSrc.toLowerCase().endsWith(".resource") ||
+                      `${r}/${s._autoSrc}`.replace(/\/\//g, "/") === cur ||
+                      imported.has(s._autoSrc.replace(/\\/g, "/"))
+                    ) {
+                      delete s._autoSrc;
+                      continue;
+                    }
+                    const rel = relativeImportPath(cur, r, s._autoSrc);
+                    if (header === -1) {
+                      s.additionalTextEdits = [
+                        {
+                          range: new mon.Range(1, 1, 1, 1),
+                          text: `*** Settings ***\nResource    ${rel}\n\n`,
+                        },
+                      ];
+                    } else {
+                      const anchor = lastImport !== -1 ? lastImport : header;
+                      s.additionalTextEdits = [
+                        {
+                          range: new mon.Range(anchor, model.getLineMaxColumn(anchor), anchor, model.getLineMaxColumn(anchor)),
+                          text: `\nResource    ${rel}`,
+                        },
+                      ];
+                    }
+                    delete s._autoSrc;
+                  }
+                } else {
+                  for (const s of sliced) delete s._autoSrc;
+                }
+              } else {
+                for (const s of sliced) delete s._autoSrc;
+              }
+            } catch {
+              for (const s of sliced) delete (s as any)._autoSrc;
+            }
+            return { suggestions: sliced };
+          } catch {
+            return { suggestions: [] };
+          }
+        },
+      });
+      mon.languages.registerCodeActionProvider("robotframework", {
+        provideCodeActions: (model: any, _range: any, context: any) => {
+          const actions: any[] = [];
+          try {
+            for (const marker of context?.markers ?? []) {
+              if ((marker as any).source !== "spell" && (marker as any).owner !== "spell") continue;
+              let word = "";
+              try {
+                word = model.getValueInRange({
+                  startLineNumber: marker.startLineNumber,
+                  startColumn: marker.startColumn,
+                  endLineNumber: marker.endLineNumber,
+                  endColumn: marker.endColumn,
+                });
+              } catch { /* ignore */ }
+              if (!word) continue;
+              const suggs = suggestionsFor(word.toLowerCase());
+              for (const s of suggs.slice(0, 3)) {
+                let insert = s;
+                if (word[0] === word[0]?.toUpperCase() && word.slice(1) === word.slice(1).toLowerCase()) {
+                  insert = s.charAt(0).toUpperCase() + s.slice(1);
+                }
+                actions.push({
+                  title: `Fix spelling: "${word}" → "${insert}"`,
+                  kind: "quickfix",
+                  edit: {
+                    edits: [
+                      {
+                        resource: model.uri,
+                        versionId: model.getVersionId(),
+                        textEdit: {
+                          range: {
+                            startLineNumber: marker.startLineNumber,
+                            startColumn: marker.startColumn,
+                            endLineNumber: marker.endLineNumber,
+                            endColumn: marker.endColumn,
+                          },
+                          text: insert,
+                        },
+                      },
+                    ],
+                  },
+                });
+              }
+            }
+          } catch { /* ignore */ }
+          return { actions, dispose: () => {} };
+        },
+      });
+      try {
+        registerRobotEditorFeatures(mon, lookupRef, {
+          fileImportsRef,
+          slotsRef,
+          mainEditorRef,
+          splitEditorRef,
+          actionsRef,
+        });
+        registerRobotEditorActions(e, mon, { actionsRef, slotsRef, mainEditorRef, splitEditorRef });
+      } catch { /* ignore */ }
+      mon.languages.registerHoverProvider("robotframework", {
+        provideHover: (model: any, position: any) => {
+          const { index: idx } = lookupRef.current;
+          if (!model || !idx) return null;
+          const line = model.getLineContent(position.lineNumber);
+          const col = position.column;
+          const varRe = /[$@&%]\{[^}]*\}/g;
+          let m: RegExpExecArray | null;
+          while ((m = varRe.exec(line))) {
+            const vs = m.index + 1;
+            const ve = vs + m[0].length;
+            if (col >= vs && col <= ve) {
+              const v = idx.variables.find((x) => x.name === m![0]);
+              if (!v) return null;
+              return {
+                range: new mon.Range(position.lineNumber, vs, position.lineNumber, ve),
+                contents: [{ value: `**${v.name}**\n\nDefault: \`${v.value || "—"}\`\n\n${v.source}:${v.line}\n\n⌘/Ctrl+Click to jump` }],
+              };
+            }
+          }
+          const low = line.toLowerCase();
+          const isW = (c: string | undefined) => c !== undefined && /[A-Za-z0-9_]/.test(c);
+          let best: any = null;
+          let bestLen = -1;
+          let bestSpan: [number, number] | null = null;
+          for (const k of idx.keywords) {
+            if (!k.name) continue;
+            const n = k.name.toLowerCase();
+            let i = low.indexOf(n);
+            while (i !== -1) {
+              const en = i + n.length;
+              const ok = (i === 0 || !isW(low[i - 1])) && (en >= low.length || !isW(low[en]));
+              if (ok && col > i && col <= en && n.length > bestLen) {
+                best = k;
+                bestLen = n.length;
+                bestSpan = [i + 1, en + 1];
+              }
+              i = low.indexOf(n, i + 1);
+            }
+          }
+          if (!best || !bestSpan) {
+            // Fall back to stdlib docs (BuiltIn / Browser / API) so `Log` etc. hover too.
+            const stdlibs = [
+              ...BUILTIN_KEYWORDS.map((k) => ({ ...k, lib: "BuiltIn" })),
+              ...BROWSER_KEYWORDS.map((k) => ({ ...k, lib: "Browser" })),
+              ...API_KEYWORDS.map((k) => ({ ...k, lib: "API" })),
+            ];
+            let sBest: any = null;
+            let sSpan: [number, number] | null = null;
+            for (const k of stdlibs) {
+              const n = k.name.toLowerCase();
+              let i = low.indexOf(n);
+              while (i !== -1) {
+                const en = i + n.length;
+                const ok = (i === 0 || !isW(low[i - 1])) && (en >= low.length || !isW(low[en]));
+                if (ok && col > i && col <= en && (!sBest || n.length > sBest.name.length)) {
+                  sBest = k;
+                  sSpan = [i + 1, en + 1];
+                }
+                i = low.indexOf(n, i + 1);
+              }
+            }
+            if (!sBest || !sSpan) return null;
+            return {
+              range: new mon.Range(position.lineNumber, sSpan[0], position.lineNumber, sSpan[1]),
+              contents: [{ value: `**${sBest.name}**\n\n${sBest.lib}\n\n${sBest.doc}` }],
+            };
+          }
+          const args = best.args?.length ? `\n\nArguments: \`${best.args.join("  ")}\`` : "";
+          const doc = best.doc ? `\n\n${best.doc}` : "";
+          return {
+            range: new mon.Range(position.lineNumber, bestSpan[0], position.lineNumber, bestSpan[1]),
+            contents: [{ value: `**${best.name}**\n\n${best.docType ?? "Keyword"}${args}${doc}\n\n${best.source}:${best.line}\n\n⌘/Ctrl+Click to jump` }],
+          };
+        },
+      });
+    }
+    e.onMouseDown((ev: any) => {
+      if (focusedPane !== pane) setFocusedPane(pane);
+      // ▶ gutter click: run the test on that line (no modifier needed).
+      try {
+        const t = ev.target?.type;
+        const isGlyph = t === mon.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || t === 2;
+        if (isGlyph && ev.target?.position) {
+          const model = e.getModel?.();
+          const ln = ev.target.position.lineNumber;
+          const text: string = model?.getValue?.() ?? "";
+          const lines = text.split("\n");
+          let current = "";
+          let name: string | null = null;
+          for (let i = 0; i < ln; i++) {
+            const raw = lines[i] ?? "";
+            const sec = raw.match(/^\s*\*{3}\s*(.+?)\s*\*{3}\s*$/);
+            if (sec) {
+              const n = sec[1].toLowerCase();
+              current = n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : "";
+              continue;
+            }
+            const tr = raw.trim();
+            if (!tr || tr.startsWith("#")) continue;
+            if (/^[^\s#*|]/.test(raw) && (current === "test cases" || current === "tasks")) name = tr;
+          }
+          if (name) {
+            const curFile = (pane === "main" ? mainSlot : splitSlot).file;
+            if (curFile.endsWith(".robot")) {
+              ev.event?.preventDefault?.();
+              actionsRef.current?.runSingleTest?.(name);
+              return;
+            }
+          }
+        }
+      } catch { /* ignore */ }
+      if (!(ev.event?.altKey || ev.event?.metaKey || ev.event?.ctrlKey)) return;
+      const pos = ev.target?.position;
+      const model = e.getModel?.();
+      if (!pos || !model) return;
+      const { root: r, index: idx } = lookupRef.current;
+      const cur = (pane === "main" ? mainSlot : splitSlot).file;
+      if (!r || !idx) return;
+      const line = model.getLineContent(pos.lineNumber);
+      const imp = line.match(/^\s*(Resource|Variables|Library)\s+(\S+)/);
+      if (imp && imp[2] && cur) {
+        const target = imp[2].replace(/^["']|["']$/g, "");
+        if (!target.includes("$") && !/^(https?:|\/|([A-Za-z]:))/.test(target)) {
+          api.resolveImportFile(cur, target).then((abs) => {
+            if (abs) openAt(abs, 1, pane);
+          });
+          return;
+        }
+      }
+      const varRe = /[$@&%]\{[^}]*\}/g;
+      let m: RegExpExecArray | null;
+      while ((m = varRe.exec(line))) {
+        const vs = m.index + 1;
+        const ve = vs + m[0].length;
+        if (pos.column >= vs && pos.column <= ve) {
+          const v = idx.variables.find((x) => x.name === m![0]);
+          if (v) {
+            openAt(`${r}/${v.source}`.replace(/\/\//g, "/"), v.line, pane);
+            return;
+          }
+        }
+      }
+      const low = line.toLowerCase();
+      const hit = idx.keywords
+        .filter((k) => k.name && low.includes(k.name.toLowerCase()))
+        .sort((a, b) => b.name.length - a.name.length)[0];
+      if (hit) openAt(`${r}/${hit.source}`.replace(/\/\//g, "/"), hit.line, pane);
+    });
+  }
+
+  function renderTabBar(pane: "main" | "split") {
+    const slot = pane === "main" ? mainSlot : splitSlot;
+    const tabs = orderedTabsFor(pane);
+    return (
+      <div
+        className={`tabs${tabDropPane === pane ? " drag-over" : ""}`}
+        onMouseDown={() => { if (focusedPane !== pane) activatePane(pane); }}
+        onDragOver={(e) => {
+          if (!dragTab && !Array.from(e.dataTransfer.types).includes("application/x-easyrf-tab")) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          if (tabDropPane !== pane) setTabDropPane(pane);
+        }}
+        onDragLeave={() => setTabDropPane((cur) => (cur === pane ? null : cur))}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          let d = dragTab;
+          if (!d) {
+            try { d = JSON.parse(e.dataTransfer.getData("application/x-easyrf-tab")); } catch { d = null; }
+          }
+          setDragTab(null);
+          setTabDropPane(null);
+          // Dropping onto the same pane is a no-op (reorder not supported);
+          // dropping onto the other pane moves the tab there.
+          if (d && d.from !== pane) void moveTabToPane(d.path, d.from, pane);
+        }}
+      >
+        {tabs.map((p) => (
+          <div
+            key={p}
+            className={`tab${p === slot.file ? " active" : ""}${isPinned(p) ? " pinned" : ""}${dragTab && dragTab.path === p && dragTab.from === pane ? " dragging" : ""}`}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData("application/x-easyrf-tab", JSON.stringify({ path: p, from: pane }));
+              e.dataTransfer.effectAllowed = "move";
+              setDragTab({ path: p, from: pane });
+            }}
+            onDragEnd={() => {
+              tabDragGuard.current = true;
+              setDragTab(null);
+              setTabDropPane(null);
+            }}
+            onMouseDown={() => { tabDragGuard.current = false; }}
+            onClick={() => {
+              if (tabDragGuard.current) { tabDragGuard.current = false; return; }
+              if (p !== slot.file) void openFileInPane(p, pane, true);
+              else activatePane(pane);
+            }}
+            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setTabMenu({ x: e.clientX, y: e.clientY, path: p, pane }); }}
+            title={p}
+          >
+            {isPinned(p) && <span style={{ opacity: 0.8 }}>📌 </span>}
+            {p.split("/").slice(-1)}{isDirtyPath(p) ? " ●" : ""}{" "}
+            <span
+              onClick={(e) => { e.stopPropagation(); closeTab(p, pane); }}
+              onContextMenu={(e) => e.stopPropagation()}
+              style={{ opacity: 0.6 }}
+            >✕</span>
+          </div>
+        ))}
+        <span style={{ flex: 1 }} />
+      </div>
+    );
+  }
+
+  function renderEditorPane(pane: "main" | "split") {
+    const slot = pane === "main" ? mainSlot : splitSlot;
+    if (!slot.file) {
+      return (
+        <div className="editorwrap">
+          <div className="empty-editor">
+            <div className="empty-card">
+              <div className="empty-title">{t("empty.title")}</div>
+              <div className="muted">{t("empty.hint")}</div>
+              <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
+                <button onClick={() => focusPanel("search")}>{t("empty.search")}</button>
+                <button onClick={() => setShowPalette(true)}>{t("empty.palette")}</button>
+                {pane === "split" && <button onClick={() => closeSplit()}>{t("tab.closeSplit")}</button>}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <EditorPane
+        file={slot.file}
+        content={slot.content}
+        theme={theme}
+        fontSize={settings.editor.fontSize}
+        minimap={settings.editor.minimap}
+        wordWrap={settings.editor.wordWrap}
+        onMount={(e, mon) => handleEditorMount(e, mon, pane)}
+        onChange={(nv) => {
+          if (pane === "main") {
+            setMainSlot((s) => (s.content === nv ? s : { ...s, content: nv }));
+            if (splitDirection && splitSlot.file && splitSlot.file === mainSlot.file && splitSlot.content !== nv) {
+              setSplitSlot((s) => ({ ...s, content: nv }));
+            }
+          } else {
+            setSplitSlot((s) => (s.content === nv ? s : { ...s, content: nv }));
+            if (mainSlot.file && mainSlot.file === splitSlot.file && mainSlot.content !== nv) {
+              setMainSlot((s) => ({ ...s, content: nv }));
+            }
+          }
+        }}
+      />
+    );
+  }
+
+  function renderTabMenu() {
+    if (!tabMenu) return null;
+    const m = tabMenu;
+    return (
+      <>
+        <div className="dock-menu-veil" onClick={() => setTabMenu(null)} onContextMenu={(e) => { e.preventDefault(); setTabMenu(null); }} />
+        <div
+          className="dock-menu"
+          style={{ left: Math.min(m.x, window.innerWidth - 260), top: Math.min(m.y, window.innerHeight - 430) }}
+        >
+          <div className="dock-menu-head" title={m.path}>{m.path.split("/").slice(-1)[0]}</div>
+          <button onClick={() => { togglePin(m.path); setTabMenu(null); }}>
+            {isPinned(m.path) ? t("tab.unpin") : t("tab.pin")}
+          </button>
+          <button onClick={() => { setTabMenu(null); void splitPane(m.path, "vertical", m.pane); }}>{t("tab.splitRight")}</button>
+          <button onClick={() => { setTabMenu(null); void splitPane(m.path, "horizontal", m.pane); }}>{t("tab.splitDown")}</button>
+          {splitDirection && (
+            <button onClick={() => { setTabMenu(null); void moveToOtherPane(m.path, m.pane); }}>{t("tab.moveToOther")}</button>
+          )}
+          <button onClick={() => { copyText(m.path); setTabMenu(null); }}>{t("tab.copyPath")}</button>
+          <button onClick={() => { copyText(relPath(m.path)); setTabMenu(null); }}>{t("tab.copyRel")}</button>
+          <button onClick={() => { copyText(m.path.split("/").slice(-1)[0]); setTabMenu(null); }}>{t("tab.copyName")}</button>
+          <button onClick={() => { setTabMenu(null); revealInExplorer(m.path); }}>{t("tab.revealExplorer")}</button>
+          <button onClick={() => { revealInManager(m.path); setTabMenu(null); }}>{t("tab.reveal")}</button>
+          <button onClick={() => { setTabMenu(null); duplicateFile(m.path).catch((e) => showToast(String(e))); }}>{t("tab.duplicate")}</button>
+          <button onClick={() => { setTabMenu(null); closeTab(m.path, m.pane); }}>{t("tab.close")}</button>
+          <button onClick={() => { setTabMenu(null); closeOthers(m.path, m.pane); }}>{t("tab.closeOthers")}</button>
+          <button onClick={() => { setTabMenu(null); closeToRight(m.path, m.pane); }}>{t("tab.closeRight")}</button>
+          <button onClick={() => { setTabMenu(null); closeUnpinned(m.pane); }}>{t("tab.closeUnpinned")}</button>
+          <button onClick={() => { setTabMenu(null); closeAll(m.pane); }}>{t("tab.closeAll")}</button>
+          {splitDirection && (
+            <button className="danger" style={{ color: "var(--red)" }} onClick={() => { setTabMenu(null); void closeSplit(); }}>{t("tab.closeSplit")}</button>
+          )}
+        </div>
+      </>
+    );
+  }
+
   return (
-    <I18nProvider value={{ lang, t }}>
+    <I18nProvider value={{ lang, t, numerals: settings.locale.numerals, calendar: settings.locale.calendar }}>
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       <div className="topbar" data-tauri-drag-region>
         <img className="brand-icon" src="/app-icon.png" alt="EasyRF" />
         <div className="brand">Easy<span>RF</span></div>
         <span style={{ flex: "1 0 auto" }} />
-        <button onClick={browseOpen} title={t("tip.openFolder")}>{t("topbar.open")}</button>
-        <button onClick={() => openWizard()} title={t("tip.newProject")}>{t("topbar.new")}</button>
+        <div>
+          <div className="row">
+            <button onClick={(e) => toggleMenu("open", e)} title={t("tip.openFolder")}>{t("topbar.open")} ▾</button>
+            <button onClick={(e) => toggleMenu("new", e)} title={t("tip.newProject")}>{t("topbar.new")} ▾</button>
+          </div>
+        </div>
+        {openMenu && (
+          <div>
+            <div className="dock-menu-veil" onClick={() => setOpenMenu(null)} onContextMenu={(e) => { e.preventDefault(); setOpenMenu(null); }} />
+            <div className="dock-menu" style={{ position: "fixed", left: openMenu.x, top: openMenu.y, minWidth: openMenu.kind === "new" ? 250 : 220, zIndex: 80 }}>
+              {openMenu.kind === "open" ? (
+                <>
+                  <div className="dock-menu-head">{t("topbar.open")}</div>
+                  <button onClick={openFilePicker}>📄 {t("menu.openFile")}</button>
+                  <button onClick={openFolderPicker}>📁 {t("menu.openFolder")}</button>
+                  <button onClick={() => { setOpenMenu(null); browseOpen(); }}>📦 {t("menu.openProject")}</button>
+                  {recents.length > 0 && (
+                    <>
+                      <div className="dock-menu-head">{t("welcome.recent")}</div>
+                      {recents.slice(0, 5).map((r) => (
+                        <button key={r.path} title={r.path} onClick={() => { setOpenMenu(null); openRoot(r.path); }}>🕘 {r.name}</button>
+                      ))}
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="dock-menu-head">{t("topbar.new")}</div>
+                  <button onClick={() => openNewDialog("resource")}>🧩 {t("menu.newResource")}</button>
+                  <button onClick={() => openNewDialog("robot")}>🧪 {t("menu.newRobot")}</button>
+                  <button onClick={() => openNewDialog("pylib")}>🐍 {t("menu.newPyLib")}</button>
+                  <button onClick={() => openNewDialog("variables")}>🔣 {t("menu.newVariables")}</button>
+                  <button onClick={() => openNewDialog("folder")}>📁 {t("menu.newFolder")}</button>
+                  <div className="dock-menu-head">{t("menu.fromTemplate")}</div>
+                  <button onClick={() => { setOpenMenu(null); openWizard(); }}>✨ {t("cmd.new")}</button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
         {root && (
           <>
             <span className="topbar-sep" />
@@ -1025,8 +3191,30 @@ export default function App() {
               state: (i < opening.stage ? "done" : i === opening.stage ? "active" : "pending") as "done" | "active" | "pending",
             }))}
             error={opening.error ?? null}
-            onRetry={() => openRoot(opening.path)}
-            onClose={() => setOpening(null)}
+            onRetry={() => {
+              const sess = loadSession();
+              openRoot(opening.path, sess && sess.root === opening.path ? sess : null);
+            }}
+            onClose={() => {
+              // Dismissing a failed restore clears the dead session so the
+              // next reload lands on Welcome instead of looping on the error.
+              // Dismissing a failed manual open keeps the current session.
+              try {
+                const sess = loadSession();
+                if (sess && sess.root === opening.path && !root) clearSession();
+              } catch { /* ignore */ }
+              setOpening(null);
+            }}
+          />
+        </div>
+      ) : !booted ? (
+        <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+          <LoadingScreen
+            title={t("loading.opening")}
+            stages={[t("loading.stageTree"), t("loading.stageConfig"), t("loading.stageIndex")].map((label) => ({
+              label,
+              state: "pending" as const,
+            }))}
           />
         </div>
       ) : !root ? (
@@ -1042,28 +3230,29 @@ export default function App() {
         </div>
       ) : (
       <div className="workbench">
-        {layout.zones.left.length > 0 && (
+        {layout.zones.left.length > 0 && (layout.hidden.left ? (
+          <div className="dock-rail-v" title={dockShowTitle("left")}>
+            <button className="dock-rail-btn" onClick={() => toggleDock("left")} title={dockShowTitle("left")}>
+              <span className="flip-rtl">{dockExpandChev("left")}</span>
+            </button>
+          </div>
+        ) : (
           <div
-            className="explorer"
+            className="explorer dock-resizable"
+            style={{ width: layout.sizes.left }}
             onDragOver={(e) => onDockDragOver(e, "left")}
             onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
             onDrop={(e) => onDockDrop(e, "left")}
           >
-            {renderDockTabs("left", "bottomtabs")}
+            {renderDockTabs("left")}
             <div className="dockbody">{renderPanel(activeOf("left")!)}</div>
+            <div className="dock-resizer-v end" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "left")} />
           </div>
-        )}
+        ))}
 
         <div className="center">
-          <div className="tabs">
-            {openFiles.map((p) => (
-              <div key={p} className={`tab${p === file ? " active" : ""}`} onClick={() => openFile(p)} title={p}>
-                {p.split("/").slice(-1)}{dirty && p === file ? " ●" : ""} <span onClick={(e) => { e.stopPropagation(); closeTab(p); }} style={{ opacity: 0.6 }}>✕</span>
-              </div>
-            ))}
-          </div>
           <div className="diagbar">
-            <span>{file || t("diag.noFile")}</span>
+            <span className="diagbar-path" title={file || t("diag.noFile")}>{file ? relPath(file) : t("diag.noFile")}</span>
             {file.endsWith(".robot") && (
               <button onClick={runCurrentFile} title={t("tip.runFile", { n: file.split("/").pop() ?? file })} style={{ marginInlineStart: 6 }}>▶</button>
             )}
@@ -1071,220 +3260,158 @@ export default function App() {
               <button onClick={() => runSingleTest(cursorTest)} title={t("tip.runCursorTest", { n: cursorTest })} style={{ marginInlineStart: 4 }}>▶🧪</button>
             )}
             {diagnostics.length === 0 ? <span className="ok">{t("diag.layersOk")}</span> : <span className="warn">⚠ {diagnostics.length} {t("diag.layerIssues")}</span>}
+            {settings.editor.spellcheck && spellCount > 0 && isRobotFile(file) && (
+              <span className="warn" title="Possible typos in comments/docs — hover a dotted word for fixes">✎ {spellCount} spell</span>
+            )}
+            {rfCount > 0 && isRobotFile(file) && (
+              <span className="warn" title="Code checks: argument counts, control blocks, settings — see Problems for details">⚠ {rfCount} checks</span>
+            )}
+            {isRobotFile(file) && outline.length > 0 && (
+              <span className="muted" title={t("explorer.outline")}>
+                {t("diag.counts", {
+                  t: String(outline.filter((o) => o.kind === "test").length),
+                  k: String(outline.filter((o) => o.kind === "kw").length),
+                })}
+              </span>
+            )}
             <span style={{ flex: 1 }} />
-            <span title={t("tip.autosave")}>{saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}</span>
-          </div>
-          <div className="editorwrap">
-            {file ? (
-              <Editor
-                height="100%"
-                theme={theme === "light" ? "vs" : "vs-dark"}
-                language={file.endsWith(".py") ? "python" : "robotframework"}
-                value={content}
-                onMount={(e, mon) => {
-                  editorRef.current = e;
-                  try { cursorDisp.current?.dispose?.(); } catch { /* ignore */ }
-                  cursorDisp.current = e.onDidChangeCursorPosition?.((ev: any) => {
-                    if (ev?.position?.lineNumber) setCursorLine(ev.position.lineNumber);
-                  });
-                  if (!providersRef.current) {
-                    providersRef.current = true;
-                    // Keyword + variable completions (cell-aware: replaces the current cell only).
-                    mon.languages.registerCompletionItemProvider("robotframework", {
-                      triggerCharacters: [" ", "$", "{", "@", "&", "."],
-                      provideCompletionItems: (model: any, position: any) => {
-                        const { index: idx } = lookupRef.current;
-                        if (!model || !idx) return { suggestions: [] };
-                        const lineNo = position.lineNumber;
-                        const before = model.getLineContent(lineNo).slice(0, position.column - 1);
-                        const cellMatch = before.match(/(?:^|(?: {2,}|\t))([^\s].*)$/);
-                        if (!cellMatch) return { suggestions: [] };
-                        const cell = cellMatch[1].replace(/^\.\.\.\s*/, "");
-                        const startCol = before.length - cell.length + 1;
-                        const range = new mon.Range(lineNo, startCol, lineNo, position.column);
-                        const suggestions: any[] = [];
-                        if (/^[$@&%]/.test(cell)) {
-                          const needle = cell.toLowerCase();
-                          for (const v of idx.variables) {
-                            if (suggestions.length >= 60) break;
-                            if (v.name.toLowerCase().startsWith(needle)) {
-                              suggestions.push({
-                                label: v.name,
-                                kind: mon.languages.CompletionItemKind.Variable,
-                                insertText: v.name,
-                                range,
-                                detail: v.source,
-                                documentation: v.value ? `Default: ${v.value}` : v.source,
-                              });
-                            }
-                          }
-                          return { suggestions };
-                        }
-                        const norm = cell.trim();
-                        if (norm.length < 2) return { suggestions: [] };
-                        const low = norm.toLowerCase();
-                        for (const k of idx.keywords) {
-                          if (suggestions.length >= 60) break;
-                          if (k.name && k.name.toLowerCase().startsWith(low)) {
-                            suggestions.push({
-                              label: k.name,
-                              kind: mon.languages.CompletionItemKind.Function,
-                              insertText: k.name,
-                              range,
-                              detail: `${k.docType ?? "Keyword"} · ${k.source}`,
-                              documentation: [k.doc, k.args?.length ? `Arguments: ${k.args.join("  ")}` : "", k.source].filter(Boolean).join("\n\n"),
-                            });
-                          }
-                        }
-                        return { suggestions };
-                      },
-                    });
-                    // Hover docs + go-to-definition hints.
-                    mon.languages.registerHoverProvider("robotframework", {
-                      provideHover: (model: any, position: any) => {
-                        const { index: idx } = lookupRef.current;
-                        if (!model || !idx) return null;
-                        const line = model.getLineContent(position.lineNumber);
-                        const col = position.column;
-                        const varRe = /[$@&%]\{[^}]*\}/g;
-                        let m: RegExpExecArray | null;
-                        while ((m = varRe.exec(line))) {
-                          const vs = m.index + 1;
-                          const ve = vs + m[0].length;
-                          if (col >= vs && col <= ve) {
-                            const v = idx.variables.find((x) => x.name === m![0]);
-                            if (!v) return null;
-                            return {
-                              range: new mon.Range(position.lineNumber, vs, position.lineNumber, ve),
-                              contents: [{ value: `**${v.name}**\n\nDefault: \`${v.value || "\u2014"}\`\n\n${v.source}:${v.line}\n\n\u2318/\u231d+Click to jump` }],
-                            };
-                          }
-                        }
-                        const low = line.toLowerCase();
-                        const isW = (c: string | undefined) => c !== undefined && /[A-Za-z0-9_]/.test(c);
-                        let best: any = null;
-                        let bestLen = -1;
-                        let bestSpan: [number, number] | null = null;
-                        for (const k of idx.keywords) {
-                          if (!k.name) continue;
-                          const n = k.name.toLowerCase();
-                          let i = low.indexOf(n);
-                          while (i !== -1) {
-                            const en = i + n.length;
-                            const ok = (i === 0 || !isW(low[i - 1])) && (en >= low.length || !isW(low[en]));
-                            if (ok && col > i && col <= en && n.length > bestLen) {
-                              best = k;
-                              bestLen = n.length;
-                              bestSpan = [i + 1, en + 1];
-                            }
-                            i = low.indexOf(n, i + 1);
-                          }
-                        }
-                        if (!best || !bestSpan) return null;
-                        const args = best.args?.length ? `\n\nArguments: \`${best.args.join("  ")}\`` : "";
-                        const doc = best.doc ? `\n\n${best.doc}` : "";
-                        return {
-                          range: new mon.Range(position.lineNumber, bestSpan[0], position.lineNumber, bestSpan[1]),
-                          contents: [{ value: `**${best.name}**\n\n${best.docType ?? "Keyword"}${args}${doc}\n\n${best.source}:${best.line}\n\n\u2318/\u231d+Click to jump` }],
-                        };
-                      },
-                    });
-                  }
-                  e.onMouseDown((ev: any) => {
-                    if (!(ev.event?.altKey || ev.event?.metaKey || ev.event?.ctrlKey)) return;
-                    const pos = ev.target?.position;
-                    const model = e.getModel?.();
-                    if (!pos || !model) return;
-                    const { root: r, index: idx, file: cur } = lookupRef.current;
-                    if (!r || !idx) return;
-                    const line = model.getLineContent(pos.lineNumber);
-                    // Import paths resolve to the imported file.
-                    const imp = line.match(/^\s*(Resource|Variables|Library)\s+(\S+)/);
-                    if (imp && imp[2] && cur) {
-                      const target = imp[2].replace(/^["']|["']$/g, "");
-                      if (!target.includes("$") && !/^(https?:|\/|([A-Za-z]:))/.test(target)) {
-                        api.resolveImportFile(cur, target).then((abs) => {
-                          if (abs) openAt(abs, 1);
-                        });
-                        return;
-                      }
-                    }
-                    const varRe = /[$@&%]\{[^}]*\}/g;
-                    let m: RegExpExecArray | null;
-                    while ((m = varRe.exec(line))) {
-                      const vs = m.index + 1;
-                      const ve = vs + m[0].length;
-                      if (pos.column >= vs && pos.column <= ve) {
-                        const v = idx.variables.find((x) => x.name === m![0]);
-                        if (v) {
-                          openAt(`${r}/${v.source}`.replace(/\/\//g, "/"), v.line);
-                          return;
-                        }
-                      }
-                    }
-                    const low = line.toLowerCase();
-                    const hit = idx.keywords
-                      .filter((k) => k.name && low.includes(k.name.toLowerCase()))
-                      .sort((a, b) => b.name.length - a.name.length)[0];
-                    if (hit) openAt(`${r}/${hit.source}`.replace(/\/\//g, "/"), hit.line);
-                    });
-                  }}
-                onChange={(v) => setContent(v ?? "")}
-                options={{ minimap: { enabled: settings.editor.minimap }, wordWrap: settings.editor.wordWrap ? "on" : "off", fontSize: settings.editor.fontSize }}
-              />
+            {!splitDirection ? (
+              <>
+                <button
+                  title={t("tab.splitRight")}
+                  onClick={() => { if (file) void splitPane(file, "vertical", focusedPane); }}
+                  disabled={!file}
+                >⫽ {t("split.right")}</button>
+                <button
+                  title={t("tab.splitDown")}
+                  onClick={() => { if (file) void splitPane(file, "horizontal", focusedPane); }}
+                  disabled={!file}
+                  style={{ marginInlineStart: 4 }}
+                >⫿ {t("split.down")}</button>
+              </>
             ) : (
-              <div className="empty-editor">
-                <div className="empty-card">
-                  <img className="brand-icon big" src="/app-icon.png" alt="EasyRF" />
-                  <div className="empty-title">{t("empty.title")}</div>
-                  <div className="muted">{t("empty.hint")}</div>
-                  <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
-                    <button onClick={() => focusPanel("search")}>{t("empty.search")}</button>
-                    <button onClick={() => setShowPalette(true)}>{t("empty.palette")}</button>
-                  </div>
+              <button title={t("tab.closeSplit")} onClick={() => closeSplit()} style={{ marginInlineStart: 4 }}>⫼ {t("tab.closeSplit")}</button>
+            )}
+            <span title={t("tip.autosave")} style={{ marginInlineStart: 8 }}>{saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}</span>
+          </div>
+          <div className={`split-container${splitDirection ? ` ${splitDirection}` : " single"}`}>
+            <div
+              className={`split-pane${focusedPane === "main" ? " focused" : ""}`}
+              onMouseDown={() => { if (focusedPane !== "main") activatePane("main"); }}
+            >
+              {renderTabBar("main")}
+              {renderEditorPane("main")}
+            </div>
+            {splitDirection && (
+              <>
+                <div className={`split-divider ${splitDirection}`} />
+                <div
+                  className={`split-pane${focusedPane === "split" ? " focused" : ""}`}
+                  onMouseDown={() => { if (focusedPane !== "split") activatePane("split"); }}
+                >
+                  {renderTabBar("split")}
+                  {renderEditorPane("split")}
                 </div>
-              </div>
+              </>
             )}
           </div>
-          {layout.zones.bottom.length > 0 && (
+          {dragTab && !splitDirection && (
+            <>
+              <div
+                className="split-drop-edge right"
+                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "move"; }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  let d: { path: string; from: "main" | "split" } | null = dragTab;
+                  if (!d) {
+                    try { d = JSON.parse(e.dataTransfer.getData("application/x-easyrf-tab")); } catch { d = null; }
+                  }
+                  setDragTab(null);
+                  setTabDropPane(null);
+                  if (d) void dropTabToEdge(d.path, d.from, "vertical");
+                }}
+              ><span>⫽ {t("split.right")}</span></div>
+              <div
+                className="split-drop-edge bottom"
+                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "move"; }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  let d: { path: string; from: "main" | "split" } | null = dragTab;
+                  if (!d) {
+                    try { d = JSON.parse(e.dataTransfer.getData("application/x-easyrf-tab")); } catch { d = null; }
+                  }
+                  setDragTab(null);
+                  setTabDropPane(null);
+                  if (d) void dropTabToEdge(d.path, d.from, "horizontal");
+                }}
+              ><span>⫿ {t("split.down")}</span></div>
+            </>
+          )}
+          {layout.zones.bottom.length > 0 && (layout.hidden.bottom ? (
+          <div className="dock-rail-h" title={dockShowTitle("bottom")}>
+            <button className="dock-rail-btn" onClick={() => toggleDock("bottom")} title={dockShowTitle("bottom")}>
+              <span>{dockExpandChev("bottom")}</span>
+            </button>
+          </div>
+          ) : (
           <div
-            className="bottom"
+            className="bottom dock-resizable"
+            style={{ height: layout.sizes.bottom }}
             onDragOver={(e) => onDockDragOver(e, "bottom")}
             onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
             onDrop={(e) => onDockDrop(e, "bottom")}
           >
-            {renderDockTabs("bottom", "bottomtabs")}
+            <div className="dock-resizer-h" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "bottom")} />
+            {renderDockTabs("bottom")}
             <div className="bottombody">
               {renderPanel(activeOf("bottom")!)}
             </div>
           </div>
-          )}
+          ))}
         </div>
 
-        {layout.zones.right.length > 0 && (
+        {layout.zones.right.length > 0 && (layout.hidden.right ? (
+        <div className="dock-rail-v" title={dockShowTitle("right")}>
+          <button className="dock-rail-btn" onClick={() => toggleDock("right")} title={dockShowTitle("right")}>
+            <span className="flip-rtl">{dockExpandChev("right")}</span>
+          </button>
+        </div>
+        ) : (
         <div
-          className="side"
+          className="side dock-resizable"
+          style={{ width: layout.sizes.right }}
           onDragOver={(e) => onDockDragOver(e, "right")}
           onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
           onDrop={(e) => onDockDrop(e, "right")}
         >
-          {renderDockTabs("right", "sidetabs")}
+          {renderDockTabs("right")}
           <div className="sidebody">
             {renderPanel(activeOf("right")!)}
           </div>
+          <div className="dock-resizer-v start" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "right")} />
         </div>
-        )}
+        ))}
       </div>
       )}
 
-      <StatusBar items={[
-        { label: `📁 ${root ? root.split("/").slice(-1)[0] : t("topbar.noProject")}`, title: root || "no project open" },
-        ...(projectConfig ? [{ label: `🧪 ${projectConfig.easyrf.run.env} · ${projectConfig.easyrf.run.variable_set}`, title: "env · variable set — open Env panel", onClick: () => setShowEnv(true) }] : []),
-        ...(projectConfig ? [{ label: `🤖 ${projectConfig.easyrf.run.log_level}`, title: `log level · out: ${projectConfig.easyrf.run.output_dir} — open Env panel`, onClick: () => setShowEnv(true) }] : []),
-        { label: `🔧 ${index?.keywords.length ?? 0} 📦 ${index?.variables.length ?? 0}`, title: "indexed keywords / variables — open panel", onClick: () => focusPanel("keywords") },
-        { label: `🐍 ${pyInfo}`, title: "python — open Env panel", onClick: () => setShowEnv(true) },
-        { label: saving ? t("diag.saving") : dirty ? t("diag.unsaved") : t("diag.saved"), tone: (saving || dirty ? "warn" : "ok") as "warn" | "ok", title: "save state — click to save", onClick: () => save() },
-      ]} />
+      <StatusBar
+        status={settings.statusbar}
+        prefs={{ lang, numerals: settings.locale.numerals, calendar: settings.locale.calendar }}
+        left={[
+          { label: `📁 ${root ? root.split("/").slice(-1)[0] : t("topbar.noProject")}`, title: root || "no project open" },
+          ...(projectConfig ? [{ label: `🧪 ${projectConfig.easyrf.run.env} · ${projectConfig.easyrf.run.variable_set}`, title: "env · variable set — open Env panel", onClick: () => setShowEnv(true) }] : []),
+          ...(projectConfig ? [{ label: `🤖 ${projectConfig.easyrf.run.log_level}`, title: `log level · out: ${projectConfig.easyrf.run.output_dir} — open Env panel`, onClick: () => setShowEnv(true) }] : []),
+        ]}
+        center={[
+          { label: `🔧 ${index?.keywords.length ?? 0} 📦 ${index?.variables.length ?? 0}`, title: "indexed keywords / variables — open panel", onClick: () => focusPanel("keywords") },
+          { label: `🐍 ${pyInfo}`, title: "python — open Env panel", onClick: () => setShowEnv(true) },
+        ]}
+        right={[
+          { label: saving ? t("diag.saving") : dirty ? t("diag.unsaved") : t("diag.saved"), tone: (saving || dirty ? "warn" : "ok") as "warn" | "ok", title: "save state — click to save", onClick: () => save() },
+        ]}
+      />
 
       {showPalette && (
         <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws}
@@ -1304,6 +3431,7 @@ export default function App() {
           </div>
         </>
       )}
+      {renderTabMenu()}
       {usages && (
         <UsagesModal name={usages.name} hits={usages.hits} onJump={openAt} onClose={() => setUsages(null)} />
       )}
@@ -1350,6 +3478,49 @@ export default function App() {
           onOpenFile={(p) => { setShowEnv(false); openFile(p); }} />
       )}
       {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)} />}
+      {newDlg && root && (
+        <NewFileDialog
+          kind={newDlg.kind}
+          defaultDir={newDlg.dir}
+          root={root}
+          onClose={() => setNewDlg(null)}
+          onCreated={(abs) => {
+            setNewDlg(null);
+            void refreshTree().then(() => {
+              const name = abs.split("/").pop() ?? "";
+              if (name.includes(".")) openFile(abs);
+            });
+            void refreshGitBadges();
+          }}
+        />
+      )}
+      {promptDlg && (
+        <div className="modal-back" onClick={() => setPromptDlg(null)}>
+          <div className="modal" style={{ width: 420 }} onClick={(e) => e.stopPropagation()}>
+            <h3>{promptDlg.title}</h3>
+            <input autoFocus value={promptVal} onChange={(e) => setPromptVal(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") { const v = promptVal; setPromptDlg(null); promptDlg.onSubmit(v); }
+                if (e.key === "Escape") setPromptDlg(null);
+              }}
+              style={{ width: "100%", marginTop: 8, fontFamily: "var(--mono)" }} />
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
+              <button onClick={() => setPromptDlg(null)}>{t("common.cancel")}</button>
+              <button className="primary" onClick={() => { const v = promptVal; setPromptDlg(null); promptDlg.onSubmit(v); }}>{t("common.save")}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pendingDelete && (
+        <ConfirmDialog
+          title={t("common.delete")}
+          body={t("dlg.deleteBlock", { kind: pendingDelete.kind, name: pendingDelete.name, src: pendingDelete.relSource })}
+          confirmLabel={t("common.delete")}
+          danger
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => void confirmRemoveUnused()}
+        />
+      )}
     </div>
     </I18nProvider>
   );

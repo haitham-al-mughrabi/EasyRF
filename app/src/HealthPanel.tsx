@@ -1,0 +1,140 @@
+import { useEffect, useState } from "react";
+import { api } from "./api";
+import { useT } from "./i18n";
+import type { PanelId } from "./settings";
+
+type Row = {
+  id: PanelId;
+  icon: string;
+  titleKey: string;
+  descKey: string;
+  count: number | null;
+  detail: string;
+  healthy: boolean;
+};
+
+// Health: one quality overview aggregating docs coverage, duplicates,
+// broken imports, layer violations and unused code. Each row links to the
+// panel that can fix it. All five checks run in parallel; a single slow
+// or failed check never blocks the others.
+export default function HealthPanel({ root, onFocus }: {
+  root: string;
+  onFocus: (id: PanelId) => void;
+}) {
+  const { t } = useT();
+  const [rows, setRows] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!root) {
+      setRows([]);
+      return;
+    }
+    setLoading(true);
+    const abs = (rel: string) => `${root.replace(/\/$/, "")}/${rel}`;
+    Promise.allSettled([
+      api.projectDocs(root),
+      api.projectDuplicates(root),
+      api.projectImports(root),
+      api.projectStats(root),
+      api.findUnused(root),
+    ]).then(([docs, dupes, imports, stats, unused]) => {
+      const next: Row[] = [];
+      if (docs.status === "fulfilled") {
+        const d = docs.value;
+        const missing = d.keywords_missing.length + d.tests_missing.length;
+        const first = d.keywords_missing[0] ?? d.tests_missing[0];
+        next.push({
+          id: "docs", icon: "📝", titleKey: "health.docs", descKey: "health.docsHint",
+          count: missing,
+          detail: missing && first ? `${first.file}:${first.line}` : t("health.clean"),
+          healthy: missing === 0,
+        });
+      }
+      if (dupes.status === "fulfilled") {
+        const g = dupes.value;
+        next.push({
+          id: "dupes", icon: "👯", titleKey: "health.dupes", descKey: "health.dupesHint",
+          count: g.length,
+          detail: g.length ? g[0].name : t("health.clean"),
+          healthy: g.length === 0,
+        });
+      }
+      if (imports.status === "fulfilled") {
+        const broken = imports.value.flatMap((f) => f.imports.map((i) => ({ ...i, file: f.file }))).filter((i) => i.broken);
+        next.push({
+          id: "imports", icon: "🧩", titleKey: "health.imports", descKey: "health.importsHint",
+          count: broken.length,
+          detail: broken.length ? `${broken[0].path}` : t("health.clean"),
+          healthy: broken.length === 0,
+        });
+      }
+      if (stats.status === "fulfilled") {
+        const v = stats.value.violation_total;
+        const first = stats.value.violations[0];
+        next.push({
+          id: "problems", icon: "🚦", titleKey: "health.layers", descKey: "health.layersHint",
+          count: v,
+          detail: v && first ? `${first.file}:${first.line}` : t("health.clean"),
+          healthy: v === 0,
+        });
+      }
+      if (unused.status === "fulfilled") {
+        const u = unused.value;
+        next.push({
+          id: "stats", icon: "🧹", titleKey: "health.unused", descKey: "health.unusedHint",
+          count: u.length,
+          detail: u.length ? u[0].name : t("health.clean"),
+          healthy: u.length === 0,
+        });
+      }
+      setRows(next);
+      setLoading(false);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root]);
+
+  if (!root) return <div className="muted">{t("health.openProject")}</div>;
+
+  const total = rows.reduce((a, r) => a + (r.count ?? 0), 0);
+  const worst = rows.filter((r) => !r.healthy).length;
+
+  return (
+    <div>
+      <div className="cards" style={{ maxWidth: 760 }}>
+        <div className="card">
+          <b style={{ color: total ? "var(--yellow)" : "var(--green)" }}>{total}</b>
+          {t("health.issues")}
+        </div>
+        <div className="card">
+          <b style={{ color: worst ? "var(--red)" : "var(--green)" }}>{worst}/5</b>
+          {t("health.areas")}
+        </div>
+      </div>
+      {loading && !rows.length && <div className="muted">{t("health.checking")}</div>}
+      {rows.map((r) => (
+        <div key={r.id} className="git-row">
+          <span style={{ fontSize: 15 }}>{r.icon}</span>
+          <span style={{ color: r.healthy ? "var(--green)" : "var(--red)", fontWeight: 700 }} dir="ltr">
+            {r.count ?? "…"}
+          </span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <b dir="auto">{t(r.titleKey as any)}</b>
+            <span className="muted" style={{ fontSize: 11, marginInlineStart: 8 }} dir="auto">{t(r.descKey as any)}</span>
+            <div className="muted" dir="ltr" style={{
+              fontSize: 11, fontFamily: "var(--mono)",
+              overflowWrap: "anywhere", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+            }} title={r.detail}>
+              {r.detail}
+            </div>
+          </div>
+          <button className="primary" onClick={() => onFocus(r.id)} title={t("health.openHint", { n: t(r.titleKey as any) as string })}>
+            {t("health.open")}
+          </button>
+        </div>
+      ))}
+      {!loading && !rows.length && <div className="muted">{t("health.noData")}</div>}
+      <div className="muted" style={{ fontSize: 11, marginTop: 6 }} dir="auto">{t("health.hint")}</div>
+    </div>
+  );
+}

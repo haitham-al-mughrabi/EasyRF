@@ -481,7 +481,7 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
           </div>
         </div>
 
-        <div className="stepper" role="tablist" aria-label="New project steps">
+        <div className="stepper" role="tablist" aria-label={t("wizard.stepsLabel")}>
           {stepLabels.map((label, i) => {
             const reachable = i <= maxStep + 1;
             const state = stepsDone[i] && i !== step ? "done" : step === i ? "active" : "todo";

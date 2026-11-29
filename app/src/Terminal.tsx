@@ -14,7 +14,7 @@ const HELP = [
   "Anything else runs in the system shell (non-interactive).",
 ].join("\n");
 
-export default function Terminal({ root, onChanged }: { root: string; onChanged: () => void }) {
+export default function Terminal({ root, onChanged, onRequestNew }: { root: string; onChanged: () => void; onRequestNew?: (kind: "resource" | "robot" | "pylib" | "variables" | "folder") => void }) {
   const { t } = useT();
   const [lines, setLines] = useState([`${t("terminal.banner1")}`, t("terminal.banner2")]);
   const [cmd, setCmd] = useState("");
@@ -126,8 +126,10 @@ export default function Terminal({ root, onChanged }: { root: string; onChanged:
   }
 
   function promptAdd(kind: "file" | "folder") {
-    const name = prompt(kind === "file" ? t("terminal.filePrompt") : t("terminal.folderPrompt"));
-    if (name?.trim()) void run(`add ${kind} ${name.trim()}`);
+    if (onRequestNew) {
+      onRequestNew(kind === "folder" ? "folder" : "resource");
+      return;
+    }
   }
 
   function onKey(e: React.KeyboardEvent) {

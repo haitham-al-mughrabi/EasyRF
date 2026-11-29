@@ -107,7 +107,7 @@ export default function VariablePicker({ vars, onInsert, onSetDefault, targets, 
   return (
     <div>
       <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("varpicker.filter")} style={{ width: "100%", marginBottom: 6 }} />
-      <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 4 }}>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 4, flexWrap: "wrap" }}>
         <div className="muted" style={{ flex: 1 }}>{t("varpicker.hint", { n: vars.length })}</div>
         {onAdd && <button onClick={() => { setShowNew((s) => !s); setNewNote(""); }} title={t("tip.varCreate")}>{t("varpicker.new")}</button>}
       </div>
@@ -119,7 +119,7 @@ export default function VariablePicker({ vars, onInsert, onSetDefault, targets, 
             <input value={newValue} onChange={(e) => setNewValue(e.target.value)} placeholder={t("varpicker.newValuePh")}
               title={t("tip.varDefault")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
           </div>
-          <div className="row" style={{ marginTop: 6 }}>
+          <div className="row wrap" style={{ marginTop: 6 }}>
             <select value={newTarget || defaultTarget || (targets ?? [])[0] || ""} onChange={(e) => setNewTarget(e.target.value)} title={t("tip.varTarget")} style={{ flex: 1, fontSize: 12 }}>
               {[...new Set([...(defaultTarget ? [defaultTarget] : []), ...(targets ?? [])])].map((tg) => (
                 <option key={tg} value={tg}>{tg}</option>

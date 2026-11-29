@@ -3,6 +3,8 @@ import { open } from "@tauri-apps/plugin-shell";
 import { api, type ReportSuite, type ReportTest, type RunRecord } from "./api";
 
 import { useT } from "./i18n";
+import { copyFallback } from "./dialog";
+import { formatDateTime } from "./format";
 
 function fmtMs(ms: number) {
   if (ms < 0) return "—";
@@ -137,7 +139,8 @@ export default function Results({ root, onRerun, onRerunFailed, onRerunSuite }: 
     added: { suite: string; test: ReportTest }[]; removed: { suite: string; name: string }[];
   } | null>(null);
   const [err, setErr] = useState("");
-  const { t } = useT();
+  const { t, lang, numerals, calendar } = useT();
+  const prefs = { lang, numerals, calendar };
 
   async function refresh() {
     setErr("");
@@ -191,7 +194,7 @@ export default function Results({ root, onRerun, onRerunFailed, onRerunSuite }: 
     if (!tree) return [];
     const failedList = flat.filter((x) => isFail(x.test));
     const lines = [
-      `# Test run — ${new Date().toLocaleString()}`,
+      `# Test run — ${formatDateTime(new Date(), prefs)}`,
       ``,
       `- Passed: ${passed}`,
       `- Failed: ${failed}`,
@@ -218,7 +221,7 @@ export default function Results({ root, onRerun, onRerunFailed, onRerunSuite }: 
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch (e: any) {
-      prompt(t("dlg.runSummary"), lines.join("\n"));
+      void copyFallback(lines.join("\n"));
     }
   }
 
@@ -279,17 +282,17 @@ export default function Results({ root, onRerun, onRerunFailed, onRerunSuite }: 
               return (
                 <span key={`${r.ts}${r.output_xml}`} className={`trend-bar${r.failed ? " bad" : ""}`}
                   style={{ height: `${Math.max(8, pct)}%` }}
-                  title={`${new Date(r.ts * 1000).toLocaleString()} — ✓${r.passed} ✗${r.failed} ○${r.skipped}`} />
+                  title={`${formatDateTime(new Date(r.ts * 1000), prefs)} — ✓${r.passed} ✗${r.failed} ○${r.skipped}`} />
               );
             })}
           </div>
         )}
         {runs.map((r) => (
           <div key={`${r.ts}${r.code}`} className={`kwrow${xml === r.output_xml ? " picked" : ""}`} onClick={() => load(r.output_xml)} title={r.output_xml}>
-            <span className={r.failed ? "dot-fail" : "dot-pass"} /> {new Date(r.ts * 1000).toLocaleString()}
+            <span className={r.failed ? "dot-fail" : "dot-pass"} /> {formatDateTime(new Date(r.ts * 1000), prefs)}
             <span style={{ marginInlineStart: 6, display: "inline-flex", gap: 4, opacity: 0.85 }}>
               <span title={t("tip.compareRun")} style={{ cursor: "pointer" }}
-                onClick={(e) => { e.stopPropagation(); compareWith(r.output_xml, new Date(r.ts * 1000).toLocaleString()); }}>⇄</span>
+                onClick={(e) => { e.stopPropagation(); compareWith(r.output_xml, formatDateTime(new Date(r.ts * 1000), prefs)); }}>⇄</span>
               <span title={t("tip.rerunSuites")} style={{ cursor: "pointer" }}
                 onClick={(e) => { e.stopPropagation(); onRerun(r); }}>↻</span>
               {r.failed > 0 && (

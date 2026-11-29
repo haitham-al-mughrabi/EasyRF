@@ -4,12 +4,13 @@ import { mergeVars } from "./ProjectSetupModal";
 import type { Settings } from "./settings";
 
 import { useT } from "./i18n";
+import { copyFallback } from "./dialog";
 
 function quote(s: string) {
   return /\s/.test(s) ? `"${s}"` : s;
 }
 
-export default function Runner({ root, settings, config, onManage, runRequest, onConsumedRun, onFinished }: { root: string; settings: Settings; config: ProjectConfig | null; onManage: () => void; runRequest?: { suites: string[]; tests: string[]; vars: string[]; nonce: number } | null; onConsumedRun: () => void; onFinished?: (summary: { passed: number; failed: number; skipped: number } | null) => void }) {
+export default function Runner({ root, settings, config, onManage, runRequest, onConsumedRun, onFinished }: { root: string; settings: Settings; config: ProjectConfig | null; onManage: () => void; runRequest?: { suites: string[]; tests: string[]; vars: string[]; tagsInclude?: string[]; tagsExclude?: string[]; nonce: number } | null; onConsumedRun: () => void; onFinished?: (summary: { passed: number; failed: number; skipped: number } | null) => void }) {
   const { t } = useT();
   const [suites, setSuites] = useState<string[]>(["Tests/Smoke.robot"]);
   const [available, setAvailable] = useState<string[]>([]);
@@ -105,8 +106,10 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       setSuites(runRequest.suites);
       setTestFilter(runRequest.tests.join(", "));
       if (runRequest.vars.length) setAdhoc(runRequest.vars.join("\n"));
+      if (runRequest.tagsInclude?.length) setIncludeTags(runRequest.tagsInclude.join(" "));
+      if (runRequest.tagsExclude?.length) setExcludeTags(runRequest.tagsExclude.join(" "));
       onConsumedRun();
-      void run(false, runRequest.suites, runRequest.tests, runRequest.vars);
+      void run(false, runRequest.suites, runRequest.tests, runRequest.vars, runRequest.tagsInclude, runRequest.tagsExclude);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runRequest?.nonce, root]);
@@ -125,7 +128,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
     }
   }
 
-  async function run(dry = false, suitesOverride?: string[], testsOverride?: string[], adhocOverride?: string[]) {
+  async function run(dry = false, suitesOverride?: string[], testsOverride?: string[], adhocOverride?: string[], tagsIncOverride?: string[], tagsExcOverride?: string[]) {
     const runSuites = suitesOverride ?? suites;
     const runTests = testsOverride ?? testList();
     const runAdhoc = adhocOverride ?? adhoc.split("\n").map((v) => v.trim()).filter(Boolean);
@@ -133,8 +136,8 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
     setBusy(true);
     try {
       const vars = mergeVars(env, [...(activeSet?.vars ?? []), ...runAdhoc]);
-      const inc = tagList(includeTags);
-      const exc = tagList(excludeTags);
+      const inc = tagsIncOverride ?? tagList(includeTags);
+      const exc = tagsExcOverride ?? tagList(excludeTags);
       const par = parallel;
       const py = effectivePy() || (await api.detectPython()).python;
       const runner = par > 1 ? `pabot x${par}` : "robot";
@@ -166,7 +169,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      prompt(t("dlg.runCmd"), cmd);
+      void copyFallback(cmd);
     }
   }
 

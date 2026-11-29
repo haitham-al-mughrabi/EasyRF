@@ -1,10 +1,11 @@
 import { useState } from "react";
 import type { Settings } from "./settings";
+import { DEFAULT_SETTINGS } from "./settings";
 import { useT } from "./i18n";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "6px 0", fontSize: 13 }}>
+    <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "6px 0", fontSize: 13, flexWrap: "wrap" }}>
       <span style={{ width: 150, color: "var(--muted)" }}>{label}</span>
       {children}
     </label>
@@ -21,6 +22,8 @@ export default function SettingsModal({ settings, onChange, onClose }: {
     { id: "robot", label: t("settings.tab.robot") },
     { id: "ai", label: t("settings.tab.ai") },
     { id: "git", label: t("settings.tab.git") },
+    { id: "kanban", label: t("settings.tab.kanban") },
+    { id: "statusbar", label: t("settings.tab.statusbar") },
     { id: "appearance", label: t("settings.tab.appearance") },
     { id: "language", label: t("settings.tab.language") },
   ] as const;
@@ -32,8 +35,9 @@ export default function SettingsModal({ settings, onChange, onClose }: {
     <div className="modal-back">
       <div className="modal settings-modal">
         <h3 style={{ margin: "0 0 4px" }}>{t("settings.title")}</h3>
-        <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
-          {t("settings.sub")}
+        <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8, display: "flex", gap: 8, alignItems: "center" }}>
+          <span style={{ flex: 1 }}>{t("settings.sub")}</span>
+          <button title={t("settings.resetHint")} onClick={() => { if (confirm(t("settings.confirmReset"))) onChange(structuredClone(DEFAULT_SETTINGS)); }}>{t("settings.reset")}</button>
         </div>
         <div className="settings-layout">
           <div className="settings-side">
@@ -54,6 +58,42 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                 <Field label={t("settings.minimap")}>
                   <input type="checkbox" checked={settings.editor.minimap} onChange={(e) => set("editor", "minimap", e.target.checked)} />
                 </Field>
+                <Field label={t("settings.spellcheck")}>
+                  <input type="checkbox" checked={settings.editor.spellcheck} onChange={(e) => set("editor", "spellcheck", e.target.checked)} />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.spellcheckHint")}</div>
+                <Field label={t("settings.completion")}>
+                  <input type="checkbox" checked={settings.editor.completion} onChange={(e) => set("editor", "completion", e.target.checked)} />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.completionHint")}</div>
+                <Field label={t("settings.completionArgs")}>
+                  <input type="checkbox" checked={settings.editor.completionArgs} onChange={(e) => set("editor", "completionArgs", e.target.checked)} />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.completionArgsHint")}</div>
+                <Field label={t("settings.autoImport")}>
+                  <input type="checkbox" checked={settings.editor.autoImport} onChange={(e) => set("editor", "autoImport", e.target.checked)} />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.autoImportHint")}</div>
+                <Field label={t("settings.customWords")}>
+                  <input
+                    value={(settings.editor.customWords ?? []).join(", ")}
+                    onChange={(e) => {
+                      const words = e.target.value.split(/[,\\n]+/).map((w) => w.trim()).filter(Boolean).slice(0, 2000);
+                      onChange({ ...settings, editor: { ...settings.editor, customWords: words } });
+                    }}
+                    placeholder={t("settings.customWordsPh")}
+                    style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }}
+                  />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.customWordsHint")}</div>
+                <Field label={t("settings.trimWhitespace")}>
+                  <input type="checkbox" checked={settings.editor.trimTrailingWhitespace} onChange={(e) => set("editor", "trimTrailingWhitespace", e.target.checked)} />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.trimWhitespaceHint")}</div>
+                <Field label={t("settings.formatOnSave")}>
+                  <input type="checkbox" checked={settings.editor.formatOnSave} onChange={(e) => set("editor", "formatOnSave", e.target.checked)} />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.formatOnSaveHint")}</div>
               </>
             )}
             {tab === "autosave" && (
@@ -117,12 +157,57 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.theme.hint")}</div>
               </>
             )}
+            {tab === "kanban" && (
+              <>
+                <Field label={t("settings.kanbanVisible")}>
+                  <span className="muted">{t("settings.kanbanVisibleHint")}</span>
+                </Field>
+                {["backlog", "todo", "onhold", "dev", "review", "ready_test", "qa", "ready_deploy", "done", "cancelled"].map((c) => (
+                  <Field key={c} label={t(`kanban.col.${c}` as any)}>
+                    <input type="checkbox" checked={!settings.kanban.hidden.includes(c)}
+                      onChange={(e) => {
+                        const hidden = e.target.checked
+                          ? settings.kanban.hidden.filter((x) => x !== c)
+                          : [...new Set([...settings.kanban.hidden, c])];
+                        onChange({ ...settings, kanban: { hidden } });
+                      }} />
+                  </Field>
+                ))}
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.kanbanHint")}</div>
+              </>
+            )}
             {tab === "git" && (
               <>
                 <Field label={t("settings.gitBadges")}>
                   <input type="checkbox" checked={settings.git.showTreeBadges} onChange={(e) => set("git", "showTreeBadges", e.target.checked)} />
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.gitBadgesHint")}</div>
+              </>
+            )}
+            {tab === "statusbar" && (
+              <>
+                <Field label={t("settings.sbDate")}>
+                  <input type="checkbox" checked={settings.statusbar.showDate} onChange={(e) => set("statusbar", "showDate", e.target.checked)} />
+                </Field>
+                <Field label={t("settings.sbTime")}>
+                  <input type="checkbox" checked={settings.statusbar.showTime} onChange={(e) => set("statusbar", "showTime", e.target.checked)} />
+                </Field>
+                <Field label={t("settings.sbWeekday")}>
+                  <input type="checkbox" checked={settings.statusbar.showWeekday} onChange={(e) => set("statusbar", "showWeekday", e.target.checked)} />
+                </Field>
+                <Field label={t("settings.sbSeconds")}>
+                  <input type="checkbox" checked={settings.statusbar.showSeconds} onChange={(e) => set("statusbar", "showSeconds", e.target.checked)} />
+                </Field>
+                <Field label={t("settings.sb24h")}>
+                  <input type="checkbox" checked={settings.statusbar.use24Hour} onChange={(e) => set("statusbar", "use24Hour", e.target.checked)} />
+                </Field>
+                <Field label={t("settings.sbTimer")}>
+                  <input type="checkbox" checked={settings.statusbar.showTimer} onChange={(e) => set("statusbar", "showTimer", e.target.checked)} />
+                </Field>
+                <Field label={t("settings.sbStopwatch")}>
+                  <input type="checkbox" checked={settings.statusbar.showStopwatch} onChange={(e) => set("statusbar", "showStopwatch", e.target.checked)} />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.sbHint")}</div>
               </>
             )}
             {tab === "language" && (
@@ -134,6 +219,20 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                   </span>
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.language.hint")}</div>
+                <Field label={t("settings.numerals")}>
+                  <span className="seg">
+                    <button className={settings.locale.numerals === "latn" ? "on" : ""} onClick={() => set("locale", "numerals", "latn")}>{t("settings.numLatn")}</button>
+                    <button className={settings.locale.numerals === "arab" ? "on" : ""} onClick={() => set("locale", "numerals", "arab")}>{t("settings.numArab")}</button>
+                  </span>
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.numeralsHint")}</div>
+                <Field label={t("settings.calendar")}>
+                  <span className="seg">
+                    <button className={settings.locale.calendar === "gregory" ? "on" : ""} onClick={() => set("locale", "calendar", "gregory")}>{t("settings.calGregory")}</button>
+                    <button className={settings.locale.calendar === "hijri" ? "on" : ""} onClick={() => set("locale", "calendar", "hijri")}>{t("settings.calHijri")}</button>
+                  </span>
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.calendarHint")}</div>
               </>
             )}
           </div>

@@ -30,6 +30,8 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
   const [log, setLog] = useState("");
   const [busy, setBusy] = useState(false);
   const [editVars, setEditVars] = useState("");
+  const [showNewSet, setShowNewSet] = useState(false);
+  const [newSetName, setNewSetName] = useState("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(config.easyrf);
 
   useEffect(() => {
@@ -150,7 +152,7 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
             )}
             {tab === "vars" && (
               <>
-                <div className="row">
+                <div className="row wrap">
                   <label style={{ fontSize: 12 }}>{t("env.environment")}</label>
                   <select value={draft.run.env} onChange={(e) => set("run.env", e.target.value)}>
                     {["local", "uat", "stage", "prod"].map((e) => <option key={e}>{e}</option>)}
@@ -159,10 +161,24 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
                   <select value={draft.run.variable_set} onChange={(e) => set("run.variable_set", e.target.value)}>
                     {draft.variable_sets.map((s) => <option key={s.name}>{s.name}</option>)}
                   </select>
-                  <button title={t("tip.envAddSet")} onClick={() => {
-                    const n = prompt(t("dlg.newSet"));
-                    if (n) setDraft((d) => ({ ...d, variable_sets: [...d.variable_sets, { name: n, vars: [] }], run: { ...d.run, variable_set: n } }));
-                  }}>+</button>
+                  <button title={t("tip.envAddSet")} onClick={() => { setNewSetName(""); setShowNewSet((s) => !s); }}>+</button>
+                  {showNewSet && (
+                    <span className="row">
+                      <input value={newSetName} onChange={(e) => setNewSetName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && newSetName.trim()) {
+                            setDraft((d) => ({ ...d, variable_sets: [...d.variable_sets, { name: newSetName.trim(), vars: [] }], run: { ...d.run, variable_set: newSetName.trim() } }));
+                            setShowNewSet(false);
+                          }
+                          if (e.key === "Escape") setShowNewSet(false);
+                        }}
+                        placeholder={t("dlg.newSet")} style={{ width: 120 }} autoFocus />
+                      <button disabled={!newSetName.trim()} onClick={() => {
+                        setDraft((d) => ({ ...d, variable_sets: [...d.variable_sets, { name: newSetName.trim(), vars: [] }], run: { ...d.run, variable_set: newSetName.trim() } }));
+                        setShowNewSet(false);
+                      }}>{t("common.add")}</button>
+                    </span>
+                  )}
                   <button title={t("tip.envDelSet")} onClick={() => {
                     if (draft.variable_sets.length <= 1) return;
                     setDraft((d) => {

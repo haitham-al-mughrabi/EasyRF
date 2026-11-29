@@ -12,8 +12,11 @@ struct TreeNode {
 
 fn build_tree(path: &Path, depth: usize) -> TreeNode {
     let name = path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string_lossy().to_string());
-    let is_dir = path.is_dir();
-    let children = if is_dir && depth < 6 {
+    // Don't follow symlinked dirs (prevents infinite loops) and allow deep
+    // project layouts — the old `depth < 6` cap made level 7+ appear empty.
+    let is_symlink = std::fs::symlink_metadata(path).map(|m| m.file_type().is_symlink()).unwrap_or(false);
+    let is_dir = !is_symlink && path.is_dir();
+    let children = if is_dir && depth < 20 {
         let mut v = Vec::new();
         if let Ok(rd) = std::fs::read_dir(path) {
             let mut entries: Vec<_> = rd.filter_map(|e| e.ok()).collect();
@@ -46,7 +49,71 @@ fn list_tree(root: String) -> Result<TreeNode, String> {
 
 #[tauri::command]
 fn read_file(path: String) -> Result<String, String> {
+    // Guard against accidentally loading huge binaries into the editor.
+    if let Ok(m) = std::fs::metadata(&path) {
+        if m.len() > 2 * 1024 * 1024 {
+            return Err(format!("file too large ({} bytes) to open in the viewer", m.len()));
+        }
+    }
     std::fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn paths_exist(paths: Vec<String>) -> Vec<bool> {
+    paths.iter().map(|p| PathBuf::from(p).exists()).collect()
+}
+
+#[derive(Serialize, Debug)]
+struct OpenedFile {
+    content: String,
+    diagnostics: Vec<Diag>,
+    keywords: Vec<ParsedKw>,
+    imports: Vec<ParsedImport>,
+    tests: Vec<TestListEntry>,
+}
+
+/// Single-round-trip file open: one disk read, then parse/validate in memory.
+/// Replaces the old read_file + validate_layer + parse_file + list_tests
+/// chain (4 IPC round-trips + 4 disk reads) that made the viewer feel slow.
+#[tauri::command]
+fn open_file_full(path: String) -> Result<OpenedFile, String> {
+    if let Ok(m) = std::fs::metadata(&path) {
+        if m.len() > 2 * 1024 * 1024 {
+            return Err(format!("file too large ({} bytes) to open in the viewer", m.len()));
+        }
+    }
+    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let is_py = path.ends_with(".py");
+    let is_rf = path.ends_with(".resource") || path.ends_with(".robot");
+    let diagnostics = if is_rf { validate_content(&path, &content) } else { Vec::new() };
+    let (keywords, imports) = if is_py {
+        let syms = parser::parse_py_symbols(&content);
+        (
+            syms.keywords.into_iter().map(|k| ParsedKw {
+                name: k.name, doc_type: Some("Library-Keyword".into()),
+                line: k.line, args: k.args, doc: k.doc,
+            }).collect(),
+            Vec::new(),
+        )
+    } else if is_rf {
+        (
+            parser::parse_keywords(&content).into_iter().map(|k| ParsedKw {
+                name: k.name, doc_type: k.doc_type, line: k.line, args: k.args, doc: k.doc,
+            }).collect(),
+            parser::parse_imports(&content).into_iter().map(|i| ParsedImport {
+                kind: match i.kind { parser::ImportKind::Resource => "Resource".into(), parser::ImportKind::Library => "Library".into(), parser::ImportKind::Variables => "Variables".into() },
+                path: i.path, line: i.line,
+            }).collect(),
+        )
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    let tests = if path.ends_with(".robot") {
+        parser::parse_tests(&content).into_iter().map(|t| TestListEntry { name: t.name, line: t.line }).collect()
+    } else {
+        Vec::new()
+    };
+    Ok(OpenedFile { content, diagnostics, keywords, imports, tests })
 }
 
 #[tauri::command]
@@ -60,7 +127,7 @@ struct ParsedFile {
     keywords: Vec<ParsedKw>,
     imports: Vec<ParsedImport>,
 }
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 struct ParsedKw {
     name: String,
     #[serde(rename = "docType")]
@@ -70,7 +137,7 @@ struct ParsedKw {
     #[serde(default)]
     doc: String,
 }
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 struct ParsedImport {
     kind: String,
     path: String,
@@ -240,13 +307,21 @@ fn file_stub(kind: &str, name: &str) -> String {
 }
 
 #[tauri::command]
-fn create_file(path: String, template: Option<String>) -> Result<(), String> {
+fn create_file(path: String, template: Option<String>, content: Option<String>) -> Result<(), String> {
     let p = PathBuf::from(&path);
     if p.exists() {
         return Err(format!("already exists: {path}"));
     }
     if let Some(parent) = p.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    // Explicit content (from the New-file dialog) wins over templates so the
+    // frontend can craft resource/robot/py stubs with user-chosen imports.
+    if let Some(c) = content {
+        if !c.trim().is_empty() {
+            std::fs::write(&p, c.replace("\r\n", "\n")).map_err(|e| e.to_string())?;
+            return Ok(());
+        }
     }
     let stem = p
         .file_stem()
@@ -657,11 +732,15 @@ struct VarEntry {
 }
 
 fn collect_index_files(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usize) {
-    let mut seen = std::collections::HashSet::new();
-    collect_index_files_inner(dir, root, out, cap, &mut seen);
+    collect_files_with_exts(dir, root, out, cap, &["resource", "robot", "py"]);
 }
 
-fn collect_index_files_inner(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usize, seen: &mut std::collections::HashSet<PathBuf>) {
+fn collect_files_with_exts(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usize, exts: &[&str]) {
+    let mut seen = std::collections::HashSet::new();
+    collect_index_files_inner(dir, root, out, cap, &mut seen, exts);
+}
+
+fn collect_index_files_inner(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, cap: usize, seen: &mut std::collections::HashSet<PathBuf>, exts: &[&str]) {
     // Cycle guard: symlinked dirs (a loop back to an ancestor, a venv-style
     // self-link, ...) would otherwise recurse forever and pin the app at
     // 100% CPU the moment such a folder is opened. Canonical paths make
@@ -703,10 +782,10 @@ fn collect_index_files_inner(dir: &Path, root: &Path, out: &mut Vec<PathBuf>, ca
             {
                 continue;
             }
-            collect_index_files_inner(&p, root, out, cap, seen);
+            collect_index_files_inner(&p, root, out, cap, seen, exts);
         } else {
             let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
-            if ext == "resource" || ext == "robot" || ext == "py" {
+            if exts.contains(&ext) {
                 if p.metadata().map(|m| m.len() < 512 * 1024).unwrap_or(false) {
                     out.push(p);
                 }
@@ -1821,6 +1900,14 @@ async fn git_stash_pop(project_root: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn git_stash_apply(project_root: String, index: Option<usize>) -> Result<String, String> {
+    match index {
+        Some(i) => run_git(&project_root, &["stash", "apply", &format!("stash@{{{i}}}")]).await,
+        None => run_git(&project_root, &["stash", "apply"]).await,
+    }
+}
+
+#[tauri::command]
 async fn git_stash_drop(project_root: String, index: Option<usize>) -> Result<String, String> {
     match index {
         Some(i) => run_git(&project_root, &["stash", "drop", &format!("stash@{{{i}}}")]).await,
@@ -1851,6 +1938,15 @@ async fn git_uncommit(project_root: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn git_revert(project_root: String, hash: String) -> Result<String, String> {
+    let h = hash.trim();
+    if h.is_empty() || h.len() > 40 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("invalid commit hash".into());
+    }
+    run_git(&project_root, &["revert", "--no-edit", h]).await
+}
+
+#[tauri::command]
 async fn git_fetch(project_root: String) -> Result<String, String> {
     run_git(&project_root, &["fetch"]).await
 }
@@ -1858,6 +1954,384 @@ async fn git_fetch(project_root: String) -> Result<String, String> {
 #[tauri::command]
 async fn git_push_upstream(project_root: String) -> Result<String, String> {
     run_git(&project_root, &["push", "-u", "origin", "HEAD"]).await
+}
+
+#[tauri::command]
+async fn git_push_tags(project_root: String) -> Result<String, String> {
+    run_git(&project_root, &["push", "--tags"]).await
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct ApiHeader {
+    name: String,
+    value: String,
+}
+
+/// Split a captured header dump into (status, reason, headers), following
+/// redirects by keeping the LAST complete block. Pure: unit-tested.
+fn parse_headers_block(raw: &str) -> (u16, String, Vec<ApiHeader>) {
+    let mut out = (0u16, String::new(), Vec::new());
+    for block in raw.split("\r\n\r\n").filter(|b| !b.trim().is_empty()) {
+        let mut lines = block.lines();
+        let status_line = lines.next().unwrap_or("");
+        let mut parts = status_line.splitn(3, ' ');
+        parts.next();
+        if let Some(code) = parts.next().and_then(|c| c.parse::<u16>().ok()) {
+            let mut headers = Vec::new();
+            for l in lines {
+                if let Some((n, v)) = l.split_once(':') {
+                    let n = n.trim().to_string();
+                    if !n.is_empty() {
+                        headers.push(ApiHeader { name: n, value: v.trim().to_string() });
+                    }
+                }
+            }
+            out = (code, parts.next().unwrap_or("").trim().to_string(), headers);
+        }
+    }
+    out
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct ApiTimings {
+    dns_ms: i64,
+    tcp_ms: i64,
+    tls_ms: i64,
+    ttfb_ms: i64,
+    total_ms: i64,
+}
+
+#[derive(Debug, Serialize)]
+struct ApiResponse {
+    status: u16,
+    status_text: String,
+    elapsed_ms: i64,
+    size: usize,
+    timings: ApiTimings,
+    headers: Vec<ApiHeader>,
+    body: String,
+}
+
+/// Parse curl -w timing output: "code namelookup connect appconnect starttransfer total".
+fn parse_curl_stats(raw: &str) -> (u16, ApiTimings) {
+    let parts: Vec<&str> = raw.trim().split_whitespace().collect();
+    let num = |i: usize| parts.get(i).and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+    let ms = |s: f64| (s * 1000.0).round() as i64;
+    let code = parts.first().and_then(|s| s.parse::<u16>().ok()).unwrap_or(0);
+    let (dns, tcp, tls, ttfb, total) = (num(1), num(2), num(3), num(4), num(5));
+    (
+        code,
+        ApiTimings {
+            dns_ms: ms(dns),
+            tcp_ms: ms(tcp.max(0.0) - dns.max(0.0)),
+            tls_ms: ms(tls.max(0.0) - tcp.max(0.0)),
+            ttfb_ms: ms(ttfb.max(0.0) - tls.max(tcp).max(0.0)),
+            total_ms: ms(total),
+        },
+    )
+}
+
+/// Percent-encode a query key/value (RFC 3986 unreserved set kept as-is).
+fn url_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn build_url(base: &str, query: &[(String, String)]) -> String {
+    if query.is_empty() {
+        return base.to_string();
+    }
+    let qs: Vec<String> = query
+        .iter()
+        .filter(|(k, _)| !k.trim().is_empty())
+        .map(|(k, v)| format!("{}={}", url_encode(k.trim()), url_encode(v)))
+        .collect();
+    if qs.is_empty() {
+        return base.to_string();
+    }
+    let sep = if base.contains('?') { "&" } else { "?" };
+    format!("{base}{sep}{}", qs.join("&"))
+}
+
+/// Send one HTTP request via system curl (no browser CORS limits) and return
+/// the response. Used by the Postman-style API client for connection testing.
+#[tauri::command]
+async fn api_send(
+    method: String,
+    url: String,
+    headers: Vec<(String, String)>,
+    query: Vec<(String, String)>,
+    body: Option<String>,
+    timeout_secs: Option<u64>,
+) -> Result<ApiResponse, String> {
+    let m = method.trim().to_uppercase();
+    if m.is_empty() {
+        return Err("HTTP method is required".into());
+    }
+    let full_url = build_url(url.trim(), &query);
+    if !(full_url.starts_with("http://") || full_url.starts_with("https://")) {
+        return Err("URL must start with http:// or https://".into());
+    }
+    let timeout = timeout_secs.unwrap_or(30).clamp(1, 300).to_string();
+    let nonce = format!("easyrf-api-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+    let tmp = std::env::temp_dir();
+    let head_path = tmp.join(format!("{nonce}.headers"));
+    let body_path = tmp.join(format!("{nonce}.body"));
+    let stat_path = tmp.join(format!("{nonce}.stats"));
+    let mut cmd = tokio::process::Command::new("curl");
+    cmd.arg("-sS")
+        .arg("-m").arg(&timeout)
+        .arg("-X").arg(&m)
+        .arg("--max-redirs").arg("5")
+        .arg("-L")
+        .arg("-D").arg(&head_path)
+        .arg("-o").arg(&body_path)
+        .arg("-w").arg("%{http_code} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{time_total}");
+    let mut owned: Vec<String> = Vec::new();
+    for (k, v) in &headers {
+        if k.trim().is_empty() {
+            continue;
+        }
+        owned.push(format!("{}: {}", k.trim(), v.trim()));
+    }
+    for h in &owned {
+        cmd.arg("-H").arg(h);
+    }
+    let mut owned_body = String::new();
+    if let Some(b) = body.as_ref().filter(|b| !b.is_empty()) {
+        owned_body = b.clone();
+        cmd.arg("--data-binary").arg("@-");
+        cmd.stdin(std::process::Stdio::piped());
+    }
+    cmd.arg(&full_url);
+    cmd.stdout(std::process::Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| format!("could not start curl (is it installed?): {e}"))?;
+    if !owned_body.is_empty() {
+        use tokio::io::AsyncWriteExt;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(owned_body.as_bytes()).await.map_err(|e| e.to_string())?;
+        }
+    }
+    let t0 = std::time::Instant::now();
+    let out = tokio::time::timeout(std::time::Duration::from_secs(330), child.wait_with_output())
+        .await
+        .map_err(|_| "request timed out".to_string())?
+        .map_err(|e| e.to_string())?;
+    let elapsed_ms = t0.elapsed().as_millis() as i64;
+    if !out.status.success() {
+        let detail = String::from_utf8_lossy(&out.stderr);
+        let _ = std::fs::remove_file(&head_path);
+        let _ = std::fs::remove_file(&body_path);
+        let _ = std::fs::remove_file(&stat_path);
+        return Err(format!("request failed: {}", detail.trim().chars().take(500).collect::<String>()));
+    }
+    let _ = std::fs::write(&stat_path, &out.stdout);
+    // Status + headers (last block wins after redirects).
+    let (mut status, status_text, resp_headers) = match std::fs::read_to_string(&head_path) {
+        Ok(raw) => parse_headers_block(&raw),
+        Err(_) => (0, String::new(), Vec::new()),
+    };
+    let (w_code, timings) = match std::fs::read_to_string(&stat_path) {
+        Ok(raw) => parse_curl_stats(&raw),
+        Err(_) => (0, ApiTimings { dns_ms: 0, tcp_ms: 0, tls_ms: 0, ttfb_ms: 0, total_ms: elapsed_ms }),
+    };
+    if status == 0 {
+        status = w_code;
+    }
+    let elapsed = if timings.total_ms > 0 { timings.total_ms } else { elapsed_ms };
+    let body_bytes = std::fs::read(&body_path).unwrap_or_default();
+    let _ = std::fs::remove_file(&head_path);
+    let _ = std::fs::remove_file(&body_path);
+    let _ = std::fs::remove_file(&stat_path);
+    let size = body_bytes.len();
+    Ok(ApiResponse {
+        status,
+        status_text,
+        elapsed_ms: elapsed,
+        size,
+        timings,
+        headers: resp_headers,
+        body: String::from_utf8_lossy(&body_bytes).to_string(),
+    })
+}
+
+#[tauri::command]
+async fn create_stub_file(path: String) -> Result<String, String> {
+    let p = PathBuf::from(&path);
+    if p.exists() {
+        return Ok(format!("already exists: {path}"));
+    }
+    if let Some(parent) = p.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+    }
+    let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
+    let stub = match ext {
+        "resource" => "*** Settings ***\n\n\n*** Keywords ***\n",
+        "robot" => "*** Settings ***\n\n\n*** Test Cases ***\n",
+        _ => "",
+    };
+    std::fs::write(&p, stub).map_err(|e| e.to_string())?;
+    Ok(format!("created: {path}"))
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct TodoItem {
+    file: String,
+    line: usize,
+    kind: String,
+    text: String,
+}
+
+/// Inline-note tracking (# TODO / FIXME / NOTE / HACK / XXX / BUG) across
+/// project text files. Powers the Notes panel's TODO tab.
+#[tauri::command]
+async fn scan_todos(project_root: String, cap: Option<usize>) -> Result<Vec<TodoItem>, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let limit = cap.unwrap_or(500).clamp(1, 2000);
+    let mut files = Vec::new();
+    collect_files_with_exts(&root, &root, &mut files, 2000, &["robot", "resource", "py", "toml", "md", "sh", "args"]);
+    let mut out = Vec::new();
+    for f in files {
+        if out.len() >= limit {
+            break;
+        }
+        let content = match std::fs::read_to_string(&f) {
+            Ok(c) => c,
+            Err(_) => continue, // binary / unreadable
+        };
+        let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+        for (idx, line) in content.lines().enumerate() {
+            if out.len() >= limit {
+                break;
+            }
+            let Some(h) = line.find('#') else { continue };
+            let after = line[h + 1..].trim_start();
+            let word: String = after.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+            let kind = match word.to_uppercase().as_str() {
+                "TODO" => "TODO",
+                "FIXME" => "FIXME",
+                "NOTE" => "NOTE",
+                "HACK" => "HACK",
+                "XXX" => "XXX",
+                "BUG" => "BUG",
+                _ => continue,
+            };
+            let mut text: String = after[word.len()..].trim_start_matches(':').trim().chars().take(200).collect();
+            if text.is_empty() {
+                text = kind.to_string();
+            }
+            out.push(TodoItem { file: rel.clone(), line: idx + 1, kind: kind.to_string(), text });
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+async fn git_show(project_root: String, hash: String) -> Result<String, String> {
+    let h = hash.trim();
+    if h.is_empty() || h.len() > 40 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("invalid commit hash".into());
+    }
+    let mut s = run_git(&project_root, &["show", "--no-color", "--stat", "--oneline", h]).await?;
+    s.push_str(&run_git(&project_root, &["show", "--no-color", "--format=", h]).await?);
+    if s.len() > 20000 {
+        s = format!("{}…(truncated, {} chars total)", &s[..20000], s.len());
+    }
+    Ok(s)
+}
+
+#[tauri::command]
+async fn git_file_log(project_root: String, rel_path: String, cap: Option<usize>) -> Result<Vec<GitCommit>, String> {
+    if !git_in_repo(&project_root) {
+        return Err("not a git repository — initialize it first".into());
+    }
+    let p = rel_path.trim().replace('\\', "/");
+    if p.is_empty() || p.starts_with('/') || p.starts_with("..") || p.contains("://") {
+        return Err("invalid path".into());
+    }
+    let n = cap.unwrap_or(50).clamp(1, 200).to_string();
+    let out = run_git(&project_root, &["log", &format!("-n{n}"), "--pretty=format:%H%x1f%an%x1f%ad%x1f%s", "--date=short", "--", &p]).await?;
+    Ok(out
+        .lines()
+        .filter_map(|l| {
+            let mut parts = l.split('\u{1f}');
+            Some(GitCommit {
+                hash: parts.next()?.to_string(),
+                author: parts.next().unwrap_or("").to_string(),
+                date: parts.next().unwrap_or("").to_string(),
+                message: parts.next().unwrap_or("").to_string(),
+            })
+        })
+        .collect())
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct GitTag {
+    name: String,
+    date: String,
+}
+
+#[tauri::command]
+async fn git_tags(project_root: String) -> Result<Vec<GitTag>, String> {
+    if !git_in_repo(&project_root) {
+        return Err("not a git repository — initialize it first".into());
+    }
+    let out = run_git(&project_root, &["tag", "--list", "--format=%(refname:short)%00%(creatordate:short)"]).await?;
+    let mut tags: Vec<GitTag> = out
+        .lines()
+        .filter_map(|l| {
+            let (name, date) = l.split_once('\0')?;
+            let name = name.trim().to_string();
+            if name.is_empty() {
+                return None;
+            }
+            Some(GitTag { name, date: date.trim().to_string() })
+        })
+        .collect();
+    tags.sort_by(|a, b| b.date.cmp(&a.date).then(a.name.cmp(&b.name)));
+    Ok(tags)
+}
+
+#[tauri::command]
+async fn git_create_tag(project_root: String, name: String, message: Option<String>) -> Result<String, String> {
+    let n = name.trim();
+    if n.is_empty() || n.contains(' ') || n.contains("..") || n.contains('~') || n.contains('^') || n.contains(':') || n.contains('?') || n.contains('*') || n.contains('[') {
+        return Err(format!("invalid tag name: {n}"));
+    }
+    match message.map(|m| m.trim().to_string()).filter(|m| !m.is_empty()) {
+        Some(m) => run_git(&project_root, &["tag", "-a", n, "-m", &m]).await,
+        None => run_git(&project_root, &["tag", n]).await,
+    }
+}
+
+#[tauri::command]
+async fn git_delete_branch(project_root: String, name: String, force: bool) -> Result<String, String> {
+    let n = name.trim();
+    if n.is_empty() || n.contains(' ') || n.contains("..") || n.contains('~') || n.contains('^') || n.contains(':') || n.contains('?') || n.contains('*') || n.contains('[') {
+        return Err(format!("invalid branch name: {n}"));
+    }
+    // Refuse to delete the checked-out branch (git itself would also refuse).
+    let current = run_git(&project_root, &["rev-parse", "--abbrev-ref", "HEAD"]).await.unwrap_or_default();
+    if current.trim() == n {
+        return Err("cannot delete the currently checked-out branch".into());
+    }
+    if force {
+        run_git(&project_root, &["branch", "-D", n]).await
+    } else {
+        run_git(&project_root, &["branch", "-d", n]).await
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -1909,6 +2383,10 @@ fn find_usages(project_root: String, name: String, cap: Option<usize>) -> Result
 struct Diag {
     message: String,
     line: usize,
+    /// Absolute path of a file the IDE can create to resolve this diagnostic,
+    /// if any (missing import targets). None = no quick fix available.
+    #[serde(default)]
+    fix: Option<String>,
 }
 
 fn validate_content(file: &str, content: &str) -> Vec<Diag> {
@@ -1916,15 +2394,46 @@ fn validate_content(file: &str, content: &str) -> Vec<Diag> {
         .into_iter()
         .filter_map(|imp| {
             layers::validate_import(file, &imp.path)
-                .map(|err| Diag { message: format!("{} -> {}", imp.path, err), line: imp.line })
+                .map(|err| Diag { message: format!("{} -> {}", imp.path, err), line: imp.line, fix: None })
         })
         .collect();
     for imp in parser::parse_imports(content) {
         if let Some(msg) = check_import_target(file, &imp) {
-            diags.push(Diag { message: msg, line: imp.line });
+            diags.push(Diag { message: msg, line: imp.line, fix: creatable_target(file, &imp.path) });
         }
     }
     diags
+}
+
+/// Absolute path the IDE can create for a missing import, when the import is
+/// a plain root-relative file path (POM/... Resources/... Libraries/...
+/// with a file extension). Dynamic, absolute, URL, stdlib and extension-less
+/// imports get no quick fix.
+fn creatable_target(file: &str, import_path: &str) -> Option<String> {
+    let p = import_path.trim();
+    if p.is_empty()
+        || p.contains('$')
+        || p.starts_with('/')
+        || p.contains("://")
+        || (p.len() > 2 && p.chars().nth(1) == Some(':'))
+        || p.starts_with("./")
+        || p.starts_with("../")
+    {
+        return None;
+    }
+    // Only real files, not stdlib/plugin names.
+    let has_ext = p.rsplit('.').next().map(|e| e.len() <= 9 && e.chars().all(|c| c.is_ascii_alphanumeric())).unwrap_or(false)
+        && p.contains('.');
+    if !has_ext || !p.contains('/') {
+        return None;
+    }
+    let root = find_project_root(std::path::Path::new(file)).unwrap_or_else(|| std::path::PathBuf::from("."));
+    // Don't offer when it already exists (e.g. resolvable only relatively).
+    let abs = root.join(p);
+    if abs.exists() {
+        return None;
+    }
+    Some(abs.to_string_lossy().to_string())
 }
 
 /// Warn when a static import path points at nothing (checked from the
@@ -2406,6 +2915,324 @@ fn project_stats(project_root: String) -> Result<ProjectStats, String> {
 }
 
 #[derive(Debug, Serialize, Clone)]
+struct TagFileRef {
+    file: String,
+    tests: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct TagInfo {
+    tag: String,
+    count: usize,
+    files: Vec<TagFileRef>,
+}
+
+#[tauri::command]
+fn project_tags(project_root: String) -> Result<Vec<TagInfo>, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let mut files = Vec::new();
+    collect_files_with_exts(&root, &root, &mut files, 2000, &["robot", "resource"]);
+    // tag -> (count, file -> tests)
+    let mut map: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Vec<String>>> =
+        std::collections::BTreeMap::new();
+    for f in files {
+        let content = match std::fs::read_to_string(&f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        // Skip giant files already filtered by the walker; be defensive anyway.
+        if content.len() > 512 * 1024 {
+            continue;
+        }
+        let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+        for t in parser::parse_tests(&content) {
+            for tag in t.tags {
+                let tag = tag.trim().to_string();
+                if tag.is_empty() {
+                    continue;
+                }
+                map.entry(tag).or_default().entry(rel.clone()).or_default().push(t.name.clone());
+            }
+        }
+    }
+    let out = map
+        .into_iter()
+        .map(|(tag, files_map)| {
+            let count: usize = files_map.values().map(|v| if v.is_empty() { 1 } else { v.len() }).sum();
+            let files = files_map
+                .into_iter()
+                .map(|(file, mut tests)| {
+                    tests.sort();
+                    tests.dedup();
+                    TagFileRef { file, tests }
+                })
+                .collect();
+            TagInfo { tag, count, files }
+        })
+        .collect();
+    Ok(out)
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct ImportRef {
+    kind: String,
+    path: String,
+    line: usize,
+    broken: bool,
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct FileImports {
+    file: String,
+    imports: Vec<ImportRef>,
+}
+
+/// Every static import in the project with a broken-target flag, so the
+/// Import Graph panel can render the dependency structure without N
+/// round-trips (one IPC call instead of one `parse_file` per file).
+#[tauri::command]
+fn project_imports(project_root: String) -> Result<Vec<FileImports>, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let mut files = Vec::new();
+    collect_files_with_exts(&root, &root, &mut files, 2000, &["robot", "resource"]);
+    let mut out = Vec::new();
+    for f in files {
+        let content = match std::fs::read_to_string(&f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        if content.len() > 512 * 1024 {
+            continue;
+        }
+        let abs = f.to_string_lossy().to_string();
+        let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+        let mut imports = Vec::new();
+        for imp in parser::parse_imports(&content) {
+            let kind = match imp.kind {
+                parser::ImportKind::Resource => "Resource",
+                parser::ImportKind::Library => "Library",
+                parser::ImportKind::Variables => "Variables",
+            }
+            .to_string();
+            let broken = resolve_import_path(&abs, &imp.path).is_none()
+                && !is_unresolvable_import(&imp.kind, &imp.path);
+            imports.push(ImportRef { kind, path: imp.path, line: imp.line, broken });
+        }
+        if !imports.is_empty() {
+            out.push(FileImports { file: rel, imports });
+        }
+    }
+    out.sort_by(|a, b| a.file.cmp(&b.file));
+    Ok(out)
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct UndocItem {
+    kind: String,
+    name: String,
+    file: String,
+    line: usize,
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct DocsCoverage {
+    keywords_total: usize,
+    keywords_missing: Vec<UndocItem>,
+    tests_total: usize,
+    tests_missing: Vec<UndocItem>,
+}
+
+/// Documentation coverage: keywords and tests without `[Documentation]`.
+/// Powers the Docs panel quality gate (one IPC call for the whole project).
+#[tauri::command]
+fn project_docs(project_root: String) -> Result<DocsCoverage, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let mut files = Vec::new();
+    collect_files_with_exts(&root, &root, &mut files, 2000, &["robot", "resource"]);
+    let mut cov = DocsCoverage { keywords_total: 0, keywords_missing: Vec::new(), tests_total: 0, tests_missing: Vec::new() };
+    for f in files {
+        let content = match std::fs::read_to_string(&f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        if content.len() > 512 * 1024 {
+            continue;
+        }
+        let rel = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+        for k in parser::parse_keywords(&content) {
+            cov.keywords_total += 1;
+            if k.doc.trim().is_empty() && cov.keywords_missing.len() < 300 {
+                cov.keywords_missing.push(UndocItem { kind: "keyword".into(), name: k.name, file: rel.clone(), line: k.line });
+            }
+        }
+        for t in parser::parse_tests(&content) {
+            cov.tests_total += 1;
+            if t.doc.trim().is_empty() && cov.tests_missing.len() < 300 {
+                cov.tests_missing.push(UndocItem { kind: "test".into(), name: t.name, file: rel.clone(), line: t.line });
+            }
+        }
+    }
+    cov.keywords_missing.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
+    cov.tests_missing.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
+    Ok(cov)
+}
+
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
+struct DupeDef {
+    file: String,
+    line: usize,
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct DupeGroup {
+    kind: String,
+    name: String,
+    defs: Vec<DupeDef>,
+}
+
+/// Duplicate definitions: same keyword (case-insensitive) defined in more
+/// than one place, or same test name twice in one suite file. Robot
+/// resolves keywords by import order, so dupes are a real correctness risk.
+#[tauri::command]
+fn project_duplicates(project_root: String) -> Result<Vec<DupeGroup>, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let mut kw_map: std::collections::BTreeMap<String, Vec<DupeDef>> = std::collections::BTreeMap::new();
+    for k in build_workspace_index(&root).keywords {
+        // Built-ins / stdlib (no source file) can't collide with project code.
+        if k.source.is_empty() {
+            continue;
+        }
+        kw_map.entry(k.name.to_lowercase()).or_default().push(DupeDef { file: k.source, line: k.line });
+    }
+    // Display name: first-seen original casing.
+    let mut display: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut files = Vec::new();
+    collect_files_with_exts(&root, &root, &mut files, 2000, &["robot", "resource"]);
+    for f in &files {
+        let content = match std::fs::read_to_string(f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        if content.len() > 512 * 1024 {
+            continue;
+        }
+        for k in parser::parse_keywords(&content) {
+            display.entry(k.name.to_lowercase()).or_insert(k.name.clone());
+        }
+    }
+    let mut out = Vec::new();
+    for (folded, mut defs) in kw_map {
+        // Same file + same line counted once; distinct defs only.
+        defs.sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
+        defs.dedup();
+        // More than one definition — cross-file collision or a double
+        // definition in one file — is a dupe either way.
+        if defs.len() > 1 {
+            let name = display.remove(&folded).unwrap_or(folded.clone());
+            out.push(DupeGroup { kind: "keyword".into(), name, defs });
+        }
+    }
+    // Same test name twice in one file.
+    for f in &files {
+        if f.extension().and_then(|s| s.to_str()) != Some("robot") {
+            continue;
+        }
+        let content = match std::fs::read_to_string(f) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        if content.len() > 512 * 1024 {
+            continue;
+        }
+        let rel = f.strip_prefix(&root).unwrap_or(f).to_string_lossy().replace('\\', "/");
+        let mut seen: std::collections::BTreeMap<String, Vec<DupeDef>> = std::collections::BTreeMap::new();
+        let mut disp: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        for t in parser::parse_tests(&content) {
+            disp.entry(t.name.to_lowercase()).or_insert(t.name.clone());
+            seen.entry(t.name.to_lowercase()).or_default().push(DupeDef { file: rel.clone(), line: t.line });
+        }
+        for (folded, defs) in seen {
+            if defs.len() > 1 {
+                out.push(DupeGroup { kind: "test".into(), name: disp.remove(&folded).unwrap_or(folded), defs });
+            }
+        }
+    }
+    out.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    Ok(out.into_iter().take(200).collect())
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct TidyResult {
+    formatted: String,
+    changed: usize,
+}
+
+/// Conservative Robot Framework formatter: trims trailing whitespace,
+/// collapses 3+ blank lines to 2, normalizes `***Section***` header
+/// spacing, ensures a single trailing newline. Never reorders, aligns or
+/// renames anything — safe to run on any file.
+#[tauri::command]
+fn tidy_robot(content: String) -> Result<TidyResult, String> {
+    if content.len() > 512 * 1024 {
+        return Err("file too large to tidy".to_string());
+    }
+    let mut out: Vec<String> = Vec::new();
+    let mut blank_run = 0usize;
+    let mut changed = 0usize;
+    for raw in content.lines() {
+        let mut line = raw.trim_end().to_string();
+        // Normalize section headers: ***Settings*** / ***  settings  *** -> *** Settings ***
+        if line.starts_with("***") && line.ends_with("***") && line.len() > 6 {
+            let inner = line[3..line.len() - 3].trim();
+            if !inner.is_empty() {
+                let norm = format!("*** {inner} ***");
+                if norm != line {
+                    line = norm;
+                }
+            }
+        }
+        if line.trim().is_empty() {
+            blank_run += 1;
+            if blank_run > 2 {
+                changed += 1;
+                continue;
+            }
+            if line != raw {
+                changed += 1;
+            }
+            out.push(String::new());
+        } else {
+            blank_run = 0;
+            if line != raw {
+                changed += 1;
+            }
+            out.push(line);
+        }
+    }
+    let mut formatted = out.join("\n");
+    if !formatted.is_empty() {
+        formatted.push('\n');
+    }
+    if formatted != content && !content.ends_with('\n') && !content.is_empty() {
+        // EOF-newline fix isn't a per-line change, count it once.
+        changed += 1;
+    }
+    Ok(TidyResult { formatted, changed })
+}
+
+#[derive(Debug, Serialize, Clone)]
 struct ReportTest {
     name: String,
     status: String,
@@ -2770,7 +3597,7 @@ fn upsert_test_in_file(path: String, target: Option<String>, block: String) -> R
     std::fs::write(&path, normalized).map_err(|e| e.to_string())
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 struct TestListEntry {
     name: String,
     line: usize,
@@ -3282,7 +4109,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(RunState::default())
         .invoke_handler(tauri::generate_handler![
-            list_tree, read_file, write_file, parse_file, validate_layer,
+            list_tree, read_file, paths_exist, open_file_full, write_file, parse_file, validate_layer,
             validate_project,
             resolve_import, prepare_insert, scaffold_new_project,
             keyword_template, detect_python, run_tests, index_workspace,
@@ -3292,13 +4119,15 @@ fn main() {
             read_project_config, write_easyrf_config, run_shell,
             keyword_block, get_keyword_block, upsert_keyword_in_file,
             imports_for_body, apply_import_statements,
-            find_usages, project_stats, report_tree, list_runs,
+            find_usages, project_stats, project_tags, project_imports, project_docs, project_duplicates, tidy_robot, report_tree, list_runs,
             test_block, get_test_block, upsert_test_in_file, list_tests,
             git_init, stop_run, rename_keyword, rename_variable, organize_imports, find_unused, ai_ask,
             git_status, git_log, git_stage, git_unstage, git_commit, git_push, git_pull,
             git_branches, git_checkout, git_diff, git_discard,
-            git_stash_list, git_stash_push, git_stash_pop, git_stash_drop,
-            git_amend, git_uncommit, git_fetch, git_push_upstream,
+            git_stash_list, git_stash_push, git_stash_pop, git_stash_drop, git_stash_apply,
+            git_amend, git_uncommit, git_revert, git_fetch, git_push_upstream, git_push_tags,
+            git_tags, git_create_tag, git_delete_branch, git_file_log,
+            api_send, create_stub_file, scan_todos, git_show,
             failed_tests, remove_block, resolve_import_file,
             update_imports, add_variable, search_replace
         ])
@@ -3697,6 +4526,81 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir2);
     }
 
+    #[test]
+    fn api_curl_stats_parsing() {
+        let (code, t) = parse_curl_stats("200 0.012 0.045 0.090 0.210 0.350");
+        assert_eq!(code, 200);
+        assert_eq!(t.dns_ms, 12);
+        assert_eq!(t.tcp_ms, 33);
+        assert_eq!(t.tls_ms, 45);
+        assert_eq!(t.ttfb_ms, 120);
+        assert_eq!(t.total_ms, 350);
+        assert_eq!(parse_curl_stats("garbage").0, 0);
+    }
+
+    #[test]
+    fn api_headers_block_parsing() {
+        let raw = "HTTP/1.1 301 Moved\r\nLocation: /b\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-N: 1\r\n";
+        let (code, text, headers) = parse_headers_block(raw);
+        assert_eq!(code, 200);
+        assert_eq!(text, "OK");
+        assert_eq!(headers.len(), 2);
+        assert!(headers.iter().any(|h| h.name == "Content-Type" && h.value == "application/json"));
+        assert_eq!(parse_headers_block("garbage").0, 0);
+    }
+
+    #[test]
+    fn api_url_builder_encodes_query() {
+        assert_eq!(build_url("https://a/b", &[]), "https://a/b");
+        assert_eq!(
+            build_url("https://a/b", &[("q".into(), "hello world".into()), ("".into(), "x".into())]),
+            "https://a/b?q=hello%20world"
+        );
+        assert_eq!(
+            build_url("https://a/b?x=1", &[("q".into(), "a&b".into())]),
+            "https://a/b?x=1&q=a%26b"
+        );
+        assert_eq!(url_encode("aZ-_.~09"), "aZ-_.~09");
+    }
+
+    #[tokio::test]
+    async fn api_send_rejects_bad_input_without_network() {
+        // No scheme.
+        assert!(api_send("GET".into(), "example.com".into(), vec![], vec![], None, None).await.is_err());
+        // Empty method.
+        assert!(api_send("  ".into(), "https://example.com".into(), vec![], vec![], None, None).await.is_err());
+        // Unroutable port fails fast and cleanly (no hang, no panic).
+        let err = api_send("GET".into(), "http://127.0.0.1:1/".into(), vec![], vec![], None, Some(5)).await.unwrap_err();
+        assert!(!err.is_empty(), "expected a connection error message");
+    }
+
+    #[tokio::test]
+    async fn git_show_renders_stat_and_diff() {
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .map(|o| !o.status.success())
+            .unwrap_or(true)
+        {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("easyrf-gitshow-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = dir.to_string_lossy().to_string();
+        git_init(root.clone(), None, Some("Tester".into()), Some("tester@example.com".into()), Some("main".into())).await.unwrap();
+        std::fs::write(dir.join("f.txt"), "one\n").unwrap();
+        git_stage(root.clone(), vec!["f.txt".into()]).await.unwrap();
+        git_commit(root.clone(), "add f".into(), None, None).await.unwrap();
+        let log = git_log(root.clone(), Some(1)).await.unwrap();
+        assert_eq!(log.len(), 1);
+        let out = git_show(root.clone(), log[0].hash.clone()).await.unwrap();
+        assert!(out.contains("f.txt"), "got:\n{out}");
+        assert!(out.contains("+one") || out.contains("one"), "got:\n{out}");
+        assert!(git_show(root.clone(), "notahash!!".into()).await.is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test]
     async fn git_panel_flow_covers_status_stage_commit_log_branches() {
         if std::process::Command::new("git")
@@ -3772,6 +4676,12 @@ mod tests {
         git_stash_pop(root.clone()).await.unwrap();
         assert_eq!(std::fs::read_to_string(dir.join("f.txt")).unwrap(), "changed\n");
         assert!(git_stash_list(root.clone()).await.unwrap().is_empty());
+        // Apply keeps the stash around.
+        git_stash_push(root.clone(), None).await.unwrap();
+        git_stash_apply(root.clone(), None).await.unwrap();
+        assert_eq!(git_stash_list(root.clone()).await.unwrap().len(), 1);
+        git_stash_drop(root.clone(), Some(0)).await.unwrap();
+        assert!(git_stash_list(root.clone()).await.unwrap().is_empty());
         // Amend renames the tip commit; uncommit keeps changes staged.
         git_stage(root.clone(), vec!["f.txt".into()]).await.unwrap();
         git_commit(root.clone(), "second".into(), None, None).await.unwrap();
@@ -3783,6 +4693,133 @@ mod tests {
         assert!(st.staged.iter().any(|f| f.path == "f.txt"), "got: {st:?}");
         let log = git_log(root.clone(), Some(3)).await.unwrap();
         assert!(!log.iter().any(|c| c.message == "second-amended"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn git_file_log_lists_commits_touching_a_path() {
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .map(|o| !o.status.success())
+            .unwrap_or(true)
+        {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("easyrf-gitfilelog-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = dir.to_string_lossy().to_string();
+        git_init(root.clone(), None, Some("Tester".into()), Some("tester@example.com".into()), Some("main".into())).await.unwrap();
+        std::fs::write(dir.join("a.txt"), "one\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "one\n").unwrap();
+        git_stage(root.clone(), vec!["a.txt".into(), "b.txt".into()]).await.unwrap();
+        git_commit(root.clone(), "add both".into(), None, None).await.unwrap();
+        std::fs::write(dir.join("a.txt"), "two\n").unwrap();
+        git_stage(root.clone(), vec!["a.txt".into()]).await.unwrap();
+        git_commit(root.clone(), "touch a".into(), None, None).await.unwrap();
+        let a_log = git_file_log(root.clone(), "a.txt".into(), None).await.unwrap();
+        assert_eq!(a_log.len(), 2, "got: {a_log:?}");
+        assert_eq!(a_log[0].message, "touch a");
+        let b_log = git_file_log(root.clone(), "b.txt".into(), None).await.unwrap();
+        assert_eq!(b_log.len(), 1, "got: {b_log:?}");
+        let capped = git_file_log(root.clone(), "a.txt".into(), Some(1)).await.unwrap();
+        assert_eq!(capped.len(), 1);
+        assert!(git_file_log(root.clone(), "../evil.txt".into(), None).await.is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn git_revert_creates_inverse_commit() {
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .map(|o| !o.status.success())
+            .unwrap_or(true)
+        {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("easyrf-gitrevert-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = dir.to_string_lossy().to_string();
+        git_init(root.clone(), None, Some("Tester".into()), Some("tester@example.com".into()), Some("main".into())).await.unwrap();
+        std::fs::write(dir.join("f.txt"), "one\n").unwrap();
+        git_stage(root.clone(), vec!["f.txt".into()]).await.unwrap();
+        git_commit(root.clone(), "add f".into(), None, None).await.unwrap();
+        let log = git_log(root.clone(), Some(3)).await.unwrap();
+        git_revert(root.clone(), log[0].hash.clone()).await.unwrap();
+        let log2 = git_log(root.clone(), Some(3)).await.unwrap();
+        assert!(log2[0].message.starts_with("Revert"), "got: {:?}", log2[0].message);
+        assert!(!dir.join("f.txt").exists(), "revert of an add-commit should delete the file");
+        assert!(git_revert(root.clone(), "xyz".into()).await.is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn git_delete_branch_guards_current_and_validates_names() {
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .map(|o| !o.status.success())
+            .unwrap_or(true)
+        {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("easyrf-gitdelbr-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = dir.to_string_lossy().to_string();
+        git_init(root.clone(), None, Some("Tester".into()), Some("tester@example.com".into()), Some("main".into())).await.unwrap();
+        std::fs::write(dir.join("f.txt"), "one\n").unwrap();
+        git_stage(root.clone(), vec!["f.txt".into()]).await.unwrap();
+        git_commit(root.clone(), "add f".into(), None, None).await.unwrap();
+        git_checkout(root.clone(), "feature".into(), true).await.unwrap();
+        // Cannot delete the checked-out branch.
+        assert!(git_delete_branch(root.clone(), "feature".into(), false).await.is_err());
+        git_checkout(root.clone(), "main".into(), false).await.unwrap();
+        assert!(git_delete_branch(root.clone(), "bad name".into(), false).await.is_err());
+        git_delete_branch(root.clone(), "feature".into(), false).await.unwrap();
+        let names: Vec<String> = git_branches(root.clone()).await.unwrap().into_iter().map(|b| b.name).collect();
+        assert!(!names.contains(&"feature".to_string()), "got: {names:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn git_tags_roundtrip() {
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .map(|o| !o.status.success())
+            .unwrap_or(true)
+        {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("easyrf-gittag-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = dir.to_string_lossy().to_string();
+        git_init(root.clone(), None, Some("Tester".into()), Some("tester@example.com".into()), Some("main".into())).await.unwrap();
+        std::fs::write(dir.join("f.txt"), "one\n").unwrap();
+        git_stage(root.clone(), vec!["f.txt".into()]).await.unwrap();
+        git_commit(root.clone(), "first".into(), None, None).await.unwrap();
+        assert!(git_tags(root.clone()).await.unwrap().is_empty());
+        git_create_tag(root.clone(), "v0.1  ".into(), Some("first release".into())).await.unwrap();
+        let tags = git_tags(root.clone()).await.unwrap();
+        assert_eq!(tags.len(), 1);
+        assert_eq!(tags[0].name, "v0.1");
+        assert!(git_create_tag(root.clone(), "bad name".into(), None).await.is_err());
+        // Push tags to a local bare remote and verify arrival.
+        let bare = std::env::temp_dir().join(format!("easyrf-gittag-bare-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&bare);
+        std::fs::create_dir_all(&bare).unwrap();
+        run_git(&bare.to_string_lossy().to_string(), &["init", "--bare", "--quiet"]).await.unwrap();
+        run_git(&root, &["remote", "add", "origin", &bare.to_string_lossy()]).await.unwrap();
+        git_push_upstream(root.clone()).await.unwrap();
+        git_push_tags(root.clone()).await.unwrap();
+        let ls = run_git(&bare.to_string_lossy().to_string(), &["tag", "-l"]).await.unwrap();
+        assert!(ls.lines().any(|l| l.trim() == "v0.1"), "got: {ls}");
+        let _ = std::fs::remove_dir_all(&bare);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -4133,6 +5170,72 @@ mod tests {
     }
 
     #[test]
+    fn create_file_honors_explicit_content_and_open_full_batches_meta() {
+        let dir = std::env::temp_dir().join(format!("easyrf-openfull-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("Sub").join("Login.resource");
+        // Explicit content wins over the template engine.
+        create_file(target.to_string_lossy().to_string(), None, Some("*** Keywords ***\nMy Kw\n    Log    hi\n".into())).unwrap();
+        assert!(target.exists());
+        // Second create must fail (no silent overwrite).
+        assert!(create_file(target.to_string_lossy().to_string(), None, Some("x".into())).is_err());
+        // Template fallback still works for plain files.
+        let blank = dir.join("blank.resource");
+        create_file(blank.to_string_lossy().to_string(), None, None).unwrap();
+        assert!(std::fs::read_to_string(&blank).unwrap().contains("*** Keywords ***"));
+        // One IPC worth of work: content + diagnostics + outline + imports.
+        let with_imp = dir.join("suite.robot");
+        std::fs::write(&with_imp, "*** Settings ***\nResource    POM/Missing.resource\n\n\n*** Test Cases ***\nSmoke\n    Log    hi\n").unwrap();
+        let opened = open_file_full(with_imp.to_string_lossy().to_string()).unwrap();
+        assert!(opened.content.contains("Smoke"));
+        assert!(opened.tests.iter().any(|t| t.name == "Smoke"), "got: {:?}", opened.tests);
+        assert!(opened.diagnostics.iter().any(|d| d.message.contains("not found")), "got: {:?}", opened.diagnostics);
+        assert!(opened.imports.iter().any(|i| i.path.contains("Missing")), "got: {:?}", opened.imports);
+        // Batch existence checks (used to prune closed tabs without N round-trips).
+        let found = paths_exist(vec![target.to_string_lossy().to_string(), dir.join("nope.robot").to_string_lossy().to_string()]);
+        assert_eq!(found, vec![true, false]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn validate_content_suggests_creating_missing_imports() {        let dir = std::env::temp_dir().join(format!("easyrf-quickfix-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("POM").join("Keywords").join("UI").join("Modules")).unwrap();
+        std::fs::write(dir.join("robot.toml"), "[robot]\n").unwrap();
+        let file = dir.join("POM").join("Keywords").join("UI").join("Modules").join("M.resource");
+        let content = "*** Settings ***\nResource    POM/Keywords/UI/Pages/Shared/Login.resource\nLibrary     Collections\n";
+        let diags = validate_content(&file.to_string_lossy(), content);
+        let missing = diags.iter().find(|d| d.message.contains("not found")).expect("missing-target diag");
+        let fix = missing.fix.clone().expect("quick-fix path");
+        assert!(fix.ends_with("POM/Keywords/UI/Pages/Shared/Login.resource"), "got: {fix}");
+        // Stdlib / dynamic imports get no quick fix.
+        let content2 = "*** Settings ***\nLibrary     Collections\nVariables   ${DIR}/x.py\n";
+        for d in validate_content(&file.to_string_lossy(), content2) {
+            assert!(d.fix.is_none(), "unexpected fix: {d:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scan_todos_finds_markers_and_skips_noise() {
+        let dir = std::env::temp_dir().join(format!("easyrf-todos-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.robot"), "*** Test Cases ***\nT\n    Log    x  # TODO: cover edge case\n    # plain comment\n").unwrap();
+        std::fs::write(dir.join("b.py"), "# FIXME: handle empty\nURL = \"https://x#fragment\"\n#NOTE no colon\n").unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let items = rt.block_on(scan_todos(dir.to_string_lossy().to_string(), None)).unwrap();
+        assert_eq!(items.len(), 3, "got: {items:?}");
+        assert!(items.iter().any(|t| t.kind == "TODO" && t.file == "a.robot" && t.line == 3 && t.text.contains("edge")));
+        assert!(items.iter().any(|t| t.kind == "FIXME" && t.file == "b.py"));
+        assert!(items.iter().any(|t| t.kind == "NOTE" && t.text == "no colon"));
+        // fragment-style # in a URL is not a marker
+        assert!(!items.iter().any(|t| t.text.contains("fragment")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn workspace_index_carries_py_signature_and_doc() {
         let dir = std::env::temp_dir().join(format!("easyrf-pydoc-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -4260,6 +5363,123 @@ mod tests {
         assert!(std::fs::read_to_string(&p).unwrap().contains("Y = {'k': 1}"));
         assert!(add_variable(p.to_string_lossy().to_string(), "nope".into(), "1".into()).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_tags_aggregates_test_tags() {
+        let dir = std::env::temp_dir().join(format!("easyrf-tags-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.robot"),
+            "*** Test Cases ***\nLogin\n    [Tags]    smoke    fast\n    No Operation\n\nLogout\n    [Tags]    smoke\n    No Operation\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("b.robot"),
+            "*** Test Cases ***\nCheckout\n    [Tags]    reg\n    No Operation\n",
+        )
+        .unwrap();
+        let tags = project_tags(dir.to_string_lossy().to_string()).unwrap();
+        let smoke = tags.iter().find(|t| t.tag == "smoke").expect("smoke tag");
+        assert_eq!(smoke.count, 2, "got: {tags:?}");
+        assert!(smoke.files.iter().any(|f| f.file == "a.robot" && f.tests.len() == 2), "got: {tags:?}");
+        let fast = tags.iter().find(|t| t.tag == "fast").expect("fast tag");
+        assert_eq!(fast.count, 1);
+        assert!(project_tags("/nonexistent-proj-xyz".into()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_imports_flags_broken_targets() {
+        let dir = std::env::temp_dir().join(format!("easyrf-imports-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("POM")).unwrap();
+        std::fs::write(dir.join("POM").join("Shared.resource"), "*** Keywords ***\nShared Kw\n    No Operation\n").unwrap();
+        std::fs::write(
+            dir.join("suite.robot"),
+            "*** Settings ***\nResource    POM/Shared.resource\nResource    POM/Missing.resource\nLibrary     Collections\n\n*** Test Cases ***\nT\n    No Operation\n",
+        )
+        .unwrap();
+        let out = project_imports(dir.to_string_lossy().to_string()).unwrap();
+        let suite = out.iter().find(|f| f.file == "suite.robot").expect("suite entry");
+        assert_eq!(suite.imports.len(), 3, "got: {suite:?}");
+        let shared = suite.imports.iter().find(|i| i.path.contains("Shared")).unwrap();
+        assert!(!shared.broken, "got: {suite:?}");
+        let missing = suite.imports.iter().find(|i| i.path.contains("Missing")).unwrap();
+        assert!(missing.broken, "got: {suite:?}");
+        let stdlib = suite.imports.iter().find(|i| i.path == "Collections").unwrap();
+        assert!(!stdlib.broken, "stdlib must not count as broken, got: {suite:?}");
+        assert!(project_imports("/nonexistent-proj-xyz".into()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_docs_counts_missing_documentation() {
+        let dir = std::env::temp_dir().join(format!("easyrf-docs-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("lib.resource"),
+            "*** Keywords ***\nDocumented Kw\n    [Documentation]    Does things.\n    No Operation\n\nBare Kw\n    No Operation\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("suite.robot"),
+            "*** Test Cases ***\nHas Doc\n    [Documentation]    Covered.\n    No Operation\n\nNo Doc\n    No Operation\n",
+        )
+        .unwrap();
+        let cov = project_docs(dir.to_string_lossy().to_string()).unwrap();
+        assert_eq!(cov.keywords_total, 2, "got: {cov:?}");
+        assert_eq!(cov.tests_total, 2, "got: {cov:?}");
+        assert!(cov.keywords_missing.iter().any(|x| x.name == "Bare Kw"), "got: {cov:?}");
+        assert!(cov.tests_missing.iter().any(|x| x.name == "No Doc"), "got: {cov:?}");
+        assert!(!cov.keywords_missing.iter().any(|x| x.name == "Documented Kw"));
+        assert!(project_docs("/nonexistent-proj-xyz".into()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_duplicates_finds_keyword_and_test_collisions() {
+        let dir = std::env::temp_dir().join(format!("easyrf-dupes-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.resource"), "*** Keywords ***\nShared Kw\n    No Operation\n\nUnique A\n    No Operation\n").unwrap();
+        std::fs::write(dir.join("b.resource"), "*** Keywords ***\nshared kw\n    No Operation\n").unwrap();
+        std::fs::write(
+            dir.join("s.robot"),
+            "*** Test Cases ***\nSame Name\n    No Operation\n\nSame Name\n    No Operation\n\nOnly Once\n    No Operation\n",
+        )
+        .unwrap();
+        let dupes = project_duplicates(dir.to_string_lossy().to_string()).unwrap();
+        let kw = dupes.iter().find(|g| g.kind == "keyword" && g.name.to_lowercase() == "shared kw").expect("kw dupe");
+        assert_eq!(kw.defs.len(), 2, "got: {dupes:?}");
+        let t = dupes.iter().find(|g| g.kind == "test" && g.name == "Same Name").expect("test dupe");
+        assert_eq!(t.defs.len(), 2, "got: {dupes:?}");
+        assert!(!dupes.iter().any(|g| g.name == "Unique A" || g.name == "Only Once"), "got: {dupes:?}");
+        assert!(project_duplicates("/nonexistent-proj-xyz".into()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tidy_robot_normalizes_whitespace_and_headers() {
+        let messy = "***Settings***\nResource    X.resource   \n\n\n\n*** Test Cases ***\nT\n    Log    hi";
+        let r = tidy_robot(messy.to_string()).unwrap();
+        assert!(r.formatted.contains("*** Settings ***"), "got:\n{}", r.formatted);
+        assert!(!r.formatted.contains("   \n"), "trailing ws must go");
+        assert!(!r.formatted.contains("\n\n\n\n"), "3+ blanks collapse to 2");
+        assert!(r.formatted.ends_with('\n'), "EOF newline");
+        assert!(r.changed > 0);
+        // Idempotent: second run is a no-op.
+        let again = tidy_robot(r.formatted.clone()).unwrap();
+        assert_eq!(again.formatted, r.formatted);
+        assert_eq!(again.changed, 0);
+        // Clean input stays untouched.
+        let clean = "*** Settings ***\nResource    X.resource\n\n\n*** Test Cases ***\nT\n    Log    hi\n";
+        let c = tidy_robot(clean.to_string()).unwrap();
+        assert_eq!(c.formatted, clean);
+        assert_eq!(c.changed, 0);
+        assert!(tidy_robot("x".repeat(600 * 1024)).is_err());
     }
 }
 
