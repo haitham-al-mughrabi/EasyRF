@@ -1427,6 +1427,7 @@ export default function App() {
 
   async function persist(path: string, text: string, pane?: "main" | "split") {
     const target = pane ?? focusedPane;
+    const orig = text;
     // Save-time cleanup for Robot files (all undoable in the editor buffer).
     if ((path.endsWith(".robot") || path.endsWith(".resource")) && text.length <= 500_000) {
       if (settings.editor.trimTrailingWhitespace) {
@@ -1443,11 +1444,18 @@ export default function App() {
       await api.writeFile(path, text);
       setSaveSeq((n) => n + 1);
       cachePut(path, text);
-      if (target === "main") setMainSlot((s) => (s.file === path ? { ...s, saved: text } : s));
-      else setSplitSlot((s) => (s.file === path ? { ...s, saved: text } : s));
+      // Mark saved — and when cleanup rewrote the text, sync the buffer too
+      // (but only if the user hasn't typed more meanwhile) so buffer == disk
+      // and the dirty dot clears instead of sticking forever. External buffer
+      // updates are cursor-safe (executeEdits) and never echo onChange.
+      const markSaved = (s: EditorSlot) => (s.file === path
+        ? { ...s, saved: text, content: s.content === orig ? text : s.content }
+        : s);
+      if (target === "main") setMainSlot(markSaved);
+      else setSplitSlot(markSaved);
       // Keep the other pane in sync when both show the same file.
-      if (target === "main" && splitDirection && splitSlot.file === path) setSplitSlot((s) => ({ ...s, saved: text }));
-      if (target === "split" && mainSlot.file === path) setMainSlot((s) => ({ ...s, saved: text }));
+      if (target === "main" && splitDirection && splitSlot.file === path) setSplitSlot(markSaved);
+      if (target === "split" && mainSlot.file === path) setMainSlot(markSaved);
     } finally {
       setSaving(false);
     }
@@ -1464,7 +1472,9 @@ export default function App() {
     if (!settings.autosave.enabled || !mainSlot.file || mainSlot.content === mainSlot.saved) return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     const p = mainSlot.file, c = mainSlot.content;
-    saveTimer.current = setTimeout(() => { void persist(p, c, "main"); }, settings.autosave.delayMs);
+    saveTimer.current = setTimeout(() => {
+      void persist(p, c, "main").catch((e: any) => showToast(String(e?.message ?? e)));
+    }, settings.autosave.delayMs);
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
@@ -1475,7 +1485,9 @@ export default function App() {
     if (!splitDirection || !settings.autosave.enabled || !splitSlot.file || splitSlot.content === splitSlot.saved) return;
     if (splitSaveTimer.current) clearTimeout(splitSaveTimer.current);
     const p = splitSlot.file, c = splitSlot.content;
-    splitSaveTimer.current = setTimeout(() => { void persist(p, c, "split"); }, settings.autosave.delayMs);
+    splitSaveTimer.current = setTimeout(() => {
+      void persist(p, c, "split").catch((e: any) => showToast(String(e?.message ?? e)));
+    }, settings.autosave.delayMs);
     return () => {
       if (splitSaveTimer.current) clearTimeout(splitSaveTimer.current);
     };
@@ -1981,7 +1993,7 @@ export default function App() {
   }
 
   async function save() {
-    if (file) await persist(file, content);
+    if (file) await persist(file, content).catch((e: any) => showToast(String(e?.message ?? e)));
   }
 
   // Conservative formatter: trailing whitespace, blank-line runs, section
