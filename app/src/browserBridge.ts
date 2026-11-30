@@ -9,7 +9,10 @@ export type BridgeClient = {
   title: string;
   tabs: { tab_id?: number | null; url: string; title: string }[];
   connected_at: number;
+  last_seen: number;
 };
+
+export type LocatorFormat = "xpath" | "css";
 
 export type BridgeStatus = { running: boolean; port: number; clients: BridgeClient[] };
 
@@ -65,6 +68,34 @@ export async function collectInBrowser(clientId: string, tabId: number | null, s
   return (data?.candidates ?? []) as any[];
 }
 
+export type PickResult = {
+  ok: boolean;
+  snapshot: { tag: string; text: string | null; id: string | null; frame: string; ariaLabel?: string | null };
+  xpath: string[];
+  css: string[];
+};
+
+/** Click-to-pick: the page waits for one click (or Esc). Long timeout — the
+ *  user needs time to hover and choose. */
+export async function pickElement(clientId: string, tabId: number | null, timeoutMs = 120000): Promise<PickResult> {
+  const data = await api.bridgeRequest(clientId, "startPick", { timeoutMs }, tabId ?? null, 120000);
+  if (!data?.snapshot) throw new Error("picker returned nothing");
+  return data as PickResult;
+}
+
+export async function cancelPick(clientId: string, tabId: number | null) {
+  try { await api.bridgeRequest(clientId, "cancelPick", {}, tabId ?? null, 10000); } catch { /* ignore */ }
+}
+
+/** Deterministic attribute-first alternatives for the first element matched
+ *  by a selector (no AI involved). */
+export async function suggestAlternatives(clientId: string, tabId: number | null, selector: string): Promise<{ xpath: string[]; css: string[] }> {
+  const kind = kindForSelector(selector);
+  const data = await api.bridgeRequest(clientId, "suggest",
+    { kind, expression: domExpression(selector, kind) }, tabId ?? null, 20000);
+  return { xpath: data?.xpath ?? [], css: data?.css ?? [] };
+}
+
 const XPATH_SYSTEM = [
   "You are a QA automation engineer writing resilient XPath 1.0 locators for Robot Framework Browser Library.",
   "Return JSON only: {\"xpath\": \"...\", \"reason\": \"...\"} — no markdown, no extra text.",
@@ -76,13 +107,23 @@ const XPATH_SYSTEM = [
   "5. Output valid XPath 1.0 only.",
 ].join("\n");
 
-function parseXpathJson(raw: string): { xpath: string; reason: string } {
+const CSS_SYSTEM = [
+  "You are a QA automation engineer writing resilient CSS selectors for Robot Framework Browser Library.",
+  "Return JSON only: {\"css\": \"...\", \"reason\": \"...\"} — no markdown, no extra text.",
+  "Rules:",
+  "1. Target the actual interactive element, never a decorative inner <span> or <svg>.",
+  "2. Prefer [data-testid]/[data-test]/[data-qa], stable #id, [name], [aria-label], [role], [placeholder], then tag+class combos.",
+  "3. Never use hashed/dynamic class names or fragile :nth-child() chains.",
+  "4. Output valid CSS only.",
+].join("\n");
+
+function parseLocatorJson(raw: string, key: "xpath" | "css"): { locator: string; reason: string } {
   const t = raw.trim().replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
   const m = /\{[\s\S]*\}/.exec(t);
   if (!m) throw new Error(`AI did not return JSON: ${raw.slice(0, 200)}`);
   const p = JSON.parse(m[0]);
-  if (!p.xpath || typeof p.xpath !== "string") throw new Error("AI JSON missing \"xpath\"");
-  return { xpath: p.xpath.trim(), reason: String(p.reason || "") };
+  if (!p[key] || typeof p[key] !== "string") throw new Error(`AI JSON missing "${key}"`);
+  return { locator: p[key].trim(), reason: String(p.reason || "") };
 }
 
 /**
@@ -94,11 +135,14 @@ export async function generateViaEasyAI(opts: {
   settings: Settings; sessionKey: string;
   clientId: string; tabId: number | null;
   description: string; scope: string; eventType: string | null;
+  format?: LocatorFormat;
   onStep?: (msg: string) => void;
-}): Promise<{ xpath: string; reason: string; matchCount: number }> {
-  const { settings, sessionKey, clientId, tabId, description } = opts;
+}): Promise<{ locator: string; format: LocatorFormat; reason: string; matchCount: number }> {
+  const { settings, sessionKey, clientId, tabId, description, format = "xpath" } = opts;
   const scope = opts.scope || "body";
   const onStep = opts.onStep ?? (() => {});
+  const system = format === "css" ? CSS_SYSTEM : XPATH_SYSTEM;
+  const label = format === "css" ? "CSS selector" : "XPath";
   onStep("Reading DOM candidates from the browser…");
   const candidates = await collectInBrowser(clientId, tabId, scope, opts.eventType, 45);
   if (!candidates.length) throw new Error(`No visible candidate elements found in scope "${scope}". Open the right page/tab first.`);
@@ -107,47 +151,53 @@ export async function generateViaEasyAI(opts: {
     `Target: ${description}`,
     `Scope: ${scope}`,
     opts.eventType ? `Expected event: ${opts.eventType}` : "Expected event: auto",
+    `Wanted format: ${label}`,
     `Candidates (${candidates.length}):`,
     JSON.stringify(candidates),
   ].join("\n");
   for (let attempt = 1; attempt <= 3; attempt++) {
     onStep(`Asking ${provider}/${model} (attempt ${attempt}/3)…`);
-    const raw = await api.aiAsk(provider, endpoint, model, sessionKey, XPATH_SYSTEM, prompt);
-    const { xpath, reason } = parseXpathJson(raw);
-    onStep(`Validating in the page: ${xpath.slice(0, 90)}…`);
+    const raw = await api.aiAsk(provider, endpoint, model, sessionKey, system, prompt);
+    const { locator, reason } = parseLocatorJson(raw, format);
+    onStep(`Validating in the page: ${locator.slice(0, 90)}…`);
     let count = -1;
     try {
-      const r = await api.bridgeRequest(clientId, "eval", { kind: "xpath", expression: xpath }, tabId ?? null, 15000);
+      const r = await api.bridgeRequest(clientId, "eval", { kind: format, expression: locator }, tabId ?? null, 15000);
       count = Number(r?.count ?? -1);
     } catch {
       count = -1; // syntax error surfaces as a failed eval
     }
     if (count === 1) {
-      try { await api.bridgeRequest(clientId, "highlight", { kind: "xpath", expression: xpath, silent: true }, tabId ?? null, 15000); } catch { /* best effort */ }
-      return { xpath, reason, matchCount: 1 };
+      try { await api.bridgeRequest(clientId, "highlight", { kind: format, expression: locator, silent: true }, tabId ?? null, 15000); } catch { /* best effort */ }
+      return { locator, format, reason, matchCount: 1 };
     }
     prompt = count === 0
-      ? `XPath "${xpath}" matched 0 elements. Use .//text()[normalize-space()='...'] or contains(normalize-space(.), '...') and return a unique XPath for "${description}". Candidates:\n${JSON.stringify(candidates)}`
+      ? `"${locator}" matched 0 elements. Return a unique ${label} for "${description}". Candidates:\n${JSON.stringify(candidates)}`
       : count > 1
-        ? `XPath "${xpath}" matched ${count} elements (must be 1). Add an attribute or parent filter to uniquely match "${description}". Candidates:\n${JSON.stringify(candidates)}`
-        : `XPath "${xpath}" has a syntax error or could not be evaluated. Return a valid unique XPath 1.0 for "${description}". Candidates:\n${JSON.stringify(candidates)}`;
+        ? `"${locator}" matched ${count} elements (must be 1). Add an attribute or parent filter to uniquely match "${description}". Candidates:\n${JSON.stringify(candidates)}`
+        : `"${locator}" has a syntax error or could not be evaluated. Return a valid unique ${label} for "${description}". Candidates:\n${JSON.stringify(candidates)}`;
   }
-  throw new Error(`Could not resolve a unique XPath for "${description}" after 3 attempts.`);
+  throw new Error(`Could not resolve a unique ${label} for "${description}" after 3 attempts.`);
 }
 
-/** Browser-AI path: the page's own built-in model does everything locally. */
+/** Browser-AI path: the page's own built-in model does everything locally
+ *  (isolated context first, page context as automatic fallback). */
 export async function generateViaBrowserAI(opts: {
   clientId: string; tabId: number | null;
   description: string; scope: string; eventType: string | null;
+  format?: LocatorFormat;
   onStep?: (msg: string) => void;
-}): Promise<{ xpath: string; reason: string; matchCount: number; tag?: string }> {
+}): Promise<{ locator: string; format: LocatorFormat; reason: string; matchCount: number; tag?: string; mainWorld?: boolean }> {
+  const format = opts.format ?? "xpath";
   const data = await api.bridgeRequest(opts.clientId, "generate", {
     description: opts.description,
     scope: opts.scope || "body",
     eventType: opts.eventType || null,
     maxAttempts: 3,
     timeoutMs: 8000,
+    format,
   }, opts.tabId ?? null, 90000);
-  if (!data?.xpath) throw new Error(data?.error || "browser AI returned no xpath");
-  return { xpath: data.xpath, reason: data.reason || "", matchCount: Number(data.matchCount ?? 1), tag: data.tag };
+  const locator = data?.[format];
+  if (!locator) throw new Error(data?.error || `browser AI returned no ${format}`);
+  return { locator, format, reason: data.reason || "", matchCount: Number(data.matchCount ?? 1), tag: data.tag, mainWorld: !!data.mainWorld };
 }

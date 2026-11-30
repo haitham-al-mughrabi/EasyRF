@@ -3,21 +3,23 @@ import { api } from "./api";
 import type { Settings } from "./settings";
 import { useT } from "./i18n";
 import {
-  BRIDGE_DEFAULT_PORT, collectInBrowser, evalInBrowser, generateViaBrowserAI, generateViaEasyAI,
-  highlightInBrowser, loadBridgePort, saveBridgePort, type BridgeStatus,
+  BRIDGE_DEFAULT_PORT, cancelPick, collectInBrowser, evalInBrowser, generateViaBrowserAI, generateViaEasyAI,
+  highlightInBrowser, loadBridgePort, pickElement, saveBridgePort, suggestAlternatives,
+  type BridgeStatus, type LocatorFormat, type PickResult,
 } from "./browserBridge";
 
 /**
  * Live Browser panel for the Locator Builder.
  * - Starts/stops the local WebSocket bridge, polls connected browsers/tabs.
  * - Tests the current selector live (count + highlight) in the chosen tab.
- * - Generates a resilient XPath from a description via Browser AI or EasyRF AI.
+ * - Click-to-pick elements, deterministic XPath/CSS suggestions.
+ * - Generates resilient locators via Browser AI (isolated + MAIN fallback) or EasyRF AI.
  */
 export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
   settings: Settings;
   sessionKey: string;
   selector: string;
-  onUse: (xpath: string) => void;
+  onUse: (locator: string, format: LocatorFormat) => void;
 }) {
   const { t } = useT();
   const [status, setStatus] = useState<BridgeStatus | null>(null);
@@ -28,13 +30,16 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
   const [eventType, setEventType] = useState("");
   const [desc, setDesc] = useState("");
   const [aiSource, setAiSource] = useState<"browser" | "easyrf">("browser");
+  const [format, setFormat] = useState<LocatorFormat>("xpath");
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
-  const [evalInfo, setEvalInfo] = useState<{ count: number; kind: string } | null>(null);
-  const [gen, setGen] = useState<{ xpath: string; reason: string; matchCount: number } | null>(null);
+  const [evalInfo, setEvalInfo] = useState<{ count: number; kind: string; skipped?: number } | null>(null);
+  const [gen, setGen] = useState<{ locator: string; format: LocatorFormat; reason: string; matchCount: number; mainWorld?: boolean } | null>(null);
+  const [alts, setAlts] = useState<{ xpath: string[]; css: string[] } | null>(null);
+  const [pick, setPick] = useState<PickResult | null>(null);
   const [open, setOpen] = useState(true);
-  const [caps, setCaps] = useState<{ hasBrowserAI: boolean } | null>(null);
+  const [caps, setCaps] = useState<{ hasBrowserAI: boolean; mainWorld?: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   async function refresh() {
@@ -54,6 +59,10 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
 
   const client = useMemo(() => status?.clients.find((c) => c.id === clientId) ?? null, [status, clientId]);
   const tabs = useMemo(() => client?.tabs ?? [], [client]);
+  const staleSecs = useMemo(() => {
+    if (!client?.last_seen) return null;
+    return Math.max(0, Math.round(Date.now() / 1000 - client.last_seen));
+  }, [client, status]);
 
   useEffect(() => {
     // Keep the tab picker valid when the client or its tabs change.
@@ -71,8 +80,8 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
     if (!status?.running || !client) return;
     (async () => {
       try {
-        const d = await api.bridgeRequest(client.id, "capabilities", {}, tabId ?? null, 10000);
-        if (alive) setCaps({ hasBrowserAI: !!d?.hasBrowserAI });
+        const d = await api.bridgeRequest(client.id, "capabilities", {}, tabId ?? null, 15000);
+        if (alive) setCaps({ hasBrowserAI: !!(d?.hasBrowserAI), mainWorld: !!d?.mainWorld });
       } catch { if (alive) setCaps(null); }
     })();
     return () => { alive = false; };
@@ -105,7 +114,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
     setErr(""); setMsg(""); setBusy("test");
     try {
       const r = await evalInBrowser(client.id, tabId, selector);
-      setEvalInfo({ count: r.count, kind: r.kind });
+      setEvalInfo({ count: r.count, kind: r.kind, skipped: (r as any).skippedRestricted });
       await highlightInBrowser(client.id, tabId, selector).catch(() => null);
       setMsg(t("blink.matches", { n: r.count }));
     } catch (e: any) { setErr(String(e?.message ?? e)); setEvalInfo(null); }
@@ -117,6 +126,41 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
     try { await api.bridgeRequest(client.id, "clear", {}, tabId ?? null, 10000); } catch { /* ignore */ }
   }
 
+  async function doPick() {
+    if (!client) { setErr(t("blink.noClient")); return; }
+    setErr(""); setMsg(t("blink.picking")); setPick(null); setBusy("pick");
+    try {
+      const r = await pickElement(client.id, tabId);
+      setPick(r);
+      const s = r.snapshot;
+      setDesc(`${s.tag}${s.text ? ` "${s.text.slice(0, 40)}"` : ""}${s.ariaLabel ? ` [${s.ariaLabel}]` : ""}${s.id ? ` #${s.id}` : ""}`.trim() || s.tag);
+      setMsg(t("blink.picked"));
+    } catch (e: any) { setErr(String(e?.message ?? e)); }
+    finally { setBusy(""); setMsg((m) => (m === t("blink.picking") ? "" : m)); }
+  }
+
+  async function doSuggest() {
+    if (!client) { setErr(t("blink.noClient")); return; }
+    if (!selector.trim() && !pick) { setErr(t("blink.emptySelector")); return; }
+    setErr(""); setBusy("suggest");
+    try {
+      if (pick) {
+        setAlts({ xpath: pick.xpath, css: pick.css });
+        setMsg(t("blink.altsFromPick"));
+      } else {
+        const a = await suggestAlternatives(client.id, tabId, selector);
+        setAlts(a);
+        setMsg(!a.xpath.length && !a.css.length ? t("blink.noAlts") : t("blink.altsOk"));
+      }
+    } catch (e: any) { setErr(String(e?.message ?? e)); }
+    finally { setBusy(""); }
+  }
+
+  function copy(text: string) {
+    try { void navigator.clipboard.writeText(text); setMsg(t("blink.copied")); }
+    catch { setErr(text); }
+  }
+
   async function generate() {
     if (!client) { setErr(t("blink.noClient")); return; }
     if (!desc.trim()) { setErr(t("blink.needDesc")); return; }
@@ -125,13 +169,13 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
       if (aiSource === "browser") {
         if (caps && !caps.hasBrowserAI) throw new Error(t("blink.noBrowserAI"));
         setMsg(t("blink.genBrowser"));
-        const r = await generateViaBrowserAI({ clientId: client.id, tabId, description: desc.trim(), scope: scope || "body", eventType: eventType || null });
+        const r = await generateViaBrowserAI({ clientId: client.id, tabId, description: desc.trim(), scope: scope || "body", eventType: eventType || null, format });
         setGen(r);
-        setMsg(t("blink.genOk"));
+        setMsg(r.mainWorld ? t("blink.genOkMain") : t("blink.genOk"));
       } else {
         const r = await generateViaEasyAI({
           settings, sessionKey, clientId: client.id, tabId,
-          description: desc.trim(), scope: scope || "body", eventType: eventType || null,
+          description: desc.trim(), scope: scope || "body", eventType: eventType || null, format,
           onStep: (m) => setMsg(m),
         });
         setGen(r);
@@ -210,23 +254,39 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
               )}
               <div className="muted" style={{ fontSize: 11, marginTop: 2 }} dir="ltr">
                 {client?.url.slice(0, 90)}
-                {caps && <span> · {caps.hasBrowserAI ? t("blink.aiYes") : t("blink.aiNo")}</span>}
+                {caps && <span> · {caps.hasBrowserAI ? t("blink.aiYes") : t("blink.aiNo")}{caps.mainWorld ? t("blink.aiMain") : ""}</span>}
+                {staleSecs != null && staleSecs > 45 && (
+                  <span style={{ color: "var(--yellow)" }}> · ⚠ {t("blink.stale", { n: staleSecs })}</span>
+                )}
               </div>
             </>
           )}
 
-          {/* test current selector */}
+          {/* test current selector + picker */}
           <div className="row wrap" style={{ marginTop: 8 }}>
             <button onClick={() => void testCurrent()} disabled={busy === "test" || !running || !client}>
               {busy === "test" ? "…" : t("blink.test")}
             </button>
+            <button onClick={() => void doPick()} disabled={busy === "pick" || !running || !client} title={t("blink.pickHint")}>
+              {busy === "pick" ? t("blink.picking") : `⌖ ${t("blink.pick")}`}
+            </button>
+            {busy === "pick" && (
+              <button onClick={() => { if (client) void cancelPick(client.id, tabId); setBusy(""); setMsg(""); }} title={t("blink.cancelPick")}>✕</button>
+            )}
             <button onClick={() => void clearHl()} disabled={!running || !client} title={t("blink.clearHl")}>⌧</button>
             {evalInfo && (
               <span className="muted" dir="ltr" style={{ fontSize: 11 }}>
                 {evalInfo.kind}: {evalInfo.count} {evalInfo.count === 1 ? "✓" : ""}
+                {evalInfo.skipped ? ` (${evalInfo.skipped}↷)` : ""}
               </span>
             )}
           </div>
+          {pick && (
+            <div className="muted" dir="ltr" style={{ fontSize: 11, marginTop: 4 }}>
+              ⌖ <code>{pick.snapshot.tag}{pick.snapshot.id ? `#${pick.snapshot.id}` : ""}{pick.snapshot.text ? ` “${pick.snapshot.text.slice(0, 40)}”` : ""}</code>
+              {pick.snapshot.frame !== "top" && <span> · {pick.snapshot.frame}</span>}
+            </div>
+          )}
 
           {/* generate */}
           <div style={{ borderTop: "1px solid var(--border)", marginTop: 8, paddingTop: 8 }}>
@@ -238,6 +298,9 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
               <button className={aiSource === "easyrf" ? "active" : ""} onClick={() => setAiSource("easyrf")} title={t("blink.aiEasyHint")}>
                 {t("blink.aiEasy")}
               </button>
+              <span className="spacer" />
+              <button className={format === "xpath" ? "active" : ""} onClick={() => setFormat("xpath")} title="XPath 1.0">XPath</button>
+              <button className={format === "css" ? "active" : ""} onClick={() => setFormat("css")} title="CSS">CSS</button>
             </div>
             <div className="row" style={{ marginTop: 6 }}>
               <input value={scope} onChange={(e) => setScope(e.target.value)} placeholder="body" dir="ltr"
@@ -257,16 +320,37 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
               rows={2} style={{ width: "100%", marginTop: 6, fontSize: 12 }} />
             <div className="row wrap" style={{ marginTop: 6 }}>
               <button className="primary" onClick={() => void generate()} disabled={busy === "gen" || !running || !client || !desc.trim()}>
-                {busy === "gen" ? t("blink.genBusy") : t("blink.generate")}
+                {busy === "gen" ? t("blink.genBusy") : t("blink.generate", { f: format.toUpperCase() })}
               </button>
-              {gen && (
-                <button onClick={() => onUse(gen.xpath)} title={t("blink.useHint")}>{t("blink.use")}</button>
-              )}
+              <button onClick={() => void doSuggest()} disabled={busy === "suggest" || !running || !client} title={t("blink.suggestHint")}>
+                {busy === "suggest" ? "…" : t("blink.suggest")}
+              </button>
             </div>
             {gen && (
-              <div className="muted" dir="ltr" style={{ fontSize: 11, marginTop: 4, overflow: "hidden", textOverflow: "ellipsis" }} title={gen.xpath}>
-                ✓ <code>{gen.xpath.slice(0, 160)}</code>
+              <div className="muted" dir="ltr" style={{ fontSize: 11, marginTop: 4 }} title={gen.locator}>
+                ✓ <code>{gen.locator.slice(0, 160)}</code>
+                <div className="row wrap" style={{ marginTop: 4 }}>
+                  <button onClick={() => onUse(gen.locator, gen.format)} title={t("blink.useHint")}>{t("blink.use")}</button>
+                  <button onClick={() => copy(gen.locator)} title={t("blink.copyHint")}>{t("blink.copy")}</button>
+                </div>
                 {gen.reason && <div style={{ whiteSpace: "normal" }}>{gen.reason.slice(0, 220)}</div>}
+              </div>
+            )}
+            {alts && !!(alts.xpath.length || alts.css.length) && (
+              <div style={{ fontSize: 11, marginTop: 4 }} dir="ltr">
+                <div className="muted">{t("blink.altsTitle")}</div>
+                {alts.xpath.map((x) => (
+                  <div key={`x-${x}`} className="row" style={{ marginTop: 2 }}>
+                    <code className="muted" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={x}>{x}</code>
+                    <button onClick={() => onUse(x, "xpath")} title={t("blink.useHint")}>⇥</button>
+                  </div>
+                ))}
+                {alts.css.map((c) => (
+                  <div key={`c-${c}`} className="row" style={{ marginTop: 2 }}>
+                    <code className="muted" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={c}>{c}</code>
+                    <button onClick={() => onUse(c, "css")} title={t("blink.useHint")}>⇥</button>
+                  </div>
+                ))}
               </div>
             )}
           </div>

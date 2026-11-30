@@ -44,6 +44,9 @@ pub struct BridgeClient {
     #[serde(default)]
     pub tabs: Vec<BridgeTab>,
     pub connected_at: i64,
+    /// Unix seconds of the last hello/tabs/page/heartbeat frame.
+    #[serde(default)]
+    pub last_seen: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -53,7 +56,7 @@ pub struct BridgeStatus {
     pub clients: Vec<BridgeClient>,
 }
 
-struct Inner {
+pub(crate) struct Inner {
     running: bool,
     port: u16,
     next_client: u64,
@@ -300,6 +303,7 @@ async fn handle_connection(shared: Arc<Mutex<Inner>>, stream: tokio::net::TcpStr
         let mut inner = shared.lock().await;
         inner.next_client += 1;
         let id = format!("{}-{}", slug(&browser), inner.next_client);
+        let ts = now_ts();
         inner.clients.insert(
             id.clone(),
             BridgeClient {
@@ -309,7 +313,8 @@ async fn handle_connection(shared: Arc<Mutex<Inner>>, stream: tokio::net::TcpStr
                 url,
                 title,
                 tabs,
-                connected_at: now_ts(),
+                connected_at: ts,
+                last_seen: ts,
             },
         );
         inner.senders.insert(id.clone(), out_tx);
@@ -359,9 +364,10 @@ async fn handle_connection(shared: Arc<Mutex<Inner>>, stream: tokio::net::TcpStr
         // Lifecycle / page updates.
         let mtype = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
         match mtype {
-            "hello" | "tabs" | "page" | "update" => {
+            "hello" | "tabs" | "page" | "update" | "heartbeat" => {
                 let mut inner = shared.lock().await;
                 if let Some(c) = inner.clients.get_mut(&client_id) {
+                    c.last_seen = now_ts();
                     if let Some(u) = val.get("url").and_then(|v| v.as_str()) {
                         c.url = u.to_string();
                     }

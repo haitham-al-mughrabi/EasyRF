@@ -32,8 +32,10 @@ export default function SettingsModal({ settings, onChange, onClose }: {
   ] as const;
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("editor");
   const [themeQuery, setThemeQuery] = useState("");
-  const [darkOpen, setDarkOpen] = useState(true);
-  const [lightOpen, setLightOpen] = useState(true);
+  const [darkOpen, setDarkOpen] = useState(false);
+  const [lightOpen, setLightOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [packsOpen, setPacksOpen] = useState(false);
   const set = <K extends keyof Settings, F extends keyof Settings[K]>(section: K, field: F, value: Settings[K][F]) =>
     onChange({ ...settings, [section]: { ...settings[section], [field]: value } });
 
@@ -234,6 +236,75 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                   const showLight = searching || lightOpen;
                   const darkActive = APP_THEMES.find((x) => x.id === cur && x.mode === "dark")?.name;
                   const lightActive = APP_THEMES.find((x) => x.id === cur && x.mode === "light")?.name;
+                  const editorOpts = editorThemeOptions();
+                  const editorList = editorOpts.filter((o) =>
+                    !q || o.name.toLowerCase().includes(q) || o.id.toLowerCase().includes(q));
+                  const showEditor = searching || editorOpen;
+                  const editorActiveName = curEditor === "auto"
+                    ? (lang === "ar" ? "تلقائي" : "Auto")
+                    : (APP_THEMES.find((t) => monacoThemeId(t.id) === curEditor)?.name ?? curEditor);
+                  const packsList = ICON_PACKS.filter((p) =>
+                    !q || p.name.toLowerCase().includes(q) || p.nameAr.includes(themeQuery.trim())
+                    || p.blurb.toLowerCase().includes(q) || p.blurbAr.includes(themeQuery.trim())
+                    || p.id.includes(q));
+                  const showPacks = searching || packsOpen;
+                  const packsActiveName = (() => {
+                    const ap = ICON_PACKS.find((p) => p.id === normalizeIconPack((settings as any).appearance?.iconPack));
+                    return ap ? (lang === "ar" ? ap.nameAr : ap.name) : undefined;
+                  })();
+                  const midnightBg = APP_THEMES.find((t) => t.id === "midnight")?.monacoColors["editor.background"] ?? "#0a0e14";
+                  const daybreakBg = APP_THEMES.find((t) => t.id === "daybreak")?.monacoColors["editor.background"] ?? "#f4f6fb";
+                  const VS_PREVIEWS: Record<string, { bg: string; fg: string; kw: string; str: string }> = {
+                    "vs-dark": { bg: "#1E1E1E", fg: "#D4D4D4", kw: "#569CD6", str: "#CE9178" },
+                    "vs": { bg: "#FFFFFF", fg: "#000000", kw: "#0000FF", str: "#A31515" },
+                  };
+                  const ruleColor = (th: (typeof APP_THEMES)[number], token: string, fb: string) => {
+                    const r = th.monacoRules.find((x) => x.token === token);
+                    return r ? `#${r.foreground}` : fb;
+                  };
+                  const editorCard = (o: (typeof editorOpts)[number]) => {
+                    const active = curEditor === o.id;
+                    const th = APP_THEMES.find((t) => monacoThemeId(t.id) === o.id);
+                    const vsPrev = !th ? VS_PREVIEWS[o.id] : undefined;
+                    const label = o.id === "auto" ? (lang === "ar" ? "تلقائي" : "Auto") : o.name;
+                    const sub = o.id === "auto"
+                      ? (lang === "ar" ? "يتبع ثيم الواجهة" : "Follows the UI theme")
+                      : vsPrev
+                        ? (lang === "ar" ? "الافتراضي المدمج في المحرر" : "Built-in Monaco default")
+                        : (th?.blurb ?? o.id);
+                    const codeLines = (bg: string, fg: string, kw: string, str: string) => (
+                      <span dir="ltr" style={{ borderRadius: 8, border: "1px solid var(--border)", background: bg, padding: "6px 8px", fontFamily: "var(--mono)", fontSize: 10, lineHeight: 1.6, display: "flex", flexDirection: "column", minHeight: 56 }}>
+                        <span style={{ color: kw, fontWeight: 700 }}>*** Keywords ***</span>
+                        <span style={{ color: fg }}>My Keyword</span>
+                        <span style={{ color: fg }}>
+                          {"    "}<span style={{ color: kw }}>Log</span>
+                          {"    "}<span style={{ color: str }}>"hello"</span>
+                        </span>
+                      </span>
+                    );
+                    const preview = th ? (
+                      codeLines(th.monacoColors["editor.background"], th.monacoColors["editor.foreground"], ruleColor(th, "keyword", th.monacoColors["editor.foreground"]), ruleColor(th, "string", th.monacoColors["editor.foreground"]))
+                    ) : vsPrev ? (
+                      codeLines(vsPrev.bg, vsPrev.fg, vsPrev.kw, vsPrev.str)
+                    ) : (
+                      <span dir="ltr" style={{ borderRadius: 8, border: "1px solid var(--border)", background: `linear-gradient(135deg, ${midnightBg} 50%, ${daybreakBg} 50%)`, padding: "6px 8px", fontFamily: "var(--mono)", fontSize: 10, display: "flex", alignItems: "center", justifyContent: "center", minHeight: 56, color: "#fff", fontWeight: 800, textShadow: "0 1px 4px rgba(0,0,0,0.6)" }}>
+                        A ⇄ ا
+                      </span>
+                    );
+                    return (
+                      <button
+                        key={o.id}
+                        onClick={() => pickEditor(o.id)}
+                        title={`${label} — ${sub}`}
+                        className={active ? "theme-card active" : "theme-card"}
+                        style={{ textAlign: "start" }}
+                      >
+                        {preview}
+                        <span className="theme-card-name">{label}{active ? " ✓" : ""}</span>
+                        <span className="muted" style={{ fontSize: 11 }}>{sub}</span>
+                      </button>
+                    );
+                  };
                   const groupHead = (
                     mode: "dark" | "light",
                     open: boolean,
@@ -381,17 +452,33 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                           </button>
                         )}
                       </div>
-                      <Field label={lang === "ar" ? "محرر الأكواد" : "Code editor"}>
-                        <select
-                          value={curEditor}
-                          onChange={(e) => pickEditor(e.target.value)}
-                          style={{ flex: 1, minWidth: 0 }}
+                      <div className="theme-group" style={{ marginTop: 12 }}>
+                        <button
+                          type="button"
+                          className="theme-group-head"
+                          onClick={() => setEditorOpen((v) => !v)}
+                          aria-expanded={showEditor}
+                          title={showEditor ? (lang === "ar" ? "طي" : "Collapse") : (lang === "ar" ? "فتح" : "Expand")}
                         >
-                          {editorThemeOptions().map((o) => (
-                            <option key={o.id} value={o.id}>{o.name}</option>
-                          ))}
-                        </select>
-                      </Field>
+                          <span className={`theme-chev${showEditor ? " open" : ""}`}>▸</span>
+                          <span>{lang === "ar" ? "محرر الأكواد" : "Code editor"}</span>
+                          <span className="muted">· {editorList.length}/{editorOpts.length}</span>
+                          {editorActiveName && !searching && (
+                            <span className="pill ok" style={{ marginInlineStart: 6 }}>{editorActiveName} ✓</span>
+                          )}
+                          <span style={{ flex: 1 }} />
+                          <span className="muted" style={{ fontSize: 11 }}>{showEditor ? (lang === "ar" ? "طي" : "Hide") : (lang === "ar" ? "عرض" : "Show")}</span>
+                        </button>
+                        {showEditor && (
+                          editorList.length ? (
+                            <div className="theme-grid">
+                              {editorList.map(editorCard)}
+                            </div>
+                          ) : (
+                            <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج." : "No matches."}</div>
+                          )
+                        )}
+                      </div>
                       <div style={{ fontSize: 12, color: "var(--muted)" }}>
                         {lang === "ar"
                           ? "تلقائي يتبع ثيم الواجهة. اختر ثيمًا ثابتًا لفصل ألوان المحرر عن الواجهة."
@@ -404,16 +491,30 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                         )}
                       </div>
                       <div className="theme-group" style={{ marginTop: 12 }}>
-                        <div className="theme-group-head" style={{ cursor: "default" }}>
+                        <button
+                          type="button"
+                          className="theme-group-head"
+                          onClick={() => setPacksOpen((v) => !v)}
+                          aria-expanded={showPacks}
+                          title={showPacks ? (lang === "ar" ? "طي" : "Collapse") : (lang === "ar" ? "فتح" : "Expand")}
+                        >
+                          <span className={`theme-chev${showPacks ? " open" : ""}`}>▸</span>
                           <span>{lang === "ar" ? "حزم الأيقونات" : "Icon packs"}</span>
-                          <span className="muted">· {ICON_PACKS.length}</span>
+                          <span className="muted">· {packsList.length}/{ICON_PACKS.length}</span>
+                          {packsActiveName && !searching && (
+                            <span className="pill ok" style={{ marginInlineStart: 6 }}>{packsActiveName} ✓</span>
+                          )}
                           <span style={{ flex: 1 }} />
-                        </div>
-                        <div style={{ fontSize: 12, color: "var(--muted)", margin: "2px 0 6px" }}>
-                          {t("settings.iconsHint" as any)}
-                        </div>
-                        <div className="iconpack-grid">
-                          {ICON_PACKS.map((p) => {
+                          <span className="muted" style={{ fontSize: 11 }}>{showPacks ? (lang === "ar" ? "طي" : "Hide") : (lang === "ar" ? "عرض" : "Show")}</span>
+                        </button>
+                        {showPacks && (
+                          <>
+                            <div style={{ fontSize: 12, color: "var(--muted)", margin: "2px 0 6px" }}>
+                              {t("settings.iconsHint" as any)}
+                            </div>
+                            {packsList.length ? (
+                              <div className="iconpack-grid">
+                                {packsList.map((p) => {
                             const active = normalizeIconPack((settings as any).appearance?.iconPack) === p.id;
                             const prev = packPreview(p);
                             return (
@@ -425,7 +526,7 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                               >
                                 <span className="iconpack-preview" dir="ltr">
                                   {prev.length ? prev.map((s, i) => (
-                                    <s.Icon key={i} size={17} strokeWidth={1.9} style={s.color ? { color: s.color } : undefined} />
+                                    <s.Icon key={i} size={17} strokeWidth={p.stroke ?? 1.9} style={s.color ? { color: s.color } : undefined} />
                                   )) : <span className="muted">∅</span>}
                                 </span>
                                 <span className="theme-card-name">{lang === "ar" ? p.nameAr : p.name}{active ? " ✓" : ""}</span>
@@ -433,7 +534,12 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                               </button>
                             );
                           })}
-                        </div>
+                              </div>
+                            ) : (
+                              <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج." : "No matches."}</div>
+                            )}
+                          </>
+                        )}
                       </div>
                     </>
                   );

@@ -951,7 +951,7 @@ async fn run_tests(
         // Parse-only validation: no outputs written, nothing recorded.
         cmd.arg("--dryrun").arg("--output").arg("NONE").arg("--log").arg("NONE").arg("--report").arg("NONE");
     }
-    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let child = cmd.spawn().map_err(|e| e.to_string())?;
     if let Some(pid) = child.id() {
         *state.0.lock().await = Some(pid);
     }

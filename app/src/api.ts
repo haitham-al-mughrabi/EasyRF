@@ -164,7 +164,7 @@ export const api = {
     invoke<{ selector: string; params: string[] } | null>("get_locator", { path, name }),
   removeLocator: (path: string, name: string) => invoke<boolean>("remove_locator", { path, name }),
   bridgeStart: (port?: number) => invoke<number>("bridge_start", { port: port ?? null }),
-  bridgeStatus: () => invoke<{ running: boolean; port: number; clients: { id: string; browser: string; extension_version: string; url: string; title: string; tabs: { tab_id?: number | null; url: string; title: string }[]; connected_at: number }[] }>("bridge_status"),
+  bridgeStatus: () => invoke<{ running: boolean; port: number; clients: { id: string; browser: string; extension_version: string; url: string; title: string; tabs: { tab_id?: number | null; url: string; title: string }[]; connected_at: number; last_seen: number }[] }>("bridge_status"),
   bridgeStop: () => invoke<string>("bridge_stop"),
   bridgeRequest: (clientId: string, action: string, payload?: any, tabId?: number | null, timeoutMs?: number) =>
     invoke<any>("bridge_request", { clientId, action, payload: payload ?? null, tabId: tabId ?? null, timeoutMs: timeoutMs ?? null }),

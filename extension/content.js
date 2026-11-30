@@ -1,18 +1,66 @@
-/* EasyRF Locator Bridge — content script.
- * Runs in every page. Handles DOM work for the desktop app:
- *   collect | eval | highlight | clear | capabilities | generate (Browser AI)
- * Messages arrive from background.js via chrome.runtime.onMessage.
- * The user's original window.xpath() logic is preserved as generateXPath().
+/* EasyRF Locator Bridge — page worker.
+ *
+ * Runs in two modes from this single file:
+ *  - ISOLATED (content_scripts): full DOM work + chrome.runtime messaging.
+ *  - MAIN (injected via chrome.scripting.executeScript {world:'MAIN'} by
+ *    background.js as a fallback): exposes window.__easyrfMainGenerate /
+ *    window.__easyrfMainCaps so Browser built-in AI (LanguageModel) works
+ *    even when it is invisible from the isolated context.
+ *
+ * All DOM work is same-origin-frame aware: top document + every
+ * scriptable iframe is searched; cross-origin frames are counted and
+ * reported (they cannot be scripted by any extension).
  */
 (() => {
-  if (window.__easyrfBridgeContent) return;
-  window.__easyrfBridgeContent = true;
-
   const NATIVE_OR_ROLE =
     "button, a, input, textarea, select, label, [role='button'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='combobox'], [role='textbox'], [role='link'], [role='tab'], [role='option'], [role='switch'], [aria-haspopup], [contenteditable='true']";
   const ALL_TAGS = `${NATIVE_OR_ROLE}, div, span, li, h1, h2, h3, h4, p`;
 
-  function getListenerDetails(el, eventType = "click") {
+  const HAS_MSG = typeof chrome !== "undefined" && !!(chrome && chrome.runtime && chrome.runtime.onMessage);
+  if (HAS_MSG && window.__easyrfBridgeContent) return;
+  if (!HAS_MSG && window.__easyrfMainGenerate) return;
+
+  /* ---------- frame traversal ---------- */
+
+  function eachDoc() {
+    const docs = [];
+    let skipped = 0;
+    const visit = (win, path) => {
+      let doc = null;
+      try {
+        doc = win.document;
+      } catch {
+        skipped++;
+        return;
+      }
+      if (!doc) return;
+      docs.push({ doc, win, path });
+      let n = 0;
+      try {
+        n = win.frames.length;
+      } catch {
+        skipped++;
+        return;
+      }
+      for (let i = 0; i < n; i++) {
+        try {
+          visit(win.frames[i], `${path}/f${i}`);
+        } catch {
+          skipped++;
+        }
+      }
+    };
+    try {
+      visit(window, "top");
+    } catch {
+      skipped++;
+    }
+    return { docs, skipped };
+  }
+
+  /* ---------- candidate collection ---------- */
+
+  function getListenerDetails(el, win, eventType = "click") {
     const ev = (eventType || "click").toLowerCase();
     let directListeners = [];
     if (typeof getEventListeners === "function") {
@@ -21,13 +69,21 @@
         directListeners = Array.isArray(map[ev]) ? map[ev] : [];
       } catch {}
     }
-    const style = window.getComputedStyle(el);
-    const isNativeOrRole = (() => { try { return el.matches(NATIVE_OR_ROLE); } catch { return false; } })();
+    const style = win.getComputedStyle(el);
+    const isNativeOrRole = (() => {
+      try {
+        return el.matches(NATIVE_OR_ROLE);
+      } catch {
+        return false;
+      }
+    })();
     const hasInline = typeof el[`on${ev}`] === "function" || el.hasAttribute(`on${ev}`);
     const hasTabIndex = el.hasAttribute("tabindex") && el.getAttribute("tabindex") !== "-1";
     const hasPointerCursor = style.cursor === "pointer";
     let hasInteractiveChild = false;
-    try { hasInteractiveChild = Boolean(el.querySelector(NATIVE_OR_ROLE)); } catch {}
+    try {
+      hasInteractiveChild = Boolean(el.querySelector(NATIVE_OR_ROLE));
+    } catch {}
     return {
       event: ev,
       listenerCount: directListeners.length,
@@ -46,86 +102,143 @@
     };
   }
 
-  function collectSmartCandidates(scopeSelector = "body", eventType = null, maxItems = 45) {
-    const root = document.querySelector(scopeSelector) || document.body;
-    if (!root) throw new Error(`Scope element not found for selector: "${scopeSelector}"`);
-    const seen = new Set();
-    const candidates = [];
-    for (const el of root.querySelectorAll(ALL_TAGS)) {
-      if (candidates.length >= maxItems || seen.has(el)) continue;
-      const rect = el.getBoundingClientRect();
-      const style = window.getComputedStyle(el);
-      if (rect.width <= 0 || rect.height <= 0 || style.visibility === "hidden" || style.display === "none" || el.type === "hidden") continue;
-      const isControl = (() => { try { return el.matches(NATIVE_OR_ROLE); } catch { return false; } })();
-      if (!isControl) {
-        const interactiveParent = el.parentElement?.closest?.(NATIVE_OR_ROLE);
-        if (interactiveParent && root.contains(interactiveParent)) continue;
-      }
-      const text = (el.innerText || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 60);
-      const info = getListenerDetails(el, eventType || "click");
-      const isCompactText = text.length > 0 && text.length <= 50 && el.children.length <= 3;
-      if (!isControl && !info.isInteractive && !isCompactText) continue;
-      if (eventType && !info.isInteractive) continue;
-      seen.add(el);
-      candidates.push({
-        tag: el.tagName.toLowerCase(),
-        text: text || null,
-        id: el.id || null,
-        name: el.getAttribute("name"),
-        type: el.getAttribute("type"),
-        role: el.getAttribute("role"),
-        ariaLabel: el.getAttribute("aria-label"),
-        ariaHaspopup: el.getAttribute("aria-haspopup"),
-        placeholder: el.getAttribute("placeholder"),
-        testId: el.getAttribute("data-testid") || el.getAttribute("data-test") || el.getAttribute("data-qa") || null,
-        listeners: info.listenerCount,
-        pointer: info.hasPointerCursor
-      });
+  function collectInDoc(doc, win, scopeSelector, eventType, maxItems, seen, out, framePath) {
+    let roots;
+    try {
+      roots = scopeSelector && scopeSelector !== "body"
+        ? Array.from(doc.querySelectorAll(scopeSelector))
+        : [doc.body || doc.documentElement];
+    } catch {
+      return;
     }
-    return candidates;
+    for (const root of roots) {
+      if (!root || out.length >= maxItems) return;
+      let els;
+      try {
+        els = root.querySelectorAll(ALL_TAGS);
+      } catch {
+        continue;
+      }
+      for (const el of els) {
+        if (out.length >= maxItems || seen.has(el)) continue;
+        const rect = el.getBoundingClientRect();
+        let style;
+        try {
+          style = win.getComputedStyle(el);
+        } catch {
+          continue;
+        }
+        if (rect.width <= 0 || rect.height <= 0 || style.visibility === "hidden" || style.display === "none" || el.type === "hidden") continue;
+        const isControl = (() => {
+          try {
+            return el.matches(NATIVE_OR_ROLE);
+          } catch {
+            return false;
+          }
+        })();
+        if (!isControl) {
+          const interactiveParent = el.parentElement?.closest?.(NATIVE_OR_ROLE);
+          if (interactiveParent && root.contains(interactiveParent)) continue;
+        }
+        const text = (el.innerText || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 60);
+        const info = getListenerDetails(el, win, eventType || "click");
+        const isCompactText = text.length > 0 && text.length <= 50 && el.children.length <= 3;
+        if (!isControl && !info.isInteractive && !isCompactText) continue;
+        if (eventType && !info.isInteractive) continue;
+        seen.add(el);
+        out.push({
+          tag: el.tagName.toLowerCase(),
+          text: text || null,
+          id: el.id || null,
+          name: el.getAttribute("name"),
+          type: el.getAttribute("type"),
+          role: el.getAttribute("role"),
+          ariaLabel: el.getAttribute("aria-label"),
+          ariaHaspopup: el.getAttribute("aria-haspopup"),
+          placeholder: el.getAttribute("placeholder"),
+          testId: el.getAttribute("data-testid") || el.getAttribute("data-test") || el.getAttribute("data-qa") || null,
+          listeners: info.listenerCount,
+          pointer: info.hasPointerCursor,
+          frame: framePath
+        });
+      }
+    }
   }
 
-  function evalXPath(xp) {
-    if (typeof xp !== "string" || !xp.trim()) throw new Error("XPath expression is empty.");
-    const snap = document.evaluate(xp, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+  function collectSmartCandidates(scopeSelector = "body", eventType = null, maxItems = 45) {
+    const { docs, skipped } = eachDoc();
+    const seen = new Set();
+    const out = [];
+    for (const { doc, win, path } of docs) {
+      if (out.length >= maxItems) break;
+      collectInDoc(doc, win, scopeSelector, eventType, maxItems, seen, out, path);
+    }
+    return { candidates: out, frames: docs.length, skippedRestricted: skipped };
+  }
+
+  /* ---------- evaluation (global across frames) ---------- */
+
+  function evalInDoc(doc, kind, expression) {
+    if (kind === "css") {
+      if (typeof expression !== "string" || !expression.trim()) throw new Error("CSS selector is empty.");
+      return Array.from(doc.querySelectorAll(expression));
+    }
+    if (typeof expression !== "string" || !expression.trim()) throw new Error("XPath expression is empty.");
+    const snap = doc.evaluate(expression, doc, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
     return Array.from({ length: snap.snapshotLength }, (_, i) => snap.snapshotItem(i));
   }
 
-  function evalCSS(sel) {
-    if (typeof sel !== "string" || !sel.trim()) throw new Error("CSS selector is empty.");
-    return Array.from(document.querySelectorAll(sel));
+  function countGlobal(kind, expression) {
+    const { docs, skipped } = eachDoc();
+    let total = 0;
+    const sample = [];
+    for (const { doc, path } of docs) {
+      let els = [];
+      try {
+        els = evalInDoc(doc, kind, expression);
+      } catch (e) {
+        throw e; // syntax errors surface from the top frame first
+      }
+      total += els.length;
+      for (const el of els.slice(0, Math.max(0, 5 - sample.length))) sample.push(describeEl(el, path));
+    }
+    return { kind, count: total, sample, frames: docs.length, skippedRestricted: skipped };
   }
 
-  function describeEl(el) {
+  function firstMatchGlobal(kind, expression) {
+    const { docs } = eachDoc();
+    for (const { doc, win, path } of docs) {
+      let els = [];
+      try {
+        els = evalInDoc(doc, kind, expression);
+      } catch {
+        continue;
+      }
+      if (els.length) return { el: els[0], doc, win, path };
+    }
+    return null;
+  }
+
+  function describeEl(el, frame) {
     const text = (el.innerText || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 80);
-    return { tag: el.tagName.toLowerCase(), text: text || null, id: el.id || null };
+    return { tag: el.tagName.toLowerCase(), text: text || null, id: el.id || null, frame: frame || "top" };
   }
 
   function doEval(kind, expression) {
     const k = (kind || "auto").toLowerCase();
-    let els = [];
-    let used = k;
-    if (k === "css") {
-      els = evalCSS(expression);
-    } else if (k === "xpath") {
-      els = evalXPath(expression);
-    } else {
-      // auto: try XPath first, fall back to CSS
-      try {
-        els = evalXPath(expression);
-        used = "xpath";
-      } catch {
-        els = evalCSS(expression);
-        used = "css";
-      }
+    if (k === "css" || k === "xpath") return countGlobal(k, expression);
+    try {
+      return countGlobal("xpath", expression);
+    } catch {
+      return countGlobal("css", expression);
     }
-    return { kind: used, count: els.length, sample: els.slice(0, 5).map(describeEl) };
   }
 
-  // ---- highlight ----
+  /* ---------- highlight ---------- */
+
   let __hl = [];
   function clearHighlight() {
-    for (const el of __hl) {
+    for (const { el } of __hl) {
       try {
         el.style.removeProperty("outline");
         el.style.removeProperty("outline-offset");
@@ -133,63 +246,263 @@
       } catch {}
     }
     __hl = [];
-    const badge = document.getElementById("__easyrf_hl_badge");
-    if (badge) badge.remove();
+    try {
+      document.getElementById("__easyrf_hl_badge")?.remove();
+    } catch {}
   }
 
   function doHighlight(kind, expression, opts = {}) {
     clearHighlight();
-    const { count, sample } = doEval(kind, expression);
-    let els = [];
-    try {
-      els = (kind || "auto").toLowerCase() === "css" ? evalCSS(expression) : evalXPath(expression);
-      if ((kind || "auto").toLowerCase() === "auto" && !els.length) {
-        try { els = evalCSS(expression); } catch {}
-      }
-    } catch (e) { throw e; }
-    const targets = els.slice(0, 20);
-    for (const el of targets) {
+    const res = doEval(kind, expression);
+    const used = res.kind;
+    const { docs } = eachDoc();
+    let shown = 0;
+    for (const { doc } of docs) {
+      if (shown >= 20) break;
+      let els = [];
       try {
-        el.style.outline = "3px solid #ff5d5d";
-        el.style.outlineOffset = "2px";
-        el.setAttribute("data-easyrf-hl", "1");
-        __hl.push(el);
-      } catch {}
-    }
-    if (targets[0]) {
-      try { targets[0].scrollIntoView({ block: "center", behavior: "smooth" }); } catch {}
+        els = evalInDoc(doc, used, expression);
+      } catch {
+        continue;
+      }
+      for (const el of els) {
+        if (shown >= 20) break;
+        try {
+          el.style.outline = "3px solid #6b9bff";
+          el.style.outlineOffset = "2px";
+          el.setAttribute("data-easyrf-hl", "1");
+          __hl.push({ el });
+          shown++;
+          if (shown === 1) {
+            try {
+              el.scrollIntoView({ block: "center", behavior: opts.smooth === false ? "auto" : "smooth" });
+            } catch {}
+          }
+        } catch {}
+      }
     }
     if (!opts.silent) {
       const badge = document.createElement("div");
       badge.id = "__easyrf_hl_badge";
-      badge.textContent = `EasyRF: ${count} match${count === 1 ? "" : "es"}`;
+      badge.textContent = `EasyRF: ${res.count} match${res.count === 1 ? "" : "es"}${res.skippedRestricted ? ` (${res.skippedRestricted} restricted frame${res.skippedRestricted === 1 ? "" : "s"} skipped)` : ""}`;
       Object.assign(badge.style, {
         position: "fixed", top: "12px", right: "12px", zIndex: "2147483647",
-        background: count === 1 ? "#16a34a" : count === 0 ? "#dc2626" : "#d97706",
+        background: res.count === 1 ? "#16a34a" : res.count === 0 ? "#dc2626" : "#d97706",
         color: "#fff", padding: "8px 12px", borderRadius: "8px",
         font: "600 13px system-ui, sans-serif", boxShadow: "0 4px 16px rgba(0,0,0,.35)"
       });
       document.documentElement.appendChild(badge);
-      setTimeout(() => { try { badge.remove(); } catch {} }, 3500);
+      setTimeout(() => {
+        try {
+          badge.remove();
+        } catch {}
+      }, 3500);
     }
-    return { count, sample };
+    return res;
   }
 
-  async function waitForUniqueXPath(xp, { timeoutMs = 8000, pollMs = 250 } = {}) {
+  /* ---------- deterministic XPath/CSS suggesters ---------- */
+
+  function looksDynamic(s) {
+    if (!s) return true;
+    return /[0-9a-f]{7,}|__[a-z0-9]+|--[a-z0-9]+-\d+|\d{4,}|^[0-9]+$|^[a-z]+[0-9]{3,}$/i.test(s) && !/^(submit|login|email|password|search|button|content|main|header|footer)$/i.test(s);
+  }
+
+  function cssEsc(s) {
+    try {
+      return CSS.escape(s);
+    } catch {
+      return String(s).replace(/["\\]/g, "\\$&");
+    }
+  }
+
+  function snapshotOf(el, frame) {
+    return {
+      tag: el.tagName.toLowerCase(),
+      text: (el.innerText || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 80) || null,
+      id: el.id || null,
+      name: el.getAttribute("name"),
+      type: el.getAttribute("type"),
+      role: el.getAttribute("role"),
+      ariaLabel: el.getAttribute("aria-label"),
+      placeholder: el.getAttribute("placeholder"),
+      href: el.getAttribute("href") ? el.getAttribute("href").slice(0, 120) : null,
+      testId: el.getAttribute("data-testid") || el.getAttribute("data-test") || el.getAttribute("data-qa") || null,
+      frame: frame || "top"
+    };
+  }
+
+  /** Deterministic, attribute-first locator suggestions validated globally unique. */
+  function suggestForElement(el) {
+    const tag = el.tagName.toLowerCase();
+    const id = el.id || null;
+    const name = el.getAttribute("name");
+    const testId = el.getAttribute("data-testid") || el.getAttribute("data-test") || el.getAttribute("data-qa") || null;
+    const aria = el.getAttribute("aria-label");
+    const ph = el.getAttribute("placeholder");
+    const role = el.getAttribute("role");
+    const type = el.getAttribute("type");
+    const text = (el.innerText || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 60);
+    const xp = [];
+    const css = [];
+    const tryXp = (s) => {
+      if (xp.length >= 3 || !s) return;
+      try {
+        if (countGlobal("xpath", s).count === 1) xp.push(s);
+      } catch {}
+    };
+    const tryCss = (s) => {
+      if (css.length >= 3 || !s) return;
+      try {
+        if (countGlobal("css", s).count === 1) css.push(s);
+      } catch {}
+    };
+    if (testId) {
+      const key = el.hasAttribute("data-testid") ? "data-testid" : el.hasAttribute("data-test") ? "data-test" : "data-qa";
+      tryXp(`//${tag}[@${key}="${testId}"]`);
+      tryXp(`//*[@${key}="${testId}"]`);
+      tryCss(`${tag}[${key}="${cssEsc(testId)}"]`);
+    }
+    if (id && !looksDynamic(id)) {
+      tryXp(`//*[@id="${id}"]`);
+      tryCss(`#${cssEsc(id)}`);
+    }
+    if (aria) {
+      tryXp(`//${tag}[@aria-label="${aria}"]`);
+      tryCss(`${tag}[aria-label="${cssEsc(aria)}"]`);
+    }
+    if (name) {
+      tryXp(`//${tag}[@name="${name}"]`);
+      tryCss(`${tag}[name="${cssEsc(name)}"]`);
+    }
+    if (ph) {
+      tryXp(`//${tag}[@placeholder="${ph}"]`);
+      tryCss(`${tag}[placeholder="${cssEsc(ph)}"]`);
+    }
+    if (role && tag !== role) {
+      tryXp(`//*[@role="${role}"${text ? ` and contains(normalize-space(.), "${text.slice(0, 30)}")` : ""}]`);
+    }
+    if (type && (tag === "input" || tag === "button")) {
+      tryXp(`//${tag}[@type="${type}"${name ? ` and @name="${name}"` : ""}]`);
+      tryCss(`${tag}[type="${cssEsc(type)}"]${name ? `[name="${cssEsc(name)}"]` : ""}`);
+    }
+    if (text && text.length <= 50) {
+      tryXp(`//${tag}[normalize-space()="${text}"]`);
+    }
+    return { snapshot: snapshotOf(el, null), xpath: xp, css };
+  }
+
+  /* ---------- click-to-pick ---------- */
+
+  let picking = null;
+  function pickCleanup() {
+    if (!picking) return;
+    for (const { doc, fns } of picking.listeners) {
+      try {
+        doc.removeEventListener("mousemove", fns.move, true);
+        doc.removeEventListener("click", fns.click, true);
+        doc.removeEventListener("keydown", fns.key, true);
+      } catch {}
+    }
+    try {
+      picking.badge?.remove();
+    } catch {}
+    picking = null;
+  }
+
+  function startPick(timeoutMs = 120000) {
+    if (picking) throw new Error("picker is already active — click an element or press Esc");
+    return new Promise((resolve, reject) => {
+      const { docs } = eachDoc();
+      const timer = setTimeout(() => {
+        pickCleanup();
+        reject(new Error("picker timed out (nothing clicked)"));
+      }, Math.min(Math.max(timeoutMs || 120000, 5000), 300000));
+      let last = null;
+      const unhover = () => {
+        if (last) {
+          try {
+            last.style.removeProperty("outline");
+          } catch {}
+          last = null;
+        }
+      };
+      const fns = {
+        move: (e) => {
+          const t = e.target;
+          if (!t || t.nodeType !== 1 || t === badge) return;
+          if (t !== last) {
+            unhover();
+            last = t;
+            try {
+              t.style.outline = "2px dashed #6b9bff";
+            } catch {}
+          }
+        },
+        click: (e) => {
+          const t = e.target;
+          if (!t || t.nodeType !== 1 || t === badge) return;
+          e.preventDefault();
+          e.stopPropagation();
+          clearTimeout(timer);
+          unhover();
+          let path = "top";
+          try {
+            const owner = t.ownerDocument;
+            const found = eachDoc().docs.find((d) => d.doc === owner);
+            if (found) path = found.path;
+          } catch {}
+          const sug = suggestForElement(t);
+          sug.snapshot.frame = path;
+          pickCleanup();
+          resolve({ ok: true, ...sug });
+        },
+        key: (e) => {
+          if (e.key === "Escape") {
+            clearTimeout(timer);
+            pickCleanup();
+            reject(new Error("picker cancelled (Esc)"));
+          }
+        }
+      };
+      const badge = document.createElement("div");
+      badge.textContent = "EasyRF picker: click any element · Esc cancels";
+      Object.assign(badge.style, {
+        position: "fixed", top: "12px", left: "50%", transform: "translateX(-50%)", zIndex: "2147483647",
+        background: "#4a6cf7", color: "#fff", padding: "8px 14px", borderRadius: "8px",
+        font: "600 13px system-ui, sans-serif", boxShadow: "0 4px 16px rgba(0,0,0,.35)", pointerEvents: "none"
+      });
+      document.documentElement.appendChild(badge);
+      const listeners = [];
+      for (const { doc } of docs) {
+        try {
+          doc.addEventListener("mousemove", fns.move, true);
+          doc.addEventListener("click", fns.click, true);
+          doc.addEventListener("keydown", fns.key, true);
+          listeners.push({ doc, fns });
+        } catch {}
+      }
+      picking = { listeners, badge };
+    });
+  }
+
+  /* ---------- Browser built-in AI generation (XPath or CSS) ---------- */
+
+  async function waitForUnique(expression, kind, { timeoutMs = 8000, pollMs = 250 } = {}) {
     const start = Date.now();
     let lastCount = 0;
     while (Date.now() - start <= timeoutMs) {
-      const matches = evalXPath(xp);
-      lastCount = matches.length;
-      if (matches.length === 1) return matches;
-      await new Promise((r) => setTimeout(r, pollMs));
+      const r = countGlobal(kind, expression);
+      lastCount = r.count;
+      if (r.count === 1) return r;
+      await new Promise((r2) => setTimeout(r2, pollMs));
     }
-    throw new Error(`Timed out after ${timeoutMs}ms waiting for unique XPath "${xp}" (last match count: ${lastCount}).`);
+    throw new Error(`Timed out after ${timeoutMs}ms waiting for unique ${kind} "${expression}" (last match count: ${lastCount}).`);
   }
 
-  // Browser-AI generation (Chrome built-in LanguageModel / Gemini Nano).
   async function generateWithBrowserAI(description, scopeSelector = "body", options = {}) {
-    const { eventType = null, maxAttempts = 3, timeoutMs = 8000, pollMs = 250 } = options;
+    const { eventType = null, maxAttempts = 3, timeoutMs = 8000, pollMs = 250, format = "xpath" } = options;
+    const wantCss = format === "css";
     let session = null;
     try {
       if (!description || typeof description !== "string") throw new Error("A non-empty element description is required.");
@@ -199,7 +512,7 @@
         expectedOutputs: [{ type: "text", languages: ["en"] }]
       });
       if (availability === "unavailable") throw new Error("Chrome built-in AI is unavailable on this browser/device.");
-      const candidates = collectSmartCandidates(scopeSelector, eventType);
+      const { candidates, skippedRestricted } = collectSmartCandidates(scopeSelector, eventType);
       if (candidates.length === 0) throw new Error(`No visible candidate elements found in scope "${scopeSelector}".`);
       session = await LanguageModel.create({
         samplingMode: "most-predictable",
@@ -207,26 +520,39 @@
         expectedOutputs: [{ type: "text", languages: ["en"] }],
         initialPrompts: [{
           role: "system",
-          content: [
-            "You are a QA automation engineer writing resilient XPath 1.0 locators.",
-            "Return a valid XPath expression matching EXACTLY ONE element for the target description.",
-            "Rules:",
-            "1. Target the actual interactive element (<button>, <a>, <input>, <select>, [role], [aria-haspopup], or clickable <div>), never a decorative inner <span> or <svg>.",
-            "2. Never use exact text()='...'. Use .//text()[normalize-space()='ExactText'] or contains(normalize-space(.), 'Text').",
-            "3. Prefer testId, name, aria-label, aria-haspopup, role, placeholder, then normalized visible text.",
-            "4. Never use hashed/dynamic class names or fragile positional indexes.",
-            "5. Output valid XPath 1.0 only."
-          ].join("\n")
+          content: wantCss
+            ? [
+              "You are a QA automation engineer writing resilient CSS selectors.",
+              "Return a valid CSS selector matching EXACTLY ONE element for the target description.",
+              "Rules:",
+              "1. Target the actual interactive element, never a decorative inner <span> or <svg>.",
+              "2. Prefer [data-testid], #id (stable only), [name], [aria-label], [role], [placeholder], then tag+class combos.",
+              "3. Never use hashed/dynamic class names or fragile :nth-child() chains.",
+              "4. Output valid CSS only."
+            ].join("\n")
+            : [
+              "You are a QA automation engineer writing resilient XPath 1.0 locators.",
+              "Return a valid XPath expression matching EXACTLY ONE element for the target description.",
+              "Rules:",
+              "1. Target the actual interactive element (<button>, <a>, <input>, <select>, [role], [aria-haspopup], or clickable <div>), never a decorative inner <span> or <svg>.",
+              "2. Never use exact text()='...'. Use .//text()[normalize-space()='ExactText'] or contains(normalize-space(.), 'Text').",
+              "3. Prefer testId, name, aria-label, aria-haspopup, role, placeholder, then normalized visible text.",
+              "4. Never use hashed/dynamic class names or fragile positional indexes.",
+              "5. Output valid XPath 1.0 only."
+            ].join("\n")
         }]
       });
-      const schema = { type: "object", properties: { xpath: { type: "string" }, reason: { type: "string" } }, required: ["xpath", "reason"] };
+      const key = wantCss ? "css" : "xpath";
+      const schema = { type: "object", properties: { [key]: { type: "string" }, reason: { type: "string" } }, required: [key, "reason"] };
       let prompt = [
         `Target: ${description}`,
         `Scope: ${scopeSelector}`,
         eventType ? `Expected event: ${eventType}` : "Expected event: auto",
+        `Wanted format: ${wantCss ? "CSS selector" : "XPath 1.0"}`,
+        skippedRestricted ? `Note: ${skippedRestricted} restricted frame(s) are not searchable.` : null,
         `Candidates (${candidates.length}):`,
         JSON.stringify(candidates)
-      ].join("\n");
+      ].filter(Boolean).join("\n");
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         let raw;
         try {
@@ -235,74 +561,120 @@
           throw new Error(`AI prompt failed on attempt ${attempt}: ${promptErr.message}`);
         }
         let parsed;
-        try { parsed = JSON.parse(raw); }
-        catch { throw new Error(`Failed to parse AI JSON response: ${raw.slice(0, 200)}`); }
-        const cleanXPath = (parsed.xpath || "").trim();
-        let matches = [];
         try {
-          matches = await waitForUniqueXPath(cleanXPath, { timeoutMs, pollMs });
+          parsed = JSON.parse(raw);
+        } catch {
+          throw new Error(`Failed to parse AI JSON response: ${raw.slice(0, 200)}`);
+        }
+        const clean = (parsed[key] || "").trim();
+        try {
+          const r = await waitForUnique(clean, wantCss ? "css" : "xpath", { timeoutMs, pollMs });
+          return { ok: true, [key]: clean, reason: parsed.reason, matchCount: 1, skippedRestricted, tag: r.sample[0]?.tag || null };
         } catch {
           let currentCount = 0;
-          try { currentCount = evalXPath(cleanXPath).length; }
-          catch (syntaxErr) {
-            prompt = `XPath "${cleanXPath}" has a syntax error (${syntaxErr.message}). Return a valid unique XPath 1.0 for "${description}".`;
+          try {
+            currentCount = countGlobal(wantCss ? "css" : "xpath", clean).count;
+          } catch (syntaxErr) {
+            prompt = `"${clean}" has a syntax error (${syntaxErr.message}). Return a valid unique ${wantCss ? "CSS selector" : "XPath 1.0"} for "${description}".`;
             continue;
           }
           prompt = currentCount === 0
-            ? `XPath "${cleanXPath}" matched 0 elements. Use .//text()[normalize-space()='...'] or contains(normalize-space(.), '...') and return a unique XPath for "${description}".`
-            : `XPath "${cleanXPath}" matched ${currentCount} elements (must be 1). Add an attribute or parent filter to uniquely match "${description}".`;
+            ? `"${clean}" matched 0 elements. Return a unique ${wantCss ? "CSS selector" : "XPath"} for "${description}".`
+            : `"${clean}" matched ${currentCount} elements (must be 1). Add an attribute or parent filter to uniquely match "${description}".`;
           continue;
         }
-        const el = matches[0];
-        return { ok: true, xpath: cleanXPath, reason: parsed.reason, matchCount: matches.length, tag: el.tagName.toLowerCase(), listenerCheck: getListenerDetails(el, eventType || "click") };
       }
-      throw new Error(`Could not resolve a unique XPath for "${description}" after ${maxAttempts} attempts.`);
+      throw new Error(`Could not resolve a unique locator for "${description}" after ${maxAttempts} attempts.`);
     } catch (err) {
-      return { ok: false, xpath: null, error: err.message };
+      return { ok: false, error: err.message };
     } finally {
-      if (session) { try { session.destroy(); } catch {} }
+      if (session) {
+        try {
+          session.destroy();
+        } catch {}
+      }
     }
   }
 
-  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    (async () => {
-      const action = msg?.action;
-      const p = msg?.payload || {};
-      switch (action) {
-        case "ping":
-          return { ok: true, url: location.href, title: document.title, ready: document.readyState, hasBrowserAI: typeof LanguageModel !== "undefined" };
-        case "capabilities":
-          return { ok: true, url: location.href, title: document.title, hasBrowserAI: typeof LanguageModel !== "undefined", userAgent: navigator.userAgent };
-        case "collect":
-          return { ok: true, candidates: collectSmartCandidates(p.scope || "body", p.eventType || null, p.maxItems || 45), url: location.href, title: document.title };
-        case "eval": {
-          const r = doEval(p.kind || "auto", p.expression);
-          return { ok: true, ...r };
-        }
-        case "highlight": {
-          const r = doHighlight(p.kind || "auto", p.expression, { silent: !!p.silent });
-          return { ok: true, ...r };
-        }
-        case "clear":
-          clearHighlight();
-          return { ok: true, cleared: true };
-        case "generate": {
-          const r = await generateWithBrowserAI(p.description, p.scope || "body", {
-            eventType: p.eventType || null,
-            maxAttempts: p.maxAttempts || 3,
-            timeoutMs: p.timeoutMs || 8000,
-            pollMs: 250
-          });
-          if (!r.ok) throw new Error(r.error || "generation failed");
-          try { doHighlight("xpath", r.xpath, { silent: true }); } catch {}
-          return { ok: true, ...r };
-        }
-        default:
-          throw new Error(`unknown action: ${action}`);
+  /* ---------- action dispatch ---------- */
+
+  async function dispatch(action, p) {
+    switch (action) {
+      case "ping":
+        return { ok: true, url: location.href, title: document.title, ready: document.readyState, hasBrowserAI: typeof LanguageModel !== "undefined" };
+      case "capabilities":
+        return { ok: true, url: location.href, title: document.title, hasBrowserAI: typeof LanguageModel !== "undefined", userAgent: navigator.userAgent };
+      case "collect": {
+        const { candidates, frames, skippedRestricted } = collectSmartCandidates(p.scope || "body", p.eventType || null, p.maxItems || 45);
+        return { ok: true, candidates, frames, skippedRestricted, url: location.href, title: document.title };
       }
-    })()
-      .then((data) => sendResponse({ ok: true, data }))
-      .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
-    return true; // async
-  });
+      case "eval":
+        return { ok: true, ...doEval(p.kind || "auto", p.expression) };
+      case "highlight":
+        return { ok: true, ...doHighlight(p.kind || "auto", p.expression, { silent: !!p.silent, smooth: p.smooth !== false }) };
+      case "clear":
+        clearHighlight();
+        return { ok: true, cleared: true };
+      case "generate": {
+        const r = await generateWithBrowserAI(p.description, p.scope || "body", {
+          eventType: p.eventType || null, maxAttempts: p.maxAttempts || 3,
+          timeoutMs: p.timeoutMs || 8000, pollMs: 250, format: p.format === "css" ? "css" : "xpath"
+        });
+        if (!r.ok) throw new Error(r.error || "generation failed");
+        try {
+          const k = p.format === "css" ? "css" : "xpath";
+          doHighlight(k, r[k], { silent: true });
+        } catch {}
+        return { ok: true, ...r };
+      }
+      case "suggest": {
+        // Deterministic attribute-first suggestions for one picked/tested element.
+        let target = null;
+        if (p.xpathPick || p.cssPick) {
+          const m = firstMatchGlobal(p.xpathPick ? "xpath" : "css", p.xpathPick || p.cssPick);
+          if (m) target = m.el;
+        } else if (typeof p.index === "number") {
+          const r = doEval(p.kind || "auto", p.expression);
+          if (!r.count) throw new Error("selector matched 0 elements");
+          const m = firstMatchGlobal(r.kind, p.expression);
+          if (m) target = m.el;
+        }
+        if (!target) throw new Error("no element to suggest from");
+        return { ok: true, ...suggestForElement(target) };
+      }
+      case "startPick": {
+        const r = await startPick(p.timeoutMs || 120000);
+        clearHighlight();
+        // Highlight the picked element briefly for confirmation.
+        try {
+          const best = r.xpath[0] || r.css[0];
+          if (best) doHighlight(r.xpath[0] ? "xpath" : "css", best, { silent: true });
+        } catch {}
+        return r;
+      }
+      case "cancelPick":
+        pickCleanup();
+        return { ok: true, cancelled: true };
+      default:
+        throw new Error(`unknown action: ${action}`);
+    }
+  }
+
+  if (HAS_MSG) {
+    window.__easyrfBridgeContent = true;
+    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      dispatch(msg?.action, msg?.payload || {})
+        .then((data) => sendResponse({ ok: true, data }))
+        .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
+      return true; // async
+    });
+  } else {
+    // MAIN-world mode: page-context entry points for background.js fallback.
+    window.__easyrfMainGenerate = (payload) =>
+      generateWithBrowserAI(payload.description, payload.scope || "body", {
+        eventType: payload.eventType || null, maxAttempts: payload.maxAttempts || 3,
+        timeoutMs: payload.timeoutMs || 8000, pollMs: 250, format: payload.format === "css" ? "css" : "xpath"
+      });
+    window.__easyrfMainCaps = () => ({ hasBrowserAI: typeof LanguageModel !== "undefined" });
+  }
 })();

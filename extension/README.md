@@ -4,30 +4,31 @@ Companion extension that links any Chromium browser (Chrome, Edge, Brave, Opera,
 
 ## What it does
 
-- Each browser profile opens **one WebSocket** to the app (`ws://127.0.0.1:64231` by default).
-- The app sees every connected browser + its open tabs and can target any tab.
+- Each browser profile opens **one WebSocket** to the app (`ws://127.0.0.1:64231` by default) with a 20s heartbeat; the app tracks last-seen per browser and warns when one goes quiet.
+- The app sees every connected browser + its scriptable tabs (`http(s)` only — cert-error pages, `chrome://`, blank pages are filtered out because no extension can run there).
 - From **Locator Builder → Live Browser** you can:
-  1. **Test** the current selector live (match count + highlight in the page).
-  2. **Generate** a resilient XPath from a plain-English description using either:
-     - **Browser AI** — Chrome built-in `LanguageModel` (Gemini Nano), entirely on-device via `content.js` (your original `window.xpath()` flow: collect candidates → prompt → validate uniqueness, up to 3 retries), or
-     - **EasyRF AI** — the provider already configured in EasyRF Settings (OpenAI / Anthropic / Ollama / custom): the app pulls DOM candidates through the extension, asks your model with the same resilient-XPath system prompt, then validates the match count back in the page (retry loop included).
-  3. **Apply** the result straight into the builder (`raw` field).
+  1. **Test** the current selector live (match count + highlight, across same-origin iframes, restricted frames counted).
+  2. **Pick** an element (⌖ button): the page waits for one click (Esc cancels), then the description is pre-filled and deterministic XPath/CSS suggestions appear.
+  3. **Alternatives**: deterministic attribute-first XPath/CSS suggestions for the tested/picked element — no AI involved.
+  4. **Generate** a resilient XPath **or CSS** from a plain-English description via either:
+     - **Browser AI** — Chrome built-in `LanguageModel` (Gemini Nano), on-device. Runs in the content script; if the model is invisible there, the extension automatically re-runs generation in **page context** (CSP-exempt `executeScript world:MAIN`) and tells you (`page ctx` badge).
+     - **EasyRF AI** — the provider already configured in EasyRF Settings (OpenAI / Anthropic / Ollama / custom): the app pulls DOM candidates through the extension, asks your model with the resilient-locator system prompt, then validates the match count back in the page (retry loop included).
+  5. **Apply** the result straight into the builder (XPath sets `xpath` type, CSS sets `css` type).
+- The extension **popup** (dark EasyRF-styled) shows connection status, open tabs, and a **quick tester**: type any XPath/CSS, Test it in the active tab (highlighted), with a clickable 10-item history.
 
 ## Install (load unpacked, 1 minute)
 
 1. Open `chrome://extensions` (Edge: `edge://extensions`, Brave: `brave://extensions`).
 2. Enable **Developer mode** (top right).
 3. **Load unpacked** → select this `extension/` folder.
-4. Pin **EasyRF Locator Bridge**, open its popup: confirm `● Connected` (port 64231).
-   - If it says *Not connected*: in EasyRF open **Locator Builder → Live Browser → Start bridge**, then press `↻` in the popup.
-5. Open the page you automate, then use the Locator Builder. Multiple browsers can stay connected at once — pick the target in the dropdown.
+4. In EasyRF open **Locator Builder → Live Browser → Start bridge**, then check the popup: **● Connected**.
+5. Open the page you automate (reload it once if it was already open before install — content scripts need one load), then pick the browser/tab in the Locator Builder. Multiple browsers can stay connected at once.
 
-To change the port: popup → port → Save (must match the port in EasyRF).
+To change the port: popup → port → Save (must match the port in EasyRF). An `ERR_CONNECTION_REFUSED` entry under `chrome://extensions → Errors` while the bridge is stopped is normal — press Clear all there after connecting.
 
 ## Protocol (for debugging)
 
-- Extension → App: `{"type":"hello",...}`, `{"type":"tabs","tabs":[...]}`.
-- App → Extension: `{"id":"q-1","action":"ping|collect|eval|highlight|clear|generate|capabilities","tabId":123,"payload":{...}}`.
+- Extension → App: `{"type":"hello"|"tabs"|"heartbeat", ...}`, heartbeats every 20s.
+- App → Extension: `{"id":"q-1","action":"ping|collect|eval|highlight|clear|generate|suggest|startPick|cancelPick|capabilities","tabId":123,"payload":{...}}`.
 - Extension → App: `{"id":"q-1","ok":true,"data":{...}}`.
-
-Actions are executed by `content.js` in the target tab. `generate` there uses Browser AI only; the EasyRF-AI path is orchestrated from the desktop app (`BrowserLink.tsx` + `browserBridge.ts`) so any configured provider works.
+- Actions run in the target tab's content script; `generate` falls back to MAIN-world execution when the isolated context lacks `LanguageModel`.

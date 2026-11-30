@@ -758,7 +758,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
           <div className="kwbuilder-col left">
             {settings && (
               <BrowserLink settings={settings} sessionKey={sessionKey ?? ""} selector={selector}
-                onUse={(xp) => { setLocType("xpath"); setRaw(xp); setError(""); }} />
+                onUse={(loc, fmt) => { setLocType(fmt === "css" ? "css" : "xpath"); setRaw(loc); setError(""); setSavedNote(""); }} />
             )}
             <div className="kwbuilder-section">
               <h4>{t("loc.details")}<span className="spacer" />

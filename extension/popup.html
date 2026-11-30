@@ -3,32 +3,64 @@
 <head>
 <meta charset="utf-8" />
 <style>
-  body { font: 13px system-ui, sans-serif; width: 300px; padding: 12px; color: #111; }
-  h3 { margin: 0 0 4px; font-size: 14px; }
-  .muted { color: #666; font-size: 12px; }
+  :root {
+    --bg: #0a0e14; --panel: #111722; --panel2: #18202e; --border: rgba(148,163,184,.14);
+    --text: #e6ebf4; --muted: #8b94a7; --accent: #6b9bff; --accent-deep: #4a6cf7;
+    --green: #34d399; --red: #f87171; --yellow: #fbbf24;
+    --radius: 8px; --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { font: 13px -apple-system, "Segoe UI", system-ui, sans-serif; width: 340px; margin: 0; padding: 12px; background: var(--bg); color: var(--text); }
+  h3 { margin: 0 0 2px; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+  h3 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  #state { margin: 8px 0; font-size: 12px; padding: 7px 9px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+  .ok { color: var(--green); font-weight: 700; }
+  .bad { color: var(--red); font-weight: 700; }
   .row { display: flex; gap: 6px; margin-top: 8px; }
-  input { flex: 1; padding: 5px 7px; }
-  button { padding: 5px 10px; cursor: pointer; }
-  .ok { color: #16a34a; font-weight: 600; }
-  .bad { color: #dc2626; font-weight: 600; }
-  ul { padding-left: 18px; margin: 6px 0; max-height: 140px; overflow: auto; }
-  li { font-size: 12px; margin-bottom: 2px; }
-  code { font-size: 11px; }
+  input, button { font: inherit; border-radius: var(--radius); border: 1px solid var(--border); }
+  input { flex: 1; padding: 6px 8px; background: var(--panel2); color: var(--text); font-family: var(--mono); font-size: 12px; }
+  input:focus { outline: none; border-color: var(--accent); }
+  button { padding: 6px 10px; background: var(--panel2); color: var(--text); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent-deep); border-color: transparent; color: #fff; font-weight: 600; }
+  .sec { margin-top: 10px; font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  ul { padding-left: 0; margin: 6px 0; max-height: 120px; overflow: auto; list-style: none; }
+  li { font-size: 12px; margin-bottom: 4px; padding: 5px 7px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
+  li:hover { border-color: var(--accent); }
+  li code { font-family: var(--mono); font-size: 11px; color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hist { display: flex; align-items: center; gap: 6px; }
+  .hist code { flex: 1; font-family: var(--mono); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge { font-size: 10px; padding: 1px 6px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--border); }
+  .badge.one { color: var(--green); border-color: var(--green); }
+  .badge.zero { color: var(--red); border-color: var(--red); }
+  .badge.many { color: var(--yellow); border-color: var(--yellow); }
+  #testRes { font-size: 12px; margin-top: 6px; min-height: 18px; }
+  .hint { color: var(--muted); font-size: 11px; margin-top: 8px; line-height: 1.5; }
+  .hint code { font-family: var(--mono); font-size: 10px; }
+  a { color: var(--accent); }
 </style>
 </head>
 <body>
-  <h3>EasyRF Locator Bridge</h3>
-  <div class="muted">Connects this browser to the EasyRF desktop app.</div>
-  <div id="state" style="margin-top:8px">…</div>
+  <h3><span class="dot"></span>EasyRF Locator Bridge</h3>
+  <div class="sub">Links this browser to the EasyRF desktop app.</div>
+  <div id="state">…</div>
   <div class="row">
     <input id="port" type="number" min="1" max="65535" />
     <button id="save">Save</button>
     <button id="retry" title="Reconnect">↻</button>
   </div>
-  <div class="muted" style="margin-top:6px">Port must match the bridge port in EasyRF → Locator Builder → Live Browser (default 64231).</div>
-  <div style="margin-top:8px"><strong>Open tabs</strong></div>
-  <ul id="tabs"><li class="muted">…</li></ul>
-  <div class="muted">Install: EasyRF repo folder <code>extension/</code> → <code>chrome://extensions</code> → Developer mode → Load unpacked. Same for Edge (<code>edge://extensions</code>) / Brave (<code>brave://extensions</code>).</div>
+  <div class="sec">Quick test (active tab)</div>
+  <div class="row">
+    <input id="expr" placeholder='//button[@data-testid="go"] or .btn-go' />
+    <button id="test" class="primary">Test</button>
+  </div>
+  <div id="testRes"></div>
+  <div class="sec">Recent <span style="float:right"><button id="clearHist" style="padding:1px 7px;font-size:10px">clear</button></span></div>
+  <ul id="hist"><li>…</li></ul>
+  <div class="sec">Open tabs</div>
+  <ul id="tabs"><li>…</li></ul>
+  <div class="hint">Start the bridge first in EasyRF (Locator Builder → Live Browser → Start bridge), then this flips to ● Connected. Load via <code>extension/</code> → <code>chrome://extensions</code> → Developer mode → Load unpacked (Edge: <code>edge://extensions</code>, Brave: <code>brave://extensions</code>).</div>
   <script src="popup.js"></script>
 </body>
 </html>

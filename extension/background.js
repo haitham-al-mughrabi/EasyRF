@@ -5,7 +5,7 @@
  * via tabId, while the app sees one client per browser with a tab list.
  */
 const DEFAULT_PORT = 64231;
-const EXT_VERSION = "1.0.0";
+const EXT_VERSION = "1.1.0";
 let ws = null;
 let port = DEFAULT_PORT;
 let reconnectTimer = null;
@@ -32,41 +32,73 @@ async function getPort() {
   } catch { return DEFAULT_PORT; }
 }
 
+/** Only pages we can actually script: extensions are blocked on cert-error
+ *  interstitials, chrome://, devtools, blank/new-tab pages, etc. */
+function isScriptable(url) {
+  return /^https?:\/\//i.test(url || "");
+}
+
 async function listTabs() {
   try {
     const tabs = await chrome.tabs.query({});
     return tabs
-      .filter((t) => t.url && !t.url.startsWith("chrome://") && !t.url.startsWith("edge://") && !t.url.startsWith("about:"))
+      .filter((t) => isScriptable(t.url || ""))
       .slice(0, 50)
       .map((t) => ({ tab_id: t.id, url: t.url, title: t.title || "" }));
   } catch { return []; }
 }
 
+/** Send on a captured socket, re-checking after every await: the socket may
+ *  have closed/reconnected while we were querying tabs (was: ws.send on null
+ *  → "Cannot read properties of null" on the Errors page). */
 async function sendHello() {
-  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  const sock = ws;
+  if (!sock || sock.readyState !== WebSocket.OPEN) return;
   const tabs = await listTabs();
   const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => [null]);
-  ws.send(JSON.stringify({
-    type: "hello",
-    browser: detectBrowser(),
-    extensionVersion: EXT_VERSION,
-    url: active?.url || tabs[0]?.url || "",
-    title: active?.title || tabs[0]?.title || "",
-    tabs
-  }));
-  helloSent = true;
+  if (ws !== sock || sock.readyState !== WebSocket.OPEN) return;
+  try {
+    sock.send(JSON.stringify({
+      type: "hello",
+      browser: detectBrowser(),
+      extensionVersion: EXT_VERSION,
+      url: active?.url || tabs[0]?.url || "",
+      title: active?.title || tabs[0]?.title || "",
+      tabs
+    }));
+    helloSent = true;
+  } catch { /* close handler will reconnect */ }
 }
 
 async function pushTabs() {
-  if (!ws || ws.readyState !== WebSocket.OPEN || !helloSent) return;
+  const sock = ws;
+  if (!sock || sock.readyState !== WebSocket.OPEN || !helloSent) return;
   const tabs = await listTabs();
   const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => [null]);
-  ws.send(JSON.stringify({ type: "tabs", url: active?.url || "", title: active?.title || "", tabs }));
+  if (ws !== sock || sock.readyState !== WebSocket.OPEN) return;
+  try {
+    sock.send(JSON.stringify({ type: "tabs", url: active?.url || "", title: active?.title || "", tabs }));
+  } catch { /* close handler will reconnect */ }
 }
 
-function scheduleReconnect(delay = 3000) {
+// Backoff so a stopped app doesn't spam chrome://extensions → Errors:
+// each failed attempt waits longer (3s → 30s max), reset on success.
+// NOTE: while the EasyRF bridge is stopped, Chrome still logs one
+// net::ERR_CONNECTION_REFUSED per attempt on the Errors page — that entry is
+// harmless/historical. Start the bridge, wait for ● Connected, then Clear all.
+let backoffMs = 3000;
+const MAX_BACKOFF_MS = 30000;
+
+function scheduleReconnect() {
   if (reconnectTimer) return;
-  reconnectTimer = setTimeout(() => { reconnectTimer = null; void connect(); }, delay);
+  const wait = backoffMs;
+  backoffMs = Math.min(Math.round(backoffMs * 1.5), MAX_BACKOFF_MS);
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; void connect(); }, wait);
+}
+
+function resetBackoff() {
+  backoffMs = 3000;
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
 }
 
 async function connect() {
@@ -81,6 +113,7 @@ async function connect() {
     return;
   }
   ws.onopen = () => {
+    resetBackoff();
     status = { connected: true, lastError: "" };
     void sendHello();
   };
@@ -113,28 +146,103 @@ async function resolveTabId(requested) {
   return tabs[0]?.tab_id ?? null;
 }
 
+async function sendToTab(tabId, action, payload) {
+  // Ensure the content script is present. Tabs opened BEFORE the extension
+  // was loaded need one reload — or this live injection fallback.
+  let pong = null;
+  try {
+    pong = await chrome.tabs.sendMessage(tabId, { action: "ping", payload: {} });
+  } catch {
+    let injectErr = "";
+    try {
+      await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+    } catch (ie) {
+      injectErr = ie?.message || String(ie);
+    }
+    await new Promise((r) => setTimeout(r, 300));
+    try {
+      pong = await chrome.tabs.sendMessage(tabId, { action: "ping", payload: {} });
+    } catch {
+      throw new Error(injectErr
+        ? `cannot script this tab (${injectErr}). Open the real https page and retry`
+        : "page bridge not ready — reload the page once (tabs opened before installing need it) and retry");
+    }
+  }
+  if (!pong?.ok) throw new Error("page bridge not ready — reload the page and retry");
+  const res = await chrome.tabs.sendMessage(tabId, { action, payload: payload || {} });
+  if (!res?.ok) throw new Error(res?.error || "page action failed");
+  return res.data;
+}
+
+/** Browser-AI generation with MAIN-world fallback: if LanguageModel is
+ *  invisible from the content script's isolated context, re-run the same
+ *  code in page context (CSP-exempt via scripting.executeScript). */
+async function runGenerate(tabId, payload) {
+  try {
+    return await sendToTab(tabId, "generate", payload);
+  } catch (e) {
+    const msg = String(e?.message || e);
+    if (!/not available|LanguageModel/i.test(msg)) throw e;
+  }
+  // Fallback: page context.
+  await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", files: ["content.js"] });
+  const out = await chrome.scripting.executeScript({
+    target: { tabId }, world: "MAIN",
+    func: (p) => window.__easyrfMainGenerate(p), args: [payload]
+  });
+  const val = out?.[0]?.result;
+  if (val && (val.xpath || val.css)) {
+    // Mirror the isolated path: highlight the winner for confirmation.
+    try {
+      const k = payload.format === "css" ? "css" : "xpath";
+      await chrome.tabs.sendMessage(tabId, { action: "highlight", payload: { kind: k, expression: val[k], silent: true } });
+    } catch {}
+    return { ...val, mainWorld: true };
+  }
+  throw new Error(val?.error || "browser AI unavailable even in page context (needs Chrome with built-in AI model)");
+}
+
+/** Capabilities, enriched with a MAIN-world probe when the isolated
+ *  context reports no built-in AI. */
+async function tabCapabilities(tabId) {
+  const data = await sendToTab(tabId, "capabilities", {});
+  if (data?.hasBrowserAI) return data;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", files: ["content.js"] });
+    const out = await chrome.scripting.executeScript({
+      target: { tabId }, world: "MAIN", func: () => window.__easyrfMainCaps()
+    });
+    if (out?.[0]?.result?.hasBrowserAI) return { ...data, hasBrowserAI: true, mainWorld: true };
+  } catch {}
+  return data;
+}
+
 async function handleAppRequest(msg) {
   const reply = (ok, data, error) => {
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(ok ? { id: msg.id, ok: true, data } : { id: msg.id, ok: false, error: String(error || "failed") }));
+      try {
+        ws.send(JSON.stringify(ok ? { id: msg.id, ok: true, data } : { id: msg.id, ok: false, error: String(error || "failed") }));
+      } catch {}
     }
   };
   try {
     const tabId = await resolveTabId(msg.tabId);
-    if (tabId == null) throw new Error("no browsable tab open (open a page first)");
-    // Ensure the content script is present (chrome:// pages can't run it).
-    let pong = null;
-    try {
-      pong = await chrome.tabs.sendMessage(tabId, { action: "ping", payload: {} });
-    } catch {
-      await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] }).catch(() => null);
-      await new Promise((r) => setTimeout(r, 300));
-      pong = await chrome.tabs.sendMessage(tabId, { action: "ping", payload: {} });
+    if (tabId == null) throw new Error("no browsable tab open (open an https page first)");
+    // Refuse early on pages where extensions can never run (cert-error
+    // interstitials, chrome://, blank pages…) instead of failing later with
+    // a cryptic "Receiving end does not exist".
+    let tabUrl = "";
+    try { tabUrl = (await chrome.tabs.get(tabId)).url || ""; } catch {}
+    if (tabUrl && !isScriptable(tabUrl)) {
+      throw new Error(`this tab can't run extensions (${tabUrl.slice(0, 60)}…). Open the real https page and retry`);
     }
-    if (!pong?.ok) throw new Error("page bridge not ready — reload the page and retry");
-    const res = await chrome.tabs.sendMessage(tabId, { action: msg.action, payload: msg.payload || {} });
-    if (res?.ok) reply(true, res.data);
-    else reply(false, null, res?.error || "page action failed");
+    if (msg.action === "generate") {
+      reply(true, await runGenerate(tabId, msg.payload || {}));
+    } else if (msg.action === "capabilities") {
+      reply(true, await tabCapabilities(tabId));
+    } else {
+      reply(true, await sendToTab(tabId, msg.action, msg.payload || {}));
+    }
   } catch (e) {
     reply(false, null, e?.message || String(e));
   }
@@ -164,15 +272,59 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       return { ok: true, port: msg.port };
     }
     if (msg?.action === "reconnect") {
+      resetBackoff();
       try { ws?.close(); } catch {}
       ws = null;
       void connect();
+      return { ok: true };
+    }
+    if (msg?.action === "testLocator") {
+      // In-popup quick tester: eval + highlight in the active tab.
+      const tabId = await resolveTabId(null);
+      if (tabId == null) throw new Error("no browsable tab open");
+      let tabUrl = "";
+      try { tabUrl = (await chrome.tabs.get(tabId)).url || ""; } catch {}
+      if (tabUrl && !isScriptable(tabUrl)) throw new Error("active tab can't run extensions — open the real https page");
+      const kind = /^\s*(\/\/|\(\/\/|\.\/|\/)/.test(msg.expression || "") ? "xpath" : "css";
+      const data = await sendToTab(tabId, "highlight", { kind, expression: msg.expression, smooth: false });
+      await pushHistory({ expression: msg.expression, kind, count: data.count, url: tabUrl, ts: Date.now() });
+      return { ok: true, ...data, tabUrl };
+    }
+    if (msg?.action === "history") {
+      const s = await chrome.storage.local.get({ easyrfHistory: [] });
+      return { items: Array.isArray(s.easyrfHistory) ? s.easyrfHistory : [] };
+    }
+    if (msg?.action === "clearHistory") {
+      await chrome.storage.local.set({ easyrfHistory: [] });
       return { ok: true };
     }
     throw new Error("unknown action");
   })().then((d) => sendResponse({ ok: true, data: d })).catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
   return true;
 });
+
+async function pushHistory(entry) {
+  try {
+    const s = await chrome.storage.local.get({ easyrfHistory: [] });
+    const items = [entry, ...(Array.isArray(s.easyrfHistory) ? s.easyrfHistory : [])].slice(0, 10);
+    await chrome.storage.local.set({ easyrfHistory: items });
+  } catch {}
+}
+
+// Heartbeat: proves liveness to the app (which tracks last-seen per client)
+// and re-sends the tab list. Service-worker-friendly: short work only.
+setInterval(() => {
+  if (ws && ws.readyState === WebSocket.OPEN && helloSent) {
+    void (async () => {
+      try {
+        const tabs = await listTabs();
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "heartbeat", tabs, ts: Date.now() }));
+        }
+      } catch {}
+    })();
+  }
+}, 20000);
 
 chrome.runtime.onStartup.addListener(() => void connect());
 chrome.runtime.onInstalled.addListener(() => void connect());
