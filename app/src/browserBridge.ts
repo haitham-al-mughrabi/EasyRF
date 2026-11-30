@@ -124,6 +124,11 @@ export function suggestLocatorName(
   return name.replace(/_+/g, "_").replace(/^_+|_+$/g, "") || "LOCATOR";
 }
 
+/** A {placeholder} template can't be evaluated as-is — fair to skip, not to fail. */
+export function isDynamicTemplate(value: string): boolean {
+  return /\{[A-Za-z_][A-Za-z0-9_]*\}/.test(value);
+}
+
 /** Guess xpath vs css so the Test button needs no manual kind switch. */
 export function kindForSelector(selector: string): "xpath" | "css" {
   const s = selector.trim().replace(/^xpath=/, "");
