@@ -5,13 +5,27 @@
  * via tabId, while the app sees one client per browser with a tab list.
  */
 const DEFAULT_PORT = 64231;
-const EXT_VERSION = "1.3.0";
+const EXT_VERSION = "1.3.1";
 let ws = null;
 let port = DEFAULT_PORT;
 let reconnectTimer = null;
 let helloSent = false;
 let status = { connected: false, lastError: "" };
 let instanceId = null;
+// When the current CONNECTING attempt started — a stuck handshake must not
+// wedge all reconnect paths (they early-return while CONNECTING).
+let connectingSince = 0;
+
+/** Ring-buffer diagnostics: the last 30 connection events, persisted so the
+ *  popup's Connection log can show WHY the socket keeps dropping. */
+async function logEvent(kind, detail) {
+  try {
+    const s = await chrome.storage.local.get({ easyrfConnLog: [] });
+    const items = Array.isArray(s.easyrfConnLog) ? s.easyrfConnLog : [];
+    items.push({ ts: Date.now(), kind, detail: String(detail || "").slice(0, 200) });
+    await chrome.storage.local.set({ easyrfConnLog: items.slice(-30) });
+  } catch {}
+}
 
 /** Stable per-profile id so the app can collapse reconnect duplicates
  *  (reloads/reinstalls otherwise leave zombie entries behind). */
@@ -195,10 +209,12 @@ async function rescanAndConnect() {
   failedRounds = 0;
   try { ws?.close(); } catch {}
   ws = null;
+  connectingSince = 0;
   const found = await scanForBridge();
   status = found == null
     ? { connected: false, lastError: "no bridge on 64231–64240 — open the Locator Builder in EasyRF (it auto-starts the bridge)" }
     : { connected: false, lastError: `bridge found on :${found} — connecting…` };
+  void logEvent("scan", found == null ? "no bridge on 64231-64240" : `adopted :${found}`);
   void connect();
 }
 
@@ -208,20 +224,27 @@ async function connect() {
   helloSent = false;
   try {
     ws = new WebSocket(`ws://127.0.0.1:${port}`);
+    connectingSince = Date.now();
   } catch (e) {
     status = { connected: false, lastError: String(e?.message || e) };
+    void logEvent("error", `construct failed: ${e?.message || e}`);
     scheduleReconnect();
     return;
   }
   ws.onopen = () => {
+    connectingSince = 0;
     resetBackoff();
     failedRounds = 0;
     status = { connected: true, lastError: "" };
+    void logEvent("open", `ws://127.0.0.1:${port}`);
     void sendHello();
   };
-  ws.onclose = () => {
+  ws.onclose = (ev) => {
+    connectingSince = 0;
+    const wasOpen = helloSent;
     status = { connected: false, lastError: "disconnected — is EasyRF running with the bridge started?" };
     ws = null;
+    void logEvent("close", `code=${ev?.code} clean=${ev?.wasClean} hadHello=${wasOpen} port=${port} round=${failedRounds + 1}`);
     failedRounds++;
     if (failedRounds >= 3) {
       failedRounds = 0;
@@ -392,8 +415,12 @@ chrome.tabs.onUpdated.addListener((_id, info) => { if (info.status === "complete
 chrome.tabs.onRemoved.addListener(() => void pushTabs());
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.easyrfPort) {
+    resetBackoff();
+    failedRounds = 0;
     try { ws?.close(); } catch {}
     ws = null;
+    connectingSince = 0;
+    void logEvent("port-change", `now trying :${changes.easyrfPort.newValue}`);
     void connect();
   }
 });
@@ -414,7 +441,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           activeProbe = { ready: false, reason: "error" };
         }
       }
-      return { connected: status.connected, lastError: status.lastError, port, tabs, activeTabId, activeProbe };
+      const wsState = !ws ? "none" : ws.readyState === WebSocket.OPEN ? "open" : ws.readyState === WebSocket.CONNECTING ? "connecting" : "closed";
+      return { connected: status.connected, lastError: status.lastError, port, tabs, activeTabId, activeProbe, wsState, failedRounds, backoffMs };
     }
     if (msg?.action === "setPort") {
       await chrome.storage.local.set({ easyrfPort: msg.port });
@@ -450,6 +478,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.action === "getTheme") {
       const s = await chrome.storage.local.get({ easyrfTheme: null });
       return s.easyrfTheme || null;
+    }
+    if (msg?.action === "connLog") {
+      const s = await chrome.storage.local.get({ easyrfConnLog: [] });
+      const items = Array.isArray(s.easyrfConnLog) ? s.easyrfConnLog : [];
+      return { items: items.slice(-12).reverse() };
     }
     if (msg?.action === "clearHistory") {
       await chrome.storage.local.set({ easyrfHistory: [] });
@@ -503,8 +536,22 @@ chrome.alarms.onAlarm.addListener((a) => {
   }
 });
 
-chrome.runtime.onStartup.addListener(() => { armTick(); void connect(); });
-chrome.runtime.onInstalled.addListener(() => { armTick(); void connect(); });
+chrome.runtime.onStartup.addListener(() => { armTick(); void logEvent("startup", "worker started"); void connect(); });
+chrome.runtime.onInstalled.addListener(() => { armTick(); void logEvent("installed", EXT_VERSION); void connect(); });
 armTick();
+void logEvent("startup", "worker started");
 void connect();
-setInterval(() => { if (!ws || ws.readyState === WebSocket.CLOSED) void connect(); }, 10000);
+// Watchdog: unblock everything if a handshake stalls in CONNECTING
+// (blackholed network would otherwise wedge all reconnect paths, since
+// they early-return while a socket is CONNECTING).
+setInterval(() => {
+  if (ws && ws.readyState === WebSocket.CONNECTING && connectingSince && Date.now() - connectingSince > 8000) {
+    void logEvent("stall", "CONNECTING > 8s — dropping stuck socket");
+    try { ws.close(); } catch {}
+    ws = null;
+    connectingSince = 0;
+    void connect();
+  } else if (!ws || ws.readyState === WebSocket.CLOSED) {
+    void connect();
+  }
+}, 10000);

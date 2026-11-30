@@ -26,6 +26,7 @@ const ICON_PATHS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
   grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><path d="M2 12h20"/>'
 };
@@ -41,7 +42,7 @@ function paintStaticIcons() {
   document.getElementById("logoBox").innerHTML = icon("crosshair", UI.glyphs.logo || "currentColor", 15);
   for (const el of document.querySelectorAll("[data-ico]")) {
     const label = el.dataset.label || "";
-    const glyphKey = ({ flask: "test", grid: "tabs", history: "history", check: "test", refresh: "tabs", x: "history", globe: "tabs", crosshair: "logo" })[el.dataset.ico] || "tabs";
+    const glyphKey = ({ flask: "test", grid: "tabs", history: "history", check: "test", refresh: "tabs", x: "history", globe: "tabs", crosshair: "logo", activity: "tabs" })[el.dataset.ico] || "tabs";
     el.innerHTML = icon(el.dataset.ico, UI.glyphs[glyphKey] || "currentColor", 11) + (label ? `<span>${escapeHtml(label)}</span>` : "");
   }
 }
@@ -138,6 +139,10 @@ async function refresh() {
       pill.className = "pill on";
       pill.innerHTML = `<span class="d"></span>Connected · :${s.port}`;
       errBox.style.display = "none";
+    } else if (s.wsState === "connecting") {
+      pill.className = "pill wait";
+      pill.innerHTML = `<span class="d"></span>Connecting…`;
+      errBox.style.display = "none";
     } else {
       pill.className = "pill off";
       pill.innerHTML = `<span class="d"></span>Not connected`;
@@ -182,6 +187,18 @@ async function refresh() {
         } catch {}
       });
     }
+
+    // --- connection log: WHY it keeps dropping ---
+    try {
+      const log = await bg({ action: "connLog" });
+      const clog = document.getElementById("connlog");
+      clog.innerHTML = log.items.length
+        ? log.items.map((e) => {
+            const when = (() => { try { return new Date(e.ts).toLocaleTimeString(); } catch { return ""; } })();
+            return `<li title="${escapeHtml(e.detail || "")}"><code>${escapeHtml(when)} · ${escapeHtml(e.kind)} — ${escapeHtml((e.detail || "").slice(0, 110))}</code></li>`;
+          }).join("")
+        : `<li style="color:var(--muted)">no events yet</li>`;
+    } catch {}
 
     // --- history ---
     const hist = document.getElementById("hist");
