@@ -10,6 +10,7 @@ const HELP = [
   "  add folder <path>       create folder",
   "  rn [suite …]            run robot now (default: Tests/Smoke.robot)",
   "  rf [args …]             robot framework CLI (bare `rf` = versions)",
+  "  !!                      repeat the last command",
   "  clear                   clear this panel",
   "Anything else runs in the system shell (non-interactive).",
 ].join("\n");
@@ -139,7 +140,15 @@ export default function Terminal({ root, onChanged, onRequestNew }: { root: stri
   }
 
   async function run(raw?: string) {
-    const command = (raw ?? cmd).trim();
+    let command = (raw ?? cmd).trim();
+    if (command === "!!") {
+      const last = hist[0];
+      if (!last) {
+        print(t("term.noHistory"));
+        return;
+      }
+      command = last;
+    }
     if (!root || !command || busy) return;
     setBusy(true);
     print(`$ ${command}`);

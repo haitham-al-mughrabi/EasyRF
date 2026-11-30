@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import { copyFallback } from "./dialog";
 import type { PanelId } from "./settings";
 
 type Row = {
@@ -26,6 +27,24 @@ export default function HealthPanel({ root, onFocus, refreshKey }: {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
   const [nonce, setNonce] = useState(0);
+  const [copied, setCopied] = useState(false);
+
+  function copySummary() {
+    if (!rows.length) return;
+    const body = [`# ${t("health.reportTitle")}`, ""]
+      .concat(rows.map((r) => `- [${r.healthy ? "x" : " "}] **${t(r.titleKey as any)}**: ${r.count ?? "?"} — ${t(r.descKey as any)}`))
+      .concat(["", `${t("health.issues")}: ${rows.reduce((a, r) => a + (r.count ?? 0), 0)}`])
+      .join("\n");
+    const done = () => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    };
+    try {
+      void navigator.clipboard.writeText(body).then(done, () => { void copyFallback(body).then(done); });
+    } catch {
+      void copyFallback(body).then(done);
+    }
+  }
 
   useEffect(() => {
     if (!root) {
@@ -114,6 +133,11 @@ export default function HealthPanel({ root, onFocus, refreshKey }: {
         <div className="card" style={{ cursor: "pointer" }} onClick={() => setNonce((n) => n + 1)} title={t("common.refresh")}>
           <b>↻</b>
           {t("common.refresh")}
+        </div>
+        <div className="card" style={{ cursor: copied ? "default" : "pointer" }} onClick={() => { if (!copied) copySummary(); }}
+          title={t("health.copyHint")}>
+          <b>{copied ? "✓" : "⧉"}</b>
+          {copied ? t("health.copied") : t("health.copy")}
         </div>
       </div>
       {loading && !rows.length && <div className="muted">{t("health.checking")}</div>}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { api } from "./api";
 import { useT } from "./i18n";
 import { confirmNative, copyFallback } from "./dialog";
 
@@ -95,6 +96,7 @@ export default function ProfilesPanel({ root, onRun, queue, onRunQueue, onCancel
   const [filter, setFilter] = useState("");
   const [form, setForm] = useState<RunProfile | null>(null);
   const [sel, setSel] = useState<string[]>([]);
+  const [verifyMsg, setVerifyMsg] = useState("");
 
   useEffect(() => {
     if (root) setItems(loadAll(root));
@@ -112,6 +114,7 @@ export default function ProfilesPanel({ root, onRun, queue, onRunQueue, onCancel
     if (items.some((x) => x.id === entry.id)) save(items.map((x) => (x.id === entry.id ? entry : x)));
     else save([{ ...entry, id: `${Date.now()}` }, ...items]);
     setForm(null);
+    setVerifyMsg("");
   }
 
   function exportJson() {
@@ -245,9 +248,22 @@ export default function ProfilesPanel({ root, onRun, queue, onRunQueue, onCancel
               style={{ width: "100%", marginTop: 2, fontFamily: "var(--mono)", fontSize: 12 }} />
           </label>
           <div className="row" style={{ marginTop: 8, justifyContent: "flex-end" }}>
-            <button onClick={() => setForm(null)}>{t("common.cancel")}</button>
+            <button onClick={async () => {
+              setVerifyMsg("");
+              const suites = splitList(form.suites).length ? splitList(form.suites) : ["Tests"];
+              try {
+                const abs = suites.map((s) => `${root.replace(/\/$/, "")}/${s}`);
+                const found = await api.pathsExist(abs);
+                const missing = suites.filter((_, i) => !found[i]);
+                setVerifyMsg(missing.length ? t("profiles.verifyMissing", { n: missing.join(", ") }) : t("profiles.verifyOk"));
+              } catch (e: any) {
+                setVerifyMsg(String(e));
+              }
+            }} title={t("profiles.verifyHint")}>{t("profiles.verify")}</button>
+            <button onClick={() => { setForm(null); setVerifyMsg(""); }}>{t("common.cancel")}</button>
             <button className="primary" disabled={!form.name.trim()} onClick={persistForm}>{t("common.save")}</button>
           </div>
+          {verifyMsg && <div className="muted" dir="auto" style={{ fontSize: 11, marginTop: 4 }}>{verifyMsg}</div>}
         </div>
       )}
       {!shown.length && !form && <div className="muted">{t("profiles.empty")}</div>}
