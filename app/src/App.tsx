@@ -4497,7 +4497,7 @@ export default function App() {
         left={[
           { label: `📁 ${root ? root.split("/").slice(-1)[0] : t("topbar.noProject")}`, title: root || "no project open" },
           ...(gitBranch ? [{ label: `🌿 ${gitBranch}`, title: t("sb.branchHint"), onClick: () => focusPanel("git") }] : []),
-          ...(projectConfig ? [{ label: `🧪 ${projectConfig.easyrf.run.env} · ${projectConfig.easyrf.run.variable_set}`, title: "env · variable set — open Env panel", onClick: () => setShowEnv(true) }] : []),
+          ...(projectConfig ? [{ label: `🧪 ${projectConfig.easyrf.run.env}`, title: "active env preset — open Env panel", onClick: () => setShowEnv(true) }] : []),
           ...(projectConfig ? [{ label: `🤖 ${projectConfig.easyrf.run.log_level}`, title: `log level · out: ${projectConfig.easyrf.run.output_dir} — open Env panel`, onClick: () => setShowEnv(true) }] : []),
         ]}
         center={[
@@ -4616,6 +4616,7 @@ export default function App() {
       )}
       {showBuilder && (
         <KeywordBuilder root={root} file={builderFile || file} index={index} onReloadIndex={() => refreshIndex()}
+          theme={editorMonacoId}
           onClose={() => setShowBuilder(false)}
           onSaved={(f) => { refreshTree(); openFile(f); setShowBuilder(false); }}
           onConfigSaved={setProjectConfig} />

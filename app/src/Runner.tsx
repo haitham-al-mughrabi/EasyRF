@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type ProjectConfig } from "./api";
-import { mergeVars } from "./ProjectSetupModal";
+import { effectiveOutputDir, effectiveLogLevel, effectivePython, effectiveVars, envSummary, getActiveEnv } from "./env";
 import type { Settings } from "./settings";
 
 import { useT } from "./i18n";
@@ -14,7 +14,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
   const { t } = useT();
   const [suites, setSuites] = useState<string[]>(["Tests/Smoke.robot"]);
   const [available, setAvailable] = useState<string[]>([]);
-  const [adhoc, setAdhoc] = useState(settings.robot.defaultVars);
+  const [adhoc, setAdhoc] = useState("");
   const [testFilter, setTestFilter] = useState("");
   const [includeTags, setIncludeTags] = useState("");
   const [excludeTags, setExcludeTags] = useState("");
@@ -41,17 +41,41 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
   }
 
   const easyrf = config?.easyrf;
-  const activeSet = easyrf?.variable_sets.find((s) => s.name === easyrf.run.variable_set)
-    ?? easyrf?.variable_sets[0];
-  const env = easyrf?.run.env ?? "uat";
-  const logLevel = easyrf?.run.log_level ?? settings.robot.logLevel;
-  const outputDir = easyrf?.run.output_dir ?? "Results/Reports";
-  const setKey = JSON.stringify(easyrf?.variable_sets ?? []);
+  const active = getActiveEnv(easyrf);
+  const logLevel = effectiveLogLevel(easyrf, active, settings.robot.logLevel);
+  const outputDir = effectiveOutputDir(easyrf, active, "Results/Reports");
+  const envKey = `${root}::${active.name}::${JSON.stringify(active.suites)}::${active.tests.join(",")}::${active.include_tags.join(",")}::${active.exclude_tags.join(",")}::${active.parallel}`;
 
+  // The active env preset owns the run: switching env (or project) applies
+  // its suites/tags/parallel. Ad-hoc vars stay user-owned (temporary).
+  const appliedEnvRef = useRef("");
   useEffect(() => {
-    setAdhoc((activeSet?.vars ?? settings.robot.defaultVars.split("\n")).join("\n"));
+    if (!root || appliedEnvRef.current === envKey) return;
+    appliedEnvRef.current = envKey;
+    setSuites(active.suites.length ? [...active.suites] : ["Tests"]);
+    setTestFilter(active.tests.join(", "));
+    setIncludeTags(active.include_tags.join(" "));
+    setExcludeTags(active.exclude_tags.join(" "));
+    setParallel(active.parallel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root, easyrf?.run.variable_set, easyrf?.run.env, setKey]);
+  }, [envKey, root]);
+
+  function applyPreset() {
+    setSuites(active.suites.length ? [...active.suites] : ["Tests"]);
+    setTestFilter(active.tests.join(", "));
+    setIncludeTags(active.include_tags.join(" "));
+    setExcludeTags(active.exclude_tags.join(" "));
+    setParallel(active.parallel);
+    setAdhoc("");
+  }
+
+  const isModified =
+    JSON.stringify([...suites].sort()) !== JSON.stringify([...active.suites].sort()) ||
+    testFilter.split(",").map((s) => s.trim()).filter(Boolean).join(",") !== active.tests.join(",") ||
+    tagList(includeTags).join(",") !== active.include_tags.join(",") ||
+    tagList(excludeTags).join(",") !== active.exclude_tags.join(",") ||
+    parallel !== active.parallel ||
+    adhoc.trim() !== "";
 
   useEffect(() => {
     if (!root) return;
@@ -67,22 +91,27 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       walk(t);
       if (found.length) {
         setAvailable(found);
-        setSuites([found[0]]);
+        // Only default to the first discovered suite when the env preset
+        // doesn't name a real suite (fresh projects, empty presets).
+        if (!active.suites.length || (active.suites.length === 1 && active.suites[0] === "Tests")) {
+          setSuites([found[0]]);
+        }
       }
     }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root]);
 
   function toggle(s: string) {
     setSuites((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
   }
 
-  function effectiveVars() {
+  function varsNow() {
     const adhocVars = adhoc.split("\n").map((v) => v.trim()).filter(Boolean);
-    return mergeVars(env, [...(activeSet?.vars ?? []), ...adhocVars]);
+    return effectiveVars(active, adhocVars);
   }
 
-  function effectivePy() {
-    return settings.robot.python.trim() || easyrf?.python.path.trim() || pyHint;
+  function pyNow() {
+    return effectivePython(easyrf, active, settings.robot.python) || pyHint;
   }
 
   function testList() {
@@ -153,15 +182,15 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
     setStartedAt(Date.now());
     setNow(Date.now());
     try {
-      const vars = mergeVars(env, [...(activeSet?.vars ?? []), ...runAdhoc]);
+      const vars = effectiveVars(active, runAdhoc);
       const inc = tagsIncOverride ?? tagList(includeTags);
       const exc = tagsExcOverride ?? tagList(excludeTags);
       const par = parallel;
-      const py = effectivePy() || (await api.detectPython()).python;
+      const py = pyNow() || (await api.detectPython()).python;
       const runner = par > 1 ? `pabot x${par}` : "robot";
       const mode = dry ? "validate (dry-run)" : "run";
-      setLog(`using ${py} · ${runner} · loglevel=${logLevel} · out=${dry ? "(none — dry run)" : outputDir}\n$ ${par > 1 ? "pabot" : "robot"} ${dry ? "--dryrun " : ""}${par > 1 ? `--processes ${par} ` : ""}${runTests.map((t) => `--test ${t}`).join(" ")}${inc.map((t) => ` --include ${t}`).join("")}${exc.map((t) => ` --exclude ${t}`).join("")}${vars.map((v) => ` --variable ${v}`).join(" ")} ${runSuites.join(" ")}\n…`);
-      const out = await api.runTests(root, runSuites, vars, logLevel, settings.robot.python.trim() || easyrf?.python.path.trim() || "", outputDir, runTests, inc, exc, dry, par);
+      setLog(`using ${py} · ${runner} · env=${active.name} · loglevel=${logLevel} · out=${dry ? "(none — dry run)" : outputDir}\n$ ${par > 1 ? "pabot" : "robot"} ${dry ? "--dryrun " : ""}${par > 1 ? `--processes ${par} ` : ""}${runTests.map((t) => `--test ${t}`).join(" ")}${inc.map((t) => ` --include ${t}`).join("")}${exc.map((t) => ` --exclude ${t}`).join("")}${vars.map((v) => ` --variable ${v}`).join(" ")} ${runSuites.join(" ")}\n…`);
+      const out = await api.runTests(root, runSuites, vars, logLevel, py, outputDir, runTests, inc, exc, dry, par);
       setLog(out.slice(-12000) || (dry ? "(dry-run passed — no output)" : "(no output)"));
       if (!dry) {
         // Best-effort completion summary for toast + auto-open of Results.
@@ -186,7 +215,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
   }
 
   async function copyCmd() {
-    const cmd = buildCommand(effectivePy(), effectiveVars(), testList(), tagList(includeTags), tagList(excludeTags), false, parallel);
+    const cmd = buildCommand(pyNow(), varsNow(), testList(), tagList(includeTags), tagList(excludeTags), false, parallel);
     try {
       await navigator.clipboard.writeText(cmd);
       setCopied(true);
@@ -220,8 +249,9 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       <div className="row wrap" style={{ margin: "6px 0" }}>
         <input value={adhoc} onChange={(e) => setAdhoc(e.target.value)} placeholder={t("runner.extraVars")} title={t("tip.runnerAdhoc")}
           style={{ flex: "1 1 160px", minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} />
-        <span className="pill" title={t("tip.runnerActiveSet")}>🧪 {activeSet?.name ?? t("tip.noSet")} · {env}</span>
+        <span className="pill" title={`${t("tip.runnerActiveSet")}\n${envSummary(active)}\n${varsNow().join("\n")}`}>🧪 {active.name}</span>
         <span className="pill" title={t("tip.runnerLogLevel")}>{logLevel}</span>
+        {isModified && <button onClick={applyPreset} title={t("runner.envDrives")}>↺ {t("runner.resetToEnv")}</button>}
         <button onClick={onManage} title={t("tip.runnerManage")}>{t("runner.env")}</button>
         <button onClick={copyCmd} title={t("tip.runnerCopyCmd")}>{copied ? t("runner.copied") : t("runner.copyCmd")}</button>
         <button onClick={() => run(true)} disabled={!root || !suites.length || busy} title={t("tip.runnerValidate")}>{t("runner.validate")}</button>

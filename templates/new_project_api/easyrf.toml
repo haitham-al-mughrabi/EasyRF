@@ -16,3 +16,43 @@ vars = [
   "DEVELOPMENT_ENVIRONMENT:uat",
   "EXECUTION_ENV:local",
 ]
+
+[envs.local]
+suites = ["Tests"]
+parallel = 0
+log_level = "INFO"
+output_dir = "Results/Reports"
+vars = [
+  "DEVELOPMENT_ENVIRONMENT:local",
+  "EXECUTION_ENV:local",
+]
+
+[envs.uat]
+suites = ["Tests"]
+parallel = 0
+log_level = "INFO"
+output_dir = "Results/Reports"
+vars = [
+  "DEVELOPMENT_ENVIRONMENT:uat",
+  "EXECUTION_ENV:local",
+]
+
+[envs.stage]
+suites = ["Tests"]
+parallel = 0
+log_level = "INFO"
+output_dir = "Results/Reports"
+vars = [
+  "DEVELOPMENT_ENVIRONMENT:stage",
+  "EXECUTION_ENV:local",
+]
+
+[envs.prod]
+suites = ["Tests"]
+parallel = 0
+log_level = "WARN"
+output_dir = "Results/Reports"
+vars = [
+  "DEVELOPMENT_ENVIRONMENT:prod",
+  "EXECUTION_ENV:local",
+]

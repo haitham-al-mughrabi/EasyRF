@@ -179,19 +179,22 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
   async function setDefaultVar(key: string, value: string) {
     try {
       const cfg = await api.readProjectConfig(root);
-      const set = cfg.easyrf.variable_sets.find((x) => x.name === cfg.easyrf.run.variable_set) ?? cfg.easyrf.variable_sets[0];
-      if (!set) {
+      const target = cfg.easyrf.run.env;
+      const set = cfg.easyrf.variable_sets.find((x) => x.name === target) ?? cfg.easyrf.variable_sets[0];
+      if (!set && !(cfg.easyrf.envs?.length)) {
         setSavedNote(t("note.noVarSet"));
         return;
       }
+      const name = set?.name ?? target;
       const entry = `${key}:${value}`;
       const next = {
         ...cfg.easyrf,
-        variable_sets: cfg.easyrf.variable_sets.map((x) => x.name === set.name ? { ...x, vars: [...x.vars.filter((v) => v.split(":")[0].trim() !== key), entry] } : x),
+        variable_sets: cfg.easyrf.variable_sets.map((x) => x.name === name ? { ...x, vars: [...x.vars.filter((v) => v.split(":")[0].trim() !== key), entry] } : x),
+        envs: (cfg.easyrf.envs ?? []).map((x) => x.name === name ? { ...x, vars: [...x.vars.filter((v) => v.split(":")[0].trim() !== key), entry] } : x),
       };
       await api.writeEasyrfConfig(root, next);
       onConfigSaved(await api.readProjectConfig(root));
-      setSavedNote(t("note.varDefault", { k: key, v: value, s: set.name }));
+      setSavedNote(t("note.varDefault", { k: key, v: value, s: name }));
     } catch (e: any) {
       setError(String(e));
     }

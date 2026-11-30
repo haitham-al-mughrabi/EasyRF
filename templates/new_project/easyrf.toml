@@ -1,4 +1,6 @@
 # EasyRF project configuration (managed by the app's Env panel; safe to edit).
+# Each [envs.<name>] is a full run preset: switching env in the app applies
+# its suites, tags, vars, python, log level, output dir and parallelism.
 [python]
 # Blank = auto-detect (project .venv first, then PATH).
 path = ""
@@ -16,4 +18,48 @@ vars = [
   "DEVELOPMENT_ENVIRONMENT:uat",
   "EXECUTION_ENV:local",
   "HEADLESS:False",
+]
+
+[envs.local]
+suites = ["Tests"]
+parallel = 0
+log_level = "INFO"
+output_dir = "Results/Reports"
+vars = [
+  "DEVELOPMENT_ENVIRONMENT:local",
+  "EXECUTION_ENV:local",
+  "HEADLESS:False",
+]
+
+[envs.uat]
+suites = ["Tests"]
+parallel = 0
+log_level = "INFO"
+output_dir = "Results/Reports"
+vars = [
+  "DEVELOPMENT_ENVIRONMENT:uat",
+  "EXECUTION_ENV:local",
+  "HEADLESS:False",
+]
+
+[envs.stage]
+suites = ["Tests"]
+parallel = 0
+log_level = "INFO"
+output_dir = "Results/Reports"
+vars = [
+  "DEVELOPMENT_ENVIRONMENT:stage",
+  "EXECUTION_ENV:local",
+  "HEADLESS:True",
+]
+
+[envs.prod]
+suites = ["Tests"]
+parallel = 0
+log_level = "WARN"
+output_dir = "Results/Reports"
+vars = [
+  "DEVELOPMENT_ENVIRONMENT:prod",
+  "EXECUTION_ENV:local",
+  "HEADLESS:True",
 ]

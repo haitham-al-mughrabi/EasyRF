@@ -1,8 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
+import Editor from "@monaco-editor/react";
 import { api, type KwDef, type ProjectConfig, type TreeNode, type VarDef } from "./api";
 import { suggestTemplate } from "./Tree";
 import { DirPicker } from "./FileDialogs";
 import BrowserPanel from "./BrowserPanel";
+import {
+  appendPythonFunction,
+  buildJsKeywordBlock,
+  buildNewPyModule,
+  buildPythonFunction,
+  detectPyStyle,
+  ensureDecoImport,
+  isPyIdentifier,
+  pyFuncExists,
+  toPascalCase,
+  toSnakeCase,
+  validatePyArgs,
+  type ScaffoldArg,
+} from "./keywordScaffold";
 
 import { useT } from "./i18n";
 
@@ -382,7 +397,7 @@ function formatStepArgs(list: StepArgItem[]): string {
   return list.map(formatStepArg).filter(Boolean).join("    ");
 }
 
-export default function KeywordBuilder({ root, file, index, onReloadIndex, onClose, onSaved, onConfigSaved }: {
+export default function KeywordBuilder({ root, file, index, onReloadIndex, onClose, onSaved, onConfigSaved, theme }: {
   root: string;
   file: string;
   index: Index;
@@ -390,6 +405,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
   onClose: () => void;
   onSaved: (file: string) => void;
   onConfigSaved: (cfg: ProjectConfig) => void;
+  theme?: string;
 }) {
   const [targetFile, setTargetFile] = useState(file);
   const [newFileMode, setNewFileMode] = useState(false);
@@ -408,6 +424,18 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [savedNote, setSavedNote] = useState("");
+  // ---- implementation: Robot steps, a Python function, or embedded JavaScript ----
+  const [impl, setImpl] = useState<"robot" | "python" | "javascript">("robot");
+  const [pyFile, setPyFile] = useState<string>("__new__");
+  const [pyNewName, setPyNewName] = useState("");
+  const [pyFunc, setPyFunc] = useState("");
+  const [pyFuncTouched, setPyFuncTouched] = useState(false);
+  const [pyCode, setPyCode] = useState("");
+  const [pyCodeTouched, setPyCodeTouched] = useState(false);
+  const [pyStyle, setPyStyle] = useState<"class" | "module">("class");
+  const [jsSelector, setJsSelector] = useState("body");
+  const [jsCode, setJsCode] = useState("");
+  const [jsCodeTouched, setJsCodeTouched] = useState(false);
   // ---- step creator ----
   const [stepAssign, setStepAssign] = useState("");
   const [stepKw, setStepKw] = useState("");
@@ -480,6 +508,105 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     }
     api.parseFile(targetFile).then((p) => setFileKws(p.keywords.map((k) => k.name))).catch(() => setFileKws([]));
   }, [targetFile, newFileMode]);
+
+  /** Absolute path -> project-root-relative (forward slashes). */
+  const toRootRel = (abs: string): string => {
+    const b = root.replace(/\/$/, "").replace(/\\/g, "/");
+    const s = (abs || "").replace(/\\/g, "/");
+    if (b && (s === b || s.startsWith(`${b}/`))) return s === b ? "" : s.slice(b.length + 1);
+    return s;
+  };
+
+  // ---- Python / JavaScript implementation state ----
+  const NEW_PY = "__new__";
+  const effImpl = editName ? "robot" : impl;
+  const isNewPy = !pyFile || pyFile === NEW_PY;
+
+  /** Existing .py libraries: proven keyword sources first, then any project file. */
+  const pyCandidates = useMemo(() => {
+    const set = new Set<string>();
+    for (const k of kws) {
+      const s = (k.source ?? "").replace(/\\/g, "/");
+      if (s.toLowerCase().endsWith(".py")) set.add(s);
+    }
+    const skipDir = (rel: string) =>
+      /(^|\/)\.git(\/|$)|(^|\/)\.venv(\/|$)|(^|\/)venv(\/|$)|(^|\/)node_modules(\/|$)|__pycache__|(^|\/)(dist|build|target|Results|results)(\/|$)/.test(rel);
+    const walk = (n: TreeNode | null | undefined): void => {
+      if (!n) return;
+      if (n.is_dir) {
+        for (const c of (n as any).children ?? []) walk(c);
+        return;
+      }
+      const rel = toRootRel(n.path);
+      if (rel.toLowerCase().endsWith(".py") && !skipDir(rel)) set.add(rel);
+    };
+    walk(treeData);
+    return [...set].sort((a, b) => a.localeCompare(b));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [treeData, kws, root]);
+
+  const pyFuncDefault = useMemo(() => toSnakeCase(name), [name]);
+
+  // Detect class-based vs module-level style when an existing file is picked.
+  useEffect(() => {
+    if (effImpl !== "python" || isNewPy) {
+      if (isNewPy) setPyStyle("class");
+      return;
+    }
+    const abs = `${root.replace(/\/$/, "")}/${pyFile}`;
+    api.readFile(abs).then((c) => setPyStyle(detectPyStyle(c))).catch(() => setPyStyle("module"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effImpl, pyFile, root]);
+
+  useEffect(() => {
+    if (!pyFuncTouched) setPyFunc(toSnakeCase(name));
+  }, [name, pyFuncTouched]);
+
+  const scaffoldPyCode = (): string => {
+    const rf = name.trim() || "New Keyword";
+    const fn = pyFunc.trim() || toSnakeCase(rf);
+    const sargs: ScaffoldArg[] = args.map((a) => ({ kind: a.kind, name: a.name, def: a.def }));
+    if (isNewPy) {
+      const stem = (pyNewName.trim() || `Libraries/Keywords/${fn}.py`).split("/").pop()!.replace(/\.py$/i, "");
+      return buildNewPyModule({ className: toPascalCase(stem), rfName: rf, funcName: fn, doc, args: sargs });
+    }
+    return buildPythonFunction({ rfName: rf, funcName: fn, doc, args: sargs, method: pyStyle === "class" });
+  };
+
+  useEffect(() => {
+    if (effImpl === "python" && !pyCodeTouched) setPyCode(scaffoldPyCode());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effImpl, pyFile, pyNewName, pyStyle]);
+
+  const scaffoldJsCode = (): string =>
+    `(elements, arg) => {\n    return document.documentElement.scrollHeight > document.documentElement.clientHeight;\n}`;
+
+  useEffect(() => {
+    if (effImpl === "javascript" && !jsCodeTouched) setJsCode(scaffoldJsCode());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effImpl]);
+
+  const jsBlockPreview = useMemo(
+    () =>
+      buildJsKeywordBlock({
+        name: name.trim() || "New Keyword",
+        doc,
+        args: args.map((a) => ({ kind: a.kind, name: a.name, def: a.def })),
+        returns: returns.map((r) => ({ kind: r.kind, name: r.name })),
+        selector: jsSelector.trim() || "body",
+        jsCode,
+      }),
+    [name, doc, args, returns, jsSelector, jsCode]
+  );
+
+  const pyTargetRel = isNewPy
+    ? (pyNewName.trim() || `Libraries/Keywords/${pyFunc.trim() || pyFuncDefault || "new_keyword"}.py`)
+    : pyFile;
+
+  const pyPreview = useMemo(() => {
+    const stmt = `Library     ${pyTargetRel}`;
+    return pyCode.trim() ? `${pyCode.trim()}\n\n# added to ${targetFile.split("/").slice(-1)} *** Settings *** on save:\n# ${stmt}` : "";
+  }, [pyCode, pyTargetRel, targetFile]);
 
   useEffect(() => {
     if (!editName || newFileMode) return;
@@ -661,22 +788,26 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
   async function setDefaultVar(key: string, value: string) {
     try {
       const cfg = await api.readProjectConfig(root);
-      const setName = cfg.easyrf.run.variable_set;
+      const setName = cfg.easyrf.run.env;
       const set = cfg.easyrf.variable_sets.find((x) => x.name === setName) ?? cfg.easyrf.variable_sets[0];
-      if (!set) {
+      if (!set && !(cfg.easyrf.envs?.length)) {
         setSavedNote(t("note.noVarSet"));
         return;
       }
+      const target = set?.name ?? cfg.easyrf.run.env;
       const entry = `${key}:${value}`;
       const next = {
         ...cfg.easyrf,
         variable_sets: cfg.easyrf.variable_sets.map((x) =>
-          x.name === set.name ? { ...x, vars: [...x.vars.filter((v) => v.split(":")[0].trim() !== key), entry] } : x
+          x.name === target ? { ...x, vars: [...x.vars.filter((v) => v.split(":")[0].trim() !== key), entry] } : x
+        ),
+        envs: (cfg.easyrf.envs ?? []).map((x) =>
+          x.name === target ? { ...x, vars: [...x.vars.filter((v) => v.split(":")[0].trim() !== key), entry] } : x
         ),
       };
       await api.writeEasyrfConfig(root, next);
       onConfigSaved(await api.readProjectConfig(root));
-      setSavedNote(t("note.varDefault", { k: key, v: value, s: set.name }));
+      setSavedNote(t("note.varDefault", { k: key, v: value, s: target }));
     } catch (e: any) {
       setError(String(e));
     }
@@ -843,6 +974,112 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     else insertStructRowAt(block, "ELSE");
   }
 
+  async function resolveTarget(): Promise<string> {
+    let target = targetFile;
+    if (newFileMode) {
+      const base0 = sanitizeFileName(newName);
+      if (!base0) throw new Error(t("err.newFileRequired"));
+      const base = base0.toLowerCase().endsWith(".resource") ? base0 : `${base0}.resource`;
+      target = `${(newDir || root).replace(/\/$/, "")}/${base}`;
+      try {
+        await api.createFile(target, template);
+      } catch (e: any) {
+        if (!String(e).includes("already exists")) throw e;
+      }
+    }
+    if (!target) throw new Error("No target file.");
+    return target;
+  }
+
+  /** Python-backed keyword: scaffold/append a @keyword function, import it. */
+  async function savePython(): Promise<void> {
+    const target = await resolveTarget();
+    const rfName = name.trim();
+    const funcName = pyFunc.trim() || toSnakeCase(rfName);
+    if (!isPyIdentifier(funcName)) throw new Error(t("kw.errPyFunc"));
+    const argErr = validatePyArgs(args.map((a) => ({ kind: a.kind, name: a.name, def: a.def })));
+    if (argErr === "bad-name") throw new Error(t("kw.errPyArgName"));
+    if (argErr === "bad-default") throw new Error(t("kw.errPyArgDefault"));
+    if (argErr === "bad-order") throw new Error(t("kw.errPyArgOrder"));
+    let rel = isNewPy ? pyNewName.trim() || `Libraries/Keywords/${funcName}.py` : pyFile;
+    if (!rel.toLowerCase().endsWith(".py")) rel = `${rel}.py`;
+    rel = rel.replace(/^\/+/, "");
+    const abs = `${root.replace(/\/$/, "")}/${rel}`;
+    const codeTouched = pyCodeTouched && pyCode.trim().length > 0;
+    if (isNewPy) {
+      const stem = rel.split("/").pop()!.replace(/\.py$/i, "");
+      const fresh =
+        codeTouched && pyCode.includes(`def ${funcName}`)
+          ? pyCode.trim() + "\n"
+          : buildNewPyModule({
+              className: toPascalCase(stem),
+              rfName,
+              funcName,
+              doc,
+              args: args.map((a) => ({ kind: a.kind, name: a.name, def: a.def })),
+            });
+      const [exists] = await api.pathsExist([abs]).catch(() => [false] as boolean[]);
+      if (exists) {
+        const cur = await api.readFile(abs);
+        if (pyFuncExists(cur, funcName, rfName)) throw new Error(`"${funcName}" ${t("kw.errPyExists")} ${rel}`);
+        const style = detectPyStyle(cur);
+        const block = codeTouched
+          ? pyCode.trim() + "\n"
+          : buildPythonFunction({
+              rfName,
+              funcName,
+              doc,
+              args: args.map((a) => ({ kind: a.kind, name: a.name, def: a.def })),
+              method: style === "class",
+            });
+        await api.writeFile(abs, appendPythonFunction(ensureDecoImport(cur), block, style));
+      } else {
+        await api.createFile(abs, null, ensureDecoImport(fresh.trim()) + "\n");
+      }
+    } else {
+      const cur = await api.readFile(abs);
+      if (pyFuncExists(cur, funcName, rfName)) throw new Error(`"${funcName}" ${t("kw.errPyExists")} ${rel}`);
+      const style = detectPyStyle(cur);
+      const block = codeTouched
+        ? pyCode.trim() + "\n"
+        : buildPythonFunction({
+            rfName,
+            funcName,
+            doc,
+            args: args.map((a) => ({ kind: a.kind, name: a.name, def: a.def })),
+            method: style === "class",
+          });
+      await api.writeFile(abs, appendPythonFunction(ensureDecoImport(cur), block, style));
+    }
+    const applied = await api.applyImportStatements(target, [`Library     ${rel}`]);
+    setSavedNote(applied.length ? t("note.kwSaved", { n: applied.length, l: applied.join(", ") }) : t("note.kwSavedClean"));
+    onReloadIndex();
+    onSaved(abs);
+  }
+
+  /** JavaScript-backed keyword: RF wrapper around Evaluate Javascript. */
+  async function saveJs(): Promise<void> {
+    const target = await resolveTarget();
+    const sel = jsSelector.trim();
+    if (!sel) throw new Error(t("kw.errJsSelector"));
+    if (!jsCode.trim()) throw new Error(t("kw.errCodeEmpty"));
+    const block = buildJsKeywordBlock({
+      name: name.trim(),
+      doc,
+      args: args.map((a) => ({ kind: a.kind, name: a.name, def: a.def })),
+      returns: returns.map((r) => ({ kind: r.kind, name: r.name })),
+      selector: sel,
+      jsCode,
+    });
+    await api.upsertKeywordInFile(target, null, block);
+    const stmts = await api.importsForBody(root, target, `${block}\n${argStr}`);
+    let applied: string[] = [];
+    if (stmts.length) applied = await api.applyImportStatements(target, stmts);
+    setSavedNote(applied.length ? t("note.kwSaved", { n: applied.length, l: applied.join(", ") }) : t("note.kwSavedClean"));
+    onReloadIndex();
+    onSaved(target);
+  }
+
   async function save() {
     if (!name.trim()) {
       setError(t("err.nameRequired"));
@@ -852,19 +1089,15 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     setError("");
     setSavedNote("");
     try {
-      let target = targetFile;
-      if (newFileMode) {
-        const base0 = sanitizeFileName(newName);
-        if (!base0) throw new Error(t("err.newFileRequired"));
-        const base = base0.toLowerCase().endsWith(".resource") ? base0 : `${base0}.resource`;
-        target = `${(newDir || root).replace(/\/$/, "")}/${base}`;
-        try {
-          await api.createFile(target, template);
-        } catch (e: any) {
-          if (!String(e).includes("already exists")) throw e;
-        }
+      if (effImpl === "python") {
+        await savePython();
+        return;
       }
-      if (!target) throw new Error("No target file.");
+      if (effImpl === "javascript") {
+        await saveJs();
+        return;
+      }
+      const target = await resolveTarget();
       const steps = rows.map((r) => ({ keyword: r, args: "" }));
       const block = await api.keywordBlock(layerOf(target), name.trim(), doc, argStr, steps, retStr);
       await api.upsertKeywordInFile(target, editName || null, block);
@@ -938,6 +1171,21 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("kw.namePh")} style={{ width: "100%" }} />
               <label style={{ fontSize: 12 }}>{t("kw.doc")}</label>
               <textarea value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("kw.docPh")} style={{ width: "100%", minHeight: 64 }} />
+              {!editName ? (
+                <div style={{ marginTop: 8 }}>
+                  <div style={{ fontSize: 12 }}>{t("kw.impl")}</div>
+                  <div className="row wrap" style={{ marginTop: 4 }}>
+                    {(["robot", "python", "javascript"] as const).map((m) => (
+                      <button key={m} className={impl === m ? "primary" : ""} onClick={() => setImpl(m)}>
+                        {t(m === "robot" ? "kw.implRobot" : m === "python" ? "kw.implPython" : "kw.implJs")}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{t("kw.implHint")}</div>
+                </div>
+              ) : (
+                <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>{t("kw.implLocked")}</div>
+              )}
             </div>
 
             <div className="kwbuilder-section">
@@ -995,6 +1243,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
 
           {/* ---- middle: step creator + steps + preview ---- */}
           <div className="kwbuilder-col mid">
+            {effImpl === "robot" ? (<>
             <div className="kwbuilder-section step-creator">
               <h4>{t("kw.creator")} {editingStep >= 0 && <span className="count">· #{editingStep + 1}</span>}<span className="spacer" />
                 {editingStep >= 0 && <button onClick={clearStepCreator}>{t("kw.clearStep")}</button>}
@@ -1174,14 +1423,93 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
               </div>
               {!rows.length && <div className="muted">{t("kw.noSteps")}</div>}
             </div>
+            </>) : effImpl === "python" ? (<>
+            <div className="kwbuilder-section">
+              <h4>{t("kw.implPython")}<span className="spacer" />
+                <button
+                  onClick={() => { setPyCode(scaffoldPyCode()); setPyCodeTouched(false); setPyFuncTouched(false); }}
+                  title={t("kw.pyRegen")}>{t("kw.pyRegen")}</button>
+              </h4>
+              <label style={{ fontSize: 12 }}>{t("kw.pyFile")}
+                <select value={pyFile} onChange={(e) => { setPyFile(e.target.value); setPyCodeTouched(false); }}
+                  dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }}>
+                  <option value="__new__">{t("kw.pyNew")}</option>
+                  {pyCandidates.map((p) => <option key={p} value={p}>{p}</option>)}
+                </select>
+              </label>
+              {isNewPy && (
+                <label style={{ fontSize: 12 }}>{t("kw.pyNewName")}
+                  <input value={pyNewName} onChange={(e) => setPyNewName(e.target.value)} placeholder={t("kw.pyNewPh")}
+                    dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
+                </label>
+              )}
+              <label style={{ fontSize: 12 }}>{t("kw.pyFunc")}
+                <input value={pyFunc} placeholder={pyFuncDefault}
+                  onChange={(e) => { setPyFunc(e.target.value.replace(/\s+/g, "_")); setPyFuncTouched(true); }}
+                  dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
+              </label>
+              <div style={{ fontSize: 12, marginTop: 6 }}>{t("kw.pyCode")}</div>
+              <div style={{ border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden", marginTop: 4 }}>
+                <Editor
+                  height={280}
+                  language="python"
+                  theme={theme ?? "vs-dark"}
+                  value={pyCode}
+                  onChange={(v) => { setPyCode(v ?? ""); setPyCodeTouched(true); }}
+                  options={{
+                    minimap: { enabled: false },
+                    fontSize: 13,
+                    automaticLayout: true,
+                    scrollBeyondLastLine: false,
+                    wordWrap: "on",
+                    padding: { top: 8 },
+                    renderLineHighlight: "all",
+                  }}
+                />
+              </div>
+            </div>
+            </>) : (<>
+            <div className="kwbuilder-section">
+              <h4>{t("kw.implJs")}<span className="spacer" />
+                <button
+                  onClick={() => { setJsCode(scaffoldJsCode()); setJsCodeTouched(false); }}
+                  title={t("kw.pyRegen")}>{t("kw.pyRegen")}</button>
+              </h4>
+              <label style={{ fontSize: 12 }}>{t("kw.jsSelector")}
+                <input value={jsSelector} onChange={(e) => setJsSelector(e.target.value)} placeholder={t("kw.jsSelectorPh")}
+                  dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
+              </label>
+              <div style={{ fontSize: 12, marginTop: 6 }}>{t("kw.jsCode")}</div>
+              <div className="muted" style={{ fontSize: 11 }}>{t("kw.jsCodeHint")}</div>
+              <div style={{ border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden", marginTop: 4 }}>
+                <Editor
+                  height={280}
+                  language="javascript"
+                  theme={theme ?? "vs-dark"}
+                  value={jsCode}
+                  onChange={(v) => { setJsCode(v ?? ""); setJsCodeTouched(true); }}
+                  options={{
+                    minimap: { enabled: false },
+                    fontSize: 13,
+                    automaticLayout: true,
+                    scrollBeyondLastLine: false,
+                    wordWrap: "on",
+                    padding: { top: 8 },
+                    renderLineHighlight: "all",
+                  }}
+                />
+              </div>
+            </div>
+            </>)}
 
             <div className="kwbuilder-section">
               <h4>{t("kw.preview")}</h4>
-              <pre className="log kwbuilder-preview">{preview}</pre>
+              <pre className="log kwbuilder-preview">{effImpl === "python" ? pyPreview : effImpl === "javascript" ? jsBlockPreview : preview}</pre>
             </div>
           </div>
 
-          {/* ---- right: library ---- */}
+          {/* ---- right: library (Robot steps only) ---- */}
+          {effImpl === "robot" && (
           <div className="kwbuilder-col right builder-browser">
             <div className="kwbuilder-section" style={{ flex: 1, minHeight: 0 }}>
               <h4>{t("kw.library")}</h4>
@@ -1201,6 +1529,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
               </div>
             </div>
           </div>
+          )}
         </div>
 
         <div className="kwbuilder-foot">

@@ -15,3 +15,39 @@ name = "local"
 vars = [
   "ENVIRONMENT:local",
 ]
+
+[envs.local]
+suites = ["Tests"]
+parallel = 0
+log_level = "INFO"
+output_dir = "Results/Reports"
+vars = [
+  "ENVIRONMENT:local",
+]
+
+[envs.uat]
+suites = ["Tests"]
+parallel = 0
+log_level = "INFO"
+output_dir = "Results/Reports"
+vars = [
+  "ENVIRONMENT:uat",
+]
+
+[envs.stage]
+suites = ["Tests"]
+parallel = 0
+log_level = "INFO"
+output_dir = "Results/Reports"
+vars = [
+  "ENVIRONMENT:stage",
+]
+
+[envs.prod]
+suites = ["Tests"]
+parallel = 0
+log_level = "WARN"
+output_dir = "Results/Reports"
+vars = [
+  "ENVIRONMENT:prod",
+]

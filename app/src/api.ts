@@ -14,10 +14,23 @@ export type ReportSuite = { name: string; tests: ReportTest[]; suites: ReportSui
 export type ReportTree = { root: ReportSuite; total_tests: number; truncated: boolean };
 export type RunRecord = { ts: number; suites: string[]; vars: string[]; log_level: string; passed: number; failed: number; skipped: number; elapsed_secs: number; output_xml: string; code: number };
 export type VarSet = { name: string; vars: string[] };
+export type EnvPreset = {
+  name: string;
+  python: string;
+  log_level: string;
+  output_dir: string;
+  suites: string[];
+  tests: string[];
+  include_tags: string[];
+  exclude_tags: string[];
+  parallel: number;
+  vars: string[];
+};
 export type EasyrfConfig = {
   python: { path: string };
   run: { log_level: string; output_dir: string; env: string; variable_set: string; main_library: string };
   variable_sets: VarSet[];
+  envs: EnvPreset[];
 };
 export type ProjectConfig = {
   easyrf: EasyrfConfig;

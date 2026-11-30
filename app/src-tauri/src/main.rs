@@ -2469,6 +2469,46 @@ async fn rfbrowser_init(python: String) -> Result<String, String> {
 }
 
 #[derive(Debug, Serialize, Clone)]
+struct EnvPreset {
+    name: String,
+    #[serde(default)]
+    python: String,
+    #[serde(default)]
+    log_level: String,
+    #[serde(default)]
+    output_dir: String,
+    #[serde(default)]
+    suites: Vec<String>,
+    #[serde(default)]
+    tests: Vec<String>,
+    #[serde(default)]
+    include_tags: Vec<String>,
+    #[serde(default)]
+    exclude_tags: Vec<String>,
+    #[serde(default)]
+    parallel: u32,
+    #[serde(default)]
+    vars: Vec<String>,
+}
+
+impl EnvPreset {
+    fn blank(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            python: String::new(),
+            log_level: String::new(),
+            output_dir: String::new(),
+            suites: vec!["Tests".to_string()],
+            tests: Vec::new(),
+            include_tags: Vec::new(),
+            exclude_tags: Vec::new(),
+            parallel: 0,
+            vars: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Clone)]
 struct VarSet {
     name: String,
     vars: Vec<String>,
@@ -2493,6 +2533,76 @@ struct EasyrfFile {
     python: EasyPython,
     run: EasyRun,
     variable_sets: Vec<VarSet>,
+    envs: Vec<EnvPreset>,
+}
+
+fn default_envs() -> Vec<EnvPreset> {
+    vec![
+        EnvPreset {
+            name: "local".into(),
+            python: String::new(),
+            log_level: "INFO".into(),
+            output_dir: "Results/Reports".into(),
+            suites: vec!["Tests".into()],
+            tests: Vec::new(),
+            include_tags: Vec::new(),
+            exclude_tags: Vec::new(),
+            parallel: 0,
+            vars: vec![
+                "DEVELOPMENT_ENVIRONMENT:local".into(),
+                "EXECUTION_ENV:local".into(),
+                "HEADLESS:False".into(),
+            ],
+        },
+        EnvPreset {
+            name: "uat".into(),
+            python: String::new(),
+            log_level: "INFO".into(),
+            output_dir: "Results/Reports".into(),
+            suites: vec!["Tests".into()],
+            tests: Vec::new(),
+            include_tags: Vec::new(),
+            exclude_tags: Vec::new(),
+            parallel: 0,
+            vars: vec![
+                "DEVELOPMENT_ENVIRONMENT:uat".into(),
+                "EXECUTION_ENV:local".into(),
+                "HEADLESS:False".into(),
+            ],
+        },
+        EnvPreset {
+            name: "stage".into(),
+            python: String::new(),
+            log_level: "INFO".into(),
+            output_dir: "Results/Reports".into(),
+            suites: vec!["Tests".into()],
+            tests: Vec::new(),
+            include_tags: Vec::new(),
+            exclude_tags: Vec::new(),
+            parallel: 0,
+            vars: vec![
+                "DEVELOPMENT_ENVIRONMENT:stage".into(),
+                "EXECUTION_ENV:local".into(),
+                "HEADLESS:True".into(),
+            ],
+        },
+        EnvPreset {
+            name: "prod".into(),
+            python: String::new(),
+            log_level: "WARN".into(),
+            output_dir: "Results/Reports".into(),
+            suites: vec!["Tests".into()],
+            tests: Vec::new(),
+            include_tags: Vec::new(),
+            exclude_tags: Vec::new(),
+            parallel: 0,
+            vars: vec![
+                "DEVELOPMENT_ENVIRONMENT:prod".into(),
+                "EXECUTION_ENV:local".into(),
+                "HEADLESS:True".into(),
+            ],
+        },
+    ]
 }
 
 impl Default for EasyrfFile {
@@ -2502,18 +2612,19 @@ impl Default for EasyrfFile {
             run: EasyRun {
                 log_level: "INFO".into(),
                 output_dir: "Results/Reports".into(),
-                env: "uat".into(),
+                env: "local".into(),
                 variable_set: "local".into(),
                 main_library: "browser".into(),
             },
             variable_sets: vec![VarSet {
                 name: "local".into(),
                 vars: vec![
-                    "DEVELOPMENT_ENVIRONMENT:uat".into(),
+                    "DEVELOPMENT_ENVIRONMENT:local".into(),
                     "EXECUTION_ENV:local".into(),
                     "HEADLESS:False".into(),
                 ],
             }],
+            envs: default_envs(),
         }
     }
 }
@@ -5732,6 +5843,149 @@ struct ProjectConfig {
     robot_toml_path: Option<String>,
 }
 
+fn parse_envs_value(v: &toml::Value, run_log: &str, run_out: &str) -> Vec<EnvPreset> {
+    // Preferred: [envs.local] / [envs.uat] tables.
+    if let Some(t) = v.get("envs").and_then(|x| x.as_table()) {
+        let mut out = Vec::new();
+        for (name, item) in t {
+            if let Some(m) = item.as_table() {
+                let s = |k: &str| m.get(k).and_then(|x| x.as_str()).map(|x| x.to_string()).unwrap_or_default();
+                let arr = |k: &str| {
+                    m.get(k)
+                        .and_then(|x| x.as_array())
+                        .map(|a| a.iter().filter_map(|e| e.as_str().map(|s| s.to_string())).collect())
+                        .unwrap_or_default()
+                };
+                let num = |k: &str| m.get(k).and_then(|x| x.as_integer()).unwrap_or(0).max(0) as u32;
+                out.push(EnvPreset {
+                    name: name.clone(),
+                    python: s("python"),
+                    log_level: s("log_level"),
+                    output_dir: s("output_dir"),
+                    suites: {
+                        let a: Vec<String> = arr("suites");
+                        if a.is_empty() { vec!["Tests".to_string()] } else { a }
+                    },
+                    tests: arr("tests"),
+                    include_tags: arr("include_tags"),
+                    exclude_tags: arr("exclude_tags"),
+                    parallel: num("parallel"),
+                    vars: arr("vars"),
+                });
+            }
+        }
+        if !out.is_empty() {
+            out.sort_by(|a, b| a.name.cmp(&b.name));
+            // Fill blanks from global run defaults (keeps TOML terse).
+            for e in out.iter_mut() {
+                if e.log_level.trim().is_empty() {
+                    e.log_level = run_log.to_string();
+                }
+                if e.output_dir.trim().is_empty() {
+                    e.output_dir = run_out.to_string();
+                }
+            }
+            return out;
+        }
+    }
+    // Legacy alt: [[envs]] array with `name` fields.
+    if let Some(a) = v.get("envs").and_then(|x| x.as_array()) {
+        let mut out = Vec::new();
+        for e in a {
+            if let (Some(name), Some(m)) = (e.get("name").and_then(|x| x.as_str()), e.as_table()) {
+                let s = |k: &str| m.get(k).and_then(|x| x.as_str()).map(|x| x.to_string()).unwrap_or_default();
+                let arr = |k: &str| {
+                    m.get(k)
+                        .and_then(|x| x.as_array())
+                        .map(|a| a.iter().filter_map(|e| e.as_str().map(|s| s.to_string())).collect())
+                        .unwrap_or_default()
+                };
+                let num = |k: &str| m.get(k).and_then(|x| x.as_integer()).unwrap_or(0).max(0) as u32;
+                out.push(EnvPreset {
+                    name: name.to_string(),
+                    python: s("python"),
+                    log_level: if s("log_level").is_empty() { run_log.to_string() } else { s("log_level") },
+                    output_dir: if s("output_dir").is_empty() { run_out.to_string() } else { s("output_dir") },
+                    suites: {
+                        let a: Vec<String> = arr("suites");
+                        if a.is_empty() { vec!["Tests".to_string()] } else { a }
+                    },
+                    tests: arr("tests"),
+                    include_tags: arr("include_tags"),
+                    exclude_tags: arr("exclude_tags"),
+                    parallel: num("parallel"),
+                    vars: arr("vars"),
+                });
+            }
+        }
+        if !out.is_empty() {
+            out.sort_by(|a, b| a.name.cmp(&b.name));
+            return out;
+        }
+    }
+    Vec::new()
+}
+
+fn synthesize_envs(run_log: &str, run_out: &str, sets: &[VarSet]) -> Vec<EnvPreset> {
+    if sets.is_empty() {
+        return default_envs();
+    }
+    sets.iter()
+        .map(|s| EnvPreset {
+            name: s.name.clone(),
+            python: String::new(),
+            log_level: run_log.to_string(),
+            output_dir: run_out.to_string(),
+            suites: vec!["Tests".to_string()],
+            tests: Vec::new(),
+            include_tags: Vec::new(),
+            exclude_tags: Vec::new(),
+            parallel: 0,
+            vars: s.vars.clone(),
+        })
+        .collect()
+}
+
+/// The env that drives the next run: active `[envs.<run.env>]` with blanks
+/// filled from global `[run]` + legacy `variable_sets`. Pure for tests.
+fn resolve_active_env(easyrf: &EasyrfFile) -> EnvPreset {
+    let mut base = easyrf
+        .envs
+        .iter()
+        .find(|e| e.name == easyrf.run.env)
+        .cloned()
+        .unwrap_or_else(|| {
+            easyrf.envs.first().cloned().unwrap_or_else(|| EnvPreset::blank(&easyrf.run.env))
+        });
+    if base.name.trim().is_empty() {
+        base.name = if easyrf.run.env.trim().is_empty() { "local".into() } else { easyrf.run.env.clone() };
+    }
+    if base.log_level.trim().is_empty() {
+        base.log_level = easyrf.run.log_level.clone();
+    }
+    if base.output_dir.trim().is_empty() {
+        base.output_dir = easyrf.run.output_dir.clone();
+    }
+    if base.suites.iter().all(|s| s.trim().is_empty()) {
+        base.suites = vec!["Tests".to_string()];
+    } else {
+        base.suites = base.suites.into_iter().filter(|s| !s.trim().is_empty()).collect();
+        if base.suites.is_empty() {
+            base.suites = vec!["Tests".to_string()];
+        }
+    }
+    if base.vars.is_empty() {
+        // Legacy projects only have variable_sets: inherit the matching set.
+        if let Some(s) = easyrf.variable_sets.iter().find(|x| x.name == base.name)
+            .or_else(|| easyrf.variable_sets.iter().find(|x| x.name == easyrf.run.variable_set))
+            .or_else(|| easyrf.variable_sets.first())
+        {
+            base.vars = s.vars.clone();
+        }
+    }
+    base
+}
+
 fn read_easyrf(root: &Path) -> (EasyrfFile, bool) {
     let p = root.join("easyrf.toml");
     let content = match std::fs::read_to_string(&p) {
@@ -5749,6 +6003,9 @@ fn read_easyrf(root: &Path) -> (EasyrfFile, bool) {
             .unwrap_or(dflt)
             .to_string()
     };
+    let run_log = get("run", "log_level", "INFO");
+    let run_out = get("run", "output_dir", "Results/Reports");
+    let run_env = get("run", "env", "local");
     let sets = v
         .get("variable_sets")
         .and_then(|x| x.as_array())
@@ -5768,17 +6025,37 @@ fn read_easyrf(root: &Path) -> (EasyrfFile, bool) {
                 .collect()
         })
         .unwrap_or_else(|| EasyrfFile::default().variable_sets);
+    let mut envs = parse_envs_value(&v, &run_log, &run_out);
+    if envs.is_empty() {
+        envs = synthesize_envs(&run_log, &run_out, &sets);
+        // Legacy files point run.env at a DEVELOPMENT_ENVIRONMENT value that
+        // may not match any variable_set name — keep it runnable by ensuring
+        // the active name exists.
+        if !envs.iter().any(|e| e.name == run_env) {
+            let mut active = EnvPreset::blank(&run_env);
+            active.log_level = run_log.clone();
+            active.output_dir = run_out.clone();
+            if let Some(s) = sets.iter().find(|x| x.name == get("run", "variable_set", "local"))
+                .or_else(|| sets.first())
+            {
+                active.vars = s.vars.clone();
+            }
+            envs.push(active);
+            envs.sort_by(|a, b| a.name.cmp(&b.name));
+        }
+    }
     (
         EasyrfFile {
             python: EasyPython { path: get("python", "path", "") },
             run: EasyRun {
-                log_level: get("run", "log_level", "INFO"),
-                output_dir: get("run", "output_dir", "Results/Reports"),
-                env: get("run", "env", "uat"),
+                log_level: run_log,
+                output_dir: run_out,
+                env: run_env,
                 variable_set: get("run", "variable_set", "local"),
                 main_library: get("run", "main_library", "browser"),
             },
             variable_sets: sets,
+            envs,
         },
         true,
     )
@@ -5842,13 +6119,90 @@ fn write_easyrf_config(project_root: String, config: serde_json::Value) -> Resul
     let table = doc
         .as_table_mut()
         .ok_or("easyrf.toml root must be a table")?;
-    for key in ["python", "run", "variable_sets"] {
+    for key in ["python", "run", "variable_sets", "envs"] {
         if let Some(t) = incoming.get(key) {
             table.insert(key.to_string(), t.clone());
         }
     }
     std::fs::write(&p, toml::to_string_pretty(&doc).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct ExecVar {
+    /// Inner name without sigil, e.g. `HEADLESS`.
+    name: String,
+    /// Full token as declared, e.g. `${HEADLESS}` / `@{BROWSER_ARGS}`.
+    token: String,
+    /// File default as written, e.g. `${None}`, `chromium`, `60s`.
+    default: String,
+    line: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct ExecSchema {
+    /// Project-relative path of the schema file, e.g.
+    /// `Resources/Configurations/Execution.resource`.
+    path: String,
+    /// Variables in file order.
+    vars: Vec<ExecVar>,
+}
+
+/// Execution schema: the controllable `--variable` surface of a project.
+///
+/// Reads `Resources/Configurations/Execution.resource` (the file whose
+/// header says "these values should ONLY be modified using command-line
+/// arguments"), falling back to any `Execution.resource` in the workspace.
+/// The Env panel renders one typed control per entry; the Runner passes the
+/// per-env values back as `--variable NAME:VALUE` — the same flags
+/// `run_tests_local.sh` / `robot.args` use.
+#[tauri::command]
+fn execution_schema(project_root: String) -> Result<ExecSchema, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let mut found: Option<PathBuf> = None;
+    for c in [
+        "Resources/Configurations/Execution.resource",
+        "Resources/Setup/Execution.resource",
+        "Execution.resource",
+    ] {
+        let p = root.join(c);
+        if p.is_file() {
+            found = Some(p);
+            break;
+        }
+    }
+    if found.is_none() {
+        let mut files = Vec::new();
+        collect_index_files(&root, &root, &mut files, 2000);
+        for f in files {
+            if f.file_name().and_then(|s| s.to_str()) == Some("Execution.resource") {
+                found = Some(f);
+                break;
+            }
+        }
+    }
+    let path = found.ok_or_else(|| {
+        "no Execution.resource found (expected Resources/Configurations/Execution.resource)".to_string()
+    })?;
+    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let vars = parser::parse_variables(&content)
+        .into_iter()
+        .map(|v| ExecVar {
+            name: parser::var_inner(&v.name).to_string(),
+            token: v.name,
+            default: v.value,
+            line: v.line,
+        })
+        .collect();
+    let rel = path
+        .strip_prefix(&root)
+        .unwrap_or(&path)
+        .to_string_lossy()
+        .replace('\\', "/");
+    Ok(ExecSchema { path: rel, vars })
 }
 
 fn main() {
@@ -6122,6 +6476,75 @@ mod tests {
         // custom table preserved
         let raw = std::fs::read_to_string(dir.join("easyrf.toml")).unwrap();
         assert!(raw.contains("keep_me"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn envs_parse_from_table_and_resolve_active() {
+        let dir = std::env::temp_dir().join(format!("easyrf-envs-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("easyrf.toml"),
+            "[python]\npath = \"/tmp/py\"\n\n[run]\nlog_level = \"INFO\"\noutput_dir = \"Results/Reports\"\nenv = \"uat\"\nvariable_set = \"local\"\nmain_library = \"browser\"\n\n[envs.local]\nvars = [\"DEVELOPMENT_ENVIRONMENT:local\"]\nsuites = [\"Tests\"]\nparallel = 0\n\n[envs.uat]\npython = \"/tmp/uat-py\"\nlog_level = \"DEBUG\"\noutput_dir = \"Results/Uat\"\nsuites = [\"Tests/Smoke.robot\"]\ntests = [\"Smoke\"]\ninclude_tags = [\"smoke\"]\nexclude_tags = [\"wip\"]\nparallel = 2\nvars = [\"DEVELOPMENT_ENVIRONMENT:uat\", \"HEADLESS:True\"]\n",
+        )
+        .unwrap();
+        let (back, exists) = read_easyrf(&dir);
+        assert!(exists);
+        assert_eq!(back.envs.len(), 2);
+        let active = resolve_active_env(&back);
+        assert_eq!(active.name, "uat");
+        assert_eq!(active.python, "/tmp/uat-py");
+        assert_eq!(active.log_level, "DEBUG");
+        assert_eq!(active.suites, vec!["Tests/Smoke.robot".to_string()]);
+        assert_eq!(active.parallel, 2);
+        assert!(active.vars.iter().any(|v| v == "DEVELOPMENT_ENVIRONMENT:uat"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn envs_synthesize_from_legacy_variable_sets() {
+        let dir = std::env::temp_dir().join(format!("easyrf-envs-legacy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("easyrf.toml"),
+            "[run]\nlog_level = \"INFO\"\noutput_dir = \"Results/Reports\"\nenv = \"uat\"\nvariable_set = \"local\"\n\n[[variable_sets]]\nname = \"local\"\nvars = [\"DEVELOPMENT_ENVIRONMENT:uat\"]\n",
+        )
+        .unwrap();
+        let (back, _) = read_easyrf(&dir);
+        // Legacy file has no [envs.*]: synthesize so the Env panel still drives runs.
+        assert!(!back.envs.is_empty());
+        assert!(back.envs.iter().any(|e| e.name == "local"));
+        // run.env "uat" doesn't match any set name — ensure the active name exists.
+        assert!(back.envs.iter().any(|e| e.name == "uat"));
+        let active = resolve_active_env(&back);
+        assert_eq!(active.name, "uat");
+        assert!(!active.vars.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn envs_roundtrip_preserves_table() {
+        let dir = std::env::temp_dir().join(format!("easyrf-envs-rt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("easyrf.toml"), "[custom]\nkeep_me = true\n").unwrap();
+        let cfg = serde_json::json!({
+            "python": {"path": ""},
+            "run": {"log_level": "INFO", "output_dir": "Results/Reports", "env": "stage", "variable_set": "stage", "main_library": "browser"},
+            "variable_sets": [{"name": "stage", "vars": ["DEVELOPMENT_ENVIRONMENT:stage"]}],
+            "envs": [{"name": "stage", "python": "", "log_level": "DEBUG", "output_dir": "Results/Stage", "suites": ["Tests"], "tests": [], "include_tags": ["smoke"], "exclude_tags": [], "parallel": 2, "vars": ["DEVELOPMENT_ENVIRONMENT:stage"]}]
+        });
+        write_easyrf_config(dir.to_string_lossy().to_string(), cfg).unwrap();
+        let raw = std::fs::read_to_string(dir.join("easyrf.toml")).unwrap();
+        assert!(raw.contains("keep_me"));
+        let (back, _) = read_easyrf(&dir);
+        assert_eq!(back.run.env, "stage");
+        let active = resolve_active_env(&back);
+        assert_eq!(active.name, "stage");
+        assert_eq!(active.log_level, "DEBUG");
+        assert_eq!(active.parallel, 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test:logic": "node scripts/pane-logic.test.mjs",
+    "test:logic": "node scripts/pane-logic.test.mjs && node scripts/scaffold-logic.test.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },
