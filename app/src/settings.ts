@@ -96,6 +96,9 @@ export type StatusBarSettings = {
   use24Hour: boolean;
 };
 
+/** File-explorer icon pack id (see icons.ts). "none" hides icons. */
+export type IconPackId = string;
+
 export type Settings = {
   editor: { fontSize: number; wordWrap: boolean; minimap: boolean; spellcheck: boolean; completion: boolean; completionArgs: boolean; autoImport: boolean; inlayHints: boolean; customWords: string[]; formatOnSave: boolean; trimTrailingWhitespace: boolean };
   autosave: { enabled: boolean; delayMs: number };
@@ -104,7 +107,7 @@ export type Settings = {
   git: { showTreeBadges: boolean };
   kanban: { hidden: string[] };
   panels: { hidden: PanelId[] };
-  appearance: { theme: AppThemeId; editorTheme: EditorThemeId; accent: AccentId; customDark: CustomColors; customLight: CustomColors };
+  appearance: { theme: AppThemeId; editorTheme: EditorThemeId; accent: AccentId; customDark: CustomColors; customLight: CustomColors; iconPack: IconPackId };
   locale: { lang: Lang; numerals: Numerals; calendar: CalendarKind };
   statusbar: StatusBarSettings;
   layout: DockLayout;
@@ -118,7 +121,7 @@ export const DEFAULT_SETTINGS: Settings = {
   git: { showTreeBadges: true },
   kanban: { hidden: [] as string[] },
   panels: { hidden: [] as PanelId[] },
-  appearance: { theme: "midnight", editorTheme: "auto", accent: "auto", customDark: {}, customLight: {} },
+  appearance: { theme: "midnight", editorTheme: "auto", accent: "auto", customDark: {}, customLight: {}, iconPack: "lucide" },
   locale: { lang: "en", numerals: "latn", calendar: "gregory" },
   statusbar: {
     showDate: true,
@@ -166,6 +169,9 @@ export function loadSettings(): Settings {
     };
     const customDark = sanitizeColors((p as any).appearance?.customDark);
     const customLight = sanitizeColors((p as any).appearance?.customLight);
+    const rawPack: unknown = (p as any).appearance?.iconPack;
+    const iconPack =
+      typeof rawPack === "string" && rawPack.trim() ? rawPack.trim() : DEFAULT_SETTINGS.appearance.iconPack;
     const lang = p.locale?.lang === "ar" || p.lang === "ar" ? "ar" : "en";
     const numerals = (p.locale as any)?.numerals === "arab" ? "arab" : "latn";
     const calendar = (p.locale as any)?.calendar === "hijri" ? "hijri" : "gregory";
@@ -197,7 +203,7 @@ export function loadSettings(): Settings {
           ? (p as any).panels.hidden.filter((x: unknown) => typeof x === "string" && (ALL_PANELS as string[]).includes(x as string))
           : [],
       },
-      appearance: { theme, editorTheme, accent, customDark, customLight },
+      appearance: { theme, editorTheme, accent, customDark, customLight, iconPack },
       locale: { lang, numerals, calendar },
       statusbar: { ...DEFAULT_SETTINGS.statusbar, ...((p as any).statusbar ?? {}) },
       layout: sanitizeDockLayout((p as any).layout),

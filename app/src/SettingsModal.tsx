@@ -3,6 +3,7 @@ import type { Settings } from "./settings";
 import { DEFAULT_SETTINGS } from "./settings";
 import { useT } from "./i18n";
 import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors } from "./themes";
+import { ICON_PACKS, normalizeIconPack, packPreview } from "./icons";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -401,6 +402,38 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                         {curEditor === "auto" && (
                           <> {lang === "ar" ? "المحسوب:" : "Resolved:"} <code className="mono-break">{monacoThemeId(cur)}</code></>
                         )}
+                      </div>
+                      <div className="theme-group" style={{ marginTop: 12 }}>
+                        <div className="theme-group-head" style={{ cursor: "default" }}>
+                          <span>{lang === "ar" ? "حزم الأيقونات" : "Icon packs"}</span>
+                          <span className="muted">· {ICON_PACKS.length}</span>
+                          <span style={{ flex: 1 }} />
+                        </div>
+                        <div style={{ fontSize: 12, color: "var(--muted)", margin: "2px 0 6px" }}>
+                          {t("settings.iconsHint" as any)}
+                        </div>
+                        <div className="iconpack-grid">
+                          {ICON_PACKS.map((p) => {
+                            const active = normalizeIconPack((settings as any).appearance?.iconPack) === p.id;
+                            const prev = packPreview(p);
+                            return (
+                              <button
+                                key={p.id}
+                                onClick={() => onChange({ ...settings, appearance: { ...settings.appearance, iconPack: p.id } })}
+                                title={`${p.name} — ${lang === "ar" ? p.blurbAr : p.blurb}`}
+                                className={active ? "iconpack-card active" : "iconpack-card"}
+                              >
+                                <span className="iconpack-preview" dir="ltr">
+                                  {prev.length ? prev.map((s, i) => (
+                                    <s.Icon key={i} size={17} strokeWidth={1.9} style={s.color ? { color: s.color } : undefined} />
+                                  )) : <span className="muted">∅</span>}
+                                </span>
+                                <span className="theme-card-name">{lang === "ar" ? p.nameAr : p.name}{active ? " ✓" : ""}</span>
+                                <span className="muted" style={{ fontSize: 11 }}>{lang === "ar" ? p.blurbAr : p.blurb}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     </>
                   );

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type TreeNode } from "./api";
 import { suggestTemplate } from "./Tree";
 import { useT, type TKey } from "./i18n";
+import { FolderIcon } from "./icons";
 
 export type NewFileKind = "resource" | "robot" | "pylib" | "variables" | "folder" | "file";
 
@@ -113,8 +114,8 @@ export function ConfirmDialog({ title, body, confirmLabel, danger, onCancel, onC
   );
 }
 
-export function DirPicker({ root, tree, selected, onSelect }: {
-  root: string; tree: TreeNode | null; selected: string; onSelect: (p: string) => void;
+export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }: {
+  root: string; tree: TreeNode | null; selected: string; onSelect: (p: string) => void; iconPack?: string;
 }) {
   const { t } = useT();
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -201,7 +202,8 @@ export function DirPicker({ root, tree, selected, onSelect }: {
           >
             {open ? "▾" : "▸"}
           </span>{" "}
-          📁 {label}
+          <FolderIcon packId={iconPack} path={n.path} open={open} />
+          {label}
         </div>
         {open && kids.length > 0 && <div className="tree-children">{kids}</div>}
       </div>
@@ -246,8 +248,8 @@ export function DirPicker({ root, tree, selected, onSelect }: {
   );
 }
 
-export default function NewFileDialog({ kind: initialKind, defaultDir, root, tree: treeProp, onClose, onCreated }: {
-  kind: NewFileKind; defaultDir: string; root: string; tree?: TreeNode | null;
+export default function NewFileDialog({ kind: initialKind, defaultDir, root, tree: treeProp, iconPack = "emoji", onClose, onCreated }: {
+  kind: NewFileKind; defaultDir: string; root: string; tree?: TreeNode | null; iconPack?: string;
   onClose: () => void;
   onCreated: (absPath: string) => void;
 }) {
@@ -347,7 +349,7 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
         </div>
         <div style={{ fontSize: 12, marginBottom: 8 }}>
           <div style={{ marginBottom: 4 }}>{t("new.dir")}</div>
-          <DirPicker root={root} tree={treeData} selected={dir || root} onSelect={setDir} />
+          <DirPicker root={root} tree={treeData} selected={dir || root} onSelect={setDir} iconPack={iconPack} />
         </div>
         <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>
           {t("new.name")}{ext ? ` (${ext} ${t("new.autoExt")})` : ""}

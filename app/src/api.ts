@@ -160,6 +160,14 @@ export const api = {
   listTests: (path: string) => invoke<{ name: string; line: number }[]>("list_tests", { path }),
   upsertLocator: (path: string, name: string, selector: string, params?: string | null) =>
     invoke<void>("upsert_locator_in_file", { path, name, selector, params: params ?? null }),
+  getLocator: (path: string, name: string) =>
+    invoke<{ selector: string; params: string[] } | null>("get_locator", { path, name }),
+  removeLocator: (path: string, name: string) => invoke<boolean>("remove_locator", { path, name }),
+  bridgeStart: (port?: number) => invoke<number>("bridge_start", { port: port ?? null }),
+  bridgeStatus: () => invoke<{ running: boolean; port: number; clients: { id: string; browser: string; extension_version: string; url: string; title: string; tabs: { tab_id?: number | null; url: string; title: string }[]; connected_at: number }[] }>("bridge_status"),
+  bridgeStop: () => invoke<string>("bridge_stop"),
+  bridgeRequest: (clientId: string, action: string, payload?: any, tabId?: number | null, timeoutMs?: number) =>
+    invoke<any>("bridge_request", { clientId, action, payload: payload ?? null, tabId: tabId ?? null, timeoutMs: timeoutMs ?? null }),
 };
 
 // Re-export settings provider type for convenience.

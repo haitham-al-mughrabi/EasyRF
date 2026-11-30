@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "./i18n";
+import { FileIcon } from "./icons";
 
 export type PaletteCommand = { id: string; title: string; hint?: string; run: () => void };
 export type PaletteFile = { path: string; name: string };
@@ -24,10 +25,11 @@ function matchesCmd(title: string, hint: string | undefined, q: string): boolean
 
 type Row = { kind: "cmd" | "file" | "kw"; label: string; sub: string; act: () => void };
 
-export default function CommandPalette({ commands, files, keywords, onOpenFile, onGoto, onClose }: {
+export default function CommandPalette({ commands, files, keywords, iconPack = "emoji", onOpenFile, onGoto, onClose }: {
   commands: PaletteCommand[];
   files: PaletteFile[];
   keywords: PaletteKw[];
+  iconPack?: string;
   onOpenFile: (path: string) => void;
   onGoto: (absPath: string, line: number) => void;
   onClose: () => void;
@@ -117,7 +119,7 @@ export default function CommandPalette({ commands, files, keywords, onOpenFile, 
                 <div data-idx={i}
                   className={`palette-row${i === sel ? " sel" : ""}`}
                   onMouseEnter={() => setSel(i)} onClick={() => { r.act(); onClose(); }}>
-                  <span>{r.kind === "cmd" ? "⚡" : r.kind === "file" ? "📄" : "🔧"} {r.label}</span>
+                  <span className="palette-label">{r.kind === "cmd" ? "⚡" : r.kind === "file" ? <FileIcon packId={iconPack} path={r.sub || r.label} size={14} /> : "🔧"} {r.label}</span>
                   <span className="src">{r.sub}</span>
                 </div>
               </div>

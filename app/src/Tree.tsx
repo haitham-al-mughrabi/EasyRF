@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { api, type TreeNode } from "./api";
 import { useT } from "./i18n";
+import { FileIcon, FolderIcon } from "./icons";
 import NewFileDialog, { ConfirmDialog, type NewFileKind } from "./FileDialogs";
 
 function badge(path: string): { label: string; cls: string } | null {
@@ -33,6 +34,7 @@ export function TreeView({
   tree,
   activeFile,
   gitBadges,
+  iconPack = "emoji",
   onOpen,
   onRefresh,
   onReveal,
@@ -50,6 +52,7 @@ export function TreeView({
   tree: TreeNode;
   activeFile: string;
   gitBadges?: { staged: string[]; unstaged: string[]; untracked: string[] } | null;
+  iconPack?: string;
   onOpen: (path: string) => void;
   onRefresh: () => void;
   onReveal: (path: string) => void;
@@ -304,7 +307,8 @@ export function TreeView({
             <span style={{ color: open ? "var(--accent)" : "var(--faint)", display: "inline-block", width: 14 }}>
               {open ? "▾" : "▸"}
             </span>{" "}
-            📁 {n.name}
+            <FolderIcon packId={iconPack} path={n.path} open={open} />
+            {n.name}
             {(() => {
               const rel = relOf(n.path);
               const allStaged = gitState.stagedDirs.has(rel) && !gitState.dirtyDirs.has(rel);
@@ -350,7 +354,8 @@ export function TreeView({
         }}
         title={n.path}
       >
-        📄 {n.name}{b && <span className={`badge ${b.cls}`}>{b.label}</span>}
+        <FileIcon packId={iconPack} path={n.path} />
+        {n.name}{b && <span className={`badge ${b.cls}`}>{b.label}</span>}
         {(() => {
           const rel = relOf(n.path);
           if (gitState.staged.has(rel)) return <span className="git-dot staged" title={t("git.treeStagedFile")} />;
@@ -466,6 +471,7 @@ export function TreeView({
           defaultDir={createDlg.dir}
           root={root}
           tree={tree}
+          iconPack={iconPack}
           onClose={() => setCreateDlg(null)}
           onCreated={(p) => void handleCreated(p)}
         />

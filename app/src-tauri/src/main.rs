@@ -2,6 +2,8 @@ use easyrf_core::{imports, layers, parser};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+mod bridge;
+
 #[derive(Debug, Serialize, Deserialize)]
 struct TreeNode {
     path: String,
@@ -3838,6 +3840,148 @@ fn parse_lambda_params(raw: &str) -> Result<Vec<String>, String> {
     Ok(items)
 }
 
+/// A stored locator definition: the raw selector plus lambda parameters
+/// (empty for static locators).
+#[derive(Serialize)]
+struct LocatorDef {
+    selector: String,
+    params: Vec<String>,
+}
+
+/// Parse one `NAME = ...` definition out of a Python locators file.
+/// Handles `NAME = """..."""`, `NAME = lambda p, ...: f"""..."""` and
+/// plain single-line assignments.
+fn parse_locator_def(content: &str, uname: &str) -> Option<LocatorDef> {
+    let lines: Vec<&str> = content.lines().collect();
+    let mut i = 0;
+    while i < lines.len() {
+        let l = lines[i];
+        if l.starts_with(' ') || l.starts_with('\t') {
+            i += 1;
+            continue;
+        }
+        let t = l.trim_start();
+        if t.len() < uname.len() || &t[..uname.len()] != uname {
+            i += 1;
+            continue;
+        }
+        let rest = t[uname.len()..].trim_start();
+        if !rest.starts_with('=') {
+            i += 1;
+            continue;
+        }
+        let mut after_eq = rest[1..].trim_start();
+        let mut params: Vec<String> = Vec::new();
+        if after_eq.starts_with("lambda") {
+            after_eq = after_eq["lambda".len()..].trim_start();
+            if let Some(colon) = after_eq.find(':') {
+                params = after_eq[..colon]
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                after_eq = after_eq[colon + 1..].trim_start();
+            }
+        }
+        if let Some(q) = after_eq.find("\"\"\"") {
+            let after_open = &after_eq[q + 3..];
+            if let Some(end) = after_open.find("\"\"\"") {
+                return Some(LocatorDef { selector: after_open[..end].trim().to_string(), params });
+            }
+            let mut buf = vec![after_open.to_string()];
+            let mut j = i + 1;
+            while j < lines.len() {
+                if let Some(end) = lines[j].find("\"\"\"") {
+                    buf.push(lines[j][..end].to_string());
+                    return Some(LocatorDef { selector: buf.join("\n").trim().to_string(), params });
+                }
+                buf.push(lines[j].to_string());
+                j += 1;
+            }
+            return None;
+        }
+        let v = after_eq.trim();
+        if v.is_empty() {
+            return None;
+        }
+        let unq = v.strip_prefix('f').unwrap_or(v).trim_start();
+        let inner = if unq.len() >= 2
+            && ((unq.starts_with('"') && unq.ends_with('"')) || (unq.starts_with('\'') && unq.ends_with('\'')))
+        {
+            &unq[1..unq.len() - 1]
+        } else {
+            v
+        };
+        return Some(LocatorDef { selector: inner.trim().to_string(), params });
+    }
+    None
+}
+
+/// Read one locator back (for editing in the Locator Builder).
+/// Returns null when the file has no such definition.
+#[tauri::command]
+fn get_locator(path: String, name: String) -> Result<Option<LocatorDef>, String> {
+    let uname = sanitize_locator_name(&name)?;
+    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    Ok(parse_locator_def(&content, &uname))
+}
+
+/// Delete one `NAME = ...` locator definition from a Python locators file.
+/// Returns true when something was removed.
+#[tauri::command]
+fn remove_locator(path: String, name: String) -> Result<bool, String> {
+    let uname = sanitize_locator_name(&name)?;
+    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let lines: Vec<&str> = content.lines().collect();
+    let mut start: Option<usize> = None;
+    for (idx, l) in lines.iter().enumerate() {
+        if l.starts_with(' ') || l.starts_with('\t') {
+            continue;
+        }
+        let t = l.trim_start();
+        if t.len() >= uname.len() && &t[..uname.len()] == uname {
+            let rest = t[uname.len()..].trim_start();
+            if rest.starts_with('=') {
+                start = Some(idx);
+                break;
+            }
+        }
+    }
+    let s = match start {
+        Some(s) => s,
+        None => return Ok(false),
+    };
+    let mut e = s + 1;
+    let window: String = lines[s..].join("\n");
+    if window.contains("\"\"\"") {
+        let mut e2 = s + 1;
+        loop {
+            let chunk: String = lines[s..e2.min(lines.len())].join("\n");
+            if chunk.matches("\"\"\"").count() >= 2 || e2 >= lines.len() {
+                break;
+            }
+            e2 += 1;
+        }
+        e = e2.min(lines.len());
+    } else {
+        while e < lines.len() && lines[e - 1].trim_end().ends_with('\\') {
+            e += 1;
+        }
+    }
+    let mut owned: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+    // Swallow one preceding blank line so no gap is left behind.
+    let mut from = s;
+    if from > 0 && owned[from - 1].trim().is_empty() {
+        from -= 1;
+    }
+    owned.drain(from..e);
+    let mut out = owned.join("\n");
+    if content.ends_with('\n') && !out.is_empty() {
+        out.push('\n');
+    }
+    std::fs::write(&path, out).map_err(|e| e.to_string())?;
+    Ok(true)
+}
 /// Insert or replace one locator definition in a Python locators file
 /// (e.g. `POM/Locators/Shared/Login.py`):
 /// - static:  `NAME = """\nselector\n"""\n`
@@ -4423,6 +4567,7 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(RunState::default())
+        .manage(bridge::BridgeState::new())
         .invoke_handler(tauri::generate_handler![
             list_tree, read_file, paths_exist, open_file_full, write_file, parse_file, validate_layer,
             validate_project,
@@ -4436,7 +4581,7 @@ fn main() {
             imports_for_body, apply_import_statements,
             find_usages, project_stats, project_tags, project_imports, project_docs, project_duplicates, tidy_robot, report_tree, list_runs,
             test_block, get_test_block, upsert_test_in_file, list_tests,
-            upsert_locator_in_file,
+            upsert_locator_in_file, get_locator, remove_locator,
             git_init, stop_run, rename_keyword, rename_variable, organize_imports, find_unused, ai_ask,
             git_status, git_log, git_stage, git_unstage, git_commit, git_push, git_pull,
             git_branches, git_checkout, git_diff, git_discard,
@@ -4446,7 +4591,8 @@ fn main() {
             git_graph, git_commit_files,
             api_send, create_stub_file, scan_todos, git_show,
             failed_tests, remove_block, resolve_import_file,
-            update_imports, add_variable, search_replace
+            update_imports, add_variable, search_replace,
+            bridge::bridge_start, bridge::bridge_status, bridge::bridge_stop, bridge::bridge_request
         ])
         .run(tauri::generate_context!())
         .expect("error while running EasyRF");
@@ -5701,6 +5847,42 @@ mod tests {
         assert!(upsert_locator_in_file(p.to_string_lossy().to_string(), "1bad".into(), "x".into(), None).is_err());
         assert!(upsert_locator_in_file(p.to_string_lossy().to_string(), "OK_NAME".into(), "".into(), None).is_err());
         assert!(upsert_locator_in_file(p.to_string_lossy().to_string(), "OK_NAME".into(), "a \"\"\" b".into(), None).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn get_and_remove_locator_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("easyrf-locator-get-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("Login.py");
+        let s = p.to_string_lossy().to_string();
+        upsert_locator_in_file(s.clone(), "LOGIN_SUBMIT_BUTTON".into(), "xpath=//button[@id=\"go\"]".into(), None).unwrap();
+        upsert_locator_in_file(
+            s.clone(),
+            "UNIQUE_ELEMENT_BY_ITS_TEXT".into(),
+            "//{element_tag}[text()='{element_text}']".into(),
+            Some("element_tag, element_text".into()),
+        )
+        .unwrap();
+        // static read
+        let got = get_locator(s.clone(), "login_submit_button".into()).unwrap().expect("static");
+        assert_eq!(got.selector, "xpath=//button[@id=\"go\"]");
+        assert!(got.params.is_empty(), "got: {:?}", got.params);
+        // dynamic read (multiline lambda body)
+        let dyn_got = get_locator(s.clone(), "UNIQUE_ELEMENT_BY_ITS_TEXT".into()).unwrap().expect("dynamic");
+        assert_eq!(dyn_got.selector, "//{element_tag}[text()='{element_text}']");
+        assert_eq!(dyn_got.params, vec!["element_tag".to_string(), "element_text".to_string()]);
+        // missing → None, blank names rejected
+        assert!(get_locator(s.clone(), "NOPE".into()).unwrap().is_none());
+        assert!(get_locator(s.clone(), "  ".into()).is_err());
+        // remove static, dynamic survives
+        assert!(remove_locator(s.clone(), "LOGIN_SUBMIT_BUTTON".into()).unwrap());
+        let c = std::fs::read_to_string(&p).unwrap();
+        assert!(!c.contains("LOGIN_SUBMIT_BUTTON"), "got:\n{c}");
+        assert!(c.contains("UNIQUE_ELEMENT_BY_ITS_TEXT"), "got:\n{c}");
+        assert!(!remove_locator(s.clone(), "LOGIN_SUBMIT_BUTTON".into()).unwrap());
+        assert!(remove_locator(s, "UNIQUE_ELEMENT_BY_ITS_TEXT".into()).unwrap());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

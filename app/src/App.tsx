@@ -63,6 +63,7 @@ import NewFileDialog, { ConfirmDialog, type NewFileKind } from "./FileDialogs";
 import { I18nProvider, dirFor, makeT } from "./i18n";
 import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
 import { normalizeAppThemeId, themeModeOf, resolveMonacoThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, APP_THEMES, normalizeAccent, accentOverrideVars, isCustomThemeId, buildCustomVars, buildCustomMonaco, sanitizeCustomColors } from "./themes";
+import { ICON_PACKS, normalizeIconPack } from "./icons";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
 import { loadSession, saveSession, clearSession, type SessionState } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
@@ -72,6 +73,7 @@ export default function App() {
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
   const lang = settings.locale.lang;
   const appThemeId = normalizeAppThemeId((settings as any).appearance?.theme);
+  const iconPack = normalizeIconPack((settings as any).appearance?.iconPack);
   const themeMode = themeModeOf(appThemeId);
   const editorMonacoId = resolveMonacoThemeId(appThemeId, (settings as any).appearance?.editorTheme);
   const accentId = normalizeAccent((settings as any).appearance?.accent);
@@ -87,6 +89,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = appThemeId;
     document.documentElement.dataset.mode = themeMode;
+    try { document.documentElement.dataset.iconpack = iconPack; } catch { /* ignore */ }
     // Controllable custom themes: apply user colors as inline vars (base light/dark kept).
     try {
       const root = document.documentElement;
@@ -129,7 +132,7 @@ export default function App() {
     }
     document.documentElement.dir = dir;
     document.documentElement.lang = lang;
-  }, [appThemeId, themeMode, editorMonacoId, accentId, customKey, dir, lang]);
+  }, [appThemeId, themeMode, editorMonacoId, accentId, customKey, dir, lang, iconPack]);
 
   function updateSettings(s: Settings) {
     setSettingsState(s);
@@ -1982,6 +1985,15 @@ export default function App() {
           updateSettings({ ...s, appearance: { ...s.appearance, theme: th.id } });
         },
       })),
+      ...ICON_PACKS.map((p) => ({
+        id: `icons:${p.id}`,
+        title: `${lang === "ar" ? p.nameAr : p.name} icons`,
+        hint: iconPack === p.id ? "icons · current" : "icons",
+        run: () => {
+          const s = settingsRef.current;
+          updateSettings({ ...s, appearance: { ...s.appearance, iconPack: p.id } });
+        },
+      })),
       { id: "lang", title: lang === "en" ? t("topbar.lang.title") : t("topbar.lang.title.ar"), hint: lang === "en" ? "عربي" : "EN", run: () => setLang(lang === "en" ? "ar" : "en") },
       { id: "settings", title: t("cmd.settings"), run: () => setShowSettings(true) },
       ...recents.map((r) => ({
@@ -1993,7 +2005,7 @@ export default function App() {
     ];
     return cmds;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root, file, content, cursorTest, focusedPane, recents, lang, themeMode, appThemeId]);
+  }, [root, file, content, cursorTest, focusedPane, recents, lang, themeMode, appThemeId, iconPack]);
 
   // ⌘K / Ctrl+K palette, ⌘S save.
   useEffect(() => {
@@ -2219,7 +2231,7 @@ export default function App() {
     return (
       <>
         {tree ? (
-          <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} onOpen={openFile} onRefresh={refreshTree}
+          <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} iconPack={iconPack} onOpen={openFile} onRefresh={refreshTree}
             onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNewLocator={newLocatorHere} onNotify={showToast} onHistory={(p) => {
               setGitFile(p.startsWith(root.replace(/\/$/, "")) ? p.slice(root.replace(/\/$/, "").length).replace(/^[/\\]/, "") : p);
               focusPanel("git");
@@ -3887,7 +3899,7 @@ export default function App() {
       />
 
       {showPalette && (
-        <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws}
+        <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws} iconPack={iconPack}
           onOpenFile={openFile} onGoto={openAt} onClose={() => setShowPalette(false)} />
       )}
       {dockMenu && (
@@ -3981,7 +3993,9 @@ export default function App() {
       {showLocatorBuilder && (
         <LocatorBuilder root={root} defaultFile={builderLocatorFile} index={index} onReloadIndex={() => refreshIndex()}
           onClose={() => setShowLocatorBuilder(false)}
-          onSaved={(f) => { refreshTree(); openFile(f); setShowLocatorBuilder(false); }} />
+          onJump={(f, line) => { setShowLocatorBuilder(false); void openAt(f, line); }}
+          onSaved={(f) => { refreshTree(); openFile(f); setShowLocatorBuilder(false); }}
+          settings={settings} sessionKey={aiKey} />
       )}
       {showWizard && <ProjectWizard onClose={() => setShowWizard(false)} onCreated={openRoot} initialTemplate={wizardPreset ?? "browser"} />}
       {showEnv && projectConfig && (
@@ -3996,6 +4010,7 @@ export default function App() {
           defaultDir={newDlg.dir}
           root={root}
           tree={tree}
+          iconPack={iconPack}
           onClose={() => setNewDlg(null)}
           onCreated={(abs) => {
             setNewDlg(null);
