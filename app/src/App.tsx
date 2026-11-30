@@ -218,7 +218,7 @@ export default function App() {
     return pane === "main" ? mainSlot : splitSlot;
   }
   const [diagnostics, setDiagnostics] = useState<Diag[]>([]);
-  const [outline, setOutline] = useState<{ kind: "kw" | "test"; name: string; docType?: string; line: number }[]>([]);
+  const [outline, setOutline] = useState<{ kind: "kw" | "test"; name: string; docType?: string; line: number; tags?: string[] }[]>([]);
   // Root-relative import paths of the currently open file (for ✓ badges + drop checks).
   const [fileImports, setFileImports] = useState<string[]>([]);
   // Shared AI session key (memory only, never persisted) for AiPanel + GitPanel.
@@ -1480,12 +1480,12 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [splitSlot.content, splitSlot.file, splitDirection, settings.autosave.enabled, settings.autosave.delayMs]);
 
-  function applyMeta(opened: { diagnostics: Diag[]; keywords: { name: string; docType?: string; line: number }[]; imports: { path: string }[]; tests: { name: string; line: number }[] }, path: string) {
+  function applyMeta(opened: { diagnostics: Diag[]; keywords: { name: string; docType?: string; line: number }[]; imports: { path: string }[]; tests: { name: string; line: number; tags: string[] }[] }, path: string) {
     setDiagnostics(opened.diagnostics);
     setFileImports(opened.imports.map((i) => i.path.replace(/\\/g, "/")));
     const kws = opened.keywords.map((k) => ({ kind: "kw" as const, name: k.name, docType: k.docType, line: k.line }));
     if (path.endsWith(".robot")) {
-      setOutline([...kws, ...opened.tests.map((t) => ({ kind: "test" as const, name: t.name, docType: undefined as string | undefined, line: t.line }))]);
+      setOutline([...kws, ...opened.tests.map((t) => ({ kind: "test" as const, name: t.name, docType: undefined as string | undefined, line: t.line, tags: t.tags }))]);
     } else {
       setOutline(kws);
     }
@@ -2364,6 +2364,14 @@ export default function App() {
             {outline.map((k) => (
               <div key={`${k.kind}${k.name}${k.line}`} className="tnode" title={k.docType ?? (k.kind === "test" ? "Test case" : "")} onClick={() => reveal(k.line)}>
                 {k.kind === "test" ? "🧪" : "◈"} {k.name}
+                {k.kind === "test" && (k.tags ?? []).length > 0 && (
+                  <span style={{ marginInlineStart: 6 }} dir="ltr">
+                    {(k.tags ?? []).slice(0, 3).map((tg) => (
+                      <span key={tg} className="pill" style={{ fontSize: 10, marginInlineEnd: 3 }} title={tg}>#{tg}</span>
+                    ))}
+                    {(k.tags ?? []).length > 3 && <span className="muted" style={{ fontSize: 10 }}>+{(k.tags ?? []).length - 3}</span>}
+                  </span>
+                )}
                 {k.kind === "test" && (
                   <span style={{ marginInlineStart: 6, opacity: 0.7 }}>
                       <span title={t("tip.runTest", { n: k.name })} style={{ cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); runSingleTest(k.name); }}>▶</span>

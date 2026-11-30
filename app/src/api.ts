@@ -31,7 +31,7 @@ export type OpenedFile = {
   diagnostics: Diag[];
   keywords: { name: string; docType?: string; line: number; args: string[]; doc: string }[];
   imports: { kind: ImportKind; path: string; line: number }[];
-  tests: { name: string; line: number }[];
+  tests: { name: string; line: number; tags: string[] }[];
 };
 
 export const api = {
@@ -159,7 +159,7 @@ export const api = {
   getTestBlock: (path: string, name: string) => invoke<string | null>("get_test_block", { path, name }),
   upsertTestInFile: (path: string, target: string | null, block: string) =>
     invoke<void>("upsert_test_in_file", { path, target, block }),
-  listTests: (path: string) => invoke<{ name: string; line: number }[]>("list_tests", { path }),
+  listTests: (path: string) => invoke<{ name: string; line: number; tags: string[] }[]>("list_tests", { path }),
   upsertLocator: (path: string, name: string, selector: string, params?: string | null) =>
     invoke<void>("upsert_locator_in_file", { path, name, selector, params: params ?? null }),
   getLocator: (path: string, name: string) =>

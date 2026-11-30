@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "./i18n";
-import { confirmNative, copyFallback } from "./dialog";
+import { confirmNative } from "./dialog";
 import { formatDateTime } from "./format";
 
 type Bookmark = { id: string; label: string; file: string; line: number; updated: number };
@@ -77,15 +77,16 @@ export default function BookmarksPanel({ root, currentFile, onJump }: {
     setLabel("");
   }
 
-  async function exportMd() {
+  function exportMd() {
     const body = [`# ${t("bookmarks.exportTitle")}`, ""]
       .concat(items.map((b) => `- [ ] **${b.label}** — \`${relOf(root, b.file)}\` :${b.line}`))
       .join("\n");
-    try {
-      await navigator.clipboard.writeText(body);
-    } catch {
-      copyFallback(body);
-    }
+    const blob = new Blob([body], { type: "text/markdown" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `easyrf-bookmarks-${new Date().toISOString().slice(0, 10)}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
   const shown = useMemo(() => {

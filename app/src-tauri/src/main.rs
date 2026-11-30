@@ -115,7 +115,7 @@ fn open_file_full(path: String, project_root: Option<String>) -> Result<OpenedFi
         (Vec::new(), Vec::new())
     };
     let tests = if path.ends_with(".robot") {
-        parser::parse_tests(&content).into_iter().map(|t| TestListEntry { name: t.name, line: t.line }).collect()
+        parser::parse_tests(&content).into_iter().map(|t| TestListEntry { name: t.name, line: t.line, tags: t.tags.into_iter().take(10).collect() }).collect()
     } else {
         Vec::new()
     };
@@ -3881,6 +3881,7 @@ fn upsert_test_in_file(path: String, target: Option<String>, block: String) -> R
 struct TestListEntry {
     name: String,
     line: usize,
+    tags: Vec<String>,
 }
 
 #[tauri::command]
@@ -3888,7 +3889,7 @@ fn list_tests(path: String) -> Result<Vec<TestListEntry>, String> {
     let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
     Ok(parser::parse_tests(&content)
         .into_iter()
-        .map(|t| TestListEntry { name: t.name, line: t.line })
+        .map(|t| TestListEntry { name: t.name, line: t.line, tags: t.tags.into_iter().take(10).collect() })
         .collect())
 }
 
@@ -5811,6 +5812,12 @@ mod tests {
         // Batch existence checks (used to prune closed tabs without N round-trips).
         let found = paths_exist(vec![target.to_string_lossy().to_string(), dir.join("nope.robot").to_string_lossy().to_string()]);
         assert_eq!(found, vec![true, false]);
+        // Tags ride along for the explorer outline (capped per test).
+        let tagged = dir.join("tagged.robot");
+        std::fs::write(&tagged, "*** Test Cases ***\nTagged\n    [Tags]    smoke    fast\n    No Operation\n").unwrap();
+        let listed = list_tests(tagged.to_string_lossy().to_string()).unwrap();
+        let t = listed.iter().find(|x| x.name == "Tagged").expect("tagged test");
+        assert_eq!(t.tags, vec!["smoke", "fast"], "got: {listed:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
