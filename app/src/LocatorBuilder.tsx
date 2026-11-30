@@ -776,6 +776,8 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
                 fileLocators={fileEntries.map((e) => ({ name: e.name, value: e.value }))}
                 namePrefix={newFileMode ? "" : filePrefix}
                 onQuickSave={newFileMode || !targetFile ? undefined : quickSave}
+                projectRoot={root}
+                contextName={newFileMode ? "" : targetRel}
                 onUse={(loc, fmt) => { setLocType(fmt === "css" ? "css" : "xpath"); setRaw(loc); setError(""); setSavedNote(""); }} />
             )}
             <div className="kwbuilder-section">

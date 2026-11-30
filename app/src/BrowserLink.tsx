@@ -16,7 +16,7 @@ import {
  * - Click-to-pick elements, deterministic XPath/CSS suggestions.
  * - Generates resilient locators via Browser AI (isolated + MAIN fallback) or EasyRF AI.
  */
-export default function BrowserLink({ settings, sessionKey, selector, onUse, fileLocators, namePrefix, onQuickSave }: {
+export default function BrowserLink({ settings, sessionKey, selector, onUse, fileLocators, namePrefix, onQuickSave, projectRoot, contextName }: {
   settings: Settings;
   sessionKey: string;
   selector: string;
@@ -24,6 +24,8 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
   fileLocators?: { name: string; value: string }[];
   namePrefix?: string;
   onQuickSave?: (name: string, selector: string) => Promise<string>;
+  projectRoot?: string;
+  contextName?: string;
 }) {
   const { t } = useT();
   const [status, setStatus] = useState<BridgeStatus | null>(null);
@@ -101,23 +103,57 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
     setSaving("");
   }
 
-  function copyReport() {
-    if (!fileTest?.length) return;
-    const ok = fileTest.filter((f) => f.count === 1).length;
-    const lines = [
-      `## Locator check — ${fileTest.length} locator(s), ${ok} unique`,
+  function reportLines(): string[] {
+    const ft = fileTest ?? [];
+    const ok = ft.filter((f) => f.count === 1).length;
+    const dups = ft.filter((f) => dupOthers(f.value, f.name).length > 0).length;
+    return [
+      `## Locator check — ${contextName || "locators"}`,
+      `- Date: ${new Date().toISOString()}`,
+      `- Page: ${client?.url || "?"}`,
+      `- Result: ${ft.length} checked, ${ok} unique, ${dups} duplicated, ${ft.filter((f) => f.count === -2).length} dynamic skipped`,
       "",
       "| locator | matches |",
       "|---|---|",
-      ...fileTest.map((f) => {
-        const dups = dupOthers(f.value, f.name);
-        const dup = dups.length ? ` ⚠ ${t("blink.dupOf", { n: dups.join(", ") })}` : "";
+      ...ft.map((f) => {
+        const dd = dupOthers(f.value, f.name);
+        const dup = dd.length ? ` ⚠ ${t("blink.dupOf", { n: dd.join(", ") })}` : "";
         return `| ${f.name} | ${f.count === -2 ? "DYN (skipped)" : f.count < 0 ? "ERR" : `${f.count}×`}${dup} |`;
       }),
     ];
+  }
+
+  function copyReport() {
+    if (!fileTest?.length) return;
     try {
-      void navigator.clipboard.writeText(lines.join("\n")).then(() => setMsg(t("blink.copied")));
-    } catch { setErr(lines.join("\n")); }
+      void navigator.clipboard.writeText(reportLines().join("\n")).then(() => setMsg(t("blink.copied")));
+    } catch { setErr(reportLines().join("\n")); }
+  }
+
+  function copyFailures() {
+    if (!fileTest?.length) return;
+    const bad = fileTest.filter((f) => f.count !== 1 && f.count !== -2).map((f) => f.name);
+    if (!bad.length) { setMsg(t("blink.noFailures")); return; }
+    try {
+      void navigator.clipboard.writeText(bad.join("\n")).then(() => setMsg(t("blink.copied")));
+    } catch { setErr(bad.join("\n")); }
+  }
+
+  async function saveReport() {
+    if (!fileTest?.length || !projectRoot) return;
+    setErr(""); setSaving("report");
+    try {
+      const stem = (contextName || "locators").replace(/\\/g, "/").split("/").pop()?.replace(/\.[^.]+$/, "") || "locators";
+      const d = new Date();
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const ts = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+      const dir = `${projectRoot.replace(/\/$/, "")}/Results/Reports`;
+      await api.createDir(dir);
+      const file = `${dir}/locator-check-${stem}-${ts}.md`;
+      await api.writeFile(file, reportLines().join("\n") + "\n");
+      setMsg(t("blink.reportSaved", { f: file }));
+    } catch (e: any) { setErr(String(e?.message ?? e)); }
+    finally { setSaving(""); }
   }
   const [open, setOpen] = useState(true);
   const [caps, setCaps] = useState<{ hasBrowserAI: boolean; mainWorld?: boolean } | null>(null);
@@ -553,6 +589,14 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
               )}
               {!!fileTest?.length && busy !== "testfile" && (
                 <button onClick={copyReport} title={t("blink.copyReportHint")}>{t("blink.copyReport")}</button>
+              )}
+              {!!fileTest?.length && busy !== "testfile" && fileTest.some((f) => f.count !== 1 && f.count !== -2) && (
+                <button onClick={copyFailures} title={t("blink.copyFailuresHint")}>{t("blink.copyFailures")}</button>
+              )}
+              {!!fileTest?.length && busy !== "testfile" && projectRoot && (
+                <button onClick={() => void saveReport()} disabled={!!saving} title={t("blink.saveReportHint")}>
+                  {saving === "report" ? "…" : t("blink.saveReport")}
+                </button>
               )}
               {!!fileTest?.length && (
                 <span className="muted" dir="ltr" style={{ fontSize: 11 }}>
