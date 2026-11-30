@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Settings } from "./settings";
+import type { Settings, ToastDesign, ToastKind, ToastPosition } from "./settings";
 import { DEFAULT_SETTINGS } from "./settings";
 import { useT } from "./i18n";
 import ShortcutsEditor from "./ShortcutsModal";
@@ -16,8 +16,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-export default function SettingsModal({ settings, onChange, onClose, initialTab }: {
-  settings: Settings; onChange: (s: Settings) => void; onClose: () => void; initialTab?: string;
+export default function SettingsModal({ settings, onChange, onClose, onTestToast, initialTab }: {
+  settings: Settings; onChange: (s: Settings) => void; onClose: () => void; onTestToast?: (msg: string, kind: ToastKind) => void; initialTab?: string;
 }) {
   const { t, lang } = useT();
   const TABS = [
@@ -30,6 +30,7 @@ export default function SettingsModal({ settings, onChange, onClose, initialTab 
     { id: "kanban", label: t("settings.tab.kanban") },
     { id: "panels", label: t("settings.tab.panels") },
     { id: "statusbar", label: t("settings.tab.statusbar") },
+    { id: "notifications", label: t("settings.tab.notifications") },
     { id: "appearance", label: t("settings.tab.appearance") },
     { id: "language", label: t("settings.tab.language") },
   ] as const;
@@ -706,6 +707,108 @@ export default function SettingsModal({ settings, onChange, onClose, initialTab 
                   <input type="checkbox" checked={settings.statusbar.showStopwatch} onChange={(e) => set("statusbar", "showStopwatch", e.target.checked)} />
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.sbHint")}</div>
+              </>
+            )}
+            {tab === "notifications" && (
+              <>
+                {(() => {
+                  const notif = settings.notifications ?? DEFAULT_SETTINGS.notifications;
+                  const setNotif = (patch: Partial<typeof notif>) =>
+                    onChange({ ...settings, notifications: { ...notif, ...patch } });
+                  const positions: ToastPosition[] = [
+                    "top-left", "top-center", "top-right",
+                    "bottom-left", "bottom-center", "bottom-right",
+                  ];
+                  const hlFor = (p: ToastPosition): number => {
+                    switch (p) {
+                      case "top-left": return 0;
+                      case "top-center": return 1;
+                      case "top-right": return 2;
+                      case "bottom-left": return 3;
+                      case "bottom-center": return 4;
+                      case "bottom-right": return 5;
+                    }
+                  };
+                  const designs: ToastDesign[] = ["glass", "solid", "outline"];
+                  return (
+                    <>
+                      <Field label={t("settings.notifPosition")}>
+                        <span className="muted" style={{ fontSize: 12 }}>{t("settings.notifPositionHint")}</span>
+                      </Field>
+                      <div className="notif-pos-grid" role="radiogroup" aria-label={t("settings.notifPosition")}>
+                        {positions.map((p) => {
+                          const active = notif.position === p;
+                          const hl = hlFor(p);
+                          return (
+                            <button
+                              key={p}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              title={t(`settings.notifPos.${p}` as any)}
+                              className={active ? "notif-pos on" : "notif-pos"}
+                              onClick={() => setNotif({ position: p })}
+                            >
+                              <span className="np-dots" aria-hidden="true">
+                                {[0, 1, 2, 3, 4, 5].map((i) => (
+                                  <i key={i} className={i === hl ? "hl" : ""} />
+                                ))}
+                              </span>
+                              <span>{t(`settings.notifPos.${p}` as any)}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <Field label={t("settings.notifDuration")}>
+                        <input
+                          type="number" min={1500} max={10000} step={500}
+                          value={notif.durationMs}
+                          onChange={(e) => setNotif({ durationMs: Number(e.target.value) || DEFAULT_SETTINGS.notifications.durationMs })}
+                          style={{ width: 90 }}
+                        />
+                      </Field>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.notifDurationHint")}</div>
+                      <Field label={t("settings.notifDesign")}>
+                        <span className="seg">
+                          {designs.map((d) => (
+                            <button key={d} className={notif.design === d ? "on" : ""} onClick={() => setNotif({ design: d })}>
+                              {t(`settings.notifDesign.${d}` as any)}
+                            </button>
+                          ))}
+                        </span>
+                      </Field>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.notifDesignHint")}</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, marginTop: 10 }}>{t("settings.notifPreview")}</div>
+                      <div className={`notif-demo toasts-${notif.design}`}>
+                        <div className="toast-card toast-success">
+                          <span className="toast-icon">✓</span>
+                          <span className="toast-body"><span className="toast-text">{t("toast.demoSuccess")}</span></span>
+                        </div>
+                        <div className="toast-card toast-error">
+                          <span className="toast-icon">✕</span>
+                          <span className="toast-body"><span className="toast-text">{t("toast.demoError")}</span></span>
+                        </div>
+                        <div className="toast-card toast-info">
+                          <span className="toast-icon">i</span>
+                          <span className="toast-body"><span className="toast-text">{t("toast.demoInfo")}</span></span>
+                        </div>
+                      </div>
+                      {onTestToast && (
+                        <div className="row" style={{ marginTop: 8 }}>
+                          <button
+                            onClick={() => {
+                              onTestToast(t("toast.demoSuccess"), "success");
+                              setTimeout(() => onTestToast(t("toast.demoInfo"), "info"), 250);
+                              setTimeout(() => onTestToast(t("toast.demoError"), "error"), 500);
+                            }}
+                          >
+                            {t("settings.notifSendTest")}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </>
             )}
             {tab === "language" && (

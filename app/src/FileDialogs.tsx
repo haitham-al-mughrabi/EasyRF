@@ -118,12 +118,45 @@ export function humanSize(bytes: number): string {
   return `${s} ${units[u]}`;
 }
 
-export type SizedFill = "random" | "zeros" | "text";
+export type SizedFill = "random" | "zeros" | "ones" | "alternating" | "text" | "csv" | "json" | "custom" | "image";
+
+// Extensions for which the generator can build a real decodable image.
+export const SIZED_VALID_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".bmp"]);
+
+export const SIZED_EXT_GROUPS: { label: string; exts: string[] }[] = [
+  { label: "Documents", exts: [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".rtf", ".txt", ".epub", ".pages", ".numbers", ".key", ".tex"] },
+  { label: "Images", exts: [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg", ".tiff", ".ico", ".heic", ".avif", ".psd", ".ai", ".eps", ".raw", ".dng"] },
+  { label: "Audio & Video", exts: [".mp3", ".wav", ".flac", ".aac", ".ogg", ".oga", ".m4a", ".wma", ".opus", ".aiff", ".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v", ".wmv", ".flv", ".3gp"] },
+  { label: "Archives & Disk", exts: [".zip", ".rar", ".7z", ".tar", ".gz", ".bz2", ".xz", ".cab", ".iso", ".dmg", ".pkg"] },
+  { label: "Text, Data & DB", exts: [".csv", ".tsv", ".json", ".jsonl", ".xml", ".html", ".log", ".md", ".yaml", ".yml", ".toml", ".ini", ".sql", ".db", ".sqlite", ".parquet"] },
+  { label: "Code", exts: [".py", ".js", ".ts", ".java", ".c", ".cpp", ".rb", ".go", ".rs", ".sh", ".ps1", ".bat"] },
+  { label: "Fonts", exts: [".ttf", ".otf", ".woff", ".woff2"] },
+  { label: "Apps", exts: [".apk", ".exe", ".msi", ".deb", ".rpm"] },
+  { label: "Other", exts: [".bin", ".dat", ".tmp", ".dummy"] },
+];
+
+export const SIZED_FLAT_EXTS: string[] = SIZED_EXT_GROUPS.flatMap((g) => g.exts);
+
+const SIZED_TEXT_LIKE_EXTS = new Set([
+  ".txt", ".csv", ".tsv", ".json", ".jsonl", ".xml", ".html",
+  ".log", ".md", ".yaml", ".yml", ".toml", ".ini", ".sql",
+]);
+
+const SIZED_BINARY_FILLS: SizedFill[] = ["random", "zeros", "ones", "alternating"];
+
+const SIZED_MAGIC_EXTS = new Set([
+  ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".avif", ".tiff", ".psd", ".ico", ".heic",
+  ".zip", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".epub", ".apk", ".gz", ".bz2", ".xz", ".7z", ".rar", ".cab",
+  ".mp3", ".ogg", ".oga", ".flac", ".wav", ".aiff", ".avi", ".mp4", ".mov", ".m4v", ".m4a", ".mkv", ".webm", ".flv", ".wmv",
+  ".doc", ".xls", ".ppt", ".msi", ".exe",
+  ".ttf", ".otf", ".woff", ".woff2",
+  ".sqlite", ".db", ".parquet", ".rtf", ".ps", ".eps",
+]);
 
 export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, iconPack = "emoji", onClose, onCreated }: {
   defaultDir: string; root: string; tree?: TreeNode | null; iconPack?: string;
   onClose: () => void;
-  onCreated: (absPath: string, sizeBytes: number) => void;
+  onCreated: (absPaths: string[], sizeBytes: number) => void;
 }) {
   const { t } = useT();
   const [dir, setDir] = useState(defaultDir || root);
@@ -133,6 +166,10 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
   const [sizeValue, setSizeValue] = useState("1");
   const [unit, setUnit] = useState("MB");
   const [fill, setFill] = useState<SizedFill>("random");
+  const [customPattern, setCustomPattern] = useState("TEST-123-");
+  const [count, setCount] = useState("1");
+  const [magic, setMagic] = useState(true);
+  const [overwrite, setOverwrite] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -147,10 +184,17 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
 
   const stem = sanitizeStem(fileName);
   const bytes = useMemo(() => sizedBytesFrom(sizeValue, unit), [sizeValue, unit]);
-  const fullPath = useMemo(() => {
+  const countNum = useMemo(() => {
+    const n = Number(String(count).trim());
+    if (!Number.isInteger(n) || n < 1 || n > 100) return null;
+    return n;
+  }, [count]);
+  const previewPaths = useMemo(() => {
     const d = (dir || root).replace(/\/$/, "");
-    return `${d}/${stem || "…" }${ext}`;
-  }, [dir, stem, ext, root]);
+    const base = stem || "…";
+    if (countNum == null || countNum === 1) return [`${d}/${base}${ext}`];
+    return Array.from({ length: Math.min(countNum, 5) }, (_, i) => `${d}/${base}-${i + 1}${ext}`);
+  }, [dir, stem, ext, root, countNum]);
   const tooLarge = bytes != null && bytes > SIZED_FILE_MAX_BYTES;
 
   async function submit() {
@@ -159,12 +203,19 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
     if (!dir.trim()) { setError(t("sized.errDir")); return; }
     if (bytes == null) { setError(t("sized.errSize")); return; }
     if (bytes > SIZED_FILE_MAX_BYTES) { setError(t("sized.errTooLarge")); return; }
+    if (countNum == null) { setError(t("sized.errCount")); return; }
+    if (fill === "custom" && !customPattern) { setError(t("sized.errPattern")); return; }
     setBusy(true);
     try {
       const d = dir.trim().replace(/\/$/, "");
-      const abs = `${d}/${stem}${ext}`;
-      const res = await api.generateSizedFile(abs, bytes, fill);
-      onCreated(res.path || abs, res.sizeBytes ?? bytes);
+      const created: string[] = [];
+      for (let i = 0; i < countNum; i++) {
+        const name = countNum === 1 ? `${stem}${ext}` : `${stem}-${i + 1}${ext}`;
+        const abs = `${d}/${name}`;
+        const res = await api.generateSizedFile(abs, bytes, fill, overwrite, magic, fill === "custom" ? customPattern : null);
+        created.push(res.path || abs);
+      }
+      onCreated(created, bytes);
       onClose();
     } catch (e: any) {
       setError(String(e?.message ?? e));
@@ -174,12 +225,22 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
   }
 
   const presets: { label: string; v: string; u: string }[] = [
+    { label: "1 B", v: "1", u: "B" },
+    { label: "512 B", v: "512", u: "B" },
     { label: "1 KB", v: "1", u: "KB" },
+    { label: "10 KB", v: "10", u: "KB" },
     { label: "100 KB", v: "100", u: "KB" },
+    { label: "500 KB", v: "500", u: "KB" },
     { label: "1 MB", v: "1", u: "MB" },
+    { label: "2 MB", v: "2", u: "MB" },
     { label: "5 MB", v: "5", u: "MB" },
     { label: "10 MB", v: "10", u: "MB" },
+    { label: "25 MB", v: "25", u: "MB" },
+    { label: "50 MB", v: "50", u: "MB" },
     { label: "100 MB", v: "100", u: "MB" },
+    { label: "500 MB", v: "500", u: "MB" },
+    { label: "1 GB", v: "1", u: "GB" },
+    { label: "2 GB", v: "2", u: "GB" },
   ];
 
   return (
@@ -199,9 +260,20 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
               style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
           </label>
           <label style={{ fontSize: 12, flex: 1 }}>{t("sized.ext")}
-            <select value={ext} onChange={(e) => setExt(e.target.value)} dir="ltr" style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)" }}>
-              {[".bin", ".dat", ".txt", ".log", ".csv", ".json", ".xml", ".pdf", ".png", ".jpg", ".zip"].map((e) => (
-                <option key={e} value={e}>{e}</option>
+            <select value={ext} onChange={(e) => {
+              const v = e.target.value;
+              setExt(v);
+              // Image extensions render in the viewer only with a real
+              // image fill; drop back to random bytes for anything else.
+              if (SIZED_VALID_IMAGE_EXTS.has(v) && (SIZED_BINARY_FILLS as string[]).includes(fill)) setFill("image");
+              else if (!SIZED_VALID_IMAGE_EXTS.has(v) && fill === "image") setFill("random");
+            }} dir="ltr" style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)" }}>
+              {SIZED_EXT_GROUPS.map((g) => (
+                <optgroup key={g.label} label={g.label}>
+                  {g.exts.map((e) => (
+                    <option key={e} value={e}>{e}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </label>
@@ -224,17 +296,65 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
             <select value={fill} onChange={(e) => setFill(e.target.value as SizedFill)} style={{ width: "100%", marginTop: 4 }}>
               <option value="random">{t("sized.fill.random")}</option>
               <option value="zeros">{t("sized.fill.zeros")}</option>
+              <option value="ones">{t("sized.fill.ones")}</option>
+              <option value="alternating">{t("sized.fill.alternating")}</option>
               <option value="text">{t("sized.fill.text")}</option>
+              <option value="csv">{t("sized.fill.csv")}</option>
+              <option value="json">{t("sized.fill.json")}</option>
+              <option value="custom">{t("sized.fill.custom")}</option>
+              <option value="image">{t("sized.fill.image")}</option>
             </select>
           </label>
+          <label style={{ fontSize: 12, flex: 0.7 }}>{t("sized.count")}
+            <input value={count} onChange={(e) => setCount(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
+              inputMode="numeric" dir="ltr" placeholder="1"
+              style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
+          </label>
         </div>
+        {fill === "custom" && (
+          <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>{t("sized.customPattern")}
+            <input value={customPattern} onChange={(e) => setCustomPattern(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
+              placeholder={t("sized.customPatternPh")} dir="ltr" maxLength={1024}
+              style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
+          </label>
+        )}
+        <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>{t("sized.bytesExact")}
+          <input value={bytes != null ? String(bytes) : ""} onChange={(e) => {
+            const raw = e.target.value.replace(/[^\d]/g, "");
+            if (!raw) { setSizeValue(""); return; }
+            const n = Number(raw);
+            if (!Number.isSafeInteger(n)) return;
+            setSizeValue(raw);
+            setUnit("B");
+          }}
+            onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
+            inputMode="numeric" dir="ltr" placeholder="1048576"
+            style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
+        </label>
         <div className="row wrap" style={{ marginBottom: 8, gap: 4 }}>
           <span className="muted" style={{ fontSize: 11 }}>{t("sized.presets")}:</span>
           {presets.map((p) => (
             <button key={p.label} onClick={() => { setSizeValue(p.v); setUnit(p.u); }} title={`${p.v} ${p.u}`}>{p.label}</button>
           ))}
         </div>
-        <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11, marginBottom: 4 }} dir="ltr">→ {fullPath}</div>
+        <div className="row wrap" style={{ marginBottom: 8, gap: 16, fontSize: 12 }}>
+          <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
+            <input type="checkbox" checked={magic} onChange={(e) => setMagic(e.target.checked)} />
+            {t("sized.magic")}
+          </label>
+          <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
+            <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} />
+            {t("sized.overwrite")}
+          </label>
+        </div>
+        <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11, marginBottom: 4 }} dir="ltr">
+          {previewPaths.map((p) => (
+            <div key={p}>→ {p}</div>
+          ))}
+          {countNum != null && countNum > 5 && <div>… +{countNum - 5} more</div>}
+        </div>
         <div style={{ fontSize: 12, marginBottom: 6 }}>
           {bytes != null && !tooLarge ? (
             <span>≡ {t("sized.exact", { n: bytes.toLocaleString("en-US") })} · {humanSize(bytes)}</span>
@@ -244,7 +364,22 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
             <span className="muted">{t("sized.errSize")}</span>
           )}
         </div>
-        <div className="muted" style={{ fontSize: 11, marginBottom: 8 }}>{t("sized.fillHint")}</div>
+        {SIZED_TEXT_LIKE_EXTS.has(ext) && (SIZED_BINARY_FILLS as string[]).includes(fill) && (
+          <div style={{ color: "var(--amber, #b7791f)", fontSize: 12, marginBottom: 8 }}>
+            ⚠ {t("sized.warnBinaryText")}
+          </div>
+        )}
+        {fill === "image" && (
+          <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
+            {SIZED_VALID_IMAGE_EXTS.has(ext) ? t("sized.imageHint") : <span style={{ color: "var(--red)" }}>{t("sized.imageHintBad", { e: ext })}</span>}
+          </div>
+        )}
+        <div className="muted" style={{ fontSize: 11, marginBottom: 8 }}>
+          {t("sized.fillHint")}
+          {magic && SIZED_MAGIC_EXTS.has(ext) && (
+            <span> {t("sized.magicOn", { e: ext })}</span>
+          )}
+        </div>
         {error && <div style={{ color: "var(--red)", fontSize: 12, marginBottom: 8 }}>{error}</div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button onClick={onClose}>{t("common.cancel")}</button>

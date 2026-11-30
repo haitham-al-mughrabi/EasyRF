@@ -28,6 +28,8 @@ export type ProjectConfig = {
 
 export type OpenedFile = {
   content: string;
+  /** File size when the file is binary (non-UTF8): content is empty, show a placeholder. */
+  binary?: number | null;
   diagnostics: Diag[];
   keywords: { name: string; docType?: string; line: number; args: string[]; doc: string }[];
   imports: { kind: ImportKind; path: string; line: number }[];
@@ -134,8 +136,8 @@ export const api = {
   createDir: (path: string) => invoke<void>("create_dir", { path }),
   createFile: (path: string, template?: string | null, content?: string | null) =>
     invoke<void>("create_file", { path, template: template ?? null, content: content ?? null }),
-  generateSizedFile: (path: string, sizeBytes: number, fill?: string | null) =>
-    invoke<{ path: string; sizeBytes: number }>("generate_sized_file", { path, sizeBytes, fill: fill ?? null }),
+  generateSizedFile: (path: string, sizeBytes: number, fill?: string | null, overwrite?: boolean | null, magicHeader?: boolean | null, pattern?: string | null) =>
+    invoke<{ path: string; sizeBytes: number }>("generate_sized_file", { path, sizeBytes, fill: fill ?? null, overwrite: overwrite ?? null, magicHeader: magicHeader ?? null, pattern: pattern ?? null }),
   createStubFile: (path: string) => invoke<string>("create_stub_file", { path }),
   renamePath: (old: string, next: string) => invoke<void>("rename_path", { old, new: next }),
   movePath: (src: string, destDir: string) => invoke<string>("move_path", { src, destDir }),

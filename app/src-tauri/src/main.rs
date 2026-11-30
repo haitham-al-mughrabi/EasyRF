@@ -50,6 +50,20 @@ fn list_tree(root: String) -> Result<TreeNode, String> {
     Ok(build_tree(&p, 0))
 }
 
+/// Read a file as UTF-8 text, mapping binary (non-UTF8) content to a
+/// friendly message instead of the raw io error
+/// ("stream did not contain valid UTF-8").
+fn read_text_file(path: &str) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::InvalidData {
+            let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+            format!("binary file ({} bytes) — can't open as text", size)
+        } else {
+            e.to_string()
+        }
+    })
+}
+
 #[tauri::command]
 fn read_file(path: String) -> Result<String, String> {
     // Guard against accidentally loading huge binaries into the editor.
@@ -58,7 +72,7 @@ fn read_file(path: String) -> Result<String, String> {
             return Err(format!("file too large ({} bytes) to open in the viewer", m.len()));
         }
     }
-    std::fs::read_to_string(&path).map_err(|e| e.to_string())
+    read_text_file(&path)
 }
 
 #[tauri::command]
@@ -83,6 +97,10 @@ fn paths_exist(paths: Vec<String>) -> Vec<bool> {
 #[derive(Serialize, Debug)]
 struct OpenedFile {
     content: String,
+    /// Some(size) when the file is binary (non-UTF8): content is empty and
+    /// the IDE shows a placeholder instead of an error toast.
+    #[serde(default)]
+    binary: Option<u64>,
     diagnostics: Vec<Diag>,
     keywords: Vec<ParsedKw>,
     imports: Vec<ParsedImport>,
@@ -99,7 +117,23 @@ fn open_file_full(path: String, project_root: Option<String>) -> Result<OpenedFi
             return Err(format!("file too large ({} bytes) to open in the viewer", m.len()));
         }
     }
-    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    // Binary files (e.g. generated test fixtures) open to a placeholder:
+    // report the size, keep content empty, never error the toast path.
+    let content = match std::fs::read_to_string(&path) {
+        Ok(c) => c,
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
+            let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            return Ok(OpenedFile {
+                content: String::new(),
+                binary: Some(size),
+                diagnostics: Vec::new(),
+                keywords: Vec::new(),
+                imports: Vec::new(),
+                tests: Vec::new(),
+            });
+        }
+        Err(e) => return Err(e.to_string()),
+    };
     let root_opt = project_root
         .as_deref()
         .filter(|s| !s.trim().is_empty())
@@ -134,7 +168,7 @@ fn open_file_full(path: String, project_root: Option<String>) -> Result<OpenedFi
     } else {
         Vec::new()
     };
-    Ok(OpenedFile { content, diagnostics, keywords, imports, tests })
+    Ok(OpenedFile { content, binary: None, diagnostics, keywords, imports, tests })
 }
 
 #[tauri::command]
@@ -167,7 +201,7 @@ struct ParsedImport {
 
 #[tauri::command]
 fn parse_file(path: String) -> Result<ParsedFile, String> {
-    let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let content = read_text_file(&path)?;
     if path.ends_with(".py") {
         // Library/variables files: outline + hover from the symbol scan.
         let syms = parser::parse_py_symbols(&content);
@@ -194,7 +228,7 @@ fn parse_file(path: String) -> Result<ParsedFile, String> {
 
 #[tauri::command]
 fn validate_layer(file: String, project_root: Option<String>) -> Result<Vec<Diag>, String> {
-    let content = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let content = read_text_file(&file)?;
     let root_opt = project_root
         .as_deref()
         .filter(|s| !s.trim().is_empty())
@@ -380,6 +414,369 @@ struct SizedFileInfo {
     size_bytes: u64,
 }
 
+/// Real magic-byte signatures so generated files pass naive
+/// extension/signature checks (e.g. upload validators that peek at the first
+/// bytes). Only the head is real — the rest is still filler — but the total
+/// stays exactly `size_bytes`.
+fn magic_bytes_for_ext(ext: &str) -> Option<&'static [u8]> {
+    match ext.trim().to_lowercase().as_str() {
+        ".pdf" => Some(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"),
+        ".png" => Some(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+        ".jpg" | ".jpeg" => Some(&[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01]),
+        ".gif" => Some(b"GIF89a"),
+        ".bmp" => Some(b"BM"),
+        ".webp" => Some(b"RIFF\x00\x00\x00\x00WEBP"),
+        ".avif" => Some(&[0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66]),
+        ".tiff" => Some(&[0x49, 0x49, 0x2A, 0x00]),
+        ".psd" => Some(b"8BPS"),
+        ".ico" => Some(&[0x00, 0x00, 0x01, 0x00]),
+        ".heic" => Some(&[0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63]),
+        ".zip" | ".docx" | ".xlsx" | ".pptx" | ".odt" | ".ods" | ".epub" | ".apk" | ".jar" => Some(&[0x50, 0x4B, 0x03, 0x04]),
+        ".gz" => Some(&[0x1F, 0x8B, 0x08]),
+        ".bz2" => Some(b"BZh"),
+        ".xz" => Some(&[0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00]),
+        ".7z" => Some(&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]),
+        ".rar" => Some(&[0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]),
+        ".cab" => Some(b"MSCF"),
+        ".mp3" => Some(b"ID3"),
+        ".ogg" | ".oga" => Some(b"OggS"),
+        ".flac" => Some(b"fLaC"),
+        ".wav" | ".aiff" => Some(b"RIFF\x00\x00\x00\x00WAVEfmt "),
+        ".avi" => Some(b"RIFF\x00\x00\x00\x00AVI "),
+        ".mp4" | ".mov" | ".m4v" | ".m4a" => Some(&[0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]),
+        ".mkv" | ".webm" => Some(&[0x1A, 0x45, 0xDF, 0xA3]),
+        ".flv" => Some(b"FLV"),
+        ".wmv" => Some(&[0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11]),
+        ".doc" | ".xls" | ".ppt" | ".msi" => Some(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]),
+        ".exe" => Some(b"MZ"),
+        ".ttf" => Some(&[0x00, 0x01, 0x00, 0x00]),
+        ".otf" => Some(b"OTTO"),
+        ".woff" => Some(b"wOFF"),
+        ".woff2" => Some(b"wOF2"),
+        ".sqlite" | ".db" => Some(b"SQLite format 3\x00"),
+        ".parquet" => Some(b"PAR1"),
+        ".rtf" => Some(b"{\\rtf"),
+        ".ps" | ".eps" => Some(b"%!PS"),
+        _ => None,
+    }
+}
+
+fn adler32(data: &[u8]) -> u32 {
+    let mut a = 1u32;
+    let mut b = 0u32;
+    for &x in data {
+        a = (a + x as u32) % 65521;
+        b = (b + a) % 65521;
+    }
+    (b << 16) | a
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    static TABLE: std::sync::OnceLock<[u32; 256]> = std::sync::OnceLock::new();
+    let t = TABLE.get_or_init(|| {
+        let mut t = [0u32; 256];
+        for n in 0..256u32 {
+            let mut c = n;
+            for _ in 0..8 {
+                c = if c & 1 == 1 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            }
+            t[n as usize] = c;
+        }
+        t
+    });
+    let mut c = 0xFFFF_FFFFu32;
+    for &b in data {
+        c = t[((c ^ b as u32) & 0xFF) as usize] ^ (c >> 8);
+    }
+    c ^ 0xFFFF_FFFF
+}
+
+fn png_chunk(ty: &[u8; 4], data: &[u8], out: &mut Vec<u8>) {
+    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    out.extend_from_slice(ty);
+    out.extend_from_slice(data);
+    let mut c = Vec::with_capacity(4 + data.len());
+    c.extend_from_slice(ty);
+    c.extend_from_slice(data);
+    out.extend_from_slice(&crc32(&c).to_be_bytes());
+}
+
+/// Smallest-TV-first base PNG (no padding): stored (uncompressed) zlib keeps
+/// every length exactly predictable.
+fn png_base(w: u32, h: u32, ctype: u8, px: &[u8], plte: Option<&[u8]>) -> Vec<u8> {
+    let mut raw = Vec::with_capacity((h as usize) * (1 + px.len() * w as usize));
+    for _ in 0..h {
+        raw.push(0);
+        for _ in 0..w {
+            raw.extend_from_slice(px);
+        }
+    }
+    let mut z = vec![0x78, 0x01, 0x01];
+    let n = raw.len() as u16;
+    z.extend_from_slice(&n.to_le_bytes());
+    z.extend_from_slice(&(!n).to_le_bytes());
+    z.extend_from_slice(&raw);
+    z.extend_from_slice(&adler32(&raw).to_be_bytes());
+    let mut out = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&w.to_be_bytes());
+    ihdr.extend_from_slice(&h.to_be_bytes());
+    ihdr.extend_from_slice(&[8, ctype, 0, 0, 0]);
+    png_chunk(b"IHDR", &ihdr, &mut out);
+    if let Some(p) = plte {
+        png_chunk(b"PLTE", p, &mut out);
+    }
+    png_chunk(b"IDAT", &z, &mut out);
+    png_chunk(b"IEND", &[], &mut out);
+    out
+}
+
+/// Truly decodable PNG of exactly `size` bytes: fixed pixels + one tEXt
+/// padding chunk before IEND. Minimum ~70 bytes.
+fn build_valid_png(size: u64) -> Result<Vec<u8>, String> {
+    const PX_RGB: &[u8] = &[0x12, 0x34, 0x56];
+    const PX_G: &[u8] = &[0x77];
+    const PX_I: &[u8] = &[0x00];
+    const PLTE1: &[u8] = &[0, 0, 0];
+    let mut configs: Vec<(u8, u32, u32, &[u8], Option<&[u8]>)> = vec![(2, 1, 1, PX_RGB, None)];
+    for w in 1..=16u32 {
+        for h in 1..=5u32 {
+            if w == 1 && h == 1 {
+                continue;
+            }
+            configs.push((0, w, h, PX_G, None));
+        }
+    }
+    for w in 2..=6u32 {
+        for h in 1..=2u32 {
+            configs.push((2, w, h, PX_RGB, None));
+        }
+    }
+    for (w, h) in [(1, 1), (2, 1), (1, 2)] {
+        configs.push((3, w, h, PX_I, Some(PLTE1)));
+    }
+    for (ctype, w, h, px, plte) in configs {
+        let base = png_base(w, h, ctype, px, plte);
+        let blen = base.len() as u64;
+        if blen > size {
+            continue;
+        }
+        let r = (size - blen) as usize;
+        if r == 0 {
+            return Ok(base);
+        }
+        if r >= 14 {
+            let (kw, text_len) = if r >= 19 { (&b"EasyRF"[..], r - 19) } else { (&b"E"[..], r - 14) };
+            let mut td = Vec::with_capacity(kw.len() + 1 + text_len);
+            td.extend_from_slice(kw);
+            td.push(0);
+            td.extend(std::iter::repeat(b'n').take(text_len));
+            let mut out = base[..base.len() - 12].to_vec();
+            png_chunk(b"tEXt", &td, &mut out);
+            out.extend_from_slice(&base[base.len() - 12..]);
+            return Ok(out);
+        }
+    }
+    Err(format!("size {size} too small for a valid PNG (min ~70 bytes) — use zeros/random fill"))
+}
+
+/// Truly decodable GIF89a of exactly `size` bytes: fixed 1x1 image + comment
+/// padding. Minimum ~46 bytes.
+fn build_valid_gif(size: u64) -> Result<Vec<u8>, String> {
+    const IMG_1X1: &[u8] = &[
+        0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, // descriptor
+        0x02, // lzw min code size
+        0x02, 0x44, 0x01, 0x00, // data sub-block + terminator
+    ];
+    const GCT: &[u8] = &[0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF];
+    const GCE: &[u8] = &[0x21, 0xF9, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00];
+    // Comment total for D data bytes: 3 + D + ceil(D/255).
+    let comment_total = |d: usize| d + 3 + d.div_ceil(255);
+    for (gct, gce) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut base = b"GIF89a".to_vec();
+        base.extend_from_slice(&[0x01, 0x00, 0x01, 0x00, if gct { 0x80 } else { 0x00 }, 0x00, 0x00]);
+        if gct {
+            base.extend_from_slice(GCT);
+        }
+        if gce {
+            base.extend_from_slice(GCE);
+        }
+        base.extend_from_slice(IMG_1X1);
+        // NOTE: the 0x3B trailer is appended last, after any comment
+        // padding — a GIF must end with its trailer.
+        let blen = (base.len() + 1) as u64;
+        if blen > size {
+            continue;
+        }
+        let r = (size - blen) as usize;
+        if r == 0 {
+            base.push(0x3B);
+            return Ok(base);
+        }
+        if r >= 3 {
+            // Find D with comment_total(D) == r.
+            let mut d = r.saturating_sub(3);
+            loop {
+                let t = comment_total(d);
+                if t == r {
+                    let mut out = base;
+                    out.extend_from_slice(&[0x21, 0xFE]);
+                    let mut rem = d;
+                    while rem > 0 {
+                        let n = rem.min(255);
+                        out.push(n as u8);
+                        out.extend(std::iter::repeat(b'C').take(n));
+                        rem -= n;
+                    }
+                    out.push(0x00);
+                    out.push(0x3B);
+                    return Ok(out);
+                }
+                if t < r || d == 0 {
+                    break;
+                }
+                d -= 1;
+            }
+        }
+    }
+    Err(format!("size {size} too small for a valid GIF (min ~46 bytes) — use zeros/random fill"))
+}
+
+/// Truly decodable 24-bit BMP of exactly `size` bytes: header + zero gap +
+/// noise pixels. Minimum 58 bytes.
+fn build_valid_bmp(size: u64) -> Result<Vec<u8>, String> {
+    let (w, stride) = if size >= 54 + 768 { (256u32, 768u64) } else { (1, 4) };
+    if size < 54 + stride {
+        return Err(format!("size {size} too small for a valid BMP (min 58 bytes) — use zeros/random fill"));
+    }
+    let gap = (size - 54) % stride;
+    let data = size - 54 - gap;
+    let h = (data / stride) as i32;
+    let mut out = Vec::with_capacity(size as usize);
+    out.extend_from_slice(b"BM");
+    out.extend_from_slice(&(size as u32).to_le_bytes());
+    out.extend_from_slice(&[0, 0, 0, 0]);
+    out.extend_from_slice(&((54 + gap) as u32).to_le_bytes());
+    out.extend_from_slice(&40u32.to_le_bytes());
+    out.extend_from_slice(&(w as i32).to_le_bytes());
+    out.extend_from_slice(&h.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&24u16.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&(data as u32).to_le_bytes());
+    out.extend_from_slice(&2835i32.to_le_bytes());
+    out.extend_from_slice(&2835i32.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend(std::iter::repeat(0).take(gap as usize));
+    // Deterministic noise pixels (xorshift64*), rows bottom-up, padded.
+    let mut state = 0x2545_F491_4F6C_DD1Du64 ^ size;
+    if state == 0 {
+        state = 0x9E37_79B9_7F4A_7C15;
+    }
+    let mut next_byte = || {
+        state ^= state >> 12;
+        state ^= state << 25;
+        state ^= state >> 27;
+        state = state.wrapping_mul(0x2545_F491_4F6C_DD1D);
+        (state >> 56) as u8
+    };
+    let row_px = (w as usize) * 3;
+    for _ in 0..h {
+        for _ in 0..row_px {
+            out.push(next_byte());
+        }
+        for _ in row_px..stride as usize {
+            out.push(0);
+        }
+    }
+    Ok(out)
+}
+
+/// Minimal valid 1x1 JPEG body (SOI/EOI excluded, 619 bytes), produced from
+/// macOS sips with APP/COM segments stripped. Padded with COM segments.
+const JPEG_BASE_BODY: &[u8] = &[
+    0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x01, 0x00, 0x01, 0x03, 0x01, 0x22,
+    0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xFF, 0xC4, 0x00, 0x1F, 0x00,
+    0x00, 0x01, 0x05, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+    0x08, 0x09, 0x0A, 0x0B, 0xFF, 0xC4, 0x00, 0xB5, 0x10, 0x00, 0x02, 0x01,
+    0x03, 0x03, 0x02, 0x04, 0x03, 0x05, 0x05, 0x04, 0x04, 0x00, 0x00, 0x01,
+    0x7D, 0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41,
+    0x06, 0x13, 0x51, 0x61, 0x07, 0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xA1,
+    0x08, 0x23, 0x42, 0xB1, 0xC1, 0x15, 0x52, 0xD1, 0xF0, 0x24, 0x33, 0x62,
+    0x72, 0x82, 0x09, 0x0A, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x25, 0x26, 0x27,
+    0x28, 0x29, 0x2A, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x43, 0x44,
+    0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58,
+    0x59, 0x5A, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x73, 0x74,
+    0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88,
+    0x89, 0x8A, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0xA2,
+    0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xB2, 0xB3, 0xB4, 0xB5,
+    0xB6, 0xB7, 0xB8, 0xB9, 0xBA, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7, 0xC8,
+    0xC9, 0xCA, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, 0xD9, 0xDA, 0xE1,
+    0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xF1, 0xF2, 0xF3,
+    0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFF, 0xC4, 0x00, 0x1F, 0x01,
+    0x00, 0x03, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+    0x08, 0x09, 0x0A, 0x0B, 0xFF, 0xC4, 0x00, 0xB5, 0x11, 0x00, 0x02, 0x01,
+    0x02, 0x04, 0x04, 0x03, 0x04, 0x07, 0x05, 0x04, 0x04, 0x00, 0x01, 0x02,
+    0x77, 0x00, 0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12,
+    0x41, 0x51, 0x07, 0x61, 0x71, 0x13, 0x22, 0x32, 0x81, 0x08, 0x14, 0x42,
+    0x91, 0xA1, 0xB1, 0xC1, 0x09, 0x23, 0x33, 0x52, 0xF0, 0x15, 0x62, 0x72,
+    0xD1, 0x0A, 0x16, 0x24, 0x34, 0xE1, 0x25, 0xF1, 0x17, 0x18, 0x19, 0x1A,
+    0x26, 0x27, 0x28, 0x29, 0x2A, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x43,
+    0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x53, 0x54, 0x55, 0x56, 0x57,
+    0x58, 0x59, 0x5A, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x73,
+    0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x82, 0x83, 0x84, 0x85, 0x86,
+    0x87, 0x88, 0x89, 0x8A, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99,
+    0x9A, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xB2, 0xB3,
+    0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xB9, 0xBA, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6,
+    0xC7, 0xC8, 0xC9, 0xCA, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, 0xD9,
+    0xDA, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xF2, 0xF3,
+    0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFF, 0xDB, 0x00, 0x43, 0x00,
+    0x02, 0x02, 0x02, 0x02, 0x02, 0x02, 0x03, 0x02, 0x02, 0x03, 0x05, 0x03,
+    0x03, 0x03, 0x05, 0x06, 0x05, 0x05, 0x05, 0x05, 0x06, 0x08, 0x06, 0x06,
+    0x06, 0x06, 0x06, 0x08, 0x0A, 0x08, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0A,
+    0x0A, 0x0A, 0x0A, 0x0A, 0x0A, 0x0A, 0x0A, 0x0C, 0x0C, 0x0C, 0x0C, 0x0C,
+    0x0C, 0x0E, 0x0E, 0x0E, 0x0E, 0x0E, 0x0F, 0x0F, 0x0F, 0x0F, 0x0F, 0x0F,
+    0x0F, 0x0F, 0x0F, 0x0F, 0xFF, 0xDB, 0x00, 0x43, 0x01, 0x02, 0x02, 0x02,
+    0x04, 0x04, 0x04, 0x07, 0x04, 0x04, 0x07, 0x10, 0x0B, 0x09, 0x0B, 0x10,
+    0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
+    0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
+    0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
+    0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x10,
+    0x10, 0xFF, 0xDD, 0x00, 0x04, 0x00, 0x01, 0xFF, 0xDA, 0x00, 0x0C, 0x03,
+    0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3F, 0x00, 0xF8, 0xBE, 0x8A,
+    0x28, 0xAF, 0xE5, 0x33, 0xFD, 0xFC, 0x3F,
+];
+
+/// Truly decodable 1x1 JPEG of exactly `size` bytes: SOI + COM padding +
+/// minimal body + EOI. Minimum 623 bytes.
+fn build_valid_jpeg(size: u64) -> Result<Vec<u8>, String> {
+    const BASE_LEN: u64 = 623; // 2 (SOI) + 619 (body) + 2 (EOI)
+    if size < BASE_LEN {
+        return Err(format!("size {size} too small for a valid JPEG (min 623 bytes) — use zeros/random fill"));
+    }
+    let mut out = Vec::with_capacity(size as usize);
+    out.extend_from_slice(&[0xFF, 0xD8]);
+    let mut r = size - BASE_LEN;
+    while r > 0 {
+        // r >= 4 always holds here by construction below.
+        let mut payload = (r - 4).min(65533) as usize;
+        let rem = r as usize - 4 - payload;
+        if (1..=3).contains(&rem) {
+            payload -= rem; // collapse the tail into this segment
+        }
+        out.extend_from_slice(&[0xFF, 0xFE]);
+        out.extend_from_slice(&((payload + 2) as u16).to_be_bytes());
+        out.extend(std::iter::repeat(0).take(payload));
+        r -= 4 + payload as u64;
+    }
+    out.extend_from_slice(JPEG_BASE_BODY);
+    out.extend_from_slice(&[0xFF, 0xD9]);
+    Ok(out)
+}
+
 /// Generate a file of *exactly* `size_bytes` bytes (verified after write).
 /// Used for upload/attachment limit testing where the size must match the
 /// selected value byte-for-byte.
@@ -387,12 +784,30 @@ struct SizedFileInfo {
 /// `fill` selects the content pattern:
 /// - `"random"` (default): fast non-crypto PRNG bytes, works for any extension.
 /// - `"zeros"`: zero bytes (fastest, highly compressible).
-/// - `"text"`: repeating ASCII sentence (readable, good for .txt/.csv/.log).
+/// - `"ones"`: 0xFF bytes.
+/// - `"alternating"`: 0xAA / 0x55 alternating bytes.
+/// - `"text"`: repeating ASCII sentence (readable, good for .txt/.log/.md).
+/// - `"csv"`: repeating CSV rows (good for .csv/.tsv).
+/// - `"json"`: repeating JSON-lines objects (good for .json/.jsonl).
+/// - `"custom"`: repeat `pattern` (UTF-8 bytes, 1..1024 bytes) verbatim.
+/// - `"image"`: a real decodable image (`.png`/`.jpg`/`.jpeg`/`.gif`/`.bmp`
+///   only, max 256 MB) padded to the exact size — renders in the viewer.
 ///
-/// Content is filler, not a valid PDF/image/document — size checks and
-/// upload flows are the target, not format parsers.
+/// `magic_header` (default true): prepend the real magic-byte signature for
+/// the file extension when one is known (.pdf/.png/.zip/...) so naive
+/// upload validators pass — the total size stays exact. Skipped for the
+/// image fill (the image already opens with its real signature).
+///
+/// `overwrite` (default false): allow replacing an existing file.
 #[tauri::command]
-fn generate_sized_file(path: String, size_bytes: u64, fill: Option<String>) -> Result<SizedFileInfo, String> {
+fn generate_sized_file(
+    path: String,
+    size_bytes: u64,
+    fill: Option<String>,
+    overwrite: Option<bool>,
+    magic_header: Option<bool>,
+    pattern: Option<String>,
+) -> Result<SizedFileInfo, String> {
     if size_bytes == 0 {
         return Err("size must be at least 1 byte".into());
     }
@@ -403,8 +818,9 @@ fn generate_sized_file(path: String, size_bytes: u64, fill: Option<String>) -> R
         ));
     }
     let p = PathBuf::from(&path);
-    if p.exists() {
-        return Err(format!("already exists: {path}"));
+    let overwrite = overwrite.unwrap_or(false);
+    if p.exists() && !overwrite {
+        return Err(format!("already exists: {path} (tick overwrite to replace it)"));
     }
     if let Some(parent) = p.parent() {
         if !parent.as_os_str().is_empty() {
@@ -412,13 +828,67 @@ fn generate_sized_file(path: String, size_bytes: u64, fill: Option<String>) -> R
         }
     }
     let mode = fill.as_deref().unwrap_or("random").trim().to_lowercase();
-    if mode != "random" && mode != "zeros" && mode != "text" {
-        return Err(format!("unknown fill pattern: {mode} (expected random, zeros or text)"));
+    if !["random", "zeros", "ones", "alternating", "text", "csv", "json", "custom", "image"].contains(&mode.as_str()) {
+        return Err(format!(
+            "unknown fill pattern: {mode} (expected random, zeros, ones, alternating, text, csv, json, custom or image)"
+        ));
     }
+    // Valid-image generation builds the whole picture in memory: cap it so
+    // a huge size can't spike RAM (streaming fills have no such limit).
+    const MAX_IMAGE_BYTES: u64 = 256 * 1024 * 1024;
+    if mode == "image" && size_bytes > MAX_IMAGE_BYTES {
+        return Err(format!(
+            "valid-image fill supports up to 256 MB ({} bytes requested) — use zeros/random fill for larger",
+            size_bytes
+        ));
+    }
+    let custom_bytes: Option<Vec<u8>> = if mode == "custom" {
+        let raw = pattern.as_deref().unwrap_or("").to_string();
+        if raw.is_empty() {
+            return Err("custom fill needs a non-empty pattern".into());
+        }
+        let b = raw.as_bytes().to_vec();
+        if b.len() > 1024 {
+            return Err("custom pattern too long (max 1024 bytes)".into());
+        }
+        Some(b)
+    } else {
+        None
+    };
     let mut f = std::fs::File::create(&p).map_err(|e| e.to_string())?;
     const CHUNK: u64 = 64 * 1024;
-    let mut remaining = size_bytes;
     use std::io::Write;
+    // Optional real file signature first; the filler below tops up to the
+    // exact total, so the head is realistic but the size never drifts.
+    // Skipped for the image fill — a real image already opens with one.
+    let mut remaining = size_bytes;
+    if mode != "image" && magic_header.unwrap_or(true) {
+        if let Some(ext) = p.extension().and_then(|s| s.to_str()) {
+            let dot_ext = format!(".{ext}");
+            if let Some(sig) = magic_bytes_for_ext(&dot_ext) {
+                let n = (sig.len() as u64).min(remaining) as usize;
+                if n > 0 {
+                    f.write_all(&sig[..n]).map_err(|e| e.to_string())?;
+                    remaining -= n as u64;
+                }
+            }
+        }
+    }
+    // Helper: cycle a static byte pattern to fill `remaining` exactly.
+    let write_pattern = |pattern: &[u8], f: &mut std::fs::File, remaining: &mut u64| -> Result<(), String> {
+        let mut offset = 0usize;
+        let mut buf = vec![0u8; CHUNK as usize];
+        while *remaining > 0 {
+            let n = (*remaining).min(CHUNK) as usize;
+            for i in 0..n {
+                buf[i] = pattern[(offset + i) % pattern.len()];
+            }
+            offset = (offset + n) % pattern.len();
+            f.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            *remaining -= n as u64;
+        }
+        Ok(())
+    };
     if mode == "zeros" {
         let zeros = vec![0u8; CHUNK as usize];
         while remaining > 0 {
@@ -426,19 +896,47 @@ fn generate_sized_file(path: String, size_bytes: u64, fill: Option<String>) -> R
             f.write_all(&zeros[..n]).map_err(|e| e.to_string())?;
             remaining -= n as u64;
         }
-    } else if mode == "text" {
-        const PATTERN: &[u8] = b"The quick brown fox jumps over the lazy dog 0123456789\n";
-        let mut offset = 0usize;
-        let mut buf = vec![0u8; CHUNK as usize];
+    } else if mode == "ones" {
+        let ones = vec![0xFFu8; CHUNK as usize];
         while remaining > 0 {
             let n = remaining.min(CHUNK) as usize;
-            for i in 0..n {
-                buf[i] = PATTERN[(offset + i) % PATTERN.len()];
-            }
-            offset = (offset + n) % PATTERN.len();
-            f.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            f.write_all(&ones[..n]).map_err(|e| e.to_string())?;
             remaining -= n as u64;
         }
+    } else if mode == "alternating" {
+        const PATTERN: &[u8] = &[0xAA, 0x55];
+        write_pattern(PATTERN, &mut f, &mut remaining)?;
+    } else if mode == "text" {
+        const PATTERN: &[u8] = b"The quick brown fox jumps over the lazy dog 0123456789\n";
+        write_pattern(PATTERN, &mut f, &mut remaining)?;
+    } else if mode == "csv" {
+        const PATTERN: &[u8] = b"id,name,email,score\n1,Amina Alami,amina@example.com,95\n2,Youssef Benali,youssef@example.com,88\n3,Salma Haddad,salma@example.com,91\n";
+        write_pattern(PATTERN, &mut f, &mut remaining)?;
+    } else if mode == "json" {
+        const PATTERN: &[u8] = b"{\"id\":1,\"name\":\"Amina\",\"active\":true}\n{\"id\":2,\"name\":\"Youssef\",\"active\":false}\n";
+        write_pattern(PATTERN, &mut f, &mut remaining)?;
+    } else if mode == "custom" {
+        let owned = custom_bytes.unwrap_or_default();
+        write_pattern(&owned, &mut f, &mut remaining)?;
+    } else if mode == "image" {
+        let dot_ext = p
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|e| format!(".{e}"))
+            .unwrap_or_default();
+        let img = match dot_ext.to_lowercase().as_str() {
+            ".png" => build_valid_png(size_bytes)?,
+            ".jpg" | ".jpeg" => build_valid_jpeg(size_bytes)?,
+            ".gif" => build_valid_gif(size_bytes)?,
+            ".bmp" => build_valid_bmp(size_bytes)?,
+            _ => {
+                return Err(format!(
+                    "valid-image fill only supports .png, .jpg, .jpeg, .gif and .bmp (got {dot_ext})"
+                ))
+            }
+        };
+        f.write_all(&img).map_err(|e| e.to_string())?;
+        remaining = 0;
     } else {
         // Deterministic xorshift64* stream seeded from time + size: fast,
         // dependency-free, good enough for filler bytes.
@@ -6557,10 +7055,15 @@ mod tests {
             ("random", "rand.bin", 1u64),
             ("random", "rand1k.bin", 1024u64),
             ("zeros", "zeros1m.bin", 1024u64 * 1024),
+            ("ones", "ones.bin", 4096u64),
+            ("alternating", "alt.bin", 4096u64),
             ("text", "lorem.txt", 100 * 1024u64),
+            ("csv", "data.csv", 50 * 1024u64),
+            ("json", "data.json", 50 * 1024u64),
         ] {
             let p = dir.join(name).to_string_lossy().to_string();
-            let info = generate_sized_file(p.clone(), size, Some(fill.into())).unwrap();
+            // Disable magic headers here so filler assertions below see pure patterns.
+            let info = generate_sized_file(p.clone(), size, Some(fill.into()), None, Some(false), None).unwrap();
             assert_eq!(info.size_bytes, size);
             let actual = std::fs::metadata(&p).unwrap().len();
             assert_eq!(actual, size, "fill={fill} size={size}");
@@ -6569,19 +7072,93 @@ mod tests {
         let txt = std::fs::read_to_string(dir.join("lorem.txt")).unwrap();
         assert!(txt.contains("quick brown fox"));
         assert_eq!(txt.len() as u64, 100 * 1024);
-        // Zeros are really zeros.
+        // Zeros are really zeros; ones are 0xFF; alternating is AA/55.
         let z = std::fs::read(dir.join("zeros1m.bin")).unwrap();
         assert!(z.iter().take(4096).all(|&b| b == 0));
-        // Guards: zero size, oversize, existing path, bad fill.
-        assert!(generate_sized_file(dir.join("empty.bin").to_string_lossy().to_string(), 0, None).is_err());
+        let o = std::fs::read(dir.join("ones.bin")).unwrap();
+        assert!(o.iter().all(|&b| b == 0xFF));
+        let a = std::fs::read(dir.join("alt.bin")).unwrap();
+        assert!(a.chunks(2).all(|c| c == [0xAA, 0x55]));
+        let csv = std::fs::read_to_string(dir.join("data.csv")).unwrap();
+        assert!(csv.starts_with("id,name,email,score\n"));
+        let json = std::fs::read_to_string(dir.join("data.json")).unwrap();
+        assert!(json.contains("\"active\""));
+        // Magic header keeps size exact while prefixing a real signature.
+        let pdf = dir.join("doc.pdf").to_string_lossy().to_string();
+        generate_sized_file(pdf.clone(), 2048, Some("random".into()), None, Some(true), None).unwrap();
+        let raw = std::fs::read(&pdf).unwrap();
+        assert_eq!(raw.len(), 2048);
+        assert!(raw.starts_with(b"%PDF-1.4"));
+        // No magic when disabled.
+        let plain = dir.join("plain.pdf").to_string_lossy().to_string();
+        generate_sized_file(plain.clone(), 2048, Some("zeros".into()), None, Some(false), None).unwrap();
+        let raw2 = std::fs::read(&plain).unwrap();
+        assert_eq!(raw2.len(), 2048);
+        assert!(!raw2.starts_with(b"%PDF"));
+        // Custom pattern repeats verbatim and stays exact (magic off).
+        let custom = dir.join("custom.bin").to_string_lossy().to_string();
+        generate_sized_file(custom.clone(), 100, Some("custom".into()), None, Some(false), Some("ABC-123-".into())).unwrap();
+        let raw3 = std::fs::read(&custom).unwrap();
+        assert_eq!(raw3.len(), 100);
+        assert!(raw3.starts_with(b"ABC-123-ABC-123-"));
+        assert!(generate_sized_file(dir.join("nocustom.bin").to_string_lossy().to_string(), 10, Some("custom".into()), None, None, None).is_err());
+        // New signatures: ttf + sqlite + exe.
+        for (name, sig) in [("f.ttf", &[0x00u8, 0x01, 0x00, 0x00] as &[u8]), ("s.db", b"SQLite format 3\x00" as &[u8]), ("e.exe", b"MZ" as &[u8])] {
+            let p = dir.join(name).to_string_lossy().to_string();
+            generate_sized_file(p.clone(), 64, Some("zeros".into()), None, Some(true), None).unwrap();
+            let raw = std::fs::read(&p).unwrap();
+            assert_eq!(raw.len(), 64);
+            assert!(raw.starts_with(sig), "bad sig for {name}");
+        }
+        // Binary content maps to a friendly error instead of raw UTF-8 noise,
+        // and open_file_full reports it as a placeholder (no toast path).
+        let bin = dir.join("raw.bin").to_string_lossy().to_string();
+        generate_sized_file(bin.clone(), 64, Some("random".into()), None, Some(false), None).unwrap();
+        let err = read_text_file(&bin).unwrap_err();
+        assert!(err.contains("binary file") && err.contains("can't open as text"), "got: {err}");
+        let opened = open_file_full(bin.clone(), None).unwrap();
+        assert_eq!(opened.binary, Some(64));
+        assert!(opened.content.is_empty());
+        // Overwrite guard + opt-in replace.
+        assert!(generate_sized_file(dir.join("rand.bin").to_string_lossy().to_string(), 8, None, None, None, None).is_err());
+        generate_sized_file(dir.join("rand.bin").to_string_lossy().to_string(), 16, None, Some(true), Some(false), None).unwrap();
+        assert_eq!(std::fs::metadata(dir.join("rand.bin")).unwrap().len(), 16);
+        // Valid-image fill: exact size AND structurally sound files.
+        for (name, size) in [("img.png", 1024u64), ("img.jpg", 2048u64), ("img.gif", 512u64), ("img.bmp", 1024u64)] {
+            let p = dir.join(name).to_string_lossy().to_string();
+            generate_sized_file(p.clone(), size, Some("image".into()), None, None, None).unwrap();
+            let raw = std::fs::read(&p).unwrap();
+            assert_eq!(raw.len() as u64, size, "image {name} size {size}");
+        }
+        let png = std::fs::read(dir.join("img.png")).unwrap();
+        assert!(png.starts_with(&[0x89, b'P', b'N', b'G']));
+        assert!(png.ends_with(&[0x00, 0x00, 0x00, 0x00, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82]));
+        let jpg = std::fs::read(dir.join("img.jpg")).unwrap();
+        assert!(jpg.starts_with(&[0xFF, 0xD8]) && jpg.ends_with(&[0xFF, 0xD9]));
+        let gif = std::fs::read(dir.join("img.gif")).unwrap();
+        assert!(gif.starts_with(b"GIF89a") && gif.ends_with(b"\x3B"));
+        let bmp = std::fs::read(dir.join("img.bmp")).unwrap();
+        assert!(bmp.starts_with(b"BM"));
+        assert_eq!(u32::from_le_bytes(bmp[2..6].try_into().unwrap()) as u64, 1024);
+        // 1 MB PNG stays exact too (padding-chunk path).
+        generate_sized_file(dir.join("big.png").to_string_lossy().to_string(), 1024 * 1024, Some("image".into()), None, None, None).unwrap();
+        assert_eq!(std::fs::metadata(dir.join("big.png")).unwrap().len(), 1024 * 1024);
+        // Image fill rejects other extensions, tiny sizes and >256 MB.
+        assert!(generate_sized_file(dir.join("a.txt").to_string_lossy().to_string(), 100, Some("image".into()), None, None, None).is_err());
+        assert!(generate_sized_file(dir.join("b.png").to_string_lossy().to_string(), 10, Some("image".into()), None, None, None).is_err());
+        assert!(generate_sized_file(dir.join("c.png").to_string_lossy().to_string(), 300 * 1024 * 1024, Some("image".into()), None, None, None).is_err());
+        // Guards: zero size, oversize, bad fill.
+        assert!(generate_sized_file(dir.join("empty.bin").to_string_lossy().to_string(), 0, None, None, None, None).is_err());
         assert!(generate_sized_file(
             dir.join("huge.bin").to_string_lossy().to_string(),
             MAX_SIZED_FILE_BYTES + 1,
+            None,
+            None,
+            None,
             None
         )
         .is_err());
-        assert!(generate_sized_file(dir.join("rand.bin").to_string_lossy().to_string(), 8, None).is_err());
-        assert!(generate_sized_file(dir.join("badfill.bin").to_string_lossy().to_string(), 8, Some("mp4".into())).is_err());
+        assert!(generate_sized_file(dir.join("badfill.bin").to_string_lossy().to_string(), 8, Some("mp4".into()), None, None, None).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -96,6 +96,21 @@ export type StatusBarSettings = {
   use24Hour: boolean;
 };
 
+/** Toast stack position. */
+export type ToastPosition =
+  | "top-left" | "top-right" | "bottom-left" | "bottom-right" | "top-center" | "bottom-center";
+/** Toast visual style. */
+export type ToastDesign = "glass" | "solid" | "outline";
+/** Toast notification preferences (this machine). */
+export type NotificationSettings = {
+  position: ToastPosition;
+  /** Auto-dismiss delay in ms (1500–10000). Errors stay 1.5× longer. */
+  durationMs: number;
+  design: ToastDesign;
+};
+/** Toast severity. */
+export type ToastKind = "success" | "error" | "info" | "warning";
+
 /** File-explorer icon pack id (see icons.ts). "none" hides icons. */
 export type IconPackId = string;
 
@@ -113,6 +128,7 @@ export type Settings = {
   appearance: { theme: AppThemeId; editorTheme: EditorThemeId; accent: AccentId; customDark: CustomColors; customLight: CustomColors; iconPack: IconPackId };
   locale: { lang: Lang; numerals: Numerals; calendar: CalendarKind };
   statusbar: StatusBarSettings;
+  notifications: NotificationSettings;
   layout: DockLayout;
   shortcuts: ShortcutMap;
 };
@@ -136,9 +152,29 @@ export const DEFAULT_SETTINGS: Settings = {
     showStopwatch: true,
     use24Hour: false,
   },
+  notifications: { position: "bottom-right", durationMs: 4000, design: "glass" },
   layout: DEFAULT_DOCK_LAYOUT,
   shortcuts: DEFAULT_SHORTCUTS,
 };
+
+const TOAST_POSITIONS: ToastPosition[] = [
+  "top-left", "top-right", "bottom-left", "bottom-right", "top-center", "bottom-center",
+];
+const TOAST_DESIGNS: ToastDesign[] = ["glass", "solid", "outline"];
+
+export function sanitizeNotifications(raw: unknown): NotificationSettings {
+  const r = (raw ?? {}) as Partial<NotificationSettings>;
+  const position = TOAST_POSITIONS.includes(r.position as ToastPosition)
+    ? (r.position as ToastPosition)
+    : DEFAULT_SETTINGS.notifications.position;
+  const durationMs = typeof r.durationMs === "number" && Number.isFinite(r.durationMs)
+    ? Math.min(10000, Math.max(1500, Math.round(r.durationMs)))
+    : DEFAULT_SETTINGS.notifications.durationMs;
+  const design = TOAST_DESIGNS.includes(r.design as ToastDesign)
+    ? (r.design as ToastDesign)
+    : DEFAULT_SETTINGS.notifications.design;
+  return { position, durationMs, design };
+}
 
 const KEY = "easyrf.settings.v1";
 
@@ -211,6 +247,7 @@ export function loadSettings(): Settings {
       appearance: { theme, editorTheme, accent, customDark, customLight, iconPack },
       locale: { lang, numerals, calendar },
       statusbar: { ...DEFAULT_SETTINGS.statusbar, ...((p as any).statusbar ?? {}) },
+      notifications: sanitizeNotifications((p as any).notifications),
       layout: sanitizeDockLayout((p as any).layout),
       shortcuts: sanitizeShortcutMap((p as any).shortcuts),
     };

@@ -62,7 +62,7 @@ export function TreeView({
   onNewTest: (file: string) => void;
   onNewLocator?: (file: string) => void;
   onHistory: (absPath: string) => void;
-  onNotify: (msg: string) => void;
+  onNotify: (msg: string, kind?: "success" | "error" | "info" | "warning") => void;
   revealPath?: string | null;
   revealNonce?: number;
 }) {
@@ -239,9 +239,9 @@ export function TreeView({
     try {
       const fixed = await api.updateImports(root, old, next);
       const total = fixed.reduce((a, f) => a + f.replacements, 0);
-      if (total > 0) onNotify(`Updated ${total} import(s) in ${fixed.length} file(s).`);
+      if (total > 0) onNotify(`Updated ${total} import(s) in ${fixed.length} file(s).`, "success");
     } catch (e: any) {
-      onNotify(`Moved, but import update failed: ${e}`);
+      onNotify(`Moved, but import update failed: ${e}`, "warning");
     }
     await refresh();
     if (!next.includes(".") || /\.(resource|robot|py)$/.test(next)) onOpen(next);
@@ -253,13 +253,13 @@ export function TreeView({
       try {
         const fixed = await api.updateImports(root, src, dest);
         const total = fixed.reduce((a, f) => a + f.replacements, 0);
-        if (total > 0) onNotify(`Updated ${total} import(s) in ${fixed.length} file(s).`);
+        if (total > 0) onNotify(`Updated ${total} import(s) in ${fixed.length} file(s).`, "success");
       } catch (e: any) {
-        onNotify(`Moved, but import update failed: ${e}`);
+        onNotify(`Moved, but import update failed: ${e}`, "warning");
       }
       await refresh();
     } catch (e: any) {
-      onNotify(String(e));
+      onNotify(String(e), "error");
     }
   }
 
@@ -276,7 +276,7 @@ export function TreeView({
       await api.deletePath(p);
       await refresh();
     } catch (e: any) {
-      onNotify(String(e));
+      onNotify(String(e), "error");
     }
   }
 
@@ -337,7 +337,7 @@ export function TreeView({
             value={renameVal}
             onChange={(e) => setRenameVal(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") doRename(n.path).catch((err) => onNotify(String(err)));
+              if (e.key === "Enter") doRename(n.path).catch((err) => onNotify(String(err), "error"));
               if (e.key === "Escape") setRenaming(null);
             }}
             onBlur={() => setRenaming(null)}
@@ -379,8 +379,8 @@ export function TreeView({
         <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("tree.filter")} style={{ flex: 1, minWidth: 0 }} />
         <button title={t("tree.expand")} onClick={expandAll}>⤢</button>
         <button title={t("tree.collapse")} onClick={collapseAll}>⤡</button>
-        <button title={t("tree.newFileRoot")} onClick={() => newFile(root).catch((e) => onNotify(String(e)))}>+F</button>
-        <button title={t("tree.newFolderRoot")} onClick={() => newFolder(root).catch((e) => onNotify(String(e)))}>+D</button>
+        <button title={t("tree.newFileRoot")} onClick={() => newFile(root).catch((e) => onNotify(String(e), "error"))}>+F</button>
+        <button title={t("tree.newFolderRoot")} onClick={() => newFolder(root).catch((e) => onNotify(String(e), "error"))}>+D</button>
         <button title={t("tree.genSized")} onClick={() => newSizedFile(root)}>📦</button>
         <button title={t("tree.refresh")} onClick={() => refresh()}>↻</button>
       </div>
@@ -398,8 +398,8 @@ export function TreeView({
           </div>
           {menu.isDir && (
             <>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFile(menu.path).catch((e) => onNotify(String(e)))}>{t("tree.newFile")}</button>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFolder(menu.path).catch((e) => onNotify(String(e)))}>{t("tree.newFolder")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFile(menu.path).catch((e) => onNotify(String(e), "error"))}>{t("tree.newFile")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFolder(menu.path).catch((e) => onNotify(String(e), "error"))}>{t("tree.newFolder")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => newSizedFile(menu.path)}>{t("tree.genSized")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, true); setMenu(null); }}>{t("tree.expandSub")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, false); setMenu(null); }}>{t("tree.collapseSub")}</button>
@@ -458,7 +458,7 @@ export function TreeView({
               {t("tree.locatorHere")}
             </button>
           )}
-          <button className="danger" style={{ width: "100%", textAlign: "start", color: "var(--red)" }} onClick={() => doDelete(menu.path).catch((e) => onNotify(String(e)))}>
+          <button className="danger" style={{ width: "100%", textAlign: "start", color: "var(--red)" }} onClick={() => doDelete(menu.path).catch((e) => onNotify(String(e), "error"))}>
             {t("tree.delete")}
           </button>
         </div>
@@ -491,10 +491,14 @@ export function TreeView({
           tree={tree}
           iconPack={iconPack}
           onClose={() => setSizedDlg(null)}
-          onCreated={(p, b) => {
-            // Sized test files are filler bytes — refresh the tree but don't
-            // open them in the text editor (binary content would fail to load).
-            void refresh().then(() => onNotify(t("toast.sizedCreated", { n: p.split("/").pop() ?? p, b })));
+          onCreated={(paths, b) => {
+            void refresh().then(() => {
+              if (paths.length === 1) onNotify(t("toast.sizedCreated", { n: paths[0].split("/").pop() ?? paths[0], b }), "success");
+              else onNotify(t("toast.sizedCreatedMany", { n: paths.length, b }), "success");
+              // Small files open right away: text shows content, binaries
+              // land on the placeholder card (never an error toast).
+              if (b <= 2 * 1024 * 1024 && paths[0]) onOpen(paths[0]);
+            });
           }}
         />
       )}

@@ -60,9 +60,11 @@ import {
 } from "./robotLanguage";
 import { findMisspellings, loadCustomDict, suggestionsFor } from "./spellcheck";
 import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, relativeImportPath, syncRfMarkers, computeRfDiagnostics, formatElapsed, getTestAtLine, getKeywordAtLine, collectBufferVariables, findUnclosedOpener, collectLibraryAliases, aliasKeywordLabels, countSectionBlocks, collectFileTags, isRfDefinitionLine } from "./robotEditorFeatures";
-import NewFileDialog, { ConfirmDialog, type NewFileKind } from "./FileDialogs";
+import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, humanSize, type NewFileKind } from "./FileDialogs";
+import ImageViewer, { isImageFile } from "./ImageViewer";
 import { I18nProvider, dirFor, makeT } from "./i18n";
-import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
+import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, sanitizeNotifications, type Settings, type DockLayout, type DockZone, type PanelId, type ToastKind } from "./settings";
+import Toasts, { type ToastItem } from "./Toasts";
 import { normalizeAppThemeId, themeModeOf, resolveMonacoThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, APP_THEMES, normalizeAccent, accentOverrideVars, isCustomThemeId, buildCustomVars, buildCustomMonaco, sanitizeCustomColors } from "./themes";
 import { ICON_PACKS, normalizeIconPack } from "./icons";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
@@ -201,6 +203,9 @@ export default function App() {
   // stays contentless and tab switches skip wasted disk re-reads.
   const [htmlPreview, setHtmlPreview] = useState<Record<string, boolean>>({});
   const previewOnlyRef = useRef<Set<string>>(new Set());
+  // Binary files (non-UTF8, e.g. generated fixtures): path -> size in bytes.
+  // Rendered as a placeholder card instead of the text editor + error toast.
+  const binaryOnlyRef = useRef<Map<string, number>>(new Map());
   const [previewNonce, setPreviewNonce] = useState<Record<string, number>>({});
   const isHtmlFile = (p: string) => /\.html?$/i.test(p);
   const isReportHtml = (p: string) => /(^|[/\\])(log|report)\.html$/i.test(p);
@@ -458,13 +463,34 @@ export default function App() {
   // Replaces window.prompt (broken in Tauri webviews): {title, initial, onSubmit}.
   const [promptDlg, setPromptDlg] = useState<{ title: string; initial: string; onSubmit: (v: string) => void } | null>(null);
   const [promptVal, setPromptVal] = useState("");
-  const [toast, setToast] = useState("");
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastId = useRef(0);
 
-  function showToast(msg: string) {
-    setToast(msg);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(""), 4000);
+  function dismissToast(id: number) {
+    setToasts((prev) => prev.filter((x) => x.id !== id));
+  }
+
+  function cleanToastMessage(msg: string): string {
+    let s = String(msg ?? "").trim();
+    // Strip noisy prefixes from Rust/JS errors: "Error: ...", "invalid ...: ...".
+    s = s.replace(/^(Error|Internal error|Command failed)\s*:\s*/i, "").trim();
+    if (s.length > 420) s = `${s.slice(0, 417).trimEnd()}…`;
+    return s || "Something went wrong.";
+  }
+
+  function pushToast(raw: string, kind: ToastKind = "info") {
+    const message = kind === "error" ? cleanToastMessage(raw) : String(raw ?? "");
+    if (!message.trim()) return;
+    const id = ++toastId.current;
+    setToasts((prev) => [...prev.slice(-4), { id, kind, message }]);
+    const notif = sanitizeNotifications((settings as any)?.notifications);
+    const base = notif.durationMs;
+    const ms = kind === "error" ? Math.round(base * 1.5) : base;
+    setTimeout(() => dismissToast(id), ms);
+  }
+
+  function showToast(msg: string, kind: ToastKind = "info") {
+    pushToast(msg, kind);
   }
   const [recents, setRecents] = useState<RecentProject[]>(loadRecents);
   const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(null);
@@ -941,6 +967,7 @@ export default function App() {
 
   const [openMenu, setOpenMenu] = useState<null | { kind: "open" | "new"; x: number; y: number }>(null);
   const [newDlg, setNewDlg] = useState<{ kind: NewFileKind; dir: string } | null>(null);
+  const [genSizedDlg, setGenSizedDlg] = useState<{ dir: string } | null>(null);
 
   // Close topbar dropdowns on Escape (outside clicks hit the veil).
   useEffect(() => {
@@ -1056,6 +1083,9 @@ export default function App() {
           }
           try {
             const opened = await api.openFileFull(target, path || undefined);
+            if (plantBinarySlot(opened, target, setSlot, paneId === nextFocus)) {
+              return;
+            }
             cachePut(target, opened.content);
             const stashed = buffers[target];
             if (typeof stashed === "string" && stashed !== opened.content) {
@@ -1089,8 +1119,8 @@ export default function App() {
           const target = q.file || q.tabs[q.tabs.length - 1] || "";
           if (target) await loadRestored(target, q.id);
         }
-        if (missing > 0) showToast(t("toast.sessionTabsMissing", { n: missing }));
-        else if (restoredUnsaved > 0) showToast(t("toast.sessionUnsaved", { n: restoredUnsaved }));
+        if (missing > 0) showToast(t("toast.sessionTabsMissing", { n: missing }), "warning");
+        else if (restoredUnsaved > 0) showToast(t("toast.sessionUnsaved", { n: restoredUnsaved }), "info");
       } else {
         previewOnlyRef.current.clear();
         setPanes([{ id: "main", tabs: [], ...emptyMainSlot() }]);
@@ -1117,7 +1147,7 @@ export default function App() {
         const unused = await api.findUnused(path);
         const problems = (s.violation_total ?? 0) + unused.length;
         if (problems > 0) {
-          showToast(t("toast.health", { v: s.violation_total, u: unused.length }));
+          showToast(t("toast.health", { v: s.violation_total, u: unused.length }), "warning");
         }
       } catch { /* stats optional */ }
     }).catch(() => {});
@@ -1263,7 +1293,7 @@ export default function App() {
       const dir = await pickDialog({ directory: true, multiple: false, title: "Open project folder" }).catch(() => null);
       if (typeof dir === "string" && dir) openRoot(dir);
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -1277,7 +1307,7 @@ export default function App() {
       if (typeof sel !== "string" || !sel) return;
       await openOutsideFile(sel);
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -1287,7 +1317,7 @@ export default function App() {
       const dir = await pickDialog({ directory: true, multiple: false, title: "Open folder as project" }).catch(() => null);
       if (typeof dir === "string" && dir) openRoot(dir);
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -1310,15 +1340,22 @@ export default function App() {
       await openRoot(parent);
       await openFile(abs);
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
   function openNewDialog(kind: NewFileKind) {
     setOpenMenu(null);
-    if (!root) { showToast(t("explorer.openHint")); return; }
+    if (!root) { showToast(t("explorer.openHint"), "warning"); return; }
     const dir = file ? file.split("/").slice(0, -1).join("/") || root : root;
     setNewDlg({ kind, dir });
+  }
+
+  function openSizedDialog() {
+    setOpenMenu(null);
+    if (!root) { showToast(t("explorer.openHint"), "warning"); return; }
+    const dir = file ? file.split("/").slice(0, -1).join("/") || root : root;
+    setGenSizedDlg({ dir });
   }
 
   async function revealInManager(path: string) {
@@ -1326,16 +1363,16 @@ export default function App() {
       const target = path === root || (tree && path === tree.path) ? path : path.split("/").slice(0, -1).join("/") || root;
       await openPath(target || root);
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
   async function copyText(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      showToast(t("toast.copied"));
+      showToast(t("toast.copied"), "success");
     } catch (e: any) {
-      showToast(String(text).slice(0, 200));
+      showToast(String(text).slice(0, 200), "info");
     }
   }
 
@@ -1347,7 +1384,7 @@ export default function App() {
       const text = cached ?? await api.readFile(path);
       await api.writeFile(next, text);
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
       return;
     }
     await refreshTree();
@@ -1400,6 +1437,7 @@ export default function App() {
     };
     walk(treeData);
     contentCache.current.forEach((_v, k) => { if (!present.has(k)) contentCache.current.delete(k); });
+    binaryOnlyRef.current.forEach((_v, k) => { if (!present.has(k)) binaryOnlyRef.current.delete(k); });
     for (const p of panesRef.current) {
       const gone = p.tabs.filter((x) => !present.has(x));
       if (gone.length) await closePathsInPane(gone, p.id);
@@ -1454,7 +1492,7 @@ export default function App() {
       const path = p.file, c = p.content, pid = p.id;
       timers[pid] = setTimeout(() => {
         delete timers[pid];
-        void persist(path, c, pid).catch((e: any) => showToast(String(e?.message ?? e)));
+        void persist(path, c, pid).catch((e: any) => showToast(String(e?.message ?? e), "error"));
       }, settings.autosave.delayMs);
     }
     return () => {
@@ -1475,6 +1513,31 @@ export default function App() {
     } else {
       setOutline(kws);
     }
+  }
+
+  // Binary open result: plant an empty slot, record the size for the
+  // placeholder card, clear stale meta. Returns true when binary (caller
+  // must return early — no cache write, no toast). Text opens evict the
+  // entry so a replaced file reopens normally.
+  function plantBinarySlot(
+    opened: { binary?: number | null },
+    path: string,
+    setSlot: (file: string, content: string, saved: string) => void,
+    focused: boolean,
+  ): boolean {
+    const size = opened.binary ?? null;
+    if (size == null) {
+      binaryOnlyRef.current.delete(path);
+      return false;
+    }
+    binaryOnlyRef.current.set(path, size);
+    setSlot(path, "", "");
+    if (focused) {
+      setDiagnostics([]);
+      setOutline([]);
+      setFileImports([]);
+    }
+    return true;
   }
 
   async function loadMeta(path: string) {
@@ -1528,6 +1591,18 @@ export default function App() {
       }
       return;
     }
+    // Image files: the viewer reads the bytes itself (base64) — never pull
+    // them into the text pipeline (binary content would fail UTF-8 + toast).
+    if (isImageFile(path)) {
+      binaryOnlyRef.current.delete(path);
+      setSlot(path, "", "");
+      if (isFocused(paneId)) {
+        setDiagnostics([]);
+        setOutline([]);
+        setFileImports([]);
+      }
+      return;
+    }
     // Fast path: same file already in memory (tab switch) — no disk read.
     // Any other pane already showing it is the source of truth.
     const other = panesRef.current.find((p) => p.id !== paneId && p.file === path);
@@ -1536,6 +1611,7 @@ export default function App() {
       if (isFocused(paneId)) {
         try {
           const opened = await api.openFileFull(path, root || undefined);
+          if (plantBinarySlot(opened, path, setSlot, true)) return;
           cachePut(path, opened.content);
           // Prefer the fresher in-memory text when the user has unsaved edits
           // in the other pane; meta still comes from disk.
@@ -1547,7 +1623,7 @@ export default function App() {
           }
           applyMeta(opened, path);
         } catch (e: any) {
-          if (!previewOnlyRef.current.has(path)) showToast(String(e));
+          if (!previewOnlyRef.current.has(path)) showToast(String(e), "error");
         }
       }
       return;
@@ -1558,6 +1634,7 @@ export default function App() {
       setSlot(path, cached, cached);
       try {
         const opened = await api.openFileFull(path, root || undefined);
+        if (plantBinarySlot(opened, path, setSlot, true)) return;
         cachePut(path, opened.content);
         // Don't clobber the buffer if the user already typed during the fetch.
         const cur = paneOfRef(paneId);
@@ -1568,12 +1645,13 @@ export default function App() {
         }
         applyMeta(opened, path);
       } catch (e: any) {
-        if (!previewOnlyRef.current.has(path)) showToast(String(e));
+        if (!previewOnlyRef.current.has(path)) showToast(String(e), "error");
       }
       return;
     }
     try {
       const opened = await api.openFileFull(path, root || undefined);
+      if (plantBinarySlot(opened, path, setSlot, isFocused(paneId))) return;
       cachePut(path, opened.content);
       setSlot(path, opened.content, opened.content);
       if (isFocused(paneId)) applyMeta(opened, path);
@@ -1590,7 +1668,7 @@ export default function App() {
         }
         return;
       }
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -1739,7 +1817,7 @@ export default function App() {
     try {
       const block = await api.getTestBlock(file, testName);
       if (!block) {
-        showToast(t("toast.testNotFound", { n: testName }));
+        showToast(t("toast.testNotFound", { n: testName }), "warning");
         return;
       }
       const existing = new Set(outline.filter((o) => o.kind === "test").map((o) => o.name));
@@ -1750,9 +1828,9 @@ export default function App() {
       await api.upsertTestInFile(file, null, lines.join("\n"));
       await refreshTree();
       await openFile(file);
-      showToast(t("toast.duplicated", { n: copy }));
+      showToast(t("toast.duplicated", { n: copy }), "success");
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -1762,7 +1840,7 @@ export default function App() {
     try {
       const block = await api.getKeywordBlock(file, kwName);
       if (!block) {
-        showToast(t("toast.testNotFound", { n: kwName }));
+        showToast(t("toast.testNotFound", { n: kwName }), "warning");
         return;
       }
       const existing = new Set(outline.filter((o) => o.kind === "kw").map((o) => o.name));
@@ -1773,9 +1851,9 @@ export default function App() {
       await api.upsertKeywordInFile(file, null, lines.join("\n"));
       await refreshTree();
       await openFile(file);
-      showToast(t("toast.duplicated", { n: copy }));
+      showToast(t("toast.duplicated", { n: copy }), "success");
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -1841,7 +1919,7 @@ export default function App() {
         setQueueBoth(queueRef.current.map((q) => (q.status === "running" ? { ...q, status: "failed" as const } : q)));
       }
       if (summary) {
-        showToast(t("toast.runDone", { p: summary.passed, f: summary.failed, s: summary.skipped }));
+        showToast(t("toast.runDone", { p: summary.passed, f: summary.failed, s: summary.skipped }), "success");
         focusPanel("results");
       }
       return;
@@ -1857,14 +1935,14 @@ export default function App() {
       // Infra failure (killed run, bad env): stop the queue, don't burn
       // through the remaining profiles pointlessly.
       setQueueBoth(marked.map((q) => (q.status === "pending" ? { ...q, status: "cancelled" as const } : q)));
-      showToast(t("profiles.queueAborted", { n: item.name }));
+      showToast(t("profiles.queueAborted", { n: item.name }), "warning");
       return;
     }
     const next = marked.find((q) => q.status === "pending");
     if (!next) {
       setQueueBoth(marked);
       const fails = marked.filter((q) => q.status === "failed").length;
-      showToast(t("profiles.queueDone", { d: marked.length, f: fails }));
+      showToast(t("profiles.queueDone", { d: marked.length, f: fails }), "success");
       focusPanel("results");
       return;
     }
@@ -1876,7 +1954,7 @@ export default function App() {
     queueNonceRef.current = null;
     setQueueBoth(queueRef.current.map((q) => (q.status === "pending" || q.status === "running" ? { ...q, status: "cancelled" as const } : q)));
     void api.stopRun().catch(() => {});
-    showToast(t("profiles.queueCancelled"));
+    showToast(t("profiles.queueCancelled"), "warning");
   }
 
   function rerunSuite(suiteName: string) {
@@ -1896,7 +1974,7 @@ export default function App() {
     matches.sort((a, b) => a.depth - b.depth);
     const hit = matches[0];
     if (!hit) {
-      showToast(t("toast.suiteNotFound", { n: suiteName }));
+      showToast(t("toast.suiteNotFound", { n: suiteName }), "warning");
       return;
     }
     setRunRequest({ suites: [hit.rel], tests: [], vars: [], nonce: Date.now() });
@@ -1908,13 +1986,13 @@ export default function App() {
     try {
       const names = await api.failedTests(xml);
       if (!names.length) {
-        showToast(t("toast.noFailed"));
+        showToast(t("toast.noFailed"), "warning");
         return;
       }
       setRunRequest({ suites: r.suites.length ? r.suites : ["Tests"], tests: names, vars: r.vars ?? [], nonce: Date.now() });
       focusPanel("run");
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -1922,7 +2000,7 @@ export default function App() {
   async function rerunFailedInFile() {
     if (!root) return;
     if (!file.endsWith(".robot")) {
-      showToast(t("runner.initial"));
+      showToast(t("runner.initial"), "warning");
       return;
     }
     const rel = file.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
@@ -1930,18 +2008,18 @@ export default function App() {
       const runs = await api.listRuns(root).catch(() => []);
       const latest = runs?.[0];
       if (!latest?.output_xml) {
-        showToast(t("results.empty"));
+        showToast(t("results.empty"), "warning");
         return;
       }
       const names = await api.failedTests(latest.output_xml);
       if (!names.length) {
-        showToast(t("toast.noFailed"));
+        showToast(t("toast.noFailed"), "warning");
         return;
       }
       setRunRequest({ suites: [rel], tests: names, vars: [], nonce: Date.now() });
       focusPanel("run");
     } catch (e: any) {
-      showToast(String(e?.message ?? e));
+      showToast(String(e?.message ?? e), "error");
     }
   }
 
@@ -1968,7 +2046,7 @@ export default function App() {
     try {
       const stmts = await api.importsForBody(root, file, content);
       if (!stmts.length) {
-        showToast(t("toast.noMissing"));
+        showToast(t("toast.noMissing"), "warning");
         return;
       }
       const added = await api.applyImportStatements(file, stmts);
@@ -1977,9 +2055,9 @@ export default function App() {
       const addedPaths = added.map((s) => s.split(/\s+/).pop()?.replace(/\\/g, "/") ?? "").filter(Boolean);
       if (addedPaths.length) setFileImports((p) => [...new Set([...p, ...addedPaths])]);
       setDiagnostics(await api.validateLayer(file, root || undefined));
-      showToast(t("toast.importsAdded", { n: added.length, l: added.join(", ") }));
+      showToast(t("toast.importsAdded", { n: added.length, l: added.join(", ") }), "success");
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -1989,10 +2067,10 @@ export default function App() {
     try {
       const out = await api.validateProject(root);
       setProjectDiags(out);
-      if (!out.length) showToast(t("toast.projectClean"));
+      if (!out.length) showToast(t("toast.projectClean"), "success");
       else focusPanel("problems");
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     } finally {
       setValidating(false);
     }
@@ -2012,7 +2090,7 @@ export default function App() {
     try {
       const removed = await api.removeBlock(`${root}/${relSource}`, kind, name);
       if (!removed) {
-        showToast("Nothing removed — block not found (file may have changed).");
+        showToast("Nothing removed — block not found (file may have changed).", "warning");
         return;
       }
       if (file && relSource === file.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "")) {
@@ -2024,14 +2102,14 @@ export default function App() {
       }
       await refreshTree();
       setStatsNonce((n) => n + 1);
-      showToast(`Removed ${kind} "${name}".`);
+      showToast(`Removed ${kind} "${name}".`, "success");
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
   async function save() {
-    if (file) await persist(file, content).catch((e: any) => showToast(String(e?.message ?? e)));
+    if (file) await persist(file, content).catch((e: any) => showToast(String(e?.message ?? e), "error"));
   }
 
   // Conservative formatter: trailing whitespace, blank-line runs, section
@@ -2039,20 +2117,20 @@ export default function App() {
   // reorders or renames; a no-op reports clean instead of touching disk.
   async function tidyCurrentFile() {
     if (!file || !isRobotFile(file)) {
-      showToast(t("tidy.notRobot"));
+      showToast(t("tidy.notRobot"), "warning");
       return;
     }
     try {
       const r = await api.tidyRobot(content);
       if (r.formatted === content) {
-        showToast(t("tidy.clean"));
+        showToast(t("tidy.clean"), "success");
         return;
       }
       setContent(r.formatted);
       await persist(file, r.formatted);
-      showToast(t("tidy.done", { n: r.changed }));
+      showToast(t("tidy.done", { n: r.changed }), "success");
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -2094,6 +2172,7 @@ export default function App() {
       { id: "save", title: t("cmd.save"), hint: "⌘S", run: () => save() },
       { id: "palette-new-file", title: t("cmd.newFile"), hint: "file", run: () => { if (root) setNewDlg({ kind: "resource", dir: root }); } },
       { id: "palette-new-folder", title: t("cmd.newFolder"), hint: "folder", run: () => { if (root) setNewDlg({ kind: "folder", dir: root }); } },
+      { id: "gen-sized", title: t("cmd.genSized"), hint: "exact bytes", run: () => { if (root) setGenSizedDlg({ dir: file ? file.split("/").slice(0, -1).join("/") || root : root }); } },
       { id: "refresh", title: t("cmd.refresh"), hint: "explorer", run: () => refreshTree() },
       { id: "reveal", title: t("cmd.reveal"), hint: "file manager", run: () => { if (file) revealInManager(file); } },
       { id: "copy-path", title: t("cmd.copyPath"), hint: "clipboard", run: () => { if (file) copyText(file); } },
@@ -2269,7 +2348,7 @@ export default function App() {
 
   async function onInsert(text: string, source?: string) {
     if (!file) {
-      showToast(t("toast.dropNoFile"));
+      showToast(t("toast.dropNoFile"), "warning");
       return;
     }
     const appendPlain = (base: string) => (base.endsWith("\n") ? `${base}${text}\n` : `${base}\n${text}\n`);
@@ -2286,11 +2365,11 @@ export default function App() {
       if (rel && !fileImports.includes(rel)) setFileImports((p) => (p.includes(rel) ? p : [...p, rel]));
       // Toast only when something was actually added — the ✓ badge already
       // covers the already-imported case.
-      if (!r.alreadyImported) showToast(t("toast.importAdded", { s: r.statement.trim() }));
+      if (!r.alreadyImported) showToast(t("toast.importAdded", { s: r.statement.trim() }), "success");
     } catch (e: any) {
       // Fallback: still insert the keyword text so the drop is never lost.
       setContent(appendPlain(content));
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -2320,7 +2399,7 @@ export default function App() {
       const hits = await api.findUsages(root, name.trim());
       setUsages({ name: name.trim(), hits });
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -2337,12 +2416,12 @@ export default function App() {
         try {
           const hits = await api.renameKeyword(root, name.trim(), next.trim(), true);
           if (!hits.length) {
-            showToast(t("toast.noOccur", { n: name.trim() }));
+            showToast(t("toast.noOccur", { n: name.trim() }), "warning");
             return;
           }
           setRenamePreview({ oldName: name.trim(), newName: next.trim(), kind: "keyword", hits });
         } catch (e: any) {
-          showToast(String(e));
+          showToast(String(e), "error");
         }
       })();
     });
@@ -2356,12 +2435,12 @@ export default function App() {
         try {
           const hits = await api.renameVariable(root, name.trim(), next.trim(), true);
           if (!hits.length) {
-            showToast(t("toast.noOccur", { n: name.trim() }));
+            showToast(t("toast.noOccur", { n: name.trim() }), "warning");
             return;
           }
           setRenamePreview({ oldName: name.trim(), newName: next.trim(), kind: "variable", hits });
         } catch (e: any) {
-          showToast(String(e));
+          showToast(String(e), "error");
         }
       })();
     });
@@ -2376,7 +2455,7 @@ export default function App() {
         ? await api.renameVariable(root, oldName, newName, false)
         : await api.renameKeyword(root, oldName, newName, false);
       const total = hits.reduce((a, h) => a + h.replacements, 0);
-      showToast(t("toast.renamed", { n: newName, c: total, f: hits.length }));
+      showToast(t("toast.renamed", { n: newName, c: total, f: hits.length }), "success");
       await refreshTree();
       if (file) {
         try {
@@ -2386,7 +2465,7 @@ export default function App() {
         } catch { /* file may have been deleted */ }
       }
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -2398,9 +2477,9 @@ export default function App() {
       cachePut(file, opened.content);
       applyFreshText(file, opened.content, true);
       setDiagnostics(opened.diagnostics);
-      showToast(r.removed.length ? t("toast.organized", { l: r.removed.join(", ") }) : t("toast.organizedClean"));
+      showToast(r.removed.length ? t("toast.organized", { l: r.removed.join(", ") }) : t("toast.organizedClean"), "success");
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -2466,9 +2545,9 @@ export default function App() {
           setDiagnostics(opened.diagnostics);
         } catch { /* ignore */ }
       }
-      showToast(msg);
+      showToast(msg, "success");
     } catch (e: any) {
-      showToast(String(e));
+      showToast(String(e), "error");
     }
   }
 
@@ -2538,7 +2617,7 @@ export default function App() {
           return;
         }
         if (s) {
-          showToast(t("toast.runDone", { p: s.passed, f: s.failed, s: s.skipped }));
+          showToast(t("toast.runDone", { p: s.passed, f: s.failed, s: s.skipped }), "success");
           focusPanel("results");
         }
       }} />;
@@ -3758,6 +3837,37 @@ export default function App() {
         </div>
       );
     }
+    if (isImageFile(slot.file)) {
+      return (
+        <div style={{ display: "contents" }} onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}>
+          <ImageViewer
+            key={slot.file}
+            path={slot.file}
+            onRevealExplorer={() => revealInExplorer(slot.file)}
+            onClose={() => closeTab(slot.file, pane)}
+          />
+        </div>
+      );
+    }
+    const binarySize = binaryOnlyRef.current.get(slot.file);
+    if (binarySize != null) {
+      return (
+        <div className="editorwrap">
+          <div className="empty-editor">
+            <div className="empty-card">
+              <div className="empty-title">📦 {slot.file.split("/").slice(-1)[0]}</div>
+              <div className="muted">{t("binary.size", { n: binarySize.toLocaleString("en-US"), h: humanSize(binarySize) })}</div>
+              <div className="muted" style={{ marginTop: 6 }}>{t("binary.hint")}</div>
+              <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
+                <button onClick={() => revealInExplorer(slot.file)}>{t("tab.revealExplorer")}</button>
+                <button onClick={() => revealInManager(slot.file)}>{t("tab.reveal")}</button>
+                <button onClick={() => closeTab(slot.file, pane)}>{t("tab.close")}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
     const code = (
       <EditorPane
         file={slot.file}
@@ -3807,7 +3917,7 @@ export default function App() {
           {preview && (
             <button onClick={() => setPreviewNonce((m) => ({ ...m, [slot.file]: (m[slot.file] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
           )}
-          <button onClick={() => { void openPath(slot.file).catch((e: any) => showToast(String(e))); }} title={t("viewer.openBrowser")}>↗</button>
+          <button onClick={() => { void openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")}>↗</button>
         </div>
         {preview ? <ReportViewer path={slot.file} nonce={previewNonce[slot.file] ?? 0} /> : code}
       </div>
@@ -3836,7 +3946,7 @@ export default function App() {
           <button onClick={() => { copyText(m.path.split("/").slice(-1)[0]); setTabMenu(null); }}>{t("tab.copyName")}</button>
           <button onClick={() => { setTabMenu(null); revealInExplorer(m.path); }}>{t("tab.revealExplorer")}</button>
           <button onClick={() => { revealInManager(m.path); setTabMenu(null); }}>{t("tab.reveal")}</button>
-          <button onClick={() => { setTabMenu(null); duplicateFile(m.path).catch((e) => showToast(String(e))); }}>{t("tab.duplicate")}</button>
+          <button onClick={() => { setTabMenu(null); duplicateFile(m.path).catch((e) => showToast(String(e), "error")); }}>{t("tab.duplicate")}</button>
           <button onClick={() => { setTabMenu(null); closeTab(m.path, m.pane); }}>{t("tab.close")}</button>
           <button onClick={() => { setTabMenu(null); closeOthers(m.path, m.pane); }}>{t("tab.closeOthers")}</button>
           <button onClick={() => { setTabMenu(null); closeToRight(m.path, m.pane); }}>{t("tab.closeRight")}</button>
@@ -4167,6 +4277,7 @@ export default function App() {
                 <button onClick={() => openNewDialog("pylib")}>🐍 {t("menu.newPyLib")}</button>
                 <button onClick={() => openNewDialog("variables")}>🔣 {t("menu.newVariables")}</button>
                 <button onClick={() => openNewDialog("folder")}>📁 {t("menu.newFolder")}</button>
+                <button onClick={() => openSizedDialog()}>📦 {t("menu.newSized")}</button>
                 <div className="dock-menu-head">{t("menu.fromTemplate")}</div>
                 <button onClick={() => { setOpenMenu(null); openWizard(); }}>✨ {t("cmd.new")}</button>
               </>
@@ -4199,8 +4310,13 @@ export default function App() {
           </div>
         </div>
       )}
-      {toast && (
-        <div className="toast" onClick={() => setToast("")} title={t("tip.dismiss")}>{toast}</div>
+      {toasts.length > 0 && (
+        <Toasts
+          toasts={toasts}
+          position={(settings as any)?.notifications?.position ?? "bottom-right"}
+          design={(settings as any)?.notifications?.design ?? "glass"}
+          onDismiss={dismissToast}
+        />
       )}
       {showBuilder && (
         <KeywordBuilder root={root} file={builderFile || file} index={index} onReloadIndex={() => refreshIndex()}
@@ -4227,7 +4343,7 @@ export default function App() {
           onSaved={setProjectConfig} onClose={() => setShowEnv(false)}
           onOpenFile={(p) => { setShowEnv(false); openFile(p); }} />
       )}
-      {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)} />}
+      {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)} onTestToast={(msg, kind) => pushToast(msg, kind)} />}
       {newDlg && root && (
         <NewFileDialog
           kind={newDlg.kind}
@@ -4241,6 +4357,26 @@ export default function App() {
             void refreshTree().then(() => {
               const name = abs.split("/").pop() ?? "";
               if (name.includes(".")) openFile(abs);
+            });
+            void refreshGitBadges();
+          }}
+        />
+      )}
+      {genSizedDlg && root && (
+        <GenerateSizedFileDialog
+          defaultDir={genSizedDlg.dir}
+          root={root}
+          tree={tree}
+          iconPack={iconPack}
+          onClose={() => setGenSizedDlg(null)}
+          onCreated={(paths, b) => {
+            setGenSizedDlg(null);
+            void refreshTree().then(() => {
+              if (paths.length === 1) showToast(t("toast.sizedCreated", { n: paths[0].split("/").pop() ?? paths[0], b }), "success");
+              else showToast(t("toast.sizedCreatedMany", { n: paths.length, b }), "success");
+              // Small files open right away: text shows content, binaries
+              // land on the placeholder card (never an error toast).
+              if (b <= 2 * 1024 * 1024 && paths[0]) openFile(paths[0]);
             });
             void refreshGitBadges();
           }}
