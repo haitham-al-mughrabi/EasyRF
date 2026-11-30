@@ -227,6 +227,8 @@ export default function App() {
   const [gitBadges, setGitBadges] = useState<{ staged: string[]; unstaged: string[]; untracked: string[] } | null>(null);
   const [gitFile, setGitFile] = useState<string | null>(null);
   const [runRequest, setRunRequest] = useState<{ suites: string[]; tests: string[]; vars: string[]; tagsInclude?: string[]; tagsExclude?: string[]; nonce: number } | null>(null);
+  // Bumped on every successful save so panels like Health re-check.
+  const [saveSeq, setSaveSeq] = useState(0);
   // Sequential profile queue: items run one after another via the nonce
   // handshake in onFinished. queueNonceRef holds the nonce of the
   // in-flight queue item so manual runs never advance the queue.
@@ -1437,6 +1439,7 @@ export default function App() {
     setSaving(true);
     try {
       await api.writeFile(path, text);
+      setSaveSeq((n) => n + 1);
       cachePut(path, text);
       if (target === "main") setMainSlot((s) => (s.file === path ? { ...s, saved: text } : s));
       else setSplitSlot((s) => (s.file === path ? { ...s, saved: text } : s));
@@ -2018,6 +2021,15 @@ export default function App() {
     [index, root]
   );
 
+  const paletteVars = useMemo(
+    () => (index?.variables ?? []).map((v) => ({
+      name: v.name,
+      source: `${root}/${v.source}`.replace(/\/\//g, "/"),
+      line: v.line,
+    })),
+    [index, root]
+  );
+
   const paletteCommands: PaletteCommand[] = useMemo(() => {
     const relOf = (p: string) => p.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
     const cmds: PaletteCommand[] = [
@@ -2469,9 +2481,9 @@ export default function App() {
       case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async () => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "stats": return <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
       case "problems": return renderProblems();
-      case "tags": return <TagsPanel root={root} onJump={openAt} onRunTag={(tag) => {
-        if (!root) return;
-        setRunRequest({ suites: ["Tests"], tests: [], vars: [], tagsInclude: [tag], nonce: Date.now() });
+      case "tags": return <TagsPanel root={root} onJump={openAt} onRunTags={(tags) => {
+        if (!root || !tags.length) return;
+        setRunRequest({ suites: ["Tests"], tests: [], vars: [], tagsInclude: tags, nonce: Date.now() });
         focusPanel("run");
       }} />;
       case "bookmarks": return <BookmarksPanel root={root} currentFile={file} onJump={openAt} />;
@@ -2485,7 +2497,7 @@ export default function App() {
       case "vars": return <VarsPanel root={root} onJump={openAt} onUsages={showUsages} />;
       case "docs": return <DocsPanel root={root} onJump={openAt} />;
       case "dupes": return <DupesPanel root={root} onJump={openAt} />;
-      case "health": return <HealthPanel root={root} onFocus={focusPanel} />;
+      case "health": return <HealthPanel root={root} onFocus={focusPanel} refreshKey={saveSeq} />;
       case "libs": return <LibsPanel root={root} python={settings.robot.python} onInsert={(text) => void onInsert(text)} />;
     }
   }
@@ -4027,7 +4039,7 @@ export default function App() {
       />
 
       {showPalette && (
-        <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws} iconPack={iconPack}
+        <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws} variables={paletteVars} iconPack={iconPack}
           onOpenFile={openFile} onGoto={openAt} onClose={() => setShowPalette(false)} />
       )}
       {dockMenu && (

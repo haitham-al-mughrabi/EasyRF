@@ -23,12 +23,13 @@ function matchesCmd(title: string, hint: string | undefined, q: string): boolean
   return fuzzy(`${title} ${hint ?? ""}`, q);
 }
 
-type Row = { kind: "cmd" | "file" | "kw"; label: string; sub: string; act: () => void };
+type Row = { kind: "cmd" | "file" | "kw" | "var"; label: string; sub: string; act: () => void };
 
-export default function CommandPalette({ commands, files, keywords, iconPack = "emoji", onOpenFile, onGoto, onClose }: {
+export default function CommandPalette({ commands, files, keywords, variables, iconPack = "emoji", onOpenFile, onGoto, onClose }: {
   commands: PaletteCommand[];
   files: PaletteFile[];
   keywords: PaletteKw[];
+  variables?: PaletteKw[];
   iconPack?: string;
   onOpenFile: (path: string) => void;
   onGoto: (absPath: string, line: number) => void;
@@ -57,13 +58,18 @@ export default function CommandPalette({ commands, files, keywords, iconPack = "
     () => (query ? keywords.filter((k) => fuzzy(`${k.name} ${k.source}`, query)) : []).slice(0, 10),
     [query, keywords],
   );
+  const varHits = useMemo(
+    () => (query && (variables ?? []).length ? (variables ?? []).filter((v) => fuzzy(`${v.name} ${v.source}`, query)) : []).slice(0, 10),
+    [query, variables],
+  );
 
   const rows: Row[] = useMemo(() => [
     ...cmdHits.map((c) => ({ kind: "cmd" as const, label: c.title, sub: c.hint ?? "", act: c.run })),
     ...fileHits.map((f) => ({ kind: "file" as const, label: f.name, sub: f.path, act: () => onOpenFile(f.path) })),
     ...kwHits.map((k) => ({ kind: "kw" as const, label: k.name, sub: k.source, act: () => onGoto(k.source, k.line) })),
+    ...varHits.map((v) => ({ kind: "var" as const, label: v.name, sub: v.source, act: () => onGoto(v.source, v.line) })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [cmdHits, fileHits, kwHits]);
+  ], [cmdHits, fileHits, kwHits, varHits]);
 
   useEffect(() => setSel(0), [q]);
 
@@ -76,9 +82,11 @@ export default function CommandPalette({ commands, files, keywords, iconPack = "
   function sectionOf(i: number): string | null {
     const cmdN = cmdHits.length;
     const fileN = fileHits.length;
+    const kwN = kwHits.length;
     if (i === 0 && cmdN > 0) return t("palette.groupActions");
     if (i === cmdN && fileN > 0) return t("palette.groupFiles");
-    if (i === cmdN + fileN && kwHits.length > 0) return t("palette.groupKeywords");
+    if (i === cmdN + fileN && kwN > 0) return t("palette.groupKeywords");
+    if (i === cmdN + fileN + kwN && varHits.length > 0) return t("palette.groupVariables");
     return null;
   }
 
@@ -119,7 +127,7 @@ export default function CommandPalette({ commands, files, keywords, iconPack = "
                 <div data-idx={i}
                   className={`palette-row${i === sel ? " sel" : ""}`}
                   onMouseEnter={() => setSel(i)} onClick={() => { r.act(); onClose(); }}>
-                  <span className="palette-label">{r.kind === "cmd" ? "⚡" : r.kind === "file" ? <FileIcon packId={iconPack} path={r.sub || r.label} size={14} /> : "🔧"} {r.label}</span>
+                  <span className="palette-label">{r.kind === "cmd" ? "⚡" : r.kind === "file" ? <FileIcon packId={iconPack} path={r.sub || r.label} size={14} /> : r.kind === "kw" ? "🔧" : "📦"} {r.label}</span>
                   <span className="src">{r.sub}</span>
                 </div>
               </div>

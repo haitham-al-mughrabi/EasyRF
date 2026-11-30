@@ -6,11 +6,12 @@ import { copyFallback } from "./dialog";
 type TagEntry = { tag: string; count: number; files: { file: string; tests: string[] }[] };
 
 // Tags Explorer: every `[Tags]` value in the project, aggregated with counts.
-// Run by tag, copy `--include`, or jump to the defining test file.
-export default function TagsPanel({ root, onJump, onRunTag }: {
+// Run one tag — or tick several and run them together — copy `--include`,
+// or jump to the defining test file.
+export default function TagsPanel({ root, onJump, onRunTags }: {
   root: string;
   onJump: (absPath: string, line: number) => void;
-  onRunTag: (tag: string) => void;
+  onRunTags: (tags: string[]) => void;
 }) {
   const { t } = useT();
   const [tags, setTags] = useState<TagEntry[]>([]);
@@ -18,6 +19,7 @@ export default function TagsPanel({ root, onJump, onRunTag }: {
   const [filter, setFilter] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [copied, setCopied] = useState("");
+  const [sel, setSel] = useState<string[]>([]);
 
   useEffect(() => {
     if (!root) return;
@@ -54,6 +56,13 @@ export default function TagsPanel({ root, onJump, onRunTag }: {
         <span className="muted" style={{ fontSize: 12 }}>
           {t("tags.summary", { t: tags.length, u: total })}
         </span>
+        {sel.length > 0 && (
+          <>
+            <button className="primary" onClick={() => { onRunTags(sel); setSel([]); }}
+              title={t("tags.runSelectedHint")}>▶ {t("tags.runSelected", { n: sel.length })}</button>
+            <button onClick={() => setSel([])} title={t("tags.clearSelHint")}>{t("tags.clearSel")}</button>
+          </>
+        )}
         <span style={{ flex: 1 }} />
         <button onClick={() => { if (root) { setTags([]); setErr(""); api.projectTags(root).then(setTags).catch((e) => setErr(String(e))); } }}
           title={t("common.refresh")}>{t("common.refresh")}</button>
@@ -62,6 +71,8 @@ export default function TagsPanel({ root, onJump, onRunTag }: {
       {shown.map((x) => (
         <div key={x.tag} className="panel-card">
           <div className="row" style={{ alignItems: "center" }}>
+            <input type="checkbox" checked={sel.includes(x.tag)} title={t("tags.selectHint", { n: x.tag })}
+              onChange={() => setSel((s) => (s.includes(x.tag) ? s.filter((y) => y !== x.tag) : [...s, x.tag]))} />
             <button className="pill" onClick={() => setOpen(open === x.tag ? null : x.tag)}
               title={t("tags.expandHint")} dir="ltr"
               style={{ fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
@@ -69,7 +80,7 @@ export default function TagsPanel({ root, onJump, onRunTag }: {
             </button>
             <span className="pill ok" title={t("tags.countHint")}>{x.count}</span>
             <span style={{ flex: 1 }} />
-            <button onClick={() => onRunTag(x.tag)} title={t("tags.runHint", { n: x.tag })}>▶ {t("tags.run")}</button>
+            <button onClick={() => onRunTags([x.tag])} title={t("tags.runHint", { n: x.tag })}>▶ {t("tags.run")}</button>
             <button onClick={() => void copy(`--include ${x.tag}`, x.tag)}
               title={t("tags.copyHint", { n: x.tag })}>{copied === x.tag ? t("tags.copied") : t("tags.copyInclude")}</button>
           </div>

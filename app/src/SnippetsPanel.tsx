@@ -79,6 +79,30 @@ const SNIPPETS: Snippet[] = [
     descKey: "snippets.apiHint",
     code: "Health Should Be OK\n    [Documentation]    Calls the health endpoint.\n    ${resp}=    GET    /health\n    Should Be Equal As Strings    ${resp.status}    200",
   },
+  {
+    id: "group",
+    titleKey: "snippets.group",
+    descKey: "snippets.groupHint",
+    code: "GROUP    Login flow\n    Fill Username    ${USER}\n    Fill Password    ${PASS}\n    Click Login Button\nEND",
+  },
+  {
+    id: "return",
+    titleKey: "snippets.return",
+    descKey: "snippets.returnHint",
+    code: "Get Dashboard Title\n    [Documentation]    Returns the visible dashboard heading.\n    [Arguments]    ${timeout}=    10s\n    ${title}=    Get Text    h1.dashboard\n    RETURN    ${title}",
+  },
+  {
+    id: "varsyntax",
+    titleKey: "snippets.varsyntax",
+    descKey: "snippets.varsyntaxHint",
+    code: "VAR    ${token}    ${EMPTY}\nVAR    @{ids}    1    2    3    scope=TEST\nVAR    &{user}    name=test    role=admin",
+  },
+  {
+    id: "skipif",
+    titleKey: "snippets.skipif",
+    descKey: "snippets.skipifHint",
+    code: "Smoke On Chromium Only\n    [Documentation]    Skipped on other browsers.\n    Skip If    '${BROWSER}' != 'chromium'    Needs Chromium\n    Login As User    ${USER}    ${PASS}",
+  },
 ];
 
 export default function SnippetsPanel({ onInsert }: { onInsert: (text: string) => void }) {

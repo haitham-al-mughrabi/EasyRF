@@ -17,9 +17,10 @@ type Row = {
 // broken imports, layer violations and unused code. Each row links to the
 // panel that can fix it. All five checks run in parallel; a single slow
 // or failed check never blocks the others.
-export default function HealthPanel({ root, onFocus }: {
+export default function HealthPanel({ root, onFocus, refreshKey }: {
   root: string;
   onFocus: (id: PanelId) => void;
+  refreshKey?: number;
 }) {
   const { t } = useT();
   const [rows, setRows] = useState<Row[]>([]);
@@ -92,7 +93,7 @@ export default function HealthPanel({ root, onFocus }: {
       setLoading(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root, nonce]);
+  }, [root, nonce, refreshKey]);
 
   if (!root) return <div className="muted">{t("health.openProject")}</div>;
 
