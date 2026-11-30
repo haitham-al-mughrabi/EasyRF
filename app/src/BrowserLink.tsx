@@ -4,8 +4,8 @@ import type { Settings } from "./settings";
 import { useT } from "./i18n";
 import {
   BRIDGE_DEFAULT_PORT, cancelPick, collectInBrowser, evalInBrowser, generateViaBrowserAI, generateViaEasyAI,
-  highlightInBrowser, loadBridgePort, pickElement, saveBridgePort, suggestAlternatives,
-  type BridgeStatus, type LocatorFormat, type PickResult,
+  highlightInBrowser, loadBridgePort, pickElement, pushTheme, readAppTheme, saveBridgePort, suggestAlternatives,
+  type BridgeStatus, type LocatorFormat, type PickResult, type UiThemePush,
 } from "./browserBridge";
 
 /**
@@ -47,24 +47,68 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
   const [caps, setCaps] = useState<{ hasBrowserAI: boolean; mainWorld?: boolean } | null>(null);
   const [probed, setProbed] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Set while the "no browser yet" note is showing, so the poller can
+  // clear it the moment a browser connects (avoids a stale contradiction).
+  const idleMsgRef = useRef(false);
+  // Per-client last-sent theme JSON: the extension follows
+  // Settings → Appearance (theme, accent, custom colors, icon pack).
+  const themeSentRef = useRef<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!status?.running || !status.clients.length) return;
+    // Prune disconnected clients so a reconnect always re-pushes.
+    const alive = new Set(status.clients.map((c) => c.id));
+    for (const id of Object.keys(themeSentRef.current)) {
+      if (!alive.has(id)) delete themeSentRef.current[id];
+    }
+    let theme: UiThemePush;
+    try {
+      theme = readAppTheme(settings);
+    } catch {
+      return;
+    }
+    const json = JSON.stringify(theme);
+    const targets = status.clients.filter((c) => themeSentRef.current[c.id] !== json);
+    if (!targets.length) return;
+    for (const c of targets) themeSentRef.current[c.id] = json;
+    void Promise.allSettled(targets.map((c) => pushTheme(c.id, theme)));
+  }, [status, settings]);
 
   async function refresh() {
     try {
       const s = await api.bridgeStatus();
       setStatus(s);
-      // Only auto-pick when nothing is selected (first connect) or the
-      // selected browser went away — never stomp the user's choice.
-      // (The poll timer closes over a stale clientId, so the ref is the
-      // source of truth here, not the state variable.)
+      if (s.clients.length && idleMsgRef.current) {
+        idleMsgRef.current = false;
+        setMsg("");
+      }
+      // Never stomp the user's choice — but don't get stuck on a zombie:
+      // pick the freshest session when nothing (valid) is selected, and
+      // auto-heal to a live same-browser session if ours went quiet.
+      const nowS = Date.now() / 1000;
+      const age = (c: { last_seen?: number }) => Math.max(0, nowS - (c.last_seen ?? 0));
+      const freshest = [...s.clients].sort((a, b) => (b.last_seen ?? 0) - (a.last_seen ?? 0))[0];
       const cur = clientIdRef.current;
-      if (!cur || !s.clients.some((c) => c.id === cur)) {
-        pickClient(s.clients[0]?.id ?? "");
+      const curClient = s.clients.find((c) => c.id === cur);
+      if (!cur || !curClient) {
+        if (freshest) pickClient(freshest.id);
+      } else if (age(curClient) > 120) {
+        const alt = s.clients
+          .filter((c) => c.id !== cur && c.browser === curClient.browser && age(c) < 30)
+          .sort((a, b) => (b.last_seen ?? 0) - (a.last_seen ?? 0))[0];
+        if (alt) {
+          pickClient(alt.id);
+          setErr("");
+          setMsg(t("blink.switched", { b: alt.browser }));
+        }
       }
     } catch { /* bridge backend unreachable — leave stale */ }
   }
 
   useEffect(() => {
-    void refresh();
+    // Connected by default: the bridge auto-starts with the builder.
+    // start() announces only fresh starts, so reopening is silent.
+    void start();
     timer.current = setInterval(() => void refresh(), 2500);
     return () => { if (timer.current) clearInterval(timer.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -106,12 +150,16 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
     setBusy("start");
     try {
       saveBridgePort(port);
+      const was = await api.bridgeStatus().catch(() => null);
       const p = await api.bridgeStart(port);
       setPort(p);
       const s = await api.bridgeStatus();
       setStatus(s);
-      if (!s.clients.length) setMsg(t("blink.startedNoTabs"));
-      else setMsg(t("blink.started", { p }));
+      // Announce only fresh starts — reopening the builder stays silent.
+      if (!was?.running) {
+        if (!s.clients.length) { setMsg(t("blink.startedNoTabs")); idleMsgRef.current = true; }
+        else setMsg(t("blink.started", { p }));
+      }
     } catch (e: any) { setErr(String(e?.message ?? e)); }
     finally { setBusy(""); }
   }
@@ -138,6 +186,17 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
   async function clearHl() {
     if (!client) return;
     try { await api.bridgeRequest(client.id, "clear", {}, tabId ?? null, 10000); } catch { /* ignore */ }
+  }
+
+  /** Selecting a tab in the builder brings it forward in the browser too. */
+  async function onPickTab(id: number | null) {
+    setTabId(id);
+    if (!client || id == null) return;
+    try {
+      await api.bridgeRequest(client.id, "activateTab", {}, id, 10000);
+    } catch (e: any) {
+      setErr(t("blink.activateFail", { e: String(e?.message ?? e) }));
+    }
   }
 
   async function doPick() {
@@ -251,16 +310,20 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
               <label style={{ fontSize: 12, display: "block", marginTop: 6 }}>{t("blink.browser")}
                 <select value={clientId} onChange={(e) => pickClient(e.target.value)} dir="ltr"
                   style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)", fontSize: 12 }}>
-                  {status!.clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.browser} · {c.title ? c.title.slice(0, 40) : c.url.slice(0, 40) || c.id} ({c.tabs.length} tab{c.tabs.length === 1 ? "" : "s"})
-                    </option>
-                  ))}
+                  {status!.clients.map((c) => {
+                    const ageS = Math.max(0, Math.round(Date.now() / 1000 - (c.last_seen ?? 0)));
+                    const ageTxt = ageS < 10 ? t("blink.live") : t("blink.signal", { n: ageS });
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {c.browser} · {c.title ? c.title.slice(0, 34) : c.url.slice(0, 34) || c.id} ({c.tabs.length} tab{c.tabs.length === 1 ? "" : "s"}) · {ageTxt}
+                      </option>
+                    );
+                  })}
                 </select>
               </label>
               {!!tabs.length && (
                 <label style={{ fontSize: 12, display: "block", marginTop: 6 }}>{t("blink.tab")}
-                  <select value={tabId ?? ""} onChange={(e) => setTabId(e.target.value === "" ? null : Number(e.target.value))} dir="ltr"
+                  <select value={tabId ?? ""} onChange={(e) => void onPickTab(e.target.value === "" ? null : Number(e.target.value))} dir="ltr"
                     style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)", fontSize: 12 }}>
                     <option value="">{t("blink.activeTab")}</option>
                     {tabs.map((x, i) => (

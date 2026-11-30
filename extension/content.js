@@ -20,6 +20,13 @@
   if (HAS_MSG && window.__easyrfBridgeContent) return;
   if (!HAS_MSG && window.__easyrfMainGenerate) return;
 
+  // Accent pushed from the app (Settings → Appearance). Defaults match midnight.
+  let pageAccent = "#6b9bff";
+  function applyTheme(t) {
+    const a = t && t.vars && t.vars["--accent"];
+    if (typeof a === "string" && a.trim()) pageAccent = a.trim();
+  }
+
   /* ---------- frame traversal ---------- */
 
   function eachDoc() {
@@ -268,7 +275,7 @@
       for (const el of els) {
         if (shown >= 20) break;
         try {
-          el.style.outline = "3px solid #6b9bff";
+          el.style.outline = `3px solid ${pageAccent}`;
           el.style.outlineOffset = "2px";
           el.setAttribute("data-easyrf-hl", "1");
           __hl.push({ el });
@@ -435,7 +442,7 @@
             unhover();
             last = t;
             try {
-              t.style.outline = "2px dashed #6b9bff";
+              t.style.outline = `2px solid ${pageAccent}`;
             } catch {}
           }
         },
@@ -469,7 +476,7 @@
       badge.textContent = "EasyRF picker: click any element · Esc cancels";
       Object.assign(badge.style, {
         position: "fixed", top: "12px", left: "50%", transform: "translateX(-50%)", zIndex: "2147483647",
-        background: "#4a6cf7", color: "#fff", padding: "8px 14px", borderRadius: "8px",
+        background: pageAccent, color: "#fff", padding: "8px 14px", borderRadius: "8px",
         font: "600 13px system-ui, sans-serif", boxShadow: "0 4px 16px rgba(0,0,0,.35)", pointerEvents: "none"
       });
       document.documentElement.appendChild(badge);
@@ -663,11 +670,23 @@
   if (HAS_MSG) {
     window.__easyrfBridgeContent = true;
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg?.action === "theme") {
+        // App appearance sync — no DOM work, just recolor badges.
+        try { applyTheme(msg.payload); } catch {}
+        sendResponse({ ok: true, data: { ok: true } });
+        return false;
+      }
       dispatch(msg?.action, msg?.payload || {})
         .then((data) => sendResponse({ ok: true, data }))
         .catch((e) => sendResponse({ ok: false, error: String(e?.message || e) }));
       return true; // async
     });
+    // Pick up the current app theme (if the bridge already pushed one).
+    try {
+      chrome.runtime.sendMessage({ action: "getTheme" }, (r) => {
+        try { if (r?.ok) applyTheme(r.data); } catch {}
+      });
+    } catch {}
   } else {
     // MAIN-world mode: page-context entry points for background.js fallback.
     window.__easyrfMainGenerate = (payload) =>

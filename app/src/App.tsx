@@ -67,6 +67,7 @@ import { ICON_PACKS, normalizeIconPack } from "./icons";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
 import { loadSession, saveSession, clearSession, type SessionState } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
+import { loadBridgePort } from "./browserBridge";
 import { open as openPath } from "@tauri-apps/plugin-shell";
 
 export default function App() {
@@ -462,6 +463,24 @@ export default function App() {
   const testStatusRef = useRef<Record<string, { status: string; elapsed: number }>>({});
   const [runSeq, setRunSeq] = useState(0);
   const [runStatusNonce, setRunStatusNonce] = useState(0);
+  // Browser-bridge presence for the status bar (cheap 5s poll, global).
+  const [bridgeInfo, setBridgeInfo] = useState<{ running: boolean; count: number; names: string } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const poll = async () => {
+      try {
+        const s = await api.bridgeStatus();
+        if (!alive) return;
+        const names = [...new Set(s.clients.map((c) => c.browser))].join(", ").slice(0, 60);
+        setBridgeInfo({ running: s.running, count: s.clients.length, names });
+      } catch {
+        if (alive) setBridgeInfo(null);
+      }
+    };
+    void poll();
+    const id = setInterval(poll, 5000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
   const problemsCount = diagnostics.length + rfDiags.length + (projectDiags?.reduce((a, g) => a + g.diagnostics.length, 0) ?? 0);
   const slotsRef = useRef({ mainFile: "", splitFile: "" });
   const fileImportsRef = useRef<string[]>([]);
@@ -3892,6 +3911,22 @@ export default function App() {
         center={[
           { label: `🔧 ${index?.keywords.length ?? 0} 📦 ${index?.variables.length ?? 0}`, title: "indexed keywords / variables — open panel", onClick: () => focusPanel("keywords") },
           { label: `🐍 ${pyInfo}`, title: "python — open Env panel", onClick: () => setShowEnv(true) },
+          ...(bridgeInfo ? [{
+            label: !bridgeInfo.running ? `🌐 ${t("sb.bridgeOff")}` : bridgeInfo.count ? `🌐 ${bridgeInfo.count}` : "🌐 0",
+            tone: (!bridgeInfo.running ? undefined : bridgeInfo.count ? "ok" : "warn") as undefined | "ok" | "warn",
+            title: !bridgeInfo.running
+              ? t("sb.bridgeOffHint")
+              : bridgeInfo.count
+                ? t("sb.bridgeOn", { n: bridgeInfo.count, names: bridgeInfo.names || "?" })
+                : t("sb.bridgeIdle"),
+            onClick: async () => {
+              try {
+                const s = await api.bridgeStatus();
+                if (!s.running) await api.bridgeStart(loadBridgePort());
+              } catch { /* ignore — builder will report */ }
+              openLocatorBuilder();
+            },
+          }] : []),
         ]}
         right={[
           { label: saving ? t("diag.saving") : dirty ? t("diag.unsaved") : t("diag.saved"), tone: (saving || dirty ? "warn" : "ok") as "warn" | "ok", title: "save state — click to save", onClick: () => save() },

@@ -151,6 +151,18 @@ button.primary {
   transition: border-color 0.15s, box-shadow 0.2s, filter 0.15s, transform 0.1s;
 }
 button.primary:hover:not(:disabled) { background: linear-gradient(135deg, var(--accent), var(--accent-deep)); border-color: transparent; filter: brightness(1.08); box-shadow: 0 4px 18px rgba(74, 108, 247, 0.5); }
+/* Selected toggle buttons (builder modes, AI source, format, panel tabs…).
+ * Unmistakable in every theme: accent tint + accent ring + semibold text.
+ * Scoped rules (.bottomtabs/.sidetabs/.settings-side) keep their own look. */
+button.active:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+button.active:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+[data-mode="light"] button.active:not(:disabled) { color: var(--accent-deep); }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 button.danger:hover:not(:disabled) { background: var(--red-soft); border-color: var(--red); color: var(--red); }
 

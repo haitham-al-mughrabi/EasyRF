@@ -5,12 +5,32 @@
  * via tabId, while the app sees one client per browser with a tab list.
  */
 const DEFAULT_PORT = 64231;
-const EXT_VERSION = "1.1.0";
+const EXT_VERSION = "1.2.0";
 let ws = null;
 let port = DEFAULT_PORT;
 let reconnectTimer = null;
 let helloSent = false;
 let status = { connected: false, lastError: "" };
+let instanceId = null;
+
+/** Stable per-profile id so the app can collapse reconnect duplicates
+ *  (reloads/reinstalls otherwise leave zombie entries behind). */
+async function getInstanceId() {
+  if (instanceId) return instanceId;
+  try {
+    const s = await chrome.storage.local.get({ easyrfInstanceId: "" });
+    if (s.easyrfInstanceId) {
+      instanceId = s.easyrfInstanceId;
+      return instanceId;
+    }
+    const id = (crypto.randomUUID ? crypto.randomUUID() : `id-${Date.now()}-${Math.floor(Math.random() * 1e9)}`);
+    await chrome.storage.local.set({ easyrfInstanceId: id });
+    instanceId = id;
+    return id;
+  } catch {
+    return "unknown";
+  }
+}
 
 function detectBrowser() {
   const ua = navigator.userAgent || "";
@@ -90,6 +110,7 @@ async function sendHello() {
       type: "hello",
       browser: detectBrowser(),
       extensionVersion: EXT_VERSION,
+      instanceId: await getInstanceId(),
       url: active?.url || "",
       title: active?.title || "",
       tabs,
@@ -117,6 +138,10 @@ async function pushTabs() {
 // harmless/historical. Start the bridge, wait for ● Connected, then Clear all.
 let backoffMs = 3000;
 const MAX_BACKOFF_MS = 30000;
+// Consecutive connect rounds that never got a socket open. After 3 we stop
+// hammering the (possibly wrong) saved port and scan 64231–64240 for the
+// bridge instead — the app silently shifts ports when 64231 is taken.
+let failedRounds = 0;
 
 function scheduleReconnect() {
   if (reconnectTimer) return;
@@ -128,6 +153,53 @@ function scheduleReconnect() {
 function resetBackoff() {
   backoffMs = 3000;
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+}
+
+/** Find the bridge when the saved port is wrong (app shifted ports, user
+ *  typo'd, second app instance…). Tries the saved port first, then
+ *  64231–64240 in parallel; adopts + saves the first that completes a
+ *  WebSocket handshake. */
+async function scanForBridge() {
+  const saved = await getPort();
+  const ports = [];
+  for (let p = 64231; p <= 64240; p++) ports.push(p);
+  ports.sort((a, b) => (a === saved ? -1 : b === saved ? 1 : a - b));
+  const probe = (p) => new Promise((resolve) => {
+    let s = null;
+    try {
+      s = new WebSocket(`ws://127.0.0.1:${p}`);
+    } catch {
+      resolve(null);
+      return;
+    }
+    const done = (v) => {
+      try { s.close(); } catch {}
+      resolve(v);
+    };
+    const to = setTimeout(() => done(null), 1200);
+    s.onopen = () => { clearTimeout(to); done(p); };
+    s.onerror = () => { clearTimeout(to); done(null); };
+  });
+  const results = await Promise.all(ports.map(probe));
+  const found = results.find((p) => p != null) ?? null;
+  if (found != null) {
+    port = found;
+    try { await chrome.storage.local.set({ easyrfPort: found }); } catch {}
+  }
+  return found;
+}
+
+/** Manual ↻ and post-failure recovery path: scan, adopt, connect. */
+async function rescanAndConnect() {
+  resetBackoff();
+  failedRounds = 0;
+  try { ws?.close(); } catch {}
+  ws = null;
+  const found = await scanForBridge();
+  status = found == null
+    ? { connected: false, lastError: "no bridge on 64231–64240 — open the Locator Builder in EasyRF (it auto-starts the bridge)" }
+    : { connected: false, lastError: `bridge found on :${found} — connecting…` };
+  void connect();
 }
 
 async function connect() {
@@ -143,13 +215,20 @@ async function connect() {
   }
   ws.onopen = () => {
     resetBackoff();
+    failedRounds = 0;
     status = { connected: true, lastError: "" };
     void sendHello();
   };
   ws.onclose = () => {
     status = { connected: false, lastError: "disconnected — is EasyRF running with the bridge started?" };
     ws = null;
-    scheduleReconnect();
+    failedRounds++;
+    if (failedRounds >= 3) {
+      failedRounds = 0;
+      void rescanAndConnect();
+    } else {
+      scheduleReconnect();
+    }
   };
   ws.onerror = () => {
     status = { connected: false, lastError: `cannot reach ws://127.0.0.1:${port} — start the bridge in EasyRF` };
@@ -246,6 +325,30 @@ async function tabCapabilities(tabId) {
   return data;
 }
 
+/** App-pushed UI theme (EasyRF Settings → Appearance): stored for the popup
+ *  and broadcast to every tab so page badges match the app accent. */
+async function applyThemePush(theme) {
+  try {
+    await chrome.storage.local.set({ easyrfTheme: theme || null });
+  } catch {}
+  try {
+    const all = await chrome.tabs.query({});
+    for (const t of all) {
+      if (t.id == null) continue;
+      chrome.tabs.sendMessage(t.id, { action: "theme", payload: theme || null }).catch(() => {});
+    }
+  } catch {}
+}
+/** Bring a tab to the front (used by the popup and by the app's tab picker). */
+async function activateTabById(tabId) {
+  await chrome.tabs.update(tabId, { active: true });
+  try {
+    const tb = await chrome.tabs.get(tabId);
+    if (tb?.windowId != null) await chrome.windows.update(tb.windowId, { focused: true });
+  } catch {}
+  void pushTabs();
+}
+
 async function handleAppRequest(msg) {
   const reply = (ok, data, error) => {
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -265,7 +368,14 @@ async function handleAppRequest(msg) {
     if (tabUrl && !isScriptable(tabUrl)) {
       throw new Error(`this tab can't run extensions (${tabUrl.slice(0, 60)}…). Open the real https page and retry`);
     }
-    if (msg.action === "generate") {
+    if (msg.action === "activateTab") {
+      // Selecting a tab in the app brings it forward in the browser.
+      await activateTabById(tabId);
+      reply(true, { activated: tabId });
+    } else if (msg.action === "theme") {
+      await applyThemePush(msg.payload || null);
+      reply(true, { applied: true });
+    } else if (msg.action === "generate") {
       reply(true, await runGenerate(tabId, msg.payload || {}));
     } else if (msg.action === "capabilities") {
       reply(true, await tabCapabilities(tabId));
@@ -314,19 +424,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       return { ok: true, port: msg.port };
     }
     if (msg?.action === "activateTab") {
-      await chrome.tabs.update(msg.tabId, { active: true });
-      try {
-        const tb = await chrome.tabs.get(msg.tabId);
-        if (tb?.windowId != null) await chrome.windows.update(tb.windowId, { focused: true });
-      } catch {}
-      void pushTabs();
+      await activateTabById(msg.tabId);
       return { ok: true };
     }
     if (msg?.action === "reconnect") {
-      resetBackoff();
-      try { ws?.close(); } catch {}
-      ws = null;
-      void connect();
+      void rescanAndConnect();
       return { ok: true };
     }
     if (msg?.action === "testLocator") {
@@ -344,6 +446,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.action === "history") {
       const s = await chrome.storage.local.get({ easyrfHistory: [] });
       return { items: Array.isArray(s.easyrfHistory) ? s.easyrfHistory : [] };
+    }
+    if (msg?.action === "getTheme") {
+      const s = await chrome.storage.local.get({ easyrfTheme: null });
+      return s.easyrfTheme || null;
     }
     if (msg?.action === "clearHistory") {
       await chrome.storage.local.set({ easyrfHistory: [] });

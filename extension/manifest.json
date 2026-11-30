@@ -1,11 +1,17 @@
 {
   "manifest_version": 3,
   "name": "EasyRF Locator Bridge",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Connects the open page to the EasyRF desktop app (Locator Builder): collect DOM candidates, test locators live, and generate XPath via Browser AI or EasyRF AI.",
   "action": {
     "default_popup": "popup.html",
-    "default_title": "EasyRF Locator Bridge"
+    "default_title": "EasyRF Locator Bridge",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "64": "icons/icon64.png",
+      "128": "icons/icon128.png"
+    }
   },
   "background": {
     "service_worker": "background.js"
@@ -19,5 +25,11 @@
     }
   ],
   "permissions": ["tabs", "storage", "scripting", "alarms"],
-  "host_permissions": ["<all_urls>"]
+  "host_permissions": ["<all_urls>"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "64": "icons/icon64.png",
+    "128": "icons/icon128.png"
+  }
 }

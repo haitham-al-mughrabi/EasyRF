@@ -50,6 +50,9 @@ pub struct BridgeClient {
     /// Tab id the user is currently viewing in that browser (if reported).
     #[serde(default)]
     pub active_tab: Option<i32>,
+    /// Stable per-profile id from the extension (dedupe reconnects).
+    #[serde(default)]
+    pub instance_id: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -305,9 +308,30 @@ async fn handle_connection(shared: Arc<Mutex<Inner>>, stream: tokio::net::TcpStr
         .get("activeTabId")
         .and_then(|v| v.as_i64())
         .map(|v| v as i32);
+    let instance_id = hello
+        .get("instanceId")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
 
     let client_id = {
         let mut inner = shared.lock().await;
+        // Collapse reconnect duplicates: the same browser profile (stable
+        // instance id) reconnecting must REPLACE its old entry, otherwise
+        // reloads/reinstalls pile up zombie clients that the UI then
+        // auto-picks. Empty ids (old extensions) are never deduped.
+        if (!instance_id.is_empty()) {
+            let zombies: Vec<String> = inner
+                .clients
+                .iter()
+                .filter(|(_, c)| c.instance_id == instance_id)
+                .map(|(id, _)| id.clone())
+                .collect();
+            for z in zombies {
+                inner.clients.remove(&z);
+                inner.senders.remove(&z);
+            }
+        }
         inner.next_client += 1;
         let id = format!("{}-{}", slug(&browser), inner.next_client);
         let ts = now_ts();
@@ -323,6 +347,7 @@ async fn handle_connection(shared: Arc<Mutex<Inner>>, stream: tokio::net::TcpStr
                 connected_at: ts,
                 last_seen: ts,
                 active_tab,
+                instance_id,
             },
         );
         inner.senders.insert(id.clone(), out_tx);

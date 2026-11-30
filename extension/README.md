@@ -6,7 +6,8 @@ Companion extension that links any Chromium browser (Chrome, Edge, Brave, Opera,
 
 - Each browser profile opens **one WebSocket** to the app (`ws://127.0.0.1:64231` by default) with heartbeats (20s while awake + a 1-minute system alarm that wakes Chrome's suspended worker, so idle browsers stay live and dead sockets heal within a minute); the app tracks last-seen per browser and warns only after 2 quiet minutes.
 - The app sees every connected browser + its scriptable tabs (`http(s)` only — cert-error pages, `chrome://`, blank pages are filtered out because no extension can run there).
-- From **Locator Builder → Live Browser** you can:
+- The bridge **auto-starts** when the Locator Builder opens (and from the 🌐 status-bar item), so browsers are connected by default. The status bar always shows bridge state (`🌐 2` green when linked, `🌐 0` amber when idle, `🌐 off` when stopped) — click it to start the bridge and jump to the builder.
+- From **Locator Builder → Live Browser** you pick the browser, then the tab — **the browser follows your selection** and brings that tab forward:
   1. **Test** the current selector live (match count + highlight, across same-origin iframes, restricted frames counted).
   2. **Pick** an element (⌖ button): the page waits for one click (Esc cancels), then the description is pre-filled and deterministic XPath/CSS suggestions appear.
   3. **Alternatives**: deterministic attribute-first XPath/CSS suggestions for the tested/picked element — no AI involved.
@@ -14,7 +15,7 @@ Companion extension that links any Chromium browser (Chrome, Edge, Brave, Opera,
      - **Browser AI** — Chrome built-in `LanguageModel` (Gemini Nano), on-device. Runs in the content script; if the model is invisible there, the extension automatically re-runs generation in **page context** (CSP-exempt `executeScript world:MAIN`) and tells you (`page ctx` badge).
      - **EasyRF AI** — the provider already configured in EasyRF Settings (OpenAI / Anthropic / Ollama / custom): the app pulls DOM candidates through the extension, asks your model with the resilient-locator system prompt, then validates the match count back in the page (retry loop included).
   5. **Apply** the result straight into the builder (XPath sets `xpath` type, CSS sets `css` type).
-- The extension **popup** (dark EasyRF-styled) shows connection status, a **"This page" card with a live readiness badge** (page connected / not injected / can't run here), the open tabs (👁 viewing, click to switch), and a **quick tester**: type any XPath/CSS, Test it in the active tab (highlighted), with a clickable 10-item history.
+- The app pushes its **appearance to the extension live**: theme colors (any theme incl. custom + accent), and **icon-pack colors** (logo = your locators-folder icon, test = robot-file icon, etc., with the pack's stroke width; the `none` pack hides decorative glyphs). The popup footer shows `Theme <id> · Icons <pack>`. Page badges (picker, highlight) use your accent too.
 
 ## Install (load unpacked, 1 minute)
 

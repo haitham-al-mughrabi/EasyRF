@@ -14,24 +14,26 @@
   body { font: 13px -apple-system, "Segoe UI", system-ui, sans-serif; width: 360px; margin: 0; padding: 12px; background: var(--bg); color: var(--text); }
   .head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
   .head h3 { margin: 0; font-size: 14px; }
-  .logo { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(135deg, var(--accent-deep), var(--accent)); display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: 0 0 10px rgba(107,155,255,.5); }
+  .logo { width: 26px; height: 26px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; }
+  .logo svg { display: block; }
   .ver { margin-left: auto; font-size: 10px; color: var(--muted); font-family: var(--mono); }
   .sub { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 10px; margin-top: 8px; }
   .card.labeled { position: relative; margin-top: 14px; }
-  .card .tag { position: absolute; top: -8px; left: 10px; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--bg); padding: 0 6px; }
+  .card .tag { position: absolute; top: -8px; left: 10px; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--bg); padding: 0 6px; display: inline-flex; align-items: center; gap: 4px; }
+  .card .tag svg { display: block; }
   .row { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
   input, button { font: inherit; border-radius: 8px; border: 1px solid var(--border); }
   input { flex: 1; padding: 6px 8px; background: var(--panel2); color: var(--text); font-family: var(--mono); font-size: 12px; min-width: 0; }
   input:focus { outline: none; border-color: var(--accent); }
-  button { padding: 6px 10px; background: var(--panel2); color: var(--text); cursor: pointer; white-space: nowrap; }
+  button { padding: 6px 10px; background: var(--panel2); color: var(--text); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
   button:hover { border-color: var(--accent); }
+  button svg { display: block; }
   button.primary { background: var(--accent-deep); border-color: transparent; color: #fff; font-weight: 600; }
   .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 20px; border: 1px solid var(--border); }
   .pill .d { width: 7px; height: 7px; border-radius: 50%; }
   .pill.on { color: var(--green); border-color: var(--green); } .pill.on .d { background: var(--green); box-shadow: 0 0 6px var(--green); }
   .pill.off { color: var(--red); border-color: var(--red); } .pill.off .d { background: var(--red); box-shadow: 0 0 6px var(--red); }
-  .pill.wait { color: var(--yellow); border-color: var(--yellow); } .pill.wait .d { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
   .page { display: flex; gap: 9px; align-items: flex-start; }
   .page img.fav { width: 20px; height: 20px; border-radius: 5px; margin-top: 1px; background: var(--panel3); }
   .page .tt { font-weight: 600; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -54,50 +56,53 @@
   #testRes { font-size: 12px; margin-top: 6px; min-height: 18px; }
   .hint { color: var(--muted); font-size: 11px; margin-top: 9px; line-height: 1.55; }
   .hint code { font-family: var(--mono); font-size: 10px; }
+  .themeline { margin-top: 9px; font-size: 10px; color: var(--muted); font-family: var(--mono); }
   .mini { padding: 1px 7px; font-size: 10px; }
 </style>
 </head>
 <body>
-  <div class="head"><span class="logo">⌖</span><h3>EasyRF Locator Bridge</h3><span class="ver" id="ver"></span></div>
+  <div class="head"><span class="logo" id="logoBox"></span><h3>EasyRF Locator Bridge</h3><span class="ver" id="ver"></span></div>
   <div class="sub">Links this browser to the EasyRF desktop app.</div>
 
   <div class="card">
     <div class="row" style="margin-top:0">
       <span id="connPill" class="pill wait"><span class="d"></span>…</span>
       <span style="flex:1"></span>
-      <input id="port" type="number" min="1" max="65535" style="max-width:88px" title="Bridge port — must match EasyRF" />
-      <button id="save" title="Save port">Save</button>
-      <button id="retry" title="Reconnect">↻</button>
+      <input id="port" type="number" min="1" max="65535" style="max-width:104px" title="Bridge port — must match EasyRF" />
+      <button id="save" data-ico="check" data-label="Save"></button>
+      <button id="retry" data-ico="refresh" data-label="" title="Reconnect — rescans ports 64231–64240"></button>
     </div>
+    <div class="hint" id="wsUrl" style="margin-top:4px;font-family:var(--mono);font-size:10px"></div>
     <div id="connErr" class="hint" style="display:none"></div>
   </div>
 
   <div class="card labeled">
-    <span class="tag">This page</span>
+    <span class="tag" data-ico="globe" data-label="This page"></span>
     <div id="thisPage"><div class="hint">…</div></div>
   </div>
 
   <div class="card labeled">
-    <span class="tag">Quick test · active tab</span>
+    <span class="tag" data-ico="flask" data-label="Quick test · active tab"></span>
     <div class="row">
       <input id="expr" placeholder='//button[@data-testid="go"] or .btn-go' />
-      <button id="test" class="primary">Test</button>
+      <button id="test" class="primary" data-ico="flask" data-label="Test"></button>
     </div>
     <div id="testRes"></div>
   </div>
 
   <div class="card labeled">
-    <span class="tag">Recent</span>
+    <span class="tag" data-ico="history" data-label="Recent"></span>
     <ul id="hist" style="max-height:96px"><li>…</li></ul>
-    <div class="row"><span style="flex:1"></span><button id="clearHist" class="mini">clear</button></div>
+    <div class="row"><span style="flex:1"></span><button id="clearHist" class="mini" data-ico="x" data-label="clear"></button></div>
   </div>
 
   <div class="card labeled">
-    <span class="tag">Open tabs · click to switch</span>
+    <span class="tag" data-ico="grid" data-label="Open tabs · click to switch"></span>
     <ul id="tabs"><li>…</li></ul>
   </div>
 
-  <div class="hint">Flow: start the bridge in EasyRF (Locator Builder → Live Browser → Start bridge) → this flips to <b>Connected</b> → open your page → it appears below as <b>This page</b>. An <code>ERR_CONNECTION_REFUSED</code> under <code>chrome://extensions → Errors</code> while the bridge is stopped is normal.</div>
+  <div class="hint">Flow: open the Locator Builder in EasyRF (the bridge auto-starts) → this flips to <b>Connected</b> → open your page → it appears below as <b>This page</b>. If it won't connect, press ↻ — it rescans ports 64231–64240 and adopts the bridge wherever it is.</div>
+  <div class="themeline" id="themeLine"></div>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 import { api } from "./api";
 import type { Settings } from "./settings";
+import { fileSpecFor, folderSpecFor, getIconPack, normalizeIconPack } from "./icons";
 
 export type BridgeClient = {
   id: string;
@@ -11,6 +12,7 @@ export type BridgeClient = {
   connected_at: number;
   last_seen: number;
   active_tab?: number | null;
+  instance_id?: string;
 };
 
 export type LocatorFormat = "xpath" | "css";
@@ -32,6 +34,65 @@ export function loadBridgePort(): number {
 
 export function saveBridgePort(p: number) {
   try { localStorage.setItem(PORT_KEY, String(p)); } catch { /* ignore */ }
+}
+
+/** Theme snapshot pushed to the extension so the popup + page badges match
+ *  EasyRF Settings → Appearance (any theme, custom colors, accent, icon pack). */
+export type UiThemePush = {
+  vars: Record<string, string>;
+  mode: "dark" | "light";
+  themeId: string;
+  packId: string;
+  packName: string;
+  stroke: number;
+  glyphs: { logo: string; test: string; tabs: string; history: string };
+};
+
+const THEME_VARS = ["--bg", "--panel", "--panel2", "--text", "--muted", "--faint",
+  "--accent", "--accent-deep", "--border", "--green", "--red", "--yellow", "--radius"];
+
+function resolveColor(c: string | undefined, vars: Record<string, string>, fallback: string): string {
+  const t = (c || "").trim();
+  if (!t) return fallback;
+  const m = /^var\((--[\w-]+)\)$/.exec(t);
+  if (m) return vars[m[1]] || fallback;
+  return t;
+}
+
+export function readAppTheme(settings: Settings): UiThemePush {
+  const vars: Record<string, string> = {};
+  try {
+    const cs = getComputedStyle(document.documentElement);
+    for (const k of THEME_VARS) {
+      const v = cs.getPropertyValue(k).trim();
+      if (v) vars[k] = v;
+    }
+  } catch { /* ignore */ }
+  const accent = vars["--accent"] || "#6b9bff";
+  let packId = "lucide";
+  try { packId = normalizeIconPack((settings as any).appearance?.iconPack); } catch { /* ignore */ }
+  const pack = getIconPack(packId);
+  const mode = (document.documentElement.dataset.mode === "light" ? "light" : "dark") as "dark" | "light";
+  let themeId = "midnight";
+  try { themeId = String((settings as any).appearance?.theme || "midnight"); } catch { /* ignore */ }
+  return {
+    vars,
+    mode,
+    themeId,
+    packId: pack.id,
+    packName: pack.name,
+    stroke: pack.stroke ?? 1.9,
+    glyphs: {
+      logo: resolveColor(folderSpecFor(packId, "POM/Locators", false)?.color, vars, accent),
+      test: resolveColor(fileSpecFor(packId, "x.robot")?.color, vars, accent),
+      tabs: resolveColor(pack.folderClosed.color, vars, accent),
+      history: resolveColor(fileSpecFor(packId, "x.log")?.color, vars, accent),
+    },
+  };
+}
+
+export async function pushTheme(clientId: string, theme: UiThemePush) {
+  await api.bridgeRequest(clientId, "theme", theme, null, 10000);
 }
 
 /** Guess xpath vs css so the Test button needs no manual kind switch. */

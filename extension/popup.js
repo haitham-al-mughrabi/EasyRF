@@ -6,15 +6,67 @@ async function bg(msg) {
 function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
+
+/* ---- app-mirroring UI state (pushed from EasyRF Settings → Appearance) ---- */
+let UI = {
+  stroke: 2,
+  glyphs: { logo: "#6b9bff", test: "#6b9bff", tabs: "#6b9bff", history: "#6b9bff" },
+  themeId: "midnight",
+  packName: "",
+  mode: "dark"
+};
+
+/* Lucide-style stroke icons (24 viewBox, currentColor). Shapes echo the
+ * file-explorer packs in the app; colors come from the pushed icon pack. */
+const ICON_PATHS = {
+  crosshair: '<circle cx="12" cy="12" r="9"/><line x1="21" x2="17" y1="12" y2="12"/><line x1="7" x2="3" y1="12" y2="12"/><line x1="12" x2="12" y1="7" y2="3"/><line x1="12" x2="12" y1="17" y2="21"/>',
+  flask: '<path d="M10 2v7.5a2 2 0 0 1-.2.9L4.7 20.5a1 1 0 0 0 .9 1.5h12.8a1 1 0 0 0 .9-1.5L13.8 10.4a2 2 0 0 1-.2-.9V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><path d="M2 12h20"/>'
+};
+
+function icon(name, color, size = 13) {
+  const p = ICON_PATHS[name] || "";
+  const sw = UI.stroke || 2;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${escapeHtml(color || "currentColor")}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+}
+
+/** Paint every [data-ico] element: icon in pack color + label. */
+function paintStaticIcons() {
+  document.getElementById("logoBox").innerHTML = icon("crosshair", UI.glyphs.logo || "currentColor", 15);
+  for (const el of document.querySelectorAll("[data-ico]")) {
+    const label = el.dataset.label || "";
+    const glyphKey = ({ flask: "test", grid: "tabs", history: "history", check: "test", refresh: "tabs", x: "history", globe: "tabs", crosshair: "logo" })[el.dataset.ico] || "tabs";
+    el.innerHTML = icon(el.dataset.ico, UI.glyphs[glyphKey] || "currentColor", 11) + (label ? `<span>${escapeHtml(label)}</span>` : "");
+  }
+}
+
+function applyTheme(t) {
+  if (!t) return;
+  try {
+    const root = document.documentElement;
+    for (const [k, v] of Object.entries(t.vars || {})) {
+      if (typeof v === "string" && v) root.style.setProperty(k, v);
+    }
+    if (t.stroke) UI.stroke = t.stroke;
+    if (t.glyphs) UI.glyphs = { ...UI.glyphs, ...t.glyphs };
+    if (t.themeId) UI.themeId = t.themeId;
+    if (t.packName) UI.packName = t.packName;
+    if (t.mode) UI.mode = t.mode;
+    document.body.dataset.mode = UI.mode;
+  } catch {}
+}
+
 function badgeFor(count) {
   const cls = count === 1 ? "one" : count === 0 ? "zero" : "many";
   return `<span class="badge ${cls}">${count} match${count === 1 ? "" : "es"}</span>`;
 }
 function favImg(fav, cls) {
   if (!fav) return "";
-  // NOTE: no onerror="" attribute here — MV3 content-security-policy
-  // (script-src 'self') blocks inline event handlers. Broken icons are
-  // removed by the delegated error listener below instead.
   return `<img class="${cls}" src="${escapeHtml(fav)}" />`;
 }
 // Delegated replacement for img onerror: resource errors don't bubble,
@@ -23,6 +75,7 @@ document.addEventListener("error", (e) => {
   const t = e.target;
   if (t && t.tagName === "IMG" && t.classList && t.classList.contains("fav")) t.remove();
 }, true);
+
 function readinessBadge(probe) {
   // The indicator: is the page I'm looking at actually bridged?
   if (!probe) return `<span class="pill wait"><span class="d"></span>unknown</span>`;
@@ -32,13 +85,23 @@ function readinessBadge(probe) {
   return `<span class="pill wait"><span class="d"></span>not injected — reload tab</span>`;
 }
 
-let lastState = null;
+function probeHint(probe) {
+  if (!probe || probe.ready) return "";
+  if (probe.reason === "blocked") return "— open the real https page.";
+  return "— press ↻ in the address bar once.";
+}
 
 async function refresh() {
   try {
     const s = await bg({ action: "status" });
-    lastState = s;
+    try {
+      const stored = await chrome.storage.local.get({ easyrfTheme: null });
+      applyTheme(stored.easyrfTheme);
+    } catch {}
+    paintStaticIcons();
     document.getElementById("ver").textContent = "v" + (chrome.runtime.getManifest().version || "");
+    document.getElementById("themeLine").textContent =
+      `Theme ${UI.themeId} · Icons ${UI.packName || "—"} · ${UI.mode}`;
 
     // --- connection pill ---
     const pill = document.getElementById("connPill");
@@ -54,6 +117,7 @@ async function refresh() {
       errBox.textContent = s.lastError || "";
     }
     document.getElementById("port").value = s.port;
+    document.getElementById("wsUrl").textContent = `trying ws://127.0.0.1:${s.port} · ↻ rescans 64231–64240`;
 
     // --- THIS PAGE card: the tab the user is viewing + bridge readiness ---
     const box = document.getElementById("thisPage");
@@ -109,12 +173,6 @@ async function refresh() {
   }
 }
 
-function probeHint(probe) {
-  if (!probe || probe.ready) return "";
-  if (probe.reason === "blocked") return "— open the real https page.";
-  return "— press ↻ in the address bar once.";
-}
-
 async function runTest() {
   const res = document.getElementById("testRes");
   const expr = document.getElementById("expr").value.trim();
@@ -143,6 +201,10 @@ document.getElementById("expr").addEventListener("keydown", (e) => { if (e.key =
 document.getElementById("clearHist").addEventListener("click", async () => {
   await bg({ action: "clearHistory" });
   void refresh();
+});
+// Live theme switching while the popup is open.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.easyrfTheme) void refresh();
 });
 void refresh();
 setInterval(() => void refresh(), 2500); // live "this page" indicator
