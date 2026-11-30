@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { api, type TreeNode } from "./api";
 import { useT } from "./i18n";
 import { FileIcon, FolderIcon } from "./icons";
@@ -79,6 +79,7 @@ export function TreeView({
   const [sizedDlg, setSizedDlg] = useState<{ dir: string } | null>(null);
   const [detailsPath, setDetailsPath] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const treeRef = useRef<HTMLDivElement | null>(null);
 
   // Git change sets, keyed by repo-relative path. Folders inherit a dot when
   // any descendant is dirty (computed once per status refresh, not per row).
@@ -124,9 +125,17 @@ export function TreeView({
   // active file becomes visible (runs after the default-expand effect above).
   useEffect(() => {
     if (!revealPath) return;
+    expandAncestors(revealPath);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealPath, revealNonce, tree]);
+
+  // Follow the open file: whenever the active editor file changes, expand
+  // its ancestors (additive — never collapses what the user closed) and
+  // scroll it into view. Covers opening files and switching tabs/panes.
+  function expandAncestors(target: string): boolean {
     const trail: string[] = [];
     const walk = (n: TreeNode): boolean => {
-      if (n.path === revealPath) return true;
+      if (n.path === target) return true;
       for (const c of n.children ?? []) {
         if (c.is_dir) trail.push(c.path);
         if (walk(c)) return true;
@@ -134,9 +143,25 @@ export function TreeView({
       }
       return false;
     };
-    if (walk(tree)) setExpanded((prev) => new Set([...prev, ...trail]));
+    if (!walk(tree)) return false;
+    setExpanded((prev) => {
+      if (trail.every((p) => prev.has(p))) return prev;
+      return new Set([...prev, ...trail]);
+    });
+    return true;
+  }
+
+  useEffect(() => {
+    if (!activeFile) return;
+    expandAncestors(activeFile);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [revealPath, revealNonce, tree]);
+  }, [activeFile, tree]);
+
+  useEffect(() => {
+    treeRef.current
+      ?.querySelector(".tnode.file.active")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [activeFile, expanded]);
 
   function allDirPaths(n: TreeNode, out: string[] = []): string[] {
     if (n.is_dir) {
@@ -386,7 +411,7 @@ export function TreeView({
         <button title={t("tree.genSized")} onClick={() => newSizedFile(root)}>📦</button>
         <button title={t("tree.refresh")} onClick={() => refresh()}>↻</button>
       </div>
-      <div className="tree" onClick={() => setMenu(null)}>
+      <div className="tree" ref={treeRef} onClick={() => setMenu(null)}>
         {renderNode(tree)}
       </div>
       {menu && (

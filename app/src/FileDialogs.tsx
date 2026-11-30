@@ -122,6 +122,9 @@ export type SizedFill = "random" | "zeros" | "ones" | "alternating" | "text" | "
 
 // Extensions for which the generator can build a real decodable image.
 export const SIZED_VALID_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".bmp"]);
+// ...of which these draw embedded text visibly on the pixels (the rest
+// carry it as metadata: JPEG COM, GIF comment).
+export const SIZED_DRAWN_IMAGE_EXTS = new Set([".png", ".bmp"]);
 
 export const SIZED_EXT_GROUPS: { label: string; exts: string[] }[] = [
   { label: "Documents", exts: [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".rtf", ".txt", ".epub", ".pages", ".numbers", ".key", ".tex"] },
@@ -366,10 +369,10 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
           ) : embedText ? (
             <span style={embedTooBig ? { color: "var(--red)" } : undefined}>
               {t("sized.embedHint", { u: embedBytes.toLocaleString("en-US"), t: bytes != null ? bytes.toLocaleString("en-US") : "…" })}
-              {fill === "image" && !embedTooBig ? ` ${t("sized.embedImageHint")}` : ""}
+              {fill === "image" && !embedTooBig ? ` ${t(SIZED_DRAWN_IMAGE_EXTS.has(ext) ? "sized.embedVisible" : "sized.embedImageHint")}` : ""}
             </span>
           ) : (
-            <span className="muted">{fill === "image" ? t("sized.embedImageHint") : t("sized.embedTextPh")}</span>
+            <span className="muted">{fill === "image" ? t(SIZED_DRAWN_IMAGE_EXTS.has(ext) ? "sized.embedVisible" : "sized.embedImageHint") : t("sized.embedTextPh")}</span>
           )}
         </div>
         <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>{t("sized.bytesExact")}

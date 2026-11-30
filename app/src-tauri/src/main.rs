@@ -625,6 +625,116 @@ fn crc32(data: &[u8]) -> u32 {
     c ^ 0xFFFF_FFFF
 }
 
+/// 5x7 bitmap font, rows top to bottom, low 5 bits left to right.
+/// Lowercase maps to uppercase; anything outside the set draws as '?'.
+fn font5x7(ch: u8) -> [u8; 7] {
+    match ch.to_ascii_uppercase() {
+        b'A' => [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        b'B' => [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E],
+        b'C' => [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E],
+        b'D' => [0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E],
+        b'E' => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F],
+        b'F' => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10],
+        b'G' => [0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F],
+        b'H' => [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        b'I' => [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E],
+        b'J' => [0x07, 0x02, 0x02, 0x02, 0x02, 0x12, 0x0C],
+        b'K' => [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11],
+        b'L' => [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F],
+        b'M' => [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11],
+        b'N' => [0x11, 0x19, 0x19, 0x15, 0x13, 0x13, 0x11],
+        b'O' => [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        b'P' => [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10],
+        b'Q' => [0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D],
+        b'R' => [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11],
+        b'S' => [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E],
+        b'T' => [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+        b'U' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        b'V' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04],
+        b'W' => [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11],
+        b'X' => [0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11],
+        b'Y' => [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04],
+        b'Z' => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F],
+        b'0' => [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E],
+        b'1' => [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E],
+        b'2' => [0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F],
+        b'3' => [0x1F, 0x02, 0x04, 0x02, 0x01, 0x11, 0x0E],
+        b'4' => [0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02],
+        b'5' => [0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E],
+        b'6' => [0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E],
+        b'7' => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08],
+        b'8' => [0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E],
+        b'9' => [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
+        b' ' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+        b'-' => [0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00],
+        b'_' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F],
+        b'.' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C],
+        b':' => [0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00],
+        b'/' => [0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10],
+        b'=' => [0x00, 0x00, 0x1F, 0x00, 0x1F, 0x00, 0x00],
+        b'+' => [0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00],
+        b',' => [0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C, 0x08],
+        b'(' => [0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02],
+        b')' => [0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08],
+        b'#' => [0x0A, 0x0A, 0x1F, 0x0A, 0x1F, 0x0A, 0x0A],
+        b'@' => [0x0E, 0x11, 0x17, 0x15, 0x17, 0x10, 0x0E],
+        b'!' => [0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04],
+        _ => [0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04], // '?'
+    }
+}
+
+/// Canvas for drawing `text` (bytes; `\n` = new row) at integer scale `s`:
+///-game- white background, black 5x7 glyphs, returns (w, h, rgb pixels).
+fn render_text_canvas(text: &[u8], s: u32) -> (u32, u32, Vec<u8>) {
+    let lines: Vec<&[u8]> = text.split(|&b| b == b'\n').collect();
+    let cols = lines.iter().map(|l| l.len()).max().unwrap_or(0).max(1) as u32;
+    let rows = lines.len().max(1) as u32;
+    let m = s.max(1) * 2; // margin
+    let w = 2 * m + cols as u32 * 6 * s;
+    let h = 2 * m + rows as u32 * 8 * s;
+    let mut px = vec![255u8; (w * h * 3) as usize];
+    for (r, line) in lines.iter().enumerate() {
+        for (c, &b) in line.iter().enumerate() {
+            let g = font5x7(b);
+            for gy in 0..7u32 {
+                for gx in 0..5u32 {
+                    if g[gy as usize] & (1 << (4 - gx)) == 0 {
+                        continue;
+                    }
+                    let x0 = m + (c as u32 * 6 + gx) * s;
+                    let y0 = m + (r as u32 * 8 + gy) * s;
+                    for dy in 0..s {
+                        for dx in 0..s {
+                            let x = x0 + dx;
+                            let y = y0 + dy;
+                            let o = ((y * w + x) * 3) as usize;
+                            px[o] = 0;
+                            px[o + 1] = 0;
+                            px[o + 2] = 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (w, h, px)
+}
+
+/// zlib wrapper around raw scanlines using uncompressed (stored) blocks.
+/// Deterministic sizes: 2 header + 5 bytes per block + raw + 4 adler.
+fn zlib_stored(raw: &[u8]) -> Vec<u8> {
+    let mut z = vec![0x78, 0x01];
+    let mut chunks = raw.chunks(65500).peekable();
+    while let Some(c) = chunks.next() {
+        z.push(if chunks.peek().is_none() { 0x01 } else { 0x00 });
+        z.extend_from_slice(&(c.len() as u16).to_le_bytes());
+        z.extend_from_slice(&(!(c.len() as u16)).to_le_bytes());
+        z.extend_from_slice(c);
+    }
+    z.extend_from_slice(&adler32(raw).to_be_bytes());
+    z
+}
+
 fn png_chunk(ty: &[u8; 4], data: &[u8], out: &mut Vec<u8>) {
     out.extend_from_slice(&(data.len() as u32).to_be_bytes());
     out.extend_from_slice(ty);
@@ -645,12 +755,7 @@ fn png_base(w: u32, h: u32, ctype: u8, px: &[u8], plte: Option<&[u8]>) -> Vec<u8
             raw.extend_from_slice(px);
         }
     }
-    let mut z = vec![0x78, 0x01, 0x01];
-    let n = raw.len() as u16;
-    z.extend_from_slice(&n.to_le_bytes());
-    z.extend_from_slice(&(!n).to_le_bytes());
-    z.extend_from_slice(&raw);
-    z.extend_from_slice(&adler32(&raw).to_be_bytes());
+    let z = zlib_stored(&raw);
     let mut out = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
     let mut ihdr = Vec::with_capacity(13);
     ihdr.extend_from_slice(&w.to_be_bytes());
@@ -876,6 +981,110 @@ fn build_valid_bmp(size: u64, embed: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// Truly decodable PNG of exactly `size` bytes with `text` drawn visibly in
+/// black 5x7 pixels on white: canvas sized for the text, padding chunk tops
+/// up to the exact size. Errors when the text can't fit (with a minimum).
+fn draw_text_png(size: u64, text: &[u8]) -> Result<Vec<u8>, String> {
+    for s in [8u32, 4, 2, 1] {
+        let (w, h, px) = render_text_canvas(text, s);
+        let mut raw = Vec::with_capacity((h * (1 + 3 * w)) as usize);
+        for y in 0..h {
+            raw.push(0);
+            let o = (y * w * 3) as usize;
+            raw.extend_from_slice(&px[o..o + (w * 3) as usize]);
+        }
+        let z = zlib_stored(&raw);
+        let base_len = 8 + 25 + (z.len() + 12) + 12;
+        if base_len as u64 > size {
+            continue;
+        }
+        let r = (size - base_len as u64) as usize;
+        if r != 0 && r < 14 {
+            continue;
+        }
+        let mut out = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        let mut ihdr = Vec::with_capacity(13);
+        ihdr.extend_from_slice(&w.to_be_bytes());
+        ihdr.extend_from_slice(&h.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+        png_chunk(b"IHDR", &ihdr, &mut out);
+        png_chunk(b"IDAT", &z, &mut out);
+        if r >= 14 {
+            let (kw, text_len) = if r >= 19 { (&b"EasyRF"[..], r - 19) } else { (&b"E"[..], r - 14) };
+            let mut td = Vec::with_capacity(kw.len() + 1 + text_len);
+            td.extend_from_slice(kw);
+            td.push(0);
+            td.extend(std::iter::repeat(b'n').take(text_len));
+            png_chunk(b"tEXt", &td, &mut out);
+        }
+        png_chunk(b"IEND", &[], &mut out);
+        return Ok(out);
+    }
+    let (w1, h1, _) = render_text_canvas(text, 1);
+    let min = h1 as u64 * (1 + 3 * w1 as u64) + 68 + 14;
+    Err(format!("text too long to draw visibly in {size} bytes (min ~{min}) — shorten it or pick a bigger file"))
+}
+
+/// Truly decodable 24-bit BMP of exactly `size` bytes with `text` drawn
+/// visibly in black 5x7 pixels on white, top-left with the rows below left
+/// blank. Minimum depends on the text length.
+fn draw_text_bmp(size: u64, text: &[u8]) -> Result<Vec<u8>, String> {
+    for s in [8u32, 4, 2, 1] {
+        let (w, h, px) = render_text_canvas(text, s);
+        let stride = ((3 * w as u64 + 3) & !3) as u64;
+        if size < 54 + stride {
+            continue;
+        }
+        let gap = (size - 54) % stride;
+        let data = size - 54 - gap;
+        let h_total = data / stride;
+        if h_total < h as u64 {
+            continue;
+        }
+        let mut out = Vec::with_capacity(size as usize);
+        out.extend_from_slice(b"BM");
+        out.extend_from_slice(&(size as u32).to_le_bytes());
+        out.extend_from_slice(&[0, 0, 0, 0]);
+        out.extend_from_slice(&((54 + gap) as u32).to_le_bytes());
+        out.extend_from_slice(&40u32.to_le_bytes());
+        out.extend_from_slice(&(w as i32).to_le_bytes());
+        out.extend_from_slice(&(h_total as i32).to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&24u16.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&(data as u32).to_le_bytes());
+        out.extend_from_slice(&2835i32.to_le_bytes());
+        out.extend_from_slice(&2835i32.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend(std::iter::repeat(0).take(gap as usize));
+        // BMP rows run bottom-up; the text canvas sits at the top.
+        for fr in 0..h_total {
+            let img_row = h_total - 1 - fr;
+            for x in 0..w as u64 {
+                if img_row < h as u64 {
+                    let o = ((img_row * w as u64 + x) * 3) as usize;
+                    out.push(px[o + 2]);
+                    out.push(px[o + 1]);
+                    out.push(px[o]);
+                } else {
+                    out.extend_from_slice(&[255, 255, 255]);
+                }
+            }
+            for _ in (3 * w as u64)..stride {
+                out.push(0);
+            }
+        }
+        return Ok(out);
+    }
+    let (w1, h1, _) = render_text_canvas(text, 1);
+    let stride1 = ((3 * w1 as u64 + 3) & !3) as u64;
+    Err(format!(
+        "text too long to draw visibly in {size} bytes (min ~{}) — shorten it or pick a bigger file",
+        54 + h1 as u64 * stride1 + stride1
+    ))
+}
+
 /// Minimal valid 1x1 JPEG body (SOI/EOI excluded, 619 bytes), produced from
 /// macOS sips with APP/COM segments stripped. Padded with COM segments.
 const JPEG_BASE_BODY: &[u8] = &[
@@ -1006,6 +1215,8 @@ fn build_valid_jpeg(size: u64, embed: &[u8]) -> Result<Vec<u8>, String> {
 /// - `"custom"`: repeat `pattern` (UTF-8 bytes, 1..1024 bytes) verbatim.
 /// - `"image"`: a real decodable image (`.png`/`.jpg`/`.jpeg`/`.gif`/`.bmp`
 ///   only, max 256 MB) padded to the exact size — renders in the viewer.
+///   With `embed_text`, PNG/BMP draw the text visibly in black pixels;
+///   JPEG/GIF store it as metadata (COM / comment) instead.
 ///
 /// `magic_header` (default true): prepend the real magic-byte signature for
 /// the file extension when one is known (.pdf/.png/.zip/...) so naive
@@ -1176,11 +1387,25 @@ fn generate_sized_file(
         write_pattern(&owned, &mut f, &mut remaining)?;
     } else if mode == "image" {
         // dot_ext (lowercased) was computed alongside the embed gate above.
+        // PNG/BMP draw the text visibly on the pixels (and stay exact);
+        // JPEG/GIF carry it as metadata (COM / comment extension).
         let img = match dot_ext.as_str() {
-            ".png" => build_valid_png(size_bytes, &embed)?,
+            ".png" => {
+                if embed.is_empty() {
+                    build_valid_png(size_bytes, &[])?
+                } else {
+                    draw_text_png(size_bytes, &embed)?
+                }
+            }
+            ".bmp" => {
+                if embed.is_empty() {
+                    build_valid_bmp(size_bytes, &[])?
+                } else {
+                    draw_text_bmp(size_bytes, &embed)?
+                }
+            }
             ".jpg" | ".jpeg" => build_valid_jpeg(size_bytes, &embed)?,
             ".gif" => build_valid_gif(size_bytes, &embed)?,
-            ".bmp" => build_valid_bmp(size_bytes, &embed)?,
             _ => {
                 return Err(format!(
                     "valid-image fill only supports .png, .jpg, .jpeg, .gif and .bmp (got {dot_ext})"
@@ -7460,13 +7685,20 @@ mod tests {
         assert!(generate_sized_file(dir.join("j2.jpg").to_string_lossy().to_string(), 626, Some("image".into()), None, None, None, None).is_err());
         generate_sized_file(dir.join("j3.jpg").to_string_lossy().to_string(), 66165, Some("image".into()), None, None, None, None).unwrap();
         assert_eq!(std::fs::metadata(dir.join("j3.jpg")).unwrap().len(), 66165);
-        // Embedded text rides as image metadata: exact size, still decodable.
-        for name in ["e.png", "e.jpg", "e.gif", "e.bmp"] {
+        // Embedded text rides as image metadata for JPEG/GIF: exact size,
+        // still decodable, marker bytes present.
+        for name in ["e.jpg", "e.gif"] {
             let p = dir.join(name).to_string_lossy().to_string();
             generate_sized_file(p.clone(), 2048, Some("image".into()), None, None, None, Some("TAG-42".into())).unwrap();
             let raw = std::fs::read(&p).unwrap();
             assert_eq!(raw.len(), 2048, "image {name}");
             assert!(raw.windows(6).any(|w| w == b"TAG-42"), "embed missing in {name}");
+        }
+        // PNG/BMP draw the text visibly instead of metadata.
+        for name in ["e.png", "e.bmp"] {
+            let p = dir.join(name).to_string_lossy().to_string();
+            generate_sized_file(p.clone(), 2048, Some("image".into()), None, None, None, Some("TAG-42".into())).unwrap();
+            assert_eq!(std::fs::metadata(&p).unwrap().len(), 2048, "image {name}");
         }
         let epng = std::fs::read(dir.join("e.png")).unwrap();
         assert!(epng.starts_with(&[0x89, b'P', b'N', b'G']));
@@ -7476,6 +7708,13 @@ mod tests {
         assert!(egif.starts_with(b"GIF89a") && egif.ends_with(b"\x3B"));
         let ebmp = std::fs::read(dir.join("e.bmp")).unwrap();
         assert!(ebmp.starts_with(b"BM"));
+        // Visible text: PNG/BMP with embed text draw black pixels on white.
+        generate_sized_file(dir.join("t.png").to_string_lossy().to_string(), 4096, Some("image".into()), None, None, None, Some("HI".into())).unwrap();
+        assert_eq!(std::fs::metadata(dir.join("t.png")).unwrap().len(), 4096);
+        generate_sized_file(dir.join("t.bmp").to_string_lossy().to_string(), 4096, Some("image".into()), None, None, None, Some("HI".into())).unwrap();
+        assert_eq!(std::fs::metadata(dir.join("t.bmp")).unwrap().len(), 4096);
+        // Too-long text for a tiny canvas errors instead of corrupting.
+        assert!(generate_sized_file(dir.join("u.png").to_string_lossy().to_string(), 100, Some("image".into()), None, None, None, Some("THIS TEXT IS FAR TOO LONG FOR 100 BYTES".into())).is_err());
         // Image fill + text extension still refuses (wrong format for pixels).
         assert!(generate_sized_file(dir.join("t.txt").to_string_lossy().to_string(), 100, Some("image".into()), None, None, None, Some("hi".into())).is_err());
         // Guards: zero size, oversize, bad fill.

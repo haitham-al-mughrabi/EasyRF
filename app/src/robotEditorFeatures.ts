@@ -5,7 +5,7 @@
 // through refs so they stay fresh without re-registering.
 
 import { api } from "./api";
-import { API_KEYWORDS, BROWSER_KEYWORDS, BUILTIN_KEYWORDS, LIBRARY_NAMES, ROBOT_BDD, ROBOT_SETTINGS, getRobotCell, isSectionHeader, isRobotFile, matchSectionHeader } from "./robotLanguage";
+import { API_KEYWORDS, BROWSER_KEYWORDS, BUILTIN_KEYWORDS, JS_EVAL_KEYWORDS, LIBRARY_NAMES, ROBOT_BDD, ROBOT_SETTINGS, getRobotCell, isSectionHeader, isRobotFile, matchSectionHeader } from "./robotLanguage";
 
 export type RobotBlockKind = "section" | "test" | "keyword" | "variable";
 
@@ -2796,6 +2796,205 @@ export function keywordCellIndex(cells: { text: string }[]): number {
   return i;
 }
 
+/** Browser keywords whose arguments (including `...` continuations) are JavaScript. */
+const JS_EVAL_NAMES = new Set([
+  ...JS_EVAL_KEYWORDS.map((k) => k.toLowerCase()),
+  "execute async javascript",
+]);
+
+/** True when the keyword name runs embedded JavaScript (Browser library). */
+export function isJsEvalKeyword(name: string): boolean {
+  return JS_EVAL_NAMES.has((name ?? "").trim().toLowerCase());
+}
+
+/** 1-based line of the call row owning `lineNo` when that row runs JavaScript, else -1.
+ * The row itself counts (its function cell is JS); `...` continuations resolve to
+ * their parent call row. Anything else (blank, definition, other keyword) is -1. */
+export function findJsEvalRootLine(lines: string[], lineNo: number): number {
+  if (!lines || lineNo < 1 || lineNo > lines.length || lines.length > 6000) return -1;
+  const cur = lines[lineNo - 1] ?? "";
+  if (!cur.trim() || /^\s*#/.test(cur) || isSectionHeader(cur)) return -1;
+  // Walk up over `...` continuation rows (and blank/comment gaps) to the call row.
+  let i = lineNo - 1;
+  let guard = 0;
+  while (i >= 0 && guard < 80) {
+    const t = lines[i] ?? "";
+    if (isContinuationRow(t) || !t.trim() || /^\s*#/.test(t)) {
+      i--;
+      guard++;
+      continue;
+    }
+    break;
+  }
+  if (i < 0) return -1;
+  const root = lines[i] ?? "";
+  if (isSectionHeader(root)) return -1;
+  if (/^\s*\|/.test(root)) {
+    // Pipe form: a single non-empty cell is a definition, never a call.
+    const pcs = root.split("|").map((s) => s.trim()).filter(Boolean);
+    if (pcs.length <= 1) return -1;
+  } else if (!/^\s/.test(root)) {
+    return -1; // space format: definitions live at column 0
+  }
+  if (isContinuationRow(root)) return -1;
+  const cells = splitRfCells(root);
+  const kw = cells[jsKeywordCellIndex(cells)]?.text ?? "";
+  if (!kw || !isJsEvalKeyword(kw)) return -1;
+  return i + 1;
+}
+
+// Statement starters that are unambiguously JavaScript (case-sensitive — JS is).
+const JS_STMT_START =
+  /^(const|let|var|function|return|if|else|for|while|do|switch|case|default|break|continue|try|catch|finally|throw|new|delete|typeof|instanceof|await|async|yield|class|extends|static|super|this)\b/;
+// An RF named argument (`arg=@{args}`, `timeout=10s`); JS code rarely looks like this.
+const JS_NAMED_ARG = /^[A-Za-z_][A-Za-z0-9_]*\s*=/;
+
+/** Like keywordCellIndex, but also skips a bare `${x}` assignment cell without
+ * `=` (Robot allows both `${x}=` and `${x}` as the assignment target). */
+function jsKeywordCellIndex(cells: { text: string; startCol: number }[]): number {
+  let ki = keywordCellIndex(cells);
+  if (/^[$@&%]\{[^{}]*\}$/.test(cells[ki]?.text ?? "") && ki + 1 < cells.length) ki += 1;
+  return ki;
+}
+
+/** Classify one cell of a JS-eval call: true = JavaScript code, false = RF named arg. */
+function isJsCodeCell(text: string, isFunctionCell: boolean): boolean {
+  const t = (text ?? "").trim();
+  if (!t) return true;
+  if (JS_STMT_START.test(t)) return true;
+  if (t.includes("=>") || t.includes(";")) return true;
+  if (/^[(){}[\]]/.test(t)) return true;
+  if (JS_NAMED_ARG.test(t)) return false;
+  return isFunctionCell;
+}
+
+export type JsCompletionContext = {
+  inJs: boolean;
+  /** JS identifier chain immediately before the cursor ("" when empty). */
+  prefix: string;
+  /** Object before the last dot when completing a member (`document.|`). */
+  memberBase: string | null;
+  /** Partial member name after the last dot. */
+  memberPrefix: string;
+};
+
+const JS_NO_CTX: JsCompletionContext = { inJs: false, prefix: "", memberBase: null, memberPrefix: "" };
+
+function jsPrefixOf(cellTextBeforeCursor: string): Pick<JsCompletionContext, "prefix" | "memberBase" | "memberPrefix"> {
+  const m = cellTextBeforeCursor.match(/[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z0-9_$]*)*\.?$/);
+  const prefix = m ? m[0] : "";
+  const dot = prefix.lastIndexOf(".");
+  if (dot >= 0) {
+    return { prefix, memberBase: prefix.slice(0, dot) || null, memberPrefix: prefix.slice(dot + 1) };
+  }
+  return { prefix, memberBase: null, memberPrefix: "" };
+}
+
+/** Are we typing JavaScript at (lineNo, column) — the function cell of an
+ * Evaluate/Execute JavaScript (or Wait For Function) call, or a `...`
+ * continuation row that continues its function body? Named-arg cells
+ * (`arg=@{args}`) and the selector cell are NOT JavaScript. */
+export function getJsCompletionContext(content: string, lineNo: number, column: number): JsCompletionContext {
+  if (!content || content.length > 300_000) return JS_NO_CTX;
+  const lines = content.split("\n");
+  if (lines.length > 6000 || lineNo < 1 || lineNo > lines.length) return JS_NO_CTX;
+  const rootLine = findJsEvalRootLine(lines, lineNo);
+  if (rootLine < 0) return JS_NO_CTX;
+  const root = lines[rootLine - 1] ?? "";
+  const rootCells = splitRfCells(root);
+  const rootKi = jsKeywordCellIndex(rootCells);
+  const kw = (rootCells[rootKi]?.text ?? "").trim().toLowerCase();
+  if (!isJsEvalKeyword(kw)) return JS_NO_CTX;
+  // Wait For Function takes the function first; Evaluate/Execute take selector, then function.
+  const jsOffset = kw === "wait for function" ? 0 : 1;
+  const line = lines[lineNo - 1] ?? "";
+  const col = Math.max(1, Math.min(column, line.length + 1));
+
+  const cellAt = (cells: { text: string; startCol: number }[]): number => {
+    for (let k = 0; k < cells.length; k++) {
+      const c = cells[k];
+      if (col >= c.startCol && col <= c.startCol + c.text.length) return k;
+    }
+    return -1;
+  };
+
+  if (lineNo === rootLine) {
+    const cells = rootCells;
+    const ci = cellAt(cells);
+    if (ci < 0) {
+      // Separator gap (or past EOL): JS only at/after the function position.
+      let insertAt = cells.length;
+      for (let k = 0; k < cells.length; k++) {
+        if (cells[k].startCol > col) {
+          insertAt = k;
+          break;
+        }
+      }
+      if (insertAt - rootKi - 1 < jsOffset) return JS_NO_CTX;
+      return { inJs: true, prefix: "", memberBase: null, memberPrefix: "" };
+    }
+    if (ci <= rootKi) return JS_NO_CTX;
+    const argPos = ci - rootKi - 1;
+    if (argPos < jsOffset) return JS_NO_CTX; // keyword / selector cell
+    const cell = cells[ci];
+    if (!isJsCodeCell(cell.text, argPos === jsOffset)) return JS_NO_CTX;
+    return { inJs: true, ...jsPrefixOf(line.slice(cell.startCol - 1, col - 1)) };
+  }
+
+  // Continuation row of the JS call: `...` marker cell itself is RF, the rest is
+  // JS unless it looks like an RF named argument (`arg=@{args}`).
+  if (!isContinuationRow(line)) return JS_NO_CTX;
+  const cells = splitRfCells(line);
+  const ci = cellAt(cells);
+  if (ci >= 0 && cells[ci].text === "...") return JS_NO_CTX;
+  if (ci < 0) return { inJs: true, prefix: "", memberBase: null, memberPrefix: "" };
+  const cell = cells[ci];
+  if (!isJsCodeCell(cell.text, true)) return JS_NO_CTX;
+  return { inJs: true, ...jsPrefixOf(line.slice(cell.startCol - 1, col - 1)) };
+}
+
+/** True when the 0-based row is JavaScript code of an Evaluate/Execute JavaScript
+ * call (function continuation or named-arg continuation). Diagnostics must not
+ * validate those rows as Robot keyword calls. The parent call row itself is a
+ * real Robot call and is NOT skipped. */
+export function isJsCodeRow(lines: string[], idx: number): boolean {
+  if (!lines || idx < 0 || idx >= lines.length) return false;
+  const raw = lines[idx] ?? "";
+  if (!isContinuationRow(raw)) return false;
+  return findJsEvalRootLine(lines, idx + 1) > 0;
+}
+
+/** Replace embedded-JS code cells with spaces (length-preserving) so prose
+ * checkers (spellcheck) never see JavaScript as English words. Geometry is
+ * untouched, so line/column results still map 1:1 to the real file.
+ * `...` continuations of a JS call are blanked whole (they hold no prose);
+ * on the parent call row only the JS function cells are blanked. */
+export function maskJsCode(content: string): string {
+  if (!content || content.length > 300_000) return content;
+  const lines = content.split("\n");
+  if (lines.length > 6000) return content;
+  const blank = (s: string) => " ".repeat(s.length);
+  const out = lines.map((raw, idx) => {
+    if (!raw.trim() || raw.length > 600) return raw; // spellcheck skips these anyway
+    if (isJsCodeRow(lines, idx)) return blank(raw);
+    if (findJsEvalRootLine(lines, idx + 1) !== idx + 1) return raw; // not a JS parent row
+    const cells = splitRfCells(raw);
+    const ki = jsKeywordCellIndex(cells);
+    const kw = (cells[ki]?.text ?? "").trim().toLowerCase();
+    if (!isJsEvalKeyword(kw)) return raw;
+    const jsFirst = ki + 1 + (kw === "wait for function" ? 0 : 1);
+    let masked = raw;
+    for (let ci = jsFirst; ci < cells.length; ci++) {
+      const cell = cells[ci];
+      if (cell.text.startsWith("#")) break;
+      if (!isJsCodeCell(cell.text, ci === jsFirst)) continue;
+      masked = masked.slice(0, cell.startCol - 1) + blank(cell.text) + masked.slice(cell.startCol - 1 + cell.text.length);
+    }
+    return masked;
+  });
+  return out.join("\n");
+}
+
 function firstMeaningfulCell(line: string): { text: string; startCol: number } | null {
   const cells = splitRfCells(line);
   const i = keywordCellIndex(cells);
@@ -3549,6 +3748,9 @@ export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] 
       }
       continue;
     }
+    // Embedded JavaScript (`...` rows of Evaluate/Execute JavaScript / Wait For
+    // Function): JavaScript code, not Robot calls — never validate them.
+    if (isJsCodeRow(lines, li)) continue;
     // Bracket tags are never calls: only [Arguments]/[Return] are keyword-only.
     if (first.text.startsWith("[")) {
       const tagM = first.text.match(/^\[([^\]]*)\]?/);

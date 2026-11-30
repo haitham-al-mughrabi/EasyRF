@@ -45,6 +45,9 @@ import {
   BROWSER_KEYWORDS,
   BUILTIN_KEYWORDS,
   CONTROL_DOCS,
+  JS_GLOBALS,
+  JS_KEYWORDS,
+  JS_SNIPPETS,
   LIBRARY_NAMES,
   ROBOT_BDD,
   ROBOT_CONTROL,
@@ -57,10 +60,12 @@ import {
   getRobotCell,
   getRobotSection,
   isSectionHeader,
+  jsDocFor,
+  jsDotMembersFor,
   keywordInsertText,
 } from "./robotLanguage";
 import { findMisspellings, loadCustomDict, suggestionsFor } from "./spellcheck";
-import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, relativeImportPath, syncRfMarkers, computeRfDiagnostics, formatElapsed, getTestAtLine, getKeywordAtLine, collectBufferVariables, findUnclosedOpener, collectLibraryAliases, aliasKeywordLabels, countSectionBlocks, collectFileTags, isRfDefinitionLine } from "./robotEditorFeatures";
+import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, relativeImportPath, syncRfMarkers, computeRfDiagnostics, formatElapsed, getTestAtLine, getKeywordAtLine, collectBufferVariables, findUnclosedOpener, collectLibraryAliases, aliasKeywordLabels, countSectionBlocks, collectFileTags, isRfDefinitionLine, getJsCompletionContext, maskJsCode } from "./robotEditorFeatures";
 import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind } from "./FileDialogs";
 import ImageViewer, { isImageFile } from "./ImageViewer";
 import FileDetailsDialog, { FileDetailsCard, type DetailRow } from "./FileDetails";
@@ -692,7 +697,7 @@ export default function App() {
             m.editor.setModelMarkers(model, "spell", []);
             continue;
           }
-          const miss = findMisspellings(p.c, { knownKeywords, knownVariables, customDict: custom });
+          const miss = findMisspellings(maskJsCode(p.c), { knownKeywords, knownVariables, customDict: custom });
           const markers = miss.map((mm) => ({
             severity: m.MarkerSeverity.Hint,
             message: mm.suggestions.length
@@ -3092,6 +3097,70 @@ export default function App() {
             const section = getRobotSection(model, position);
             const isFirstCell = !/[ \t]{2,}|\t|\|/.test(before.slice(0, startCol - 1) + " ") || /^\s*$/.test(lineText.slice(0, startCol - 1));
 
+            // --- 2b) JavaScript inside Browser Evaluate/Execute JavaScript / Wait For Function ---
+            // The function cell (and its `...` continuations) is JS, not Robot:
+            // offer language keywords, DOM globals, member completions and snippets.
+            try {
+              const jsCtx = getJsCompletionContext(model.getValue() ?? "", lineNo, position.column);
+              if (jsCtx.inJs) {
+                const jsOut: any[] = [];
+                const needle = jsCtx.memberBase ? jsCtx.memberPrefix : jsCtx.prefix;
+                const jsRange = rangeFor(position.column - (jsCtx.memberBase ? jsCtx.memberPrefix.length : jsCtx.prefix.length));
+                const pushJs = (label: string, item: any, boost = 0) => {
+                  const s = needle ? fuzzyScore(needle, label) : 50 + boost;
+                  if (s < 0) return;
+                  jsOut.push({ ...item, label, sortText: String(1000 - s).padStart(6, "0"), filterText: label });
+                };
+                if (jsCtx.memberBase) {
+                  for (const m of jsDotMembersFor(jsCtx.memberBase)) {
+                    pushJs(m.name, {
+                      kind: mon.languages.CompletionItemKind.Method,
+                      insertText: m.name,
+                      range: jsRange,
+                      detail: `JS · ${jsCtx.memberBase}`,
+                      documentation: m.doc,
+                    });
+                  }
+                } else {
+                  for (const k of JS_KEYWORDS) {
+                    pushJs(k.name, {
+                      kind: mon.languages.CompletionItemKind.Keyword,
+                      insertText: k.name,
+                      range: jsRange,
+                      detail: "JavaScript",
+                      documentation: k.doc,
+                    }, k.name === "return" || k.name === "const" ? 4 : 0);
+                  }
+                  for (const g of JS_GLOBALS) {
+                    pushJs(g.name, {
+                      kind: mon.languages.CompletionItemKind.Variable,
+                      insertText: g.name,
+                      range: jsRange,
+                      detail: "JavaScript",
+                      documentation: g.doc,
+                    }, 2);
+                  }
+                  for (const s of JS_SNIPPETS) {
+                    const sc = !needle ? 55 : fuzzyScore(needle, s.label);
+                    if (sc < 0) continue;
+                    jsOut.push({
+                      label: s.label,
+                      kind: mon.languages.CompletionItemKind.Snippet,
+                      insertText: s.insertText,
+                      insertTextRules: mon.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                      range: jsRange,
+                      detail: "JS snippet",
+                      documentation: s.doc,
+                      sortText: String(1000 - sc).padStart(6, "0"),
+                      filterText: s.label,
+                    });
+                  }
+                }
+                jsOut.sort((a, b) => (a.sortText < b.sortText ? -1 : 1));
+                return { suggestions: jsOut.slice(0, 80) };
+              }
+            } catch { /* fall through to Robot completions */ }
+
             if (/^\[/.test(cleanCell.trim()) || /\[ *\w*$/.test(before)) {
               const needle = cleanCell.trim().replace(/^\[/, "");
               return {
@@ -3674,6 +3743,32 @@ export default function App() {
               };
             }
           }
+          // 1c) JavaScript inside Evaluate/Execute JavaScript — DOM + language docs.
+          try {
+            const txt: string = model.getValue?.() ?? "";
+            if (txt && txt.length <= 300_000) {
+              const jc = getJsCompletionContext(txt, position.lineNumber, position.column);
+              if (jc.inJs) {
+                const beforeW = line.slice(0, col - 1).match(/[A-Za-z_$][A-Za-z0-9_$]*$/)?.[0] ?? "";
+                const afterW = line.slice(col - 1).match(/^[A-Za-z0-9_$]*/)?.[0] ?? "";
+                const word = beforeW + afterW;
+                if (word) {
+                  const wStart = col - beforeW.length;
+                  let base: string | null = null;
+                  if (wStart >= 2 && line[wStart - 2] === ".") {
+                    base = line.slice(0, wStart - 1).match(/[A-Za-z_$][A-Za-z0-9_$]*$/)?.[0] ?? null;
+                  }
+                  const jsDoc = jsDocFor(word, base);
+                  if (jsDoc) {
+                    return {
+                      range: new mon.Range(position.lineNumber, wStart, position.lineNumber, wStart + word.length),
+                      contents: [{ value: `**${base ? `${base}.${word}` : word}**\n\nJavaScript (inside Evaluate JavaScript)\n\n${jsDoc}` }],
+                    };
+                  }
+                }
+              }
+            }
+          } catch { /* fall through to Robot hover */ }
           const low = line.toLowerCase();
           const isW = (c: string | undefined) => c !== undefined && /[A-Za-z0-9_]/.test(c);
           const matchNames = <T extends { name: string }>(names: T[]): { hit: T; span: [number, number] } | null => {
