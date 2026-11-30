@@ -218,13 +218,14 @@ export default function App() {
     return pane === "main" ? mainSlot : splitSlot;
   }
   const [diagnostics, setDiagnostics] = useState<Diag[]>([]);
-  const [outline, setOutline] = useState<{ kind: "kw" | "test"; name: string; docType?: string; line: number; tags?: string[] }[]>([]);
+  const [outline, setOutline] = useState<{ kind: "kw" | "test"; name: string; docType?: string; line: number; tags?: string[]; args?: string[] }[]>([]);
   // Root-relative import paths of the currently open file (for ✓ badges + drop checks).
   const [fileImports, setFileImports] = useState<string[]>([]);
   // Shared AI session key (memory only, never persisted) for AiPanel + GitPanel.
   const [aiKey, setAiKey] = useState("");
   // Repo-relative git change sets for explorer badges (null = off/unavailable).
   const [gitBadges, setGitBadges] = useState<{ staged: string[]; unstaged: string[]; untracked: string[] } | null>(null);
+  const [gitBranch, setGitBranch] = useState("");
   const [gitFile, setGitFile] = useState<string | null>(null);
   const [runRequest, setRunRequest] = useState<{ suites: string[]; tests: string[]; vars: string[]; tagsInclude?: string[]; tagsExclude?: string[]; nonce: number } | null>(null);
   // Bumped on every successful save so panels like Health re-check.
@@ -1481,10 +1482,10 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [splitSlot.content, splitSlot.file, splitDirection, settings.autosave.enabled, settings.autosave.delayMs]);
 
-  function applyMeta(opened: { diagnostics: Diag[]; keywords: { name: string; docType?: string; line: number }[]; imports: { path: string }[]; tests: { name: string; line: number; tags: string[] }[] }, path: string) {
+  function applyMeta(opened: { diagnostics: Diag[]; keywords: { name: string; docType?: string; line: number; args: string[] }[]; imports: { path: string }[]; tests: { name: string; line: number; tags: string[] }[] }, path: string) {
     setDiagnostics(opened.diagnostics);
     setFileImports(opened.imports.map((i) => i.path.replace(/\\/g, "/")));
-    const kws = opened.keywords.map((k) => ({ kind: "kw" as const, name: k.name, docType: k.docType, line: k.line }));
+    const kws = opened.keywords.map((k) => ({ kind: "kw" as const, name: k.name, docType: k.docType, line: k.line, args: k.args }));
     if (path.endsWith(".robot")) {
       setOutline([...kws, ...opened.tests.map((t) => ({ kind: "test" as const, name: t.name, docType: undefined as string | undefined, line: t.line, tags: t.tags }))]);
     } else {
@@ -1898,13 +1899,16 @@ export default function App() {
     const r = proj ?? root;
     if (!r || !settings.git.showTreeBadges) {
       if (!settings.git.showTreeBadges) setGitBadges(null);
+      setGitBranch("");
       return;
     }
     try {
       const s = await api.gitStatus(r);
       setGitBadges({ staged: s.staged.map((f) => f.path), unstaged: s.unstaged.map((f) => f.path), untracked: s.untracked });
+      setGitBranch(s.branch);
     } catch {
       setGitBadges(null);
+      setGitBranch("");
     }
   }
 
@@ -2363,7 +2367,7 @@ export default function App() {
           <div style={{ borderTop: "1px solid var(--border)", padding: 8, maxHeight: 180, overflow: "auto" }}>
             <div style={{ color: "var(--muted)", fontSize: 11 }}>{t("explorer.outline")}{file.endsWith(".robot") ? t("explorer.outline.tests") : ""}</div>
             {outline.map((k) => (
-              <div key={`${k.kind}${k.name}${k.line}`} className="tnode" title={k.docType ?? (k.kind === "test" ? "Test case" : "")} onClick={() => reveal(k.line)}>
+              <div key={`${k.kind}${k.name}${k.line}`} className="tnode" title={k.kind === "kw" && k.args?.length ? `${k.name}(${k.args.join(", ")})` : (k.docType ?? (k.kind === "test" ? "Test case" : ""))} onClick={() => reveal(k.line)}>
                 {k.kind === "test" ? "🧪" : "◈"} {k.name}
                 {k.kind === "test" && (k.tags ?? []).length > 0 && (
                   <span style={{ marginInlineStart: 6 }} dir="ltr">
@@ -4025,6 +4029,7 @@ export default function App() {
         prefs={{ lang, numerals: settings.locale.numerals, calendar: settings.locale.calendar }}
         left={[
           { label: `📁 ${root ? root.split("/").slice(-1)[0] : t("topbar.noProject")}`, title: root || "no project open" },
+          ...(gitBranch ? [{ label: `🌿 ${gitBranch}`, title: t("sb.branchHint"), onClick: () => focusPanel("git") }] : []),
           ...(projectConfig ? [{ label: `🧪 ${projectConfig.easyrf.run.env} · ${projectConfig.easyrf.run.variable_set}`, title: "env · variable set — open Env panel", onClick: () => setShowEnv(true) }] : []),
           ...(projectConfig ? [{ label: `🤖 ${projectConfig.easyrf.run.log_level}`, title: `log level · out: ${projectConfig.easyrf.run.output_dir} — open Env panel`, onClick: () => setShowEnv(true) }] : []),
         ]}

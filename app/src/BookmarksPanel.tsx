@@ -92,6 +92,28 @@ export default function BookmarksPanel({ root, currentFile, onJump }: {
     setLine("1");
   }
 
+  function importFile(f: File) {
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const arr = JSON.parse(String(r.result ?? "[]"));
+        if (!Array.isArray(arr)) throw new Error("bad file");
+        const fresh: Bookmark[] = arr
+          .filter((b: any) => b && typeof b.file === "string" && b.file)
+          .slice(0, 100)
+          .map((b: any, i: number) => ({
+            id: `${Date.now()}-${i}`,
+            label: String(b.label ?? b.file ?? "").slice(0, 120) || String(b.file),
+            file: String(b.file),
+            line: Math.max(1, Math.floor(Number(b.line) || 1)),
+            updated: Date.now(),
+          }));
+        if (fresh.length) save([...fresh, ...items].slice(0, 500));
+      } catch { /* ignore bad file */ }
+    };
+    r.readAsText(f);
+  }
+
   function exportMd() {
     const body = [`# ${t("bookmarks.exportTitle")}`, ""]
       .concat(items.map((b) => `- [ ] **${b.label}** — \`${relOf(root, b.file)}\` :${b.line}`))
@@ -134,6 +156,14 @@ export default function BookmarksPanel({ root, currentFile, onJump }: {
         )}
         <span style={{ flex: 1 }} />
         <button onClick={() => void exportMd()} disabled={!items.length} title={t("bookmarks.exportHint")}>⤓ .md</button>
+        <label className="pill" style={{ cursor: "pointer" }} title={t("bookmarks.importHint")}>
+          {t("bookmarks.import")}
+          <input type="file" accept=".json,application/json" style={{ display: "none" }} onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) importFile(f);
+          }} />
+        </label>
       </div>
       {!currentFile && <div className="muted" style={{ marginBottom: 6 }}>{t("bookmarks.noFile")}</div>}
       {!shown.length && <div className="muted">{t("bookmarks.empty")}</div>}

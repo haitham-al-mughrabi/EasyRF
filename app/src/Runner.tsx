@@ -23,6 +23,22 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
   const [log, setLog] = useState(t("runner.initial"));
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  // Elapsed clock while a run is in flight (1s ticks, cleaned up on stop).
+  useEffect(() => {
+    if (startedAt == null) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [startedAt]);
+
+  function fmtElapsed(ms: number) {
+    const s = Math.floor(ms / 1000);
+    const mm = Math.floor(s / 60);
+    const ss = s % 60;
+    return mm > 0 ? `${mm}:${String(ss).padStart(2, "0")}` : `${ss}s`;
+  }
 
   const easyrf = config?.easyrf;
   const activeSet = easyrf?.variable_sets.find((s) => s.name === easyrf.run.variable_set)
@@ -134,6 +150,8 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
     const runAdhoc = adhocOverride ?? adhoc.split("\n").map((v) => v.trim()).filter(Boolean);
     if (!root || !runSuites.length) return;
     setBusy(true);
+    setStartedAt(Date.now());
+    setNow(Date.now());
     try {
       const vars = mergeVars(env, [...(activeSet?.vars ?? []), ...runAdhoc]);
       const inc = tagsIncOverride ?? tagList(includeTags);
@@ -163,6 +181,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       if (!dry) onFinished?.(null, nonce ?? 0);
     } finally {
       setBusy(false);
+      setStartedAt(null);
     }
   }
 
@@ -208,6 +227,9 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
         <button onClick={() => run(true)} disabled={!root || !suites.length || busy} title={t("tip.runnerValidate")}>{t("runner.validate")}</button>
         <button className="primary" onClick={() => run(false)} disabled={!root || !suites.length || busy}>{busy ? t("runner.running") : t("runner.run")}</button>
         {busy && <button onClick={stop} title={t("tip.runnerStop")}>{t("runner.stop")}</button>}
+        {busy && startedAt != null && (
+          <span className="pill" dir="ltr" title={t("runner.elapsedHint")} style={{ fontFamily: "var(--mono)" }}>⏱ {fmtElapsed(now - startedAt)}</span>
+        )}
       </div>
       <pre className="log" ref={logRef}>{log}</pre>
     </div>
