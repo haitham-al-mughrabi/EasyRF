@@ -363,21 +363,42 @@ async function pushHistory(entry) {
 }
 
 // Heartbeat: proves liveness to the app (which tracks last-seen per client)
-// and re-sends the tab list. Service-worker-friendly: short work only.
-setInterval(() => {
-  if (ws && ws.readyState === WebSocket.OPEN && helloSent) {
-    void (async () => {
-      try {
-        const { tabs, activeTabId } = await getTabState();
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: "heartbeat", tabs, activeTabId, ts: Date.now() }));
-        }
-      } catch {}
-    })();
-  }
-}, 20000);
+// and re-sends the tab list.
+//
+// Two drivers, because MV3 suspends this worker when idle (~30s):
+//  - setInterval (20s): fast while the worker is awake.
+//  - chrome.alarms (1/min): wakes a SUSPENDED worker, so heartbeats resume
+//    and dead sockets heal even after long idle. Without this the app sees a
+//    live socket with no frames and wrongly reports "no signal".
+async function sendHeartbeat() {
+  if (!ws || ws.readyState !== WebSocket.OPEN || !helloSent) return;
+  try {
+    const { tabs, activeTabId } = await getTabState();
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "heartbeat", tabs, activeTabId, ts: Date.now() }));
+    }
+  } catch {}
+}
 
-chrome.runtime.onStartup.addListener(() => void connect());
-chrome.runtime.onInstalled.addListener(() => void connect());
+setInterval(() => void sendHeartbeat(), 20000);
+
+function armTick() {
+  try {
+    chrome.alarms.create("tick", { periodInMinutes: 1 });
+  } catch {}
+}
+
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a?.name !== "tick") return;
+  if (!ws || ws.readyState === WebSocket.CLOSED) {
+    void connect(); // heals sockets that died while suspended
+  } else {
+    void sendHeartbeat();
+  }
+});
+
+chrome.runtime.onStartup.addListener(() => { armTick(); void connect(); });
+chrome.runtime.onInstalled.addListener(() => { armTick(); void connect(); });
+armTick();
 void connect();
 setInterval(() => { if (!ws || ws.readyState === WebSocket.CLOSED) void connect(); }, 10000);

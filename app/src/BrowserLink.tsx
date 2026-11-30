@@ -25,6 +25,11 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
   const [status, setStatus] = useState<BridgeStatus | null>(null);
   const [port, setPort] = useState<number>(loadBridgePort());
   const [clientId, setClientId] = useState("");
+  const clientIdRef = useRef("");
+  function pickClient(id: string) {
+    clientIdRef.current = id;
+    setClientId(id);
+  }
   const [tabId, setTabId] = useState<number | null>(null);
   const [scope, setScope] = useState("body");
   const [eventType, setEventType] = useState("");
@@ -47,7 +52,14 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
     try {
       const s = await api.bridgeStatus();
       setStatus(s);
-      if (!clientId && s.clients.length) setClientId(s.clients[0].id);
+      // Only auto-pick when nothing is selected (first connect) or the
+      // selected browser went away — never stomp the user's choice.
+      // (The poll timer closes over a stale clientId, so the ref is the
+      // source of truth here, not the state variable.)
+      const cur = clientIdRef.current;
+      if (!cur || !s.clients.some((c) => c.id === cur)) {
+        pickClient(s.clients[0]?.id ?? "");
+      }
     } catch { /* bridge backend unreachable — leave stale */ }
   }
 
@@ -237,7 +249,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
           {running && !!clientCount && (
             <>
               <label style={{ fontSize: 12, display: "block", marginTop: 6 }}>{t("blink.browser")}
-                <select value={clientId} onChange={(e) => setClientId(e.target.value)} dir="ltr"
+                <select value={clientId} onChange={(e) => pickClient(e.target.value)} dir="ltr"
                   style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)", fontSize: 12 }}>
                   {status!.clients.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -269,15 +281,15 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
                   </span>
                   <span className="muted" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                     title={client?.url}>
-                    {(tabId == null && client?.active_tab != null ? `${t("blink.viewing")} ` : "") + (client?.url || "…")}
+                    {(tabId == null && client?.active_tab != null ? `${t("blink.viewing")} ` : "") + (client ? `${client.browser} · ${client.url || "…"}` : "…")}
                   </span>
                 </div>
                 <div className="muted" style={{ marginTop: 2 }} dir="ltr">
                   {caps ? t("blink.pageOk") : probed ? t("blink.pageFail") : t("blink.probing")}
                   {caps && <span> · {caps.hasBrowserAI ? t("blink.aiYes") : t("blink.aiNo")}{caps.mainWorld ? t("blink.aiMain") : ""}</span>}
-                  {staleSecs != null && <span> · {t("blink.signal", { n: staleSecs })}</span>}
+                  {staleSecs != null && <span> · {staleSecs < 10 ? t("blink.live") : t("blink.signal", { n: staleSecs })}</span>}
                 </div>
-                {staleSecs != null && staleSecs > 45 && (
+                {staleSecs != null && staleSecs > 120 && (
                   <div style={{ color: "var(--yellow)", marginTop: 2 }}>⚠ {t("blink.stale", { n: staleSecs })}</div>
                 )}
               </div>

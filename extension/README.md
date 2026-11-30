@@ -4,7 +4,7 @@ Companion extension that links any Chromium browser (Chrome, Edge, Brave, Opera,
 
 ## What it does
 
-- Each browser profile opens **one WebSocket** to the app (`ws://127.0.0.1:64231` by default) with a 20s heartbeat; the app tracks last-seen per browser and warns when one goes quiet.
+- Each browser profile opens **one WebSocket** to the app (`ws://127.0.0.1:64231` by default) with heartbeats (20s while awake + a 1-minute system alarm that wakes Chrome's suspended worker, so idle browsers stay live and dead sockets heal within a minute); the app tracks last-seen per browser and warns only after 2 quiet minutes.
 - The app sees every connected browser + its scriptable tabs (`http(s)` only — cert-error pages, `chrome://`, blank pages are filtered out because no extension can run there).
 - From **Locator Builder → Live Browser** you can:
   1. **Test** the current selector live (match count + highlight, across same-origin iframes, restricted frames counted).

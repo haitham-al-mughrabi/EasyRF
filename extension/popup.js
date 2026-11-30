@@ -12,8 +12,17 @@ function badgeFor(count) {
 }
 function favImg(fav, cls) {
   if (!fav) return "";
-  return `<img class="${cls}" src="${escapeHtml(fav)}" onerror="this.remove()" />`;
+  // NOTE: no onerror="" attribute here — MV3 content-security-policy
+  // (script-src 'self') blocks inline event handlers. Broken icons are
+  // removed by the delegated error listener below instead.
+  return `<img class="${cls}" src="${escapeHtml(fav)}" />`;
 }
+// Delegated replacement for img onerror: resource errors don't bubble,
+// but a capture-phase listener catches them.
+document.addEventListener("error", (e) => {
+  const t = e.target;
+  if (t && t.tagName === "IMG" && t.classList && t.classList.contains("fav")) t.remove();
+}, true);
 function readinessBadge(probe) {
   // The indicator: is the page I'm looking at actually bridged?
   if (!probe) return `<span class="pill wait"><span class="d"></span>unknown</span>`;
