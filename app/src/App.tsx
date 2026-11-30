@@ -231,6 +231,10 @@ export default function App() {
   const dragPendingRef = useRef<{ path: string; from: string; x: number; y: number } | null>(null);
   const dropKeyRef = useRef("");
   const dragStartPosRef = useRef<{ x: number; y: number } | null>(null);
+  // Per-pane open generation: every openFileInPane call takes a number, and
+  // only the latest generation may write the slot. A slow earlier read can
+  // otherwise resolve after a newer open and blank (or rewind) the editor.
+  const openGenRef = useRef<Record<string, number>>({});
   // Per-pane file-load failures: a pane whose file failed to load shows the
   // reason plus a retry instead of a silent blank editor.
   const [paneErrors, setPaneErrors] = useState<Record<string, string>>({});
@@ -1597,6 +1601,9 @@ export default function App() {
     const timer = saveTimers.current[paneId];
     if (timer) { clearTimeout(timer); delete saveTimers.current[paneId]; }
     clearPaneError(paneId);
+    const gen = (openGenRef.current[paneId] ?? 0) + 1;
+    openGenRef.current[paneId] = gen;
+    const live = () => openGenRef.current[paneId] === gen;
     const slot = paneOfRef(paneId);
     const havePane = panesRef.current.some((p) => p.id === paneId);
     if (slot.file && slot.file !== path && slot.content !== slot.saved) {
@@ -1613,8 +1620,10 @@ export default function App() {
         : [...prev, { id: paneId, tabs: [path], file: "", content: "", saved: "" }]));
     }
     if (focus && paneId !== focusedIdRef.current) setFocusedPane(paneId);
-    const setSlot = (file: string, content: string, saved: string) =>
+    const setSlot = (file: string, content: string, saved: string) => {
+      if (!live()) return;
       updatePane(paneId, (s) => ({ ...s, file, content, saved }));
+    };
     const isFocused = (id: string) => focus || id === focusedIdRef.current;
     // Contentless preview (large HTML report): no text to load, the viewer
     // reads straight from disk. Skip the re-reads below entirely.
@@ -1640,24 +1649,28 @@ export default function App() {
       return;
     }
     // Fast path: same file already in memory (tab switch) — no disk read.
-    // Any other pane already showing it is the source of truth.
+    // Any other pane already showing it is the source of truth — except a
+    // clean empty buffer, which can only be a not-yet-loaded (or clobbered)
+    // slot: fall through to disk instead of spreading the blank. Dirty empty
+    // (user deleted everything) is still trusted as live user data.
     const other = panesRef.current.find((p) => p.id !== paneId && p.file === path);
-    if (other) {
-      setSlot(path, other.content, other.saved);
+    const otherUsable = other && (other.content !== "" || other.content !== other.saved) ? other : null;
+    if (otherUsable) {
+      setSlot(path, otherUsable.content, otherUsable.saved);
       if (isFocused(paneId)) {
         try {
           const opened = await api.openFileFull(path, root || undefined);
           if (plantBinarySlot(opened, path, setSlot, true)) return;
-          cachePut(path, opened.content);
+          if (live()) cachePut(path, opened.content);
           // Prefer the fresher in-memory text when the user has unsaved edits
           // in the other pane; meta still comes from disk.
           const cur = paneOfRef(paneId);
-          if (other.content !== other.saved) {
-            if (cur.file === path) setSlot(path, other.content, opened.content === other.content ? opened.content : other.saved);
+          if (otherUsable.content !== otherUsable.saved) {
+            if (cur.file === path) setSlot(path, otherUsable.content, opened.content === otherUsable.content ? opened.content : otherUsable.saved);
           } else {
             setSlot(path, opened.content, opened.content);
           }
-          applyMeta(opened, path);
+          if (live()) applyMeta(opened, path);
         } catch (e: any) {
           if (!previewOnlyRef.current.has(path)) {
             showToast(String(e), "error");
@@ -1674,7 +1687,7 @@ export default function App() {
       try {
         const opened = await api.openFileFull(path, root || undefined);
         if (plantBinarySlot(opened, path, setSlot, true)) return;
-        cachePut(path, opened.content);
+        if (live()) cachePut(path, opened.content);
         // Don't clobber the buffer if the user already typed during the fetch.
         const cur = paneOfRef(paneId);
         if (cur.file === path && cur.content === cached) {
@@ -1682,7 +1695,7 @@ export default function App() {
         } else if (cur.file !== path) {
           setSlot(path, opened.content, opened.content);
         }
-        applyMeta(opened, path);
+        if (live()) applyMeta(opened, path);
       } catch (e: any) {
         if (!previewOnlyRef.current.has(path)) {
           showToast(String(e), "error");
@@ -1694,9 +1707,9 @@ export default function App() {
     try {
       const opened = await api.openFileFull(path, root || undefined);
       if (plantBinarySlot(opened, path, setSlot, isFocused(paneId))) return;
-      cachePut(path, opened.content);
+      if (live()) cachePut(path, opened.content);
       setSlot(path, opened.content, opened.content);
-      if (isFocused(paneId)) applyMeta(opened, path);
+      if (isFocused(paneId) && live()) applyMeta(opened, path);
     } catch (e: any) {
       if (isHtmlFile(path)) {
         // Rendered preview needs no text content: keep the tab usable even
@@ -1848,6 +1861,7 @@ export default function App() {
       delete saveTimers.current[id];
     }
     try { cursorDispRef.current[id]?.dispose?.(); } catch { /* ignore */ }
+    delete openGenRef.current[id];
     delete editorsRef.current[id];
     delete cursorDispRef.current[id];
     delete gutterDecosRef.current[id];
