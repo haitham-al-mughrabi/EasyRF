@@ -683,6 +683,21 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
     }
   }
 
+  /** One-click save from the Live Browser (picks / generated): static
+   *  locator, auto-suffixed when the name is taken. Null when there is no
+   *  target file yet (new-file mode) — the builder then hides save buttons. */
+  async function quickSave(name: string, locator: string): Promise<string> {
+    if (newFileMode || !targetFile) throw new Error(t("loc.errFileRequired"));
+    const clean = sanitizeLocatorName(name) || "LOCATOR";
+    const taken = new Set(fileEntries.map((e) => e.name));
+    let finalName = clean;
+    let i = 2;
+    while (taken.has(finalName)) finalName = `${clean}_${i++}`;
+    await api.upsertLocator(targetFile, finalName, locator.trim(), null);
+    onReloadIndex();
+    return t("loc.saved", { n: finalName, f: targetFile.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "") });
+  }
+
   async function save(stayOpen = false) {
     if (!cleanName) {
       setError(t("loc.errNameRequired"));
@@ -759,6 +774,8 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
             {settings && (
               <BrowserLink settings={settings} sessionKey={sessionKey ?? ""} selector={selector}
                 fileLocators={fileEntries.map((e) => ({ name: e.name, value: e.value }))}
+                namePrefix={newFileMode ? "" : filePrefix}
+                onQuickSave={newFileMode || !targetFile ? undefined : quickSave}
                 onUse={(loc, fmt) => { setLocType(fmt === "css" ? "css" : "xpath"); setRaw(loc); setError(""); setSavedNote(""); }} />
             )}
             <div className="kwbuilder-section">

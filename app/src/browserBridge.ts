@@ -95,6 +95,35 @@ export async function pushTheme(clientId: string, theme: UiThemePush) {
   await api.bridgeRequest(clientId, "theme", theme, null, 10000);
 }
 
+/** Auto-suggest an UPPER_SNAKE locator name from an element snapshot. */
+export function suggestLocatorName(
+  snap: { tag: string; text: string | null; id?: string | null; name?: string | null; ariaLabel?: string | null },
+  prefix = "",
+): string {
+  const clean = (s: string) =>
+    s.toUpperCase().replace(/[\s-]+/g, "_").replace(/[^A-Z0-9_]/g, "").replace(/^_+|_+$/g, "");
+  const words = (snap.ariaLabel || snap.text || snap.name || snap.id || "")
+    .replace(/[_\-]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 3)
+    .join("_");
+  const tagWord =
+    snap.tag === "a" ? "LINK"
+    : snap.tag === "button" ? "BUTTON"
+    : snap.tag === "input" ? "INPUT"
+    : snap.tag === "select" ? "SELECT"
+    : snap.tag === "textarea" ? "TEXTAREA"
+    : snap.tag === "img" ? "IMAGE"
+    : snap.tag === "h1" || snap.tag === "h2" || snap.tag === "h3" || snap.tag === "h4" ? "HEADING"
+    : snap.tag ? snap.tag.toUpperCase() : "";
+  const core = clean(words) || tagWord || "ELEMENT";
+  const parts = [prefix ? clean(prefix) : "", core].filter(Boolean);
+  let name = parts.join("_").replace(/_+/g, "_");
+  if (tagWord && !name.endsWith(`_${tagWord}`) && name !== tagWord) name = `${name}_${tagWord}`;
+  return name.replace(/_+/g, "_").replace(/^_+|_+$/g, "") || "LOCATOR";
+}
+
 /** Guess xpath vs css so the Test button needs no manual kind switch. */
 export function kindForSelector(selector: string): "xpath" | "css" {
   const s = selector.trim().replace(/^xpath=/, "");

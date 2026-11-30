@@ -5,6 +5,7 @@ import { useT } from "./i18n";
 import {
   BRIDGE_DEFAULT_PORT, cancelPick, collectInBrowser, evalInBrowser, generateViaBrowserAI, generateViaEasyAI,
   highlightInBrowser, loadBridgePort, pickElement, pickMany, pushTheme, readAppTheme, saveBridgePort, suggestAlternatives,
+  suggestLocatorName,
   type BridgeStatus, type LocatorFormat, type PickResult, type UiThemePush,
 } from "./browserBridge";
 
@@ -15,12 +16,14 @@ import {
  * - Click-to-pick elements, deterministic XPath/CSS suggestions.
  * - Generates resilient locators via Browser AI (isolated + MAIN fallback) or EasyRF AI.
  */
-export default function BrowserLink({ settings, sessionKey, selector, onUse, fileLocators }: {
+export default function BrowserLink({ settings, sessionKey, selector, onUse, fileLocators, namePrefix, onQuickSave }: {
   settings: Settings;
   sessionKey: string;
   selector: string;
   onUse: (locator: string, format: LocatorFormat) => void;
   fileLocators?: { name: string; value: string }[];
+  namePrefix?: string;
+  onQuickSave?: (name: string, selector: string) => Promise<string>;
 }) {
   const { t } = useT();
   const [status, setStatus] = useState<BridgeStatus | null>(null);
@@ -45,7 +48,38 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
   const [alts, setAlts] = useState<{ xpath: string[]; css: string[] } | null>(null);
   const [pick, setPick] = useState<PickResult | null>(null);
   const [picks, setPicks] = useState<{ snapshot: { tag: string; text: string | null; id: string | null; frame: string }; xpath: string[]; css: string[] }[]>([]);
+  const [pickNames, setPickNames] = useState<Record<number, string>>({});
+  const [genName, setGenName] = useState("");
+  const [pickName, setPickName] = useState("");
+  const [saving, setSaving] = useState("");
   const [fileTest, setFileTest] = useState<{ name: string; value: string; count: number; kind: string }[] | null>(null);
+
+  async function quickSaveIt(key: string, name: string, locator: string) {
+    if (!onQuickSave) return;
+    const clean = name.trim();
+    if (!clean) { setErr(t("blink.needName")); return; }
+    setErr(""); setSaving(key);
+    try {
+      const msgOut = await onQuickSave(clean, locator);
+      setMsg(msgOut);
+    } catch (e: any) { setErr(String(e?.message ?? e)); }
+    finally { setSaving(""); }
+  }
+
+  function copyReport() {
+    if (!fileTest?.length) return;
+    const ok = fileTest.filter((f) => f.count === 1).length;
+    const lines = [
+      `## Locator check — ${fileTest.length} locator(s), ${ok} unique`,
+      "",
+      "| locator | matches |",
+      "|---|---|",
+      ...fileTest.map((f) => `| ${f.name} | ${f.count < 0 ? "ERR" : `${f.count}×`} |`),
+    ];
+    try {
+      void navigator.clipboard.writeText(lines.join("\n")).then(() => setMsg(t("blink.copied")));
+    } catch { setErr(lines.join("\n")); }
+  }
   const [open, setOpen] = useState(true);
   const [caps, setCaps] = useState<{ hasBrowserAI: boolean; mainWorld?: boolean } | null>(null);
   const [probed, setProbed] = useState(false);
@@ -208,6 +242,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
     try {
       const r = await pickElement(client.id, tabId);
       setPick(r);
+      setPickName(suggestLocatorName(r.snapshot, namePrefix ?? ""));
       const s = r.snapshot;
       setDesc(`${s.tag}${s.text ? ` "${s.text.slice(0, 40)}"` : ""}${s.ariaLabel ? ` [${s.ariaLabel}]` : ""}${s.id ? ` #${s.id}` : ""}`.trim() || s.tag);
       setMsg(t("blink.picked"));
@@ -221,6 +256,9 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
     try {
       const r = await pickMany(client.id, tabId);
       setPicks(r.picks);
+      const names: Record<number, string> = {};
+      r.picks.forEach((p, i) => { names[i] = suggestLocatorName(p.snapshot, namePrefix ?? ""); });
+      setPickNames(names);
       setMsg(t("blink.pickedMany", { n: r.picks.length }));
     } catch (e: any) { setErr(String(e?.message ?? e)); }
     finally { setBusy(""); setMsg((m) => (m === t("blink.pickingMany") ? "" : m)); }
@@ -278,6 +316,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
         setMsg(t("blink.genBrowser"));
         const r = await generateViaBrowserAI({ clientId: client.id, tabId, description: desc.trim(), scope: scope || "body", eventType: eventType || null, format });
         setGen(r);
+        setGenName(suggestLocatorName({ tag: "", text: desc.trim() }, namePrefix ?? ""));
         setMsg(r.mainWorld ? t("blink.genOkMain") : t("blink.genOk"));
       } else {
         const r = await generateViaEasyAI({
@@ -286,6 +325,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
           onStep: (m) => setMsg(m),
         });
         setGen(r);
+        setGenName(suggestLocatorName({ tag: "", text: desc.trim() }, namePrefix ?? ""));
         setMsg(t("blink.genOk"));
       }
     } catch (e: any) { setErr(String(e?.message ?? e)); }
@@ -420,6 +460,9 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
               <button onClick={() => void testFile()} disabled={busy === "testfile" || !running || !client} title={t("blink.testFileHint")}>
                 {busy === "testfile" ? "…" : t("blink.testFile", { n: Math.min(fileLocators.filter((l) => l.value.trim()).length, 30) })}
               </button>
+              {!!fileTest?.length && busy !== "testfile" && (
+                <button onClick={copyReport} title={t("blink.copyReportHint")}>{t("blink.copyReport")}</button>
+              )}
               {!!fileTest?.length && (
                 <span className="muted" dir="ltr" style={{ fontSize: 11 }}>
                   ✓ {fileTest.filter((f) => f.count === 1).length}/{fileTest.length}
@@ -427,24 +470,56 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
               )}
             </div>
           )}
-          {pick && (
-            <div className="muted" dir="ltr" style={{ fontSize: 11, marginTop: 4 }}>
-              ⌖ <code>{pick.snapshot.tag}{pick.snapshot.id ? `#${pick.snapshot.id}` : ""}{pick.snapshot.text ? ` “${pick.snapshot.text.slice(0, 40)}”` : ""}</code>
-              {pick.snapshot.frame !== "top" && <span> · {pick.snapshot.frame}</span>}
-            </div>
-          )}
+          {pick && (() => {
+            const best = pick.xpath[0] ? { loc: pick.xpath[0], f: "xpath" as const } : pick.css[0] ? { loc: pick.css[0], f: "css" as const } : null;
+            return (
+              <>
+                <div className="muted" dir="ltr" style={{ fontSize: 11, marginTop: 4 }}>
+                  ⌖ <code>{pick.snapshot.tag}{pick.snapshot.id ? `#${pick.snapshot.id}` : ""}{pick.snapshot.text ? ` “${pick.snapshot.text.slice(0, 40)}”` : ""}</code>
+                  {pick.snapshot.frame !== "top" && <span> · {pick.snapshot.frame}</span>}
+                </div>
+                {best && (
+                  <div className="row wrap" style={{ marginTop: 4 }}>
+                    <button onClick={() => onUse(best.loc, best.f)} title={t("blink.useHint")}>{t("blink.use")}</button>
+                    {onQuickSave && (
+                      <>
+                        <input value={pickName} onChange={(e) => setPickName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ""))}
+                          placeholder={t("blink.namePh")} dir="ltr" style={{ flex: 1, minWidth: 120, fontFamily: "var(--mono)", fontSize: 12 }} />
+                        <button onClick={() => void quickSaveIt("pick", pickName || suggestLocatorName(pick.snapshot, namePrefix ?? ""), best.loc)}
+                          disabled={saving === "pick"} title={t("blink.saveHint")}>
+                          {saving === "pick" ? "…" : `💾 ${t("blink.save")}`}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
+            );
+          })()}
           {!!picks.length && (
             <div style={{ fontSize: 11, marginTop: 4, maxHeight: 150, overflowY: "auto" }} dir="ltr">
               <div className="muted">{t("blink.picksTitle", { n: picks.length })}</div>
               {picks.map((p, i) => {
                 const best = p.xpath[0] ? { loc: p.xpath[0], f: "xpath" as const } : p.css[0] ? { loc: p.css[0], f: "css" as const } : null;
                 return (
-                  <div key={i} className="row" style={{ marginTop: 2 }}>
-                    <code className="muted" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                      title={`${p.snapshot.tag}${p.snapshot.text ? ` “${p.snapshot.text}”` : ""}`}>
-                      {i + 1}. {p.snapshot.tag}{p.snapshot.id ? `#${p.snapshot.id}` : ""}{p.snapshot.text ? ` “${p.snapshot.text.slice(0, 30)}”` : ""}
-                    </code>
-                    {best && <button onClick={() => onUse(best.loc, best.f)} title={t("blink.useHint")}>⇥</button>}
+                  <div key={i} style={{ marginTop: 4, padding: "4px 6px", border: "1px solid var(--border)", borderRadius: "var(--radius)" }}>
+                    <div className="row" style={{ marginTop: 0 }}>
+                      <code className="muted" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                        title={`${p.snapshot.tag}${p.snapshot.text ? ` “${p.snapshot.text}”` : ""}`}>
+                        {i + 1}. {p.snapshot.tag}{p.snapshot.id ? `#${p.snapshot.id}` : ""}{p.snapshot.text ? ` “${p.snapshot.text.slice(0, 30)}”` : ""}
+                      </code>
+                      {best && <button onClick={() => onUse(best.loc, best.f)} title={t("blink.useHint")}>⇥</button>}
+                    </div>
+                    {best && onQuickSave && (
+                      <div className="row" style={{ marginTop: 4 }}>
+                        <input value={pickNames[i] ?? ""} onChange={(e) => setPickNames((m) => ({ ...m, [i]: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "") }))}
+                          placeholder={t("blink.namePh")} dir="ltr" style={{ flex: 1, minWidth: 100, fontFamily: "var(--mono)", fontSize: 11 }} />
+                        <button onClick={() => void quickSaveIt(`pick-${i}`, pickNames[i] || suggestLocatorName(p.snapshot, namePrefix ?? ""), best.loc)}
+                          disabled={saving === `pick-${i}`} title={t("blink.saveHint")}>
+                          {saving === `pick-${i}` ? "…" : "💾"}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -515,6 +590,16 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
                   <button onClick={() => onUse(gen.locator, gen.format)} title={t("blink.useHint")}>{t("blink.use")}</button>
                   <button onClick={() => copy(gen.locator)} title={t("blink.copyHint")}>{t("blink.copy")}</button>
                 </div>
+                {onQuickSave && (
+                  <div className="row wrap" style={{ marginTop: 4 }}>
+                    <input value={genName} onChange={(e) => setGenName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ""))}
+                      placeholder={t("blink.namePh")} dir="ltr" style={{ flex: 1, minWidth: 120, fontFamily: "var(--mono)", fontSize: 12 }} />
+                    <button onClick={() => void quickSaveIt("gen", genName, gen.locator)}
+                      disabled={saving === "gen"} title={t("blink.saveHint")}>
+                      {saving === "gen" ? "…" : `💾 ${t("blink.save")}`}
+                    </button>
+                  </div>
+                )}
                 {gen.reason && <div style={{ whiteSpace: "normal" }}>{gen.reason.slice(0, 220)}</div>}
               </div>
             )}
