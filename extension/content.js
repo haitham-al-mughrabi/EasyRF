@@ -27,12 +27,39 @@
     if (typeof a === "string" && a.trim()) pageAccent = a.trim();
   }
 
-  /* ---------- frame traversal ---------- */
+  /* ---------- frame + shadow traversal ----------
+   *  Top document + every scriptable same-origin iframe + every OPEN shadow
+   *  root inside those. Cross-origin frames are counted, not entered. */
 
-  function eachDoc() {
-    const docs = [];
+  function eachContext() {
+    const ctxs = [];
     let skipped = 0;
-    const visit = (win, path) => {
+    const visitRoot = (root, win, path) => {
+      ctxs.push({ root, win, path });
+      let els = null;
+      try {
+        els = root.querySelectorAll("*");
+      } catch {
+        return;
+      }
+      for (const el of els) {
+        let sh = null;
+        try {
+          sh = el.shadowRoot;
+        } catch {
+          skipped++;
+          continue;
+        }
+        if (sh) {
+          try {
+            visitRoot(sh, win, `${path}#shadow`);
+          } catch {
+            skipped++;
+          }
+        }
+      }
+    };
+    const visitWin = (win, path) => {
       let doc = null;
       try {
         doc = win.document;
@@ -41,7 +68,7 @@
         return;
       }
       if (!doc) return;
-      docs.push({ doc, win, path });
+      visitRoot(doc, win, path);
       let n = 0;
       try {
         n = win.frames.length;
@@ -51,18 +78,18 @@
       }
       for (let i = 0; i < n; i++) {
         try {
-          visit(win.frames[i], `${path}/f${i}`);
+          visitWin(win.frames[i], `${path}/f${i}`);
         } catch {
           skipped++;
         }
       }
     };
     try {
-      visit(window, "top");
+      visitWin(window, "top");
     } catch {
       skipped++;
     }
-    return { docs, skipped };
+    return { ctxs, skipped };
   }
 
   /* ---------- candidate collection ---------- */
@@ -109,20 +136,23 @@
     };
   }
 
-  function collectInDoc(doc, win, scopeSelector, eventType, maxItems, seen, out, framePath) {
-    let roots;
-    try {
-      roots = scopeSelector && scopeSelector !== "body"
-        ? Array.from(doc.querySelectorAll(scopeSelector))
-        : [doc.body || doc.documentElement];
-    } catch {
-      return;
+  function collectInRoot(root, win, scopeSelector, eventType, maxItems, seen, out, framePath) {
+    let scopes = null;
+    if (scopeSelector && scopeSelector !== "body") {
+      try {
+        scopes = Array.from(root.querySelectorAll(scopeSelector));
+      } catch {
+        return;
+      }
+    } else {
+      // Document → body; ShadowRoot/Element → itself.
+      scopes = [root.querySelector ? (root.body || root) : root];
     }
-    for (const root of roots) {
-      if (!root || out.length >= maxItems) return;
+    for (const scope of scopes) {
+      if (!scope || out.length >= maxItems) return;
       let els;
       try {
-        els = root.querySelectorAll(ALL_TAGS);
+        els = scope.querySelectorAll(ALL_TAGS);
       } catch {
         continue;
       }
@@ -173,55 +203,57 @@
   }
 
   function collectSmartCandidates(scopeSelector = "body", eventType = null, maxItems = 45) {
-    const { docs, skipped } = eachDoc();
+    const { ctxs, skipped } = eachContext();
     const seen = new Set();
     const out = [];
-    for (const { doc, win, path } of docs) {
+    for (const { root, win, path } of ctxs) {
       if (out.length >= maxItems) break;
-      collectInDoc(doc, win, scopeSelector, eventType, maxItems, seen, out, path);
+      collectInRoot(root, win, scopeSelector, eventType, maxItems, seen, out, path);
     }
-    return { candidates: out, frames: docs.length, skippedRestricted: skipped };
+    return { candidates: out, frames: ctxs.length, skippedRestricted: skipped };
   }
 
-  /* ---------- evaluation (global across frames) ---------- */
+  /* ---------- evaluation (global across frames + shadow roots) ---------- */
 
-  function evalInDoc(doc, kind, expression) {
+  function evalInCtx(ctx, kind, expression) {
+    const { root } = ctx;
     if (kind === "css") {
       if (typeof expression !== "string" || !expression.trim()) throw new Error("CSS selector is empty.");
-      return Array.from(doc.querySelectorAll(expression));
+      return Array.from(root.querySelectorAll(expression));
     }
     if (typeof expression !== "string" || !expression.trim()) throw new Error("XPath expression is empty.");
-    const snap = doc.evaluate(expression, doc, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+    const owner = root.ownerDocument || root;
+    const snap = owner.evaluate(expression, root, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
     return Array.from({ length: snap.snapshotLength }, (_, i) => snap.snapshotItem(i));
   }
 
   function countGlobal(kind, expression) {
-    const { docs, skipped } = eachDoc();
+    const { ctxs, skipped } = eachContext();
     let total = 0;
     const sample = [];
-    for (const { doc, path } of docs) {
+    for (const { root, path } of ctxs) {
       let els = [];
       try {
-        els = evalInDoc(doc, kind, expression);
+        els = evalInCtx({ root }, kind, expression);
       } catch (e) {
         throw e; // syntax errors surface from the top frame first
       }
       total += els.length;
       for (const el of els.slice(0, Math.max(0, 5 - sample.length))) sample.push(describeEl(el, path));
     }
-    return { kind, count: total, sample, frames: docs.length, skippedRestricted: skipped };
+    return { kind, count: total, sample, frames: ctxs.length, skippedRestricted: skipped };
   }
 
   function firstMatchGlobal(kind, expression) {
-    const { docs } = eachDoc();
-    for (const { doc, win, path } of docs) {
+    const { ctxs } = eachContext();
+    for (const { root, win, path } of ctxs) {
       let els = [];
       try {
-        els = evalInDoc(doc, kind, expression);
+        els = evalInCtx({ root }, kind, expression);
       } catch {
         continue;
       }
-      if (els.length) return { el: els[0], doc, win, path };
+      if (els.length) return { el: els[0], win, path };
     }
     return null;
   }
@@ -244,6 +276,7 @@
   /* ---------- highlight ---------- */
 
   let __hl = [];
+  let __hlLabels = [];
   function clearHighlight() {
     for (const { el } of __hl) {
       try {
@@ -253,22 +286,48 @@
       } catch {}
     }
     __hl = [];
+    for (const lab of __hlLabels) {
+      try {
+        lab.remove();
+      } catch {}
+    }
+    __hlLabels = [];
     try {
       document.getElementById("__easyrf_hl_badge")?.remove();
     } catch {}
+  }
+
+  function numberBadge(n, rect) {
+    const lab = document.createElement("div");
+    lab.textContent = String(n);
+    Object.assign(lab.style, {
+      position: "fixed",
+      left: `${Math.max(2, rect.left - 4)}px`,
+      top: `${Math.max(2, rect.top - 20)}px`,
+      zIndex: "2147483647",
+      background: pageAccent,
+      color: "#fff",
+      font: "700 11px system-ui, sans-serif",
+      borderRadius: "8px",
+      padding: "1px 7px",
+      pointerEvents: "none",
+      boxShadow: "0 2px 8px rgba(0,0,0,.35)"
+    });
+    document.documentElement.appendChild(lab);
+    __hlLabels.push(lab);
   }
 
   function doHighlight(kind, expression, opts = {}) {
     clearHighlight();
     const res = doEval(kind, expression);
     const used = res.kind;
-    const { docs } = eachDoc();
+    const { ctxs } = eachContext();
     let shown = 0;
-    for (const { doc } of docs) {
+    for (const { root } of ctxs) {
       if (shown >= 20) break;
       let els = [];
       try {
-        els = evalInDoc(doc, used, expression);
+        els = evalInCtx({ root }, used, expression);
       } catch {
         continue;
       }
@@ -280,6 +339,12 @@
           el.setAttribute("data-easyrf-hl", "1");
           __hl.push({ el });
           shown++;
+          // Numbered badges so ambiguous matches are distinguishable.
+          if (!opts.silent && shown <= 9) {
+            try {
+              numberBadge(shown, el.getBoundingClientRect());
+            } catch {}
+          }
           if (shown === 1) {
             try {
               el.scrollIntoView({ block: "center", behavior: opts.smooth === false ? "auto" : "smooth" });
@@ -404,11 +469,11 @@
   let picking = null;
   function pickCleanup() {
     if (!picking) return;
-    for (const { doc, fns } of picking.listeners) {
+    for (const { root, fns } of picking.listeners) {
       try {
-        doc.removeEventListener("mousemove", fns.move, true);
-        doc.removeEventListener("click", fns.click, true);
-        doc.removeEventListener("keydown", fns.key, true);
+        root.removeEventListener("mousemove", fns.move, true);
+        root.removeEventListener("click", fns.click, true);
+        root.removeEventListener("keydown", fns.key, true);
       } catch {}
     }
     try {
@@ -417,15 +482,47 @@
     picking = null;
   }
 
-  function startPick(timeoutMs = 120000) {
+  function pickTarget(e) {
+    // Shadow-piercing: the real inner target, not the retargeted host.
+    try {
+      const path = e.composedPath?.();
+      if (path && path[0] && path[0].nodeType === 1) return path[0];
+    } catch {}
+    return e.target;
+  }
+
+  function framePathOf(el) {
+    try {
+      const root = el.getRootNode?.();
+      const found = eachContext().ctxs.find((c) => c.root === root);
+      if (found) return found.path;
+    } catch {}
+    return "top";
+  }
+
+  function startPick(timeoutMs = 120000, multi = false) {
     if (picking) throw new Error("picker is already active — click an element or press Esc");
     return new Promise((resolve, reject) => {
-      const { docs } = eachDoc();
+      const { ctxs } = eachContext();
       const timer = setTimeout(() => {
-        pickCleanup();
-        reject(new Error("picker timed out (nothing clicked)"));
+        if (multi && picks.length) {
+          const done = picks;
+          pickCleanup();
+          resolve({ ok: true, picks: done });
+        } else {
+          pickCleanup();
+          reject(new Error("picker timed out (nothing clicked)"));
+        }
       }, Math.min(Math.max(timeoutMs || 120000, 5000), 300000));
+      const picks = [];
       let last = null;
+      const paintBadge = () => {
+        try {
+          badge.textContent = multi
+            ? `EasyRF picker: ${picks.length} picked · click more, Esc done`
+            : "EasyRF picker: click any element · Esc cancels";
+        } catch {}
+      };
       const unhover = () => {
         if (last) {
           try {
@@ -436,7 +533,7 @@
       };
       const fns = {
         move: (e) => {
-          const t = e.target;
+          const t = pickTarget(e);
           if (!t || t.nodeType !== 1 || t === badge) return;
           if (t !== last) {
             unhover();
@@ -447,46 +544,57 @@
           }
         },
         click: (e) => {
-          const t = e.target;
+          const t = pickTarget(e);
           if (!t || t.nodeType !== 1 || t === badge) return;
           e.preventDefault();
           e.stopPropagation();
-          clearTimeout(timer);
           unhover();
-          let path = "top";
-          try {
-            const owner = t.ownerDocument;
-            const found = eachDoc().docs.find((d) => d.doc === owner);
-            if (found) path = found.path;
-          } catch {}
           const sug = suggestForElement(t);
-          sug.snapshot.frame = path;
-          pickCleanup();
-          resolve({ ok: true, ...sug });
+          sug.snapshot.frame = framePathOf(t);
+          if (!multi) {
+            clearTimeout(timer);
+            pickCleanup();
+            resolve({ ok: true, ...sug });
+            return;
+          }
+          picks.push(sug);
+          paintBadge();
+          // Brief confirmation flash on each pick.
+          try {
+            const best = sug.xpath[0] || sug.css[0];
+            if (best) doHighlight(sug.xpath[0] ? "xpath" : "css", best, { silent: true });
+          } catch {}
         },
         key: (e) => {
           if (e.key === "Escape") {
             clearTimeout(timer);
-            pickCleanup();
-            reject(new Error("picker cancelled (Esc)"));
+            if (multi && picks.length) {
+              const done = picks;
+              pickCleanup();
+              resolve({ ok: true, picks: done });
+            } else {
+              pickCleanup();
+              reject(new Error("picker cancelled (Esc)"));
+            }
           }
         }
       };
       const badge = document.createElement("div");
-      badge.textContent = "EasyRF picker: click any element · Esc cancels";
+      paintBadge();
       Object.assign(badge.style, {
         position: "fixed", top: "12px", left: "50%", transform: "translateX(-50%)", zIndex: "2147483647",
         background: pageAccent, color: "#fff", padding: "8px 14px", borderRadius: "8px",
         font: "600 13px system-ui, sans-serif", boxShadow: "0 4px 16px rgba(0,0,0,.35)", pointerEvents: "none"
       });
       document.documentElement.appendChild(badge);
+      paintBadge();
       const listeners = [];
-      for (const { doc } of docs) {
+      for (const { root } of ctxs) {
         try {
-          doc.addEventListener("mousemove", fns.move, true);
-          doc.addEventListener("click", fns.click, true);
-          doc.addEventListener("keydown", fns.key, true);
-          listeners.push({ doc, fns });
+          root.addEventListener("mousemove", fns.move, true);
+          root.addEventListener("click", fns.click, true);
+          root.addEventListener("keydown", fns.key, true);
+          listeners.push({ root, fns });
         } catch {}
       }
       picking = { listeners, badge };
@@ -650,13 +758,15 @@
         return { ok: true, ...suggestForElement(target) };
       }
       case "startPick": {
-        const r = await startPick(p.timeoutMs || 120000);
-        clearHighlight();
-        // Highlight the picked element briefly for confirmation.
-        try {
-          const best = r.xpath[0] || r.css[0];
-          if (best) doHighlight(r.xpath[0] ? "xpath" : "css", best, { silent: true });
-        } catch {}
+        const r = await startPick(p.timeoutMs || 120000, !!p.multi);
+        if (!p.multi) {
+          clearHighlight();
+          // Highlight the picked element briefly for confirmation.
+          try {
+            const best = r.xpath[0] || r.css[0];
+            if (best) doHighlight(r.xpath[0] ? "xpath" : "css", best, { silent: true });
+          } catch {}
+        }
         return r;
       }
       case "cancelPick":

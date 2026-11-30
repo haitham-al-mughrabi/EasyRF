@@ -4,7 +4,7 @@ import type { Settings } from "./settings";
 import { useT } from "./i18n";
 import {
   BRIDGE_DEFAULT_PORT, cancelPick, collectInBrowser, evalInBrowser, generateViaBrowserAI, generateViaEasyAI,
-  highlightInBrowser, loadBridgePort, pickElement, pushTheme, readAppTheme, saveBridgePort, suggestAlternatives,
+  highlightInBrowser, loadBridgePort, pickElement, pickMany, pushTheme, readAppTheme, saveBridgePort, suggestAlternatives,
   type BridgeStatus, type LocatorFormat, type PickResult, type UiThemePush,
 } from "./browserBridge";
 
@@ -15,11 +15,12 @@ import {
  * - Click-to-pick elements, deterministic XPath/CSS suggestions.
  * - Generates resilient locators via Browser AI (isolated + MAIN fallback) or EasyRF AI.
  */
-export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
+export default function BrowserLink({ settings, sessionKey, selector, onUse, fileLocators }: {
   settings: Settings;
   sessionKey: string;
   selector: string;
   onUse: (locator: string, format: LocatorFormat) => void;
+  fileLocators?: { name: string; value: string }[];
 }) {
   const { t } = useT();
   const [status, setStatus] = useState<BridgeStatus | null>(null);
@@ -43,6 +44,8 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
   const [gen, setGen] = useState<{ locator: string; format: LocatorFormat; reason: string; matchCount: number; mainWorld?: boolean } | null>(null);
   const [alts, setAlts] = useState<{ xpath: string[]; css: string[] } | null>(null);
   const [pick, setPick] = useState<PickResult | null>(null);
+  const [picks, setPicks] = useState<{ snapshot: { tag: string; text: string | null; id: string | null; frame: string }; xpath: string[]; css: string[] }[]>([]);
+  const [fileTest, setFileTest] = useState<{ name: string; value: string; count: number; kind: string }[] | null>(null);
   const [open, setOpen] = useState(true);
   const [caps, setCaps] = useState<{ hasBrowserAI: boolean; mainWorld?: boolean } | null>(null);
   const [probed, setProbed] = useState(false);
@@ -212,6 +215,37 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
     finally { setBusy(""); setMsg((m) => (m === t("blink.picking") ? "" : m)); }
   }
 
+  async function doPickMany() {
+    if (!client) { setErr(t("blink.noClient")); return; }
+    setErr(""); setMsg(t("blink.pickingMany")); setPicks([]); setBusy("pickmany");
+    try {
+      const r = await pickMany(client.id, tabId);
+      setPicks(r.picks);
+      setMsg(t("blink.pickedMany", { n: r.picks.length }));
+    } catch (e: any) { setErr(String(e?.message ?? e)); }
+    finally { setBusy(""); setMsg((m) => (m === t("blink.pickingMany") ? "" : m)); }
+  }
+
+  async function testFile() {
+    if (!client) { setErr(t("blink.noClient")); return; }
+    const locs = (fileLocators ?? []).filter((l) => l.value.trim()).slice(0, 30);
+    if (!locs.length) { setErr(t("blink.emptySelector")); return; }
+    setErr(""); setMsg(""); setFileTest([]); setBusy("testfile");
+    const out: { name: string; value: string; count: number; kind: string }[] = [];
+    for (let i = 0; i < locs.length; i++) {
+      setMsg(t("blink.testing", { a: i + 1, b: locs.length }));
+      try {
+        const r = await evalInBrowser(client.id, tabId, locs[i].value);
+        out.push({ name: locs[i].name, value: locs[i].value, count: r.count, kind: r.kind });
+      } catch {
+        out.push({ name: locs[i].name, value: locs[i].value, count: -1, kind: "" });
+      }
+      setFileTest([...out]);
+    }
+    setMsg(t("blink.testedFile", { n: locs.length, ok: out.filter((o) => o.count === 1).length }));
+    setBusy("");
+  }
+
   async function doSuggest() {
     if (!client) { setErr(t("blink.noClient")); return; }
     if (!selector.trim() && !pick) { setErr(t("blink.emptySelector")); return; }
@@ -364,10 +398,13 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
             <button onClick={() => void testCurrent()} disabled={busy === "test" || !running || !client}>
               {busy === "test" ? "…" : t("blink.test")}
             </button>
-            <button onClick={() => void doPick()} disabled={busy === "pick" || !running || !client} title={t("blink.pickHint")}>
+            <button onClick={() => void doPick()} disabled={busy === "pick" || busy === "pickmany" || !running || !client} title={t("blink.pickHint")}>
               {busy === "pick" ? t("blink.picking") : `⌖ ${t("blink.pick")}`}
             </button>
-            {busy === "pick" && (
+            <button onClick={() => void doPickMany()} disabled={busy === "pick" || busy === "pickmany" || !running || !client} title={t("blink.pickManyHint")}>
+              {busy === "pickmany" ? t("blink.picking") : `⌖⌖ ${t("blink.pickMany")}`}
+            </button>
+            {(busy === "pick" || busy === "pickmany") && (
               <button onClick={() => { if (client) void cancelPick(client.id, tabId); setBusy(""); setMsg(""); }} title={t("blink.cancelPick")}>✕</button>
             )}
             <button onClick={() => void clearHl()} disabled={!running || !client} title={t("blink.clearHl")}>⌧</button>
@@ -378,10 +415,58 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
               </span>
             )}
           </div>
+          {!!fileLocators?.length && (
+            <div className="row wrap" style={{ marginTop: 6 }}>
+              <button onClick={() => void testFile()} disabled={busy === "testfile" || !running || !client} title={t("blink.testFileHint")}>
+                {busy === "testfile" ? "…" : t("blink.testFile", { n: Math.min(fileLocators.filter((l) => l.value.trim()).length, 30) })}
+              </button>
+              {!!fileTest?.length && (
+                <span className="muted" dir="ltr" style={{ fontSize: 11 }}>
+                  ✓ {fileTest.filter((f) => f.count === 1).length}/{fileTest.length}
+                </span>
+              )}
+            </div>
+          )}
           {pick && (
             <div className="muted" dir="ltr" style={{ fontSize: 11, marginTop: 4 }}>
               ⌖ <code>{pick.snapshot.tag}{pick.snapshot.id ? `#${pick.snapshot.id}` : ""}{pick.snapshot.text ? ` “${pick.snapshot.text.slice(0, 40)}”` : ""}</code>
               {pick.snapshot.frame !== "top" && <span> · {pick.snapshot.frame}</span>}
+            </div>
+          )}
+          {!!picks.length && (
+            <div style={{ fontSize: 11, marginTop: 4, maxHeight: 150, overflowY: "auto" }} dir="ltr">
+              <div className="muted">{t("blink.picksTitle", { n: picks.length })}</div>
+              {picks.map((p, i) => {
+                const best = p.xpath[0] ? { loc: p.xpath[0], f: "xpath" as const } : p.css[0] ? { loc: p.css[0], f: "css" as const } : null;
+                return (
+                  <div key={i} className="row" style={{ marginTop: 2 }}>
+                    <code className="muted" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                      title={`${p.snapshot.tag}${p.snapshot.text ? ` “${p.snapshot.text}”` : ""}`}>
+                      {i + 1}. {p.snapshot.tag}{p.snapshot.id ? `#${p.snapshot.id}` : ""}{p.snapshot.text ? ` “${p.snapshot.text.slice(0, 30)}”` : ""}
+                    </code>
+                    {best && <button onClick={() => onUse(best.loc, best.f)} title={t("blink.useHint")}>⇥</button>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {!!fileTest?.length && (
+            <div style={{ fontSize: 11, marginTop: 4, maxHeight: 150, overflowY: "auto" }}>
+              {fileTest.map((f) => (
+                <div key={f.name} className="row" style={{ marginTop: 2 }} dir="ltr">
+                  <span style={{
+                    color: f.count === 1 ? "var(--green)" : f.count === 0 ? "var(--red)" : f.count < 0 ? "var(--red)" : "var(--yellow)",
+                    minWidth: 34, textAlign: "right", fontFamily: "var(--mono)",
+                  }}>
+                    {f.count < 0 ? "ERR" : `${f.count}×`}
+                  </span>
+                  <code className="muted" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer" }}
+                    title={`${f.name}\n${f.value}`}
+                    onClick={() => { if (client && f.count !== 1 && f.count > 0) void highlightInBrowser(client.id, tabId, f.value).catch(() => null); }}>
+                    {f.name}
+                  </code>
+                </div>
+              ))}
             </div>
           )}
 

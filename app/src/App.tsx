@@ -27,6 +27,7 @@ import VarsPanel from "./VarsPanel";
 import DocsPanel from "./DocsPanel";
 import DupesPanel from "./DupesPanel";
 import HealthPanel from "./HealthPanel";
+import LibsPanel from "./LibsPanel";
 import BookmarksPanel from "./BookmarksPanel";
 import SnippetsPanel from "./SnippetsPanel";
 import UsagesModal from "./UsagesModal";
@@ -396,6 +397,7 @@ export default function App() {
       case "docs": return t("tabs.docs");
       case "dupes": return t("tabs.dupes");
       case "health": return t("tabs.health");
+      case "libs": return t("tabs.libs");
     }
   }
   const [showWizard, setShowWizard] = useState(false);
@@ -1972,6 +1974,7 @@ export default function App() {
       { id: "docs", title: t("cmd.docs"), hint: "panel", run: () => focusPanel("docs") },
       { id: "dupes", title: t("cmd.dupes"), hint: "panel", run: () => focusPanel("dupes") },
       { id: "health", title: t("cmd.health"), hint: "panel", run: () => focusPanel("health") },
+      { id: "libs", title: t("cmd.libs"), hint: "panel", run: () => focusPanel("libs") },
       { id: "tidy-file", title: t("cmd.tidyFile"), hint: "format", run: () => tidyCurrentFile() },
       { id: "validate", title: t("cmd.validate"), hint: "project", run: () => validateWholeProject() },
       { id: "fix-imports", title: t("cmd.fixImports"), hint: "imports", run: () => fixMissingImports() },
@@ -2390,10 +2393,11 @@ export default function App() {
         focusPanel("run");
       }} />;
       case "imports": return <ImportsPanel root={root} onJump={openAt} onChanged={() => refreshTree()} />;
-      case "vars": return <VarsPanel root={root} onJump={openAt} />;
+      case "vars": return <VarsPanel root={root} onJump={openAt} onUsages={showUsages} />;
       case "docs": return <DocsPanel root={root} onJump={openAt} />;
       case "dupes": return <DupesPanel root={root} onJump={openAt} />;
       case "health": return <HealthPanel root={root} onFocus={focusPanel} />;
+      case "libs": return <LibsPanel root={root} python={settings.robot.python} onInsert={(text) => void onInsert(text)} />;
     }
   }
 

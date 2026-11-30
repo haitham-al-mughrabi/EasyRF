@@ -24,6 +24,7 @@ export default function HealthPanel({ root, onFocus }: {
   const { t } = useT();
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
+  const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
     if (!root) {
@@ -31,7 +32,6 @@ export default function HealthPanel({ root, onFocus }: {
       return;
     }
     setLoading(true);
-    const abs = (rel: string) => `${root.replace(/\/$/, "")}/${rel}`;
     Promise.allSettled([
       api.projectDocs(root),
       api.projectDuplicates(root),
@@ -92,7 +92,7 @@ export default function HealthPanel({ root, onFocus }: {
       setLoading(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root]);
+  }, [root, nonce]);
 
   if (!root) return <div className="muted">{t("health.openProject")}</div>;
 
@@ -109,6 +109,10 @@ export default function HealthPanel({ root, onFocus }: {
         <div className="card">
           <b style={{ color: worst ? "var(--red)" : "var(--green)" }}>{worst}/5</b>
           {t("health.areas")}
+        </div>
+        <div className="card" style={{ cursor: "pointer" }} onClick={() => setNonce((n) => n + 1)} title={t("common.refresh")}>
+          <b>↻</b>
+          {t("common.refresh")}
         </div>
       </div>
       {loading && !rows.length && <div className="muted">{t("health.checking")}</div>}

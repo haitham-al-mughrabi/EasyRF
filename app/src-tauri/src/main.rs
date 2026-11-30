@@ -3213,6 +3213,104 @@ fn project_imports(project_root: String) -> Result<Vec<FileImports>, String> {
 }
 
 #[derive(Debug, Serialize, Clone)]
+struct LibKeyword {
+    name: String,
+    args: Vec<String>,
+    doc: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+struct LibSpec {
+    name: String,
+    doc: String,
+    keywords: Vec<LibKeyword>,
+}
+
+/// Strip libdoc HTML (`<p>`, `<code>`, `<a>`, …) to plain text for display.
+fn strip_libdoc_html(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut in_tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
+}
+
+/// Library reference via `robot.libdoc --format JSON`: keyword names, arg
+/// signatures and plain-text docs for any installed library or .py path.
+/// Pure read-only probe — never imports the library into the IDE process.
+#[tauri::command]
+async fn lib_keywords(python: Option<String>, library: String) -> Result<LibSpec, String> {
+    let library = library.trim().to_string();
+    if library.is_empty() || library.len() > 200 {
+        return Err("library name is empty or too long".to_string());
+    }
+    if library.contains([';', '&', '|', '`', '$', '"', '\'', '\n', '\r', '*', '?']) {
+        return Err("library name contains unsupported characters".to_string());
+    }
+    let py = match python {
+        Some(p) if !p.trim().is_empty() => p,
+        _ => detect_python().await?.python,
+    };
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = std::env::temp_dir().join(format!("easyrf-libdoc-{stamp}.json"));
+    let tmp_s = tmp.to_string_lossy().to_string();
+    let run = tokio::process::Command::new(py)
+        .args(["-m", "robot.libdoc", "--format", "JSON", &library, &tmp_s])
+        .output()
+        .await
+        .map_err(|e| format!("failed to run libdoc: {e}"))?;
+    let raw = std::fs::read_to_string(&tmp).unwrap_or_default();
+    let _ = std::fs::remove_file(&tmp);
+    if !run.status.success() {
+        let err = String::from_utf8_lossy(&run.stderr).trim().to_string();
+        let tail = err.lines().last().unwrap_or("libdoc failed").to_string();
+        return Err(tail.chars().take(300).collect());
+    }
+    let v: serde_json::Value = serde_json::from_str(&raw).map_err(|e| format!("libdoc JSON parse failed: {e}"))?;
+    let name = v.get("name").and_then(|x| x.as_str()).unwrap_or(&library).to_string();
+    let doc = v.get("doc").and_then(|x| x.as_str()).map(strip_libdoc_html).unwrap_or_default();
+    let doc = doc.chars().take(1500).collect::<String>().trim().to_string();
+    let mut keywords = Vec::new();
+    if let Some(arr) = v.get("keywords").and_then(|x| x.as_array()) {
+        for k in arr.iter().take(2000) {
+            let kname = k.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            if kname.is_empty() {
+                continue;
+            }
+            let mut args = Vec::new();
+            if let Some(aarr) = k.get("args").and_then(|x| x.as_array()) {
+                for a in aarr.iter().take(25) {
+                    let disp = a.get("repr").and_then(|x| x.as_str())
+                        .or_else(|| a.get("name").and_then(|x| x.as_str()))
+                        .unwrap_or("").to_string();
+                    if !disp.is_empty() {
+                        args.push(disp.chars().take(80).collect());
+                    }
+                }
+            }
+            let kdoc = k.get("doc").and_then(|x| x.as_str()).map(strip_libdoc_html).unwrap_or_default();
+            let kdoc = kdoc.chars().take(1200).collect::<String>().trim().to_string();
+            keywords.push(LibKeyword { name: kname, args, doc: kdoc });
+        }
+    }
+    keywords.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(LibSpec { name, doc, keywords })
+}
+
+#[derive(Debug, Serialize, Clone)]
 struct UndocItem {
     kind: String,
     name: String,
@@ -4579,7 +4677,7 @@ fn main() {
             read_project_config, write_easyrf_config, run_shell,
             keyword_block, get_keyword_block, upsert_keyword_in_file,
             imports_for_body, apply_import_statements,
-            find_usages, project_stats, project_tags, project_imports, project_docs, project_duplicates, tidy_robot, report_tree, list_runs,
+            find_usages, project_stats, project_tags, project_imports, project_docs, project_duplicates, tidy_robot, lib_keywords, report_tree, list_runs,
             test_block, get_test_block, upsert_test_in_file, list_tests,
             upsert_locator_in_file, get_locator, remove_locator,
             git_init, stop_run, rename_keyword, rename_variable, organize_imports, find_unused, ai_ask,
@@ -6150,6 +6248,29 @@ mod tests {
         assert_eq!(c.formatted, clean);
         assert_eq!(c.changed, 0);
         assert!(tidy_robot("x".repeat(600 * 1024)).is_err());
+    }
+
+    #[tokio::test]
+    async fn lib_keywords_reads_builtin_spec() {
+        // Needs a python with robot installed; skip (don't fail) elsewhere,
+        // same as the real-fixture tests.
+        let probe = tokio::process::Command::new("python3")
+            .args(["-c", "import robot"])
+            .output()
+            .await;
+        let has_robot = probe.map(|o| o.status.success()).unwrap_or(false);
+        if !has_robot {
+            return;
+        }
+        let spec = lib_keywords(Some("python3".into()), "BuiltIn".into()).await.expect("libdoc BuiltIn");
+        assert!(spec.keywords.iter().any(|k| k.name == "Log"), "got {} kws", spec.keywords.len());
+        let log = spec.keywords.iter().find(|k| k.name == "Log").unwrap();
+        assert!(!log.doc.is_empty() && !log.doc.contains("<p>") && !log.doc.contains("</"), "doc should be plain text");
+        assert!(!log.args.is_empty(), "Log should have args: {log:?}");
+        // Rejection paths never spawn a process.
+        assert!(lib_keywords(Some("python3".into()), "".into()).await.is_err());
+        assert!(lib_keywords(Some("python3".into()), "a;b".into()).await.is_err());
+        assert!(lib_keywords(Some("python3".into()), "NoSuchLib_xyz_123".into()).await.is_err());
     }
 }
 

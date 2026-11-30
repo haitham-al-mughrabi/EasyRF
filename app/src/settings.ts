@@ -19,7 +19,7 @@ export type DockZone = "left" | "right" | "bottom";
 export type PanelId =
   | "explorer" | "keywords" | "ai"
   | "run" | "results" | "search" | "api" | "notes" | "kanban" | "terminal" | "git" | "stats" | "problems"
-  | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health";
+  | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health" | "libs";
 
 export type DockLayout = {
   zones: Record<DockZone, PanelId[]>;
@@ -31,14 +31,14 @@ export type DockLayout = {
 export const ALL_PANELS: PanelId[] = [
   "explorer", "keywords", "ai",
   "run", "results", "search", "api", "notes", "kanban", "terminal", "git", "stats", "problems",
-  "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health",
+  "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs",
 ];
 
 export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   zones: {
     left: ["explorer"],
     right: ["keywords", "ai"],
-    bottom: ["run", "results", "search", "api", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health"],
+    bottom: ["run", "results", "search", "api", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs"],
   },
   active: { left: "explorer", right: "keywords", bottom: "run" },
   sizes: { left: 284, right: 348, bottom: 238 },

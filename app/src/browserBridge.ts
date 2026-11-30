@@ -149,6 +149,18 @@ export async function cancelPick(clientId: string, tabId: number | null) {
   try { await api.bridgeRequest(clientId, "cancelPick", {}, tabId ?? null, 10000); } catch { /* ignore */ }
 }
 
+export type PickManyResult = {
+  ok: boolean;
+  picks: { snapshot: { tag: string; text: string | null; id: string | null; frame: string; ariaLabel?: string | null }; xpath: string[]; css: string[] }[];
+};
+
+/** Multi-pick: the page collects one suggestion set per click until Esc. */
+export async function pickMany(clientId: string, tabId: number | null, timeoutMs = 180000): Promise<PickManyResult> {
+  const data = await api.bridgeRequest(clientId, "startPick", { timeoutMs, multi: true }, tabId ?? null, 180000);
+  if (!Array.isArray(data?.picks)) throw new Error("picker returned nothing");
+  return data as PickManyResult;
+}
+
 /** Deterministic attribute-first alternatives for the first element matched
  *  by a selector (no AI involved). */
 export async function suggestAlternatives(clientId: string, tabId: number | null, selector: string): Promise<{ xpath: string[]; css: string[] }> {

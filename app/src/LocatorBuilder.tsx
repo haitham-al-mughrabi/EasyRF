@@ -758,6 +758,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
           <div className="kwbuilder-col left">
             {settings && (
               <BrowserLink settings={settings} sessionKey={sessionKey ?? ""} selector={selector}
+                fileLocators={fileEntries.map((e) => ({ name: e.name, value: e.value }))}
                 onUse={(loc, fmt) => { setLocType(fmt === "css" ? "css" : "xpath"); setRaw(loc); setError(""); setSavedNote(""); }} />
             )}
             <div className="kwbuilder-section">

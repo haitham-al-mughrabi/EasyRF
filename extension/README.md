@@ -15,6 +15,9 @@ Companion extension that links any Chromium browser (Chrome, Edge, Brave, Opera,
      - **Browser AI** — Chrome built-in `LanguageModel` (Gemini Nano), on-device. Runs in the content script; if the model is invisible there, the extension automatically re-runs generation in **page context** (CSP-exempt `executeScript world:MAIN`) and tells you (`page ctx` badge).
      - **EasyRF AI** — the provider already configured in EasyRF Settings (OpenAI / Anthropic / Ollama / custom): the app pulls DOM candidates through the extension, asks your model with the resilient-locator system prompt, then validates the match count back in the page (retry loop included).
   5. **Apply** the result straight into the builder (XPath sets `xpath` type, CSS sets `css` type).
+  6. **Pick many** (⌖⌖): click element after element, Esc ends the session — every pick lands in a list with one-click Use.
+  7. **Test file**: one click evaluates every locator in the open locators file against the live page (`✓ 12/13`); click a failing row to highlight it in-page.
+- Matching is **shadow-DOM aware** (open shadow roots are searched, frame paths like `top#shadow` reported) and **numbered** (ambiguous matches get ①②③ badges on the page).
 - The app pushes its **appearance to the extension live**: theme colors (any theme incl. custom + accent), and **icon-pack colors** (logo = your locators-folder icon, test = robot-file icon, etc., with the pack's stroke width; the `none` pack hides decorative glyphs). The popup footer shows `Theme <id> · Icons <pack>`. Page badges (picker, highlight) use your accent too.
 
 ## Install (load unpacked, 1 minute)
@@ -25,7 +28,7 @@ Companion extension that links any Chromium browser (Chrome, Edge, Brave, Opera,
 4. In EasyRF open **Locator Builder → Live Browser → Start bridge**, then check the popup: **● Connected**.
 5. Open the page you automate (reload it once if it was already open before install — content scripts need one load), then pick the browser/tab in the Locator Builder. Multiple browsers can stay connected at once.
 
-To change the port: popup → port → Save (must match the port in EasyRF). An `ERR_CONNECTION_REFUSED` entry under `chrome://extensions → Errors` while the bridge is stopped is normal — press Clear all there after connecting.
+To change the port: type it into the `ws://127.0.0.1:` field in the popup — it auto-applies on Enter or after a short pause (must match the port in EasyRF). An `ERR_CONNECTION_REFUSED` entry under `chrome://extensions → Errors` while the bridge is stopped is normal — press Clear all there after connecting. If the app ever shifts ports, press ↻ in the popup: it rescans 64231–64240 and adopts the bridge wherever it is.
 
 ## Protocol (for debugging)
 

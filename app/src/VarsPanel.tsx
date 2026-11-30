@@ -15,10 +15,11 @@ function kindOf(name: string): Kind | "other" {
 
 // Variables Explorer: every ${scalar}, @{list}, &{dict} and %{env}
 // definition from the workspace index. Search, filter by kind, copy the
-// reference token, jump to the definition line.
-export default function VarsPanel({ root, onJump }: {
+// reference token, jump to the definition line, or find usages.
+export default function VarsPanel({ root, onJump, onUsages }: {
   root: string;
   onJump: (absPath: string, line: number) => void;
+  onUsages: (name: string) => void;
 }) {
   const { t } = useT();
   const [vars, setVars] = useState<VarDef[]>([]);
@@ -103,6 +104,7 @@ export default function VarsPanel({ root, onJump }: {
           <button onClick={() => void copy(v.name)} title={t("vars.copyHint", { n: v.name })}>
             {copied === v.name ? t("vars.copied") : "⧉"}
           </button>
+          <button onClick={() => onUsages(v.name)} title={t("vars.usagesHint", { n: v.name })}>⌖</button>
         </div>
       ))}
       {shown.length > 200 && <div className="muted">{t("vars.andMore", { n: shown.length - 200 })}</div>}
