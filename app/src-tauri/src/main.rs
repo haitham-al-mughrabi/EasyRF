@@ -6236,7 +6236,7 @@ fn main() {
             git_graph, git_commit_files,
             api_send, create_stub_file, scan_todos, git_show,
             failed_tests, remove_block, resolve_import_file,
-            update_imports, add_variable, search_replace,
+            update_imports, add_variable, search_replace, execution_schema,
             bridge::bridge_start, bridge::bridge_status, bridge::bridge_stop, bridge::bridge_request
         ])
         .run(tauri::generate_context!())
@@ -6546,6 +6546,34 @@ mod tests {
         assert_eq!(active.log_level, "DEBUG");
         assert_eq!(active.parallel, 2);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn execution_schema_reads_execution_resource() {
+        let dir = std::env::temp_dir().join(format!("easyrf-exec-schema-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let exec = dir.join("Resources").join("Configurations");
+        std::fs::create_dir_all(&exec).unwrap();
+        std::fs::write(
+            exec.join("Execution.resource"),
+            "*** Settings ***\nDocumentation     props\n\n\n*** Variables ***\n${HEADLESS}    ${None}\n${BROWSER_FAMILY}    chromium\n@{BROWSER_ARGS}    ${None}\n${WINDOW_WIDTH}    1920\n",
+        )
+        .unwrap();
+        let s = execution_schema(dir.to_string_lossy().to_string()).unwrap();
+        assert_eq!(s.path, "Resources/Configurations/Execution.resource");
+        assert_eq!(s.vars.len(), 4);
+        assert_eq!(s.vars[0].name, "HEADLESS");
+        assert_eq!(s.vars[0].token, "${HEADLESS}");
+        assert_eq!(s.vars[0].default, "${None}");
+        assert_eq!(s.vars[1].default, "chromium");
+        assert_eq!(s.vars[2].token, "@{BROWSER_ARGS}");
+        // Missing file errors instead of returning an empty schema.
+        let empty = std::env::temp_dir().join(format!("easyrf-exec-missing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&empty);
+        std::fs::create_dir_all(&empty).unwrap();
+        assert!(execution_schema(empty.to_string_lossy().to_string()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&empty);
     }
 
     #[tokio::test]

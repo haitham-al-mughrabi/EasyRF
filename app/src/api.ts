@@ -14,6 +14,8 @@ export type ReportSuite = { name: string; tests: ReportTest[]; suites: ReportSui
 export type ReportTree = { root: ReportSuite; total_tests: number; truncated: boolean };
 export type RunRecord = { ts: number; suites: string[]; vars: string[]; log_level: string; passed: number; failed: number; skipped: number; elapsed_secs: number; output_xml: string; code: number };
 export type VarSet = { name: string; vars: string[] };
+export type ExecVar = { name: string; token: string; default: string; line: number };
+export type ExecSchema = { path: string; vars: ExecVar[] };
 export type EnvPreset = {
   name: string;
   python: string;
@@ -173,6 +175,7 @@ export const api = {
   rfbrowserInit: (python: string) => invoke<string>("rfbrowser_init", { python }),
   readProjectConfig: (projectRoot: string) => invoke<ProjectConfig>("read_project_config", { projectRoot }),
   writeEasyrfConfig: (projectRoot: string, config: EasyrfConfig) => invoke<void>("write_easyrf_config", { projectRoot, config }),
+  executionSchema: (projectRoot: string) => invoke<ExecSchema>("execution_schema", { projectRoot }),
   runShell: (projectRoot: string, command: string) => invoke<{ code: number; output: string }>("run_shell", { projectRoot, command }),
   runShellTracked: (projectRoot: string, command: string, runId: string) => invoke<{ code: number; output: string }>("run_shell_tracked", { projectRoot, command, runId }),
   stopShell: (runId: string) => invoke<string>("stop_shell", { runId }),

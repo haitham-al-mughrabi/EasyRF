@@ -578,6 +578,7 @@ export default function App() {
   const [cursorLines, setCursorLines] = useState<Record<string, number>>({ main: 1 });
   const cursorLine = cursorLines[focusedPane] ?? 1;
   const pendingLine = useRef<number | null>(null);
+  const pendingFile = useRef<string | null>(null);
   const pendingPane = useRef<string | null>(null);
   const dirty = content !== savedContent;
   function isDirtyPath(p: string): boolean {
@@ -603,13 +604,22 @@ export default function App() {
   }
 
   // Reveal a pending line once the new file content is in the editor.
+  // Guarded by file: a jump followed by quick navigation/typing must never
+  // scroll an unrelated file (which also kills the suggest widget mid-typing).
   useEffect(() => {
-    if (pendingLine.current) {
-      const ed = editorsRef.current[pendingPane.current ?? ""];
-      if (ed) {
+    if (pendingLine.current != null && pendingFile.current != null) {
+      const paneId = pendingPane.current ?? "";
+      const ed = editorsRef.current[paneId];
+      if (ed && paneOfRef(paneId)?.file === pendingFile.current) {
         const l = pendingLine.current;
         pendingLine.current = null;
-        reveal(l, pendingPane.current ?? undefined);
+        pendingFile.current = null;
+        reveal(l, paneId || undefined);
+      } else if (!ed) {
+        return; // editor not mounted yet — keep waiting for it
+      } else {
+        pendingLine.current = null; // pane moved on — drop the stale jump
+        pendingFile.current = null;
       }
     }
   }, [panes]);
@@ -2462,12 +2472,16 @@ export default function App() {
     pendingPane.current = target;
     setFocusedPane(target);
     pendingLine.current = line;
-    // If the file was already open (content unchanged), reveal immediately.
+    pendingFile.current = path;
+    // If the file was already open (content unchanged), reveal immediately —
+    // but only if the pane still shows the jump target (the user may have
+    // navigated elsewhere within these 50ms).
     const ed = editorsRef.current[target];
     if (ed) {
       setTimeout(() => {
-        if (pendingLine.current) {
+        if (pendingLine.current != null && pendingFile.current === path && paneOfRef(target)?.file === path) {
           pendingLine.current = null;
+          pendingFile.current = null;
           reveal(line, target);
         }
       }, 50);

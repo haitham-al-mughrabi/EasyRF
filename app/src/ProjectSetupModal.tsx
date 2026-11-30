@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import { api, type EasyrfConfig, type ProjectConfig } from "./api";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, type EasyrfConfig, type ExecSchema, type ProjectConfig } from "./api";
 import { useT } from "./i18n";
-import { blankEnv, effectiveVars, envSummary, getAllEnvs, sanitizeEnv } from "./env";
+import { blankEnv, effectiveVars, envSummary, getAllEnvs, metaForVar, parseVarsMap, sanitizeEnv, serializeVarsMap } from "./env";
 
 // Re-exported for Runner / builders that imported it from here historically.
 export { mergeVars } from "./env";
@@ -40,6 +40,8 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
   const [editSuites, setEditSuites] = useState("");
   const [showNewEnv, setShowNewEnv] = useState(false);
   const [newEnvName, setNewEnvName] = useState("");
+  const [schema, setSchema] = useState<ExecSchema | null>(null);
+  const [schemaErr, setSchemaErr] = useState("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(normalizeDraft(config.easyrf));
 
   const activeName = draft.run.env || draft.envs[0]?.name || "local";
@@ -61,6 +63,19 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
     setEditSuites((active.suites ?? ["Tests"]).join("\n"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeName, draft.envs.length]);
+
+  // Execution schema: the controllable --variable surface parsed from
+  // Execution.resource. Structured controls below edit the same editVars
+  // text, so raw edits and grid edits never diverge.
+  useEffect(() => {
+    if (tab !== "vars" || !root) return;
+    setSchemaErr("");
+    api.executionSchema(root).then(setSchema).catch((e: any) => {
+      setSchema(null);
+      setSchemaErr(String(e));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, root]);
 
   async function refreshPythons() {
     try {
@@ -169,6 +184,22 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
     const s = editSuites.split("\n").map((v) => v.trim()).filter(Boolean);
     return s.length ? s : ["Tests"];
   }, [editSuites]);
+  const varLines = useMemo(() => editVars.split("\n").map((v) => v.trim()).filter(Boolean), [editVars]);
+  const varsMap = useMemo(() => parseVarsMap(varLines), [varLines]);
+  const schemaOrder = useMemo(() => (schema?.vars ?? []).map((v) => v.name), [schema]);
+  const schemaSetCount = useMemo(() => schemaOrder.filter((k) => varsMap.has(k)).length, [schemaOrder, varsMap]);
+  function setExecVar(key: string, value: string) {
+    const next = new Map(varsMap);
+    if (!value) next.delete(key);
+    else next.set(key, value);
+    const order = varLines
+      .map((l) => {
+        const i = l.indexOf(":");
+        return i > 0 ? l.slice(0, i).trim() : "";
+      })
+      .filter(Boolean);
+    setEditVars(serializeVarsMap(next, schemaOrder, order).join("\n"));
+  }
   const effLog = active.log_level || draft.run.log_level || "INFO";
   const effOut = active.output_dir || draft.run.output_dir || "Results/Reports";
   const effPy = active.python || draft.python.path || sel || "python3";
@@ -284,6 +315,63 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
                   <textarea value={editVars} onChange={(e) => setEditVars(e.target.value)} onBlur={commitTexts}
                     style={{ width: "100%", height: 90, fontFamily: "var(--mono)", fontSize: 12 }} />
                 </label>
+                {schema && schema.vars.length > 0 && (
+                  <div style={{ marginTop: 8 }}>
+                    <div className="row wrap">
+                      <label style={{ fontSize: 12 }}>{t("env.execVars")}</label>
+                      <button onClick={() => onOpenFile(`${root}/${schema.path}`)} title={schema.path}>{t("env.openExec")}</button>
+                      <span className="muted" style={{ fontSize: 11 }}>{t("env.setCount", { a: schemaSetCount, n: schema.vars.length })}</span>
+                    </div>
+                    <div className="muted" style={{ fontSize: 11 }}>{t("env.execVarsHint")}</div>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))", gap: 6, marginTop: 4 }}>
+                      {schema.vars.map((v) => {
+                        const meta = metaForVar(v.name);
+                        const cur = varsMap.get(v.name) ?? "";
+                        const common = {
+                          value: cur,
+                          onChange: (val: string) => setExecVar(v.name, val),
+                          title: `${v.token} — ${t("env.defaultIs", { d: v.default || "—" })}`,
+                        };
+                        let control: ReactNode;
+                        if (meta.kind === "boolean") {
+                          const norm = /^(true)$/i.test(cur) ? "True" : /^(false)$/i.test(cur) ? "False" : cur;
+                          const opts = ["", "True", "False"];
+                          if (norm && !opts.includes(norm)) opts.push(norm);
+                          control = (
+                            <select value={norm} onChange={(e) => common.onChange(e.target.value)}
+                              style={{ width: "100%", marginTop: 2, fontFamily: "var(--mono)", fontSize: 12 }}>
+                              {opts.map((o) => <option key={o} value={o}>{o || t("env.unset")}</option>)}
+                            </select>
+                          );
+                        } else if (meta.kind === "enum" && meta.options) {
+                          const opts = ["" , ...meta.options];
+                          if (cur && !opts.includes(cur)) opts.push(cur);
+                          control = (
+                            <select value={cur} onChange={(e) => common.onChange(e.target.value)}
+                              style={{ width: "100%", marginTop: 2, fontFamily: "var(--mono)", fontSize: 12 }}>
+                              {opts.map((o) => <option key={o} value={o}>{o || t("env.unset")}</option>)}
+                            </select>
+                          );
+                        } else {
+                          control = (
+                            <input value={cur} onChange={(e) => common.onChange(e.target.value.trim())}
+                              placeholder={v.default || ""} title={common.title}
+                              style={{ width: "100%", marginTop: 2, fontFamily: "var(--mono)", fontSize: 12 }} />
+                          );
+                        }
+                        return (
+                          <label key={v.name} style={{ fontSize: 11 }} title={common.title}>
+                            <span dir="ltr" style={{ fontFamily: "var(--mono)" }}>{v.name}</span>
+                            {control}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+                {schemaErr && !schema && (
+                  <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>{t("env.noExecSchema")}</div>
+                )}
                 <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>{t("env.effectiveVars")}</div>
                 <pre className="log" style={{ maxHeight: 70 }}>{previewVars.join("\n")}</pre>
                 <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>

@@ -126,3 +126,58 @@ export function envSummary(e: EnvPreset): string {
   bits.push(`${e.vars.length} var${e.vars.length === 1 ? "" : "s"}`);
   return bits.join(" · ");
 }
+
+/** Split "KEY:value" lines into a last-wins map (key = text before first ':'). */
+export function parseVarsMap(lines: string[]): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const line of lines) {
+    const i = line.indexOf(":");
+    if (i <= 0) continue;
+    const k = line.slice(0, i).trim();
+    if (k) m.set(k, line.slice(i + 1).trim());
+  }
+  return m;
+}
+
+/** Serialize back: schema keys in schema order, then unknown keys in first-seen order. */
+export function serializeVarsMap(map: Map<string, string>, schemaOrder: string[], fallbackOrder: string[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const k of schemaOrder) {
+    const v = map.get(k);
+    if (v !== undefined) {
+      out.push(`${k}:${v}`);
+      seen.add(k);
+    }
+  }
+  for (const k of [...fallbackOrder, ...map.keys()]) {
+    if (seen.has(k)) continue;
+    const v = map.get(k);
+    if (v !== undefined) {
+      out.push(`${k}:${v}`);
+      seen.add(k);
+    }
+  }
+  return out;
+}
+
+export type VarKind = "boolean" | "enum" | "text";
+export type VarMeta = { kind: VarKind; options?: string[] };
+
+const BOOL_VARS = new Set([
+  "CAPTCHA_SOLVER", "WINDOW_FULL", "WINDOW_MAXIMIZED", "HEADLESS",
+  "RUN_OFFLINE", "DEV_TOOLS", "CHROME_SECURITY_SANDBOX", "PLAYWRIGHT_TRACING",
+  "OMITCONTENT", "RECORD_VIDEO", "ENABLE_HAR",
+]);
+
+const VAR_META: Record<string, VarMeta> = {
+  DEVELOPMENT_ENVIRONMENT: { kind: "enum", options: ["local", "uat", "stage", "prod"] },
+  BROWSER_FAMILY: { kind: "enum", options: ["chromium", "firefox", "webkit"] },
+};
+
+export function metaForVar(name: string): VarMeta {
+  const hit = VAR_META[name];
+  if (hit) return hit;
+  if (BOOL_VARS.has(name)) return { kind: "boolean" };
+  return { kind: "text" };
+}
