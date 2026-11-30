@@ -1973,7 +1973,7 @@ export default function App() {
       }
       const added = await api.applyImportStatements(file, stmts);
       const text = await api.readFile(file);
-      applyFreshText(file, text);
+      applyFreshText(file, text, true);
       const addedPaths = added.map((s) => s.split(/\s+/).pop()?.replace(/\\/g, "/") ?? "").filter(Boolean);
       if (addedPaths.length) setFileImports((p) => [...new Set([...p, ...addedPaths])]);
       setDiagnostics(await api.validateLayer(file, root || undefined));
@@ -2018,7 +2018,7 @@ export default function App() {
       if (file && relSource === file.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "")) {
         try {
           const opened = await api.openFileFull(file, root || undefined);
-          applyFreshText(file, opened.content);
+          applyFreshText(file, opened.content, true);
           setDiagnostics(opened.diagnostics);
         } catch { /* ignore */ }
       }
@@ -2226,9 +2226,16 @@ export default function App() {
 
   // Apply freshly-read text to every pane showing this path (split panes can
   // show the same file; both must stay in sync).
-  function applyFreshText(path: string, text: string) {
+  function applyFreshText(path: string, text: string, force = false) {
     cachePut(path, text);
-    setPanes((prev) => prev.map((s) => (s.file === path ? { ...s, content: text, saved: text } : s)));
+    setPanes((prev) => prev.map((s) => {
+      if (s.file !== path) return s;
+      // Never clobber unsaved typing with a background re-read (e.g. a Git
+      // stage/commit that did not touch working-tree files). Callers whose
+      // backend op rewrote the file pass force=true.
+      if (!force && s.content !== s.saved) return s;
+      return { ...s, content: text, saved: text };
+    }));
   }
 
   // Persist a pane's dirty buffer (skipping files deleted on disk).
@@ -2375,7 +2382,7 @@ export default function App() {
         try {
           const opened = await api.openFileFull(file, root || undefined);
           cachePut(file, opened.content);
-          applyFreshText(file, opened.content);
+          applyFreshText(file, opened.content, true);
         } catch { /* file may have been deleted */ }
       }
     } catch (e: any) {
@@ -2389,7 +2396,7 @@ export default function App() {
       const r = await api.organizeImports(root, file);
       const opened = await api.openFileFull(file, root || undefined);
       cachePut(file, opened.content);
-      applyFreshText(file, opened.content);
+      applyFreshText(file, opened.content, true);
       setDiagnostics(opened.diagnostics);
       showToast(r.removed.length ? t("toast.organized", { l: r.removed.join(", ") }) : t("toast.organizedClean"));
     } catch (e: any) {
@@ -2536,12 +2543,12 @@ export default function App() {
         }
       }} />;
       case "results": return <Results root={root} refreshKey={runSeq} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunSuite={rerunSuite} onViewFile={(p) => void openFile(p)} onOpenRun={() => focusPanel("run")} />;
-      case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
+      case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "notes": return <NotesPanel root={root} onJump={openAt} />;
       case "kanban": return <KanbanPanel root={root} hidden={settings.kanban.hidden} onHiddenChange={(hidden) => updateSettings({ ...settings, kanban: { hidden } })} />;
       case "terminal": return <Terminal root={root} onChanged={() => refreshTree()} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
       case "api": return <ApiClient root={root} variables={index?.variables ?? []} />;
-      case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async () => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
+      case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async (opts?: { worktree?: boolean }) => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, opts?.worktree === true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "stats": return <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
       case "problems": return renderProblems();
       case "tags": return <TagsPanel root={root} onJump={openAt} filterSignal={tagFilter} onRunTags={(tags) => {
