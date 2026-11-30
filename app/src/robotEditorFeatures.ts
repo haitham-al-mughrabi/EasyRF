@@ -2104,9 +2104,27 @@ export function registerRobotEditorActions(
       },
     },
     {
+      id: "easyrf.newLocatorHere",
+      label: "New Locator Here…",
+      order: 19,
+      run: () => {
+        try {
+          const sameMain = (() => {
+            try {
+              return ed.getModel?.() === mainEditorRef.current?.getModel?.();
+            } catch {
+              return true;
+            }
+          })();
+          const f = sameMain ? slotsRef.current?.mainFile : slotsRef.current?.splitFile;
+          (actionsRef.current as any)?.openLocatorBuilder?.(f);
+        } catch { /* ignore */ }
+      },
+    },
+    {
       id: "easyrf.rerunFailed",
       label: "Rerun Failed Tests in File",
-      order: 19,
+      order: 20,
       run: () => {
         try {
           actionsRef.current?.rerunFailedInFile?.();
@@ -2116,25 +2134,25 @@ export function registerRobotEditorActions(
     {
       id: "easyrf.surroundFor",
       label: "Surround With FOR Loop",
-      order: 20,
+      order: 21,
       run: () => surroundBlock(ed, mon, "FOR    ${item}    IN    @{ITEMS}", "END"),
     },
     {
       id: "easyrf.surroundIf",
       label: "Surround With IF Block",
-      order: 21,
+      order: 22,
       run: () => surroundBlock(ed, mon, "IF    ${condition}", "END"),
     },
     {
       id: "easyrf.surroundTry",
       label: "Surround With TRY / EXCEPT",
-      order: 22,
+      order: 23,
       run: () => surroundTry(ed, mon),
     },
     {
       id: "easyrf.logVariable",
       label: "Insert Log for Variable Under Cursor",
-      order: 23,
+      order: 24,
       run: () => {
         try {
           const model = ed.getModel?.();

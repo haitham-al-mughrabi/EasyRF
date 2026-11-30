@@ -3790,6 +3790,143 @@ fn list_tests(path: String) -> Result<Vec<TestListEntry>, String> {
         .collect())
 }
 
+/// Locator name rules: UPPER_SNAKE at column 0 (`LOGIN_SUBMIT_BUTTON`).
+fn sanitize_locator_name(name: &str) -> Result<String, String> {
+    let n = name.trim().to_uppercase().replace([' ', '-'], "_");
+    if n.len() < 2 {
+        return Err("locator name is too short (e.g. LOGIN_SUBMIT_BUTTON)".into());
+    }
+    let mut chars = n.chars();
+    let first = chars.next().unwrap();
+    if !first.is_ascii_alphabetic() && first != '_' {
+        return Err("locator name must start with a letter or underscore".into());
+    }
+    if !n.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') {
+        return Err("locator name may only contain A-Z, 0-9 and underscore".into());
+    }
+    Ok(n)
+}
+
+/// Comma-separated lambda parameter list (`element_tag, index`): valid
+/// Python identifiers, unique, at most 6.
+fn parse_lambda_params(raw: &str) -> Result<Vec<String>, String> {
+    let items: Vec<String> = raw
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if items.is_empty() {
+        return Err("dynamic locator needs at least one parameter (e.g. index)".into());
+    }
+    if items.len() > 6 {
+        return Err("at most 6 lambda parameters are supported".into());
+    }
+    let mut seen = std::collections::HashSet::new();
+    for it in &items {
+        let mut ch = it.chars();
+        let first = ch.next().unwrap();
+        if !first.is_ascii_alphabetic() && first != '_' {
+            return Err(format!("bad parameter name: {it}"));
+        }
+        if !it.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Err(format!("bad parameter name: {it}"));
+        }
+        if !seen.insert(it.clone()) {
+            return Err(format!("duplicate parameter name: {it}"));
+        }
+    }
+    Ok(items)
+}
+
+/// Insert or replace one locator definition in a Python locators file
+/// (e.g. `POM/Locators/Shared/Login.py`):
+/// - static:  `NAME = """\nselector\n"""\n`
+/// - dynamic: `NAME = lambda p1, p2: f"""\nselector-template\n"""\n`
+///   (callable from Robot as `${NAME('a','b')}`).
+/// Existing definitions of the same NAME are replaced in place.
+#[tauri::command]
+fn upsert_locator_in_file(path: String, name: String, selector: String, params: Option<String>) -> Result<(), String> {
+    let uname = sanitize_locator_name(&name)?;
+    let sel = selector.trim().replace("\r\n", "\n");
+    if sel.is_empty() {
+        return Err("locator value is empty".into());
+    }
+    if sel.contains("\"\"\"") {
+        return Err("locator value must not contain triple quotes".into());
+    }
+    if sel.len() > 4000 {
+        return Err("locator value is too long (max 4000 chars)".into());
+    }
+    let lambda_params: Option<String> = match params {
+        Some(p) if !p.trim().is_empty() => Some(parse_lambda_params(&p)?.join(", ")),
+        _ => None,
+    };
+    let block = match &lambda_params {
+        Some(p) => format!("{uname} = lambda {p}: f\"\"\"\n{sel}\n\"\"\"\n"),
+        None => format!("{uname} = \"\"\"\n{sel}\n\"\"\"\n"),
+    };
+    let content = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut lines: Vec<String> = content.lines().map(|l| l.to_string()).collect();
+    // Locate an existing `NAME = ...` definition at column 0.
+    let mut start: Option<usize> = None;
+    for (i, l) in lines.iter().enumerate() {
+        let t = l.trim_start();
+        // Column-0 only: indented uses inside lambdas must not match.
+        if l.starts_with(' ') || l.starts_with('\t') {
+            continue;
+        }
+        if t.len() < uname.len() {
+            continue;
+        }
+        if &t[..uname.len()] != uname {
+            continue;
+        }
+        let rest = t[uname.len()..].trim_start();
+        if rest.starts_with('=') {
+            start = Some(i);
+            break;
+        }
+    }
+    if let Some(s) = start {
+        // End of the old definition: for triple-quoted blocks consume until
+        // the closing `"""`; otherwise one line + `\` continuations.
+        let mut e = s + 1;
+        let window: String = lines[s..].join("\n");
+        if window.contains("\"\"\"") {
+            let mut e2 = s + 1;
+            loop {
+                let chunk: String = lines[s..e2.min(lines.len())].join("\n");
+                if chunk.matches("\"\"\"").count() >= 2 || e2 >= lines.len() {
+                    break;
+                }
+                e2 += 1;
+            }
+            e = e2.min(lines.len());
+        } else {
+            while e < lines.len() && lines[e - 1].trim_end().ends_with('\\') {
+                e += 1;
+            }
+        }
+        let block_lines: Vec<String> = block.lines().map(|l| l.to_string()).collect();
+        lines.splice(s..e, block_lines);
+    } else {
+        if !lines.is_empty() && !lines.last().map(|l| l.trim().is_empty()).unwrap_or(true) {
+            lines.push(String::new());
+        }
+        lines.extend(block.lines().map(|l| l.to_string()));
+    }
+    let mut out = lines.join("\n");
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    if let Some(parent) = PathBuf::from(&path).parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+    }
+    std::fs::write(&path, out).map_err(|e| e.to_string())
+}
+
 #[derive(Debug, Serialize, Clone)]
 struct RenameHit {
     file: String,
@@ -4299,6 +4436,7 @@ fn main() {
             imports_for_body, apply_import_statements,
             find_usages, project_stats, project_tags, project_imports, project_docs, project_duplicates, tidy_robot, report_tree, list_runs,
             test_block, get_test_block, upsert_test_in_file, list_tests,
+            upsert_locator_in_file,
             git_init, stop_run, rename_keyword, rename_variable, organize_imports, find_unused, ai_ask,
             git_status, git_log, git_stage, git_unstage, git_commit, git_push, git_pull,
             git_branches, git_checkout, git_diff, git_discard,
@@ -5525,6 +5663,93 @@ mod tests {
         let idx = build_workspace_index(&dir);
         assert!(idx.keywords.iter().any(|k| k.name == "Real Kw"));
         assert!(!idx.keywords.iter().any(|k| k.name == "junk_kw"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn upsert_locator_creates_and_replaces_py_blocks() {
+        let dir = std::env::temp_dir().join(format!("easyrf-locator-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("Login.py");
+        // create
+        upsert_locator_in_file(
+            p.to_string_lossy().to_string(),
+            "login_submit_button".into(),
+            "xpath=//button[@data-testid=\"submit-btn\"]".into(),
+            None,
+        )
+        .unwrap();
+        let c = std::fs::read_to_string(&p).unwrap();
+        assert!(c.contains("LOGIN_SUBMIT_BUTTON = \"\"\""), "got:\n{c}");
+        assert!(c.contains("xpath=//button"), "got:\n{c}");
+        // replace in place, other content preserved
+        std::fs::write(&p, format!("OTHER = 1\n\n{c}")).unwrap();
+        upsert_locator_in_file(
+            p.to_string_lossy().to_string(),
+            "LOGIN_SUBMIT_BUTTON".into(),
+            "css=[data-testid=\"submit-btn\"]".into(),
+            None,
+        )
+        .unwrap();
+        let c2 = std::fs::read_to_string(&p).unwrap();
+        assert!(c2.contains("OTHER = 1"), "got:\n{c2}");
+        assert!(c2.contains("css=[data-testid=\"submit-btn\"]"), "got:\n{c2}");
+        assert!(!c2.contains("xpath=//button"), "got:\n{c2}");
+        assert_eq!(c2.matches("LOGIN_SUBMIT_BUTTON").count(), 1);
+        // validation
+        assert!(upsert_locator_in_file(p.to_string_lossy().to_string(), "1bad".into(), "x".into(), None).is_err());
+        assert!(upsert_locator_in_file(p.to_string_lossy().to_string(), "OK_NAME".into(), "".into(), None).is_err());
+        assert!(upsert_locator_in_file(p.to_string_lossy().to_string(), "OK_NAME".into(), "a \"\"\" b".into(), None).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn upsert_locator_supports_dynamic_lambda() {
+        let dir = std::env::temp_dir().join(format!("easyrf-locator-dyn-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("Dyn.py");
+        // create dynamic
+        upsert_locator_in_file(
+            p.to_string_lossy().to_string(),
+            "unique_element_by_its_text".into(),
+            "//{element_tag}[text()='{element_text}']".into(),
+            Some("element_tag, element_text".into()),
+        )
+        .unwrap();
+        let c = std::fs::read_to_string(&p).unwrap();
+        assert!(c.contains("UNIQUE_ELEMENT_BY_ITS_TEXT = lambda element_tag, element_text: f\"\"\""), "got:\n{c}");
+        assert!(c.contains("//{element_tag}[text()='{element_text}']"), "got:\n{c}");
+        // replace dynamic with new template, other content preserved
+        upsert_locator_in_file(
+            p.to_string_lossy().to_string(),
+            "UNIQUE_ELEMENT_BY_ITS_TEXT".into(),
+            "//{element_tag}[contains(text(),'{element_text}')][{element_index}]".into(),
+            Some("element_tag, element_text, element_index".into()),
+        )
+        .unwrap();
+        let c2 = std::fs::read_to_string(&p).unwrap();
+        assert_eq!(c2.matches("UNIQUE_ELEMENT_BY_ITS_TEXT").count(), 1, "got:\n{c2}");
+        assert!(c2.contains("lambda element_tag, element_text, element_index: f\"\"\""), "got:\n{c2}");
+        // dynamic -> static downgrade replaces the whole lambda block
+        upsert_locator_in_file(
+            p.to_string_lossy().to_string(),
+            "UNIQUE_ELEMENT_BY_ITS_TEXT".into(),
+            "//button[@id=\"go\"]".into(),
+            None,
+        )
+        .unwrap();
+        let c3 = std::fs::read_to_string(&p).unwrap();
+        assert!(!c3.contains("lambda"), "got:\n{c3}");
+        assert!(c3.contains("UNIQUE_ELEMENT_BY_ITS_TEXT = \"\"\""), "got:\n{c3}");
+        // invalid params rejected; blank params string means static
+        upsert_locator_in_file(p.to_string_lossy().to_string(), "X1".into(), "//a".into(), Some("".into())).unwrap();
+        let c4 = std::fs::read_to_string(&p).unwrap();
+        assert!(c4.contains("X1 = \"\"\""), "got:\n{c4}");
+        assert!(upsert_locator_in_file(p.to_string_lossy().to_string(), "X2".into(), "//a".into(), Some("1bad".into())).is_err());
+        assert!(upsert_locator_in_file(p.to_string_lossy().to_string(), "X3".into(), "//a".into(), Some("a, a".into())).is_err());
+        assert!(upsert_locator_in_file(p.to_string_lossy().to_string(), "X4".into(), "//a".into(), Some("a,b,c,d,e,f,g".into())).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

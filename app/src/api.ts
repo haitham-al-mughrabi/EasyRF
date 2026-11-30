@@ -158,6 +158,8 @@ export const api = {
   upsertTestInFile: (path: string, target: string | null, block: string) =>
     invoke<void>("upsert_test_in_file", { path, target, block }),
   listTests: (path: string) => invoke<{ name: string; line: number }[]>("list_tests", { path }),
+  upsertLocator: (path: string, name: string, selector: string, params?: string | null) =>
+    invoke<void>("upsert_locator_in_file", { path, name, selector, params: params ?? null }),
 };
 
 // Re-export settings provider type for convenience.

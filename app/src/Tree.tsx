@@ -40,6 +40,7 @@ export function TreeView({
   onDuplicate,
   onNewKeyword,
   onNewTest,
+  onNewLocator,
   onHistory,
   onNotify,
   revealPath,
@@ -56,6 +57,7 @@ export function TreeView({
   onDuplicate: (path: string) => void;
   onNewKeyword: (file: string) => void;
   onNewTest: (file: string) => void;
+  onNewLocator?: (file: string) => void;
   onHistory: (absPath: string) => void;
   onNotify: (msg: string) => void;
   revealPath?: string | null;
@@ -436,6 +438,11 @@ export function TreeView({
           {!menu.isDir && menu.path.endsWith(".robot") && (
             <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onNewTest(menu.path); setMenu(null); }}>
               {t("tree.testHere")}
+            </button>
+          )}
+          {!menu.isDir && menu.path.endsWith(".py") && onNewLocator && (
+            <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onNewLocator(menu.path); setMenu(null); }}>
+              {t("tree.locatorHere")}
             </button>
           )}
           <button className="danger" style={{ width: "100%", textAlign: "start", color: "var(--red)" }} onClick={() => doDelete(menu.path).catch((e) => onNotify(String(e)))}>

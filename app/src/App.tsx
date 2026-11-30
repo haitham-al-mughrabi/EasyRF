@@ -18,6 +18,7 @@ import CommandPalette, { type PaletteCommand } from "./CommandPalette";
 import LoadingScreen from "./LoadingScreen";
 import KeywordBuilder from "./KeywordBuilder";
 import TestBuilder from "./TestBuilder";
+import LocatorBuilder from "./LocatorBuilder";
 import StatsPanel from "./StatsPanel";
 import TagsPanel from "./TagsPanel";
 import ImportsPanel from "./ImportsPanel";
@@ -406,6 +407,8 @@ export default function App() {
   const [showBuilder, setShowBuilder] = useState(false);
   const [builderFile, setBuilderFile] = useState("");
   const [showTestBuilder, setShowTestBuilder] = useState(false);
+  const [showLocatorBuilder, setShowLocatorBuilder] = useState(false);
+  const [builderLocatorFile, setBuilderLocatorFile] = useState("");
   const [builderTestFile, setBuilderTestFile] = useState("");
   const providersRef = useRef(false);
   const lookupRef = useRef<{ root: string; file: string; index: {
@@ -541,7 +544,7 @@ export default function App() {
   }, [root]);
   lookupRef.current = { root, file, index };
   // Fresh closures for editor actions / gutter clicks (registered once per mount).
-  actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, duplicateKeyword, organizeCurrentFile, openTestBuilder, openBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings };
+  actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, duplicateKeyword, organizeCurrentFile, openTestBuilder, openBuilder, openLocatorBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings };
   slotsRef.current = { mainFile: mainSlot.file, splitFile: splitSlot.file };
   fileImportsRef.current = fileImports;
 
@@ -1342,9 +1345,19 @@ export default function App() {
     openFile(f).then(() => openTestBuilder(f));
   }
 
+  function newLocatorHere(f: string) {
+    openFile(f).then(() => openLocatorBuilder(f));
+  }
+
   function openBuilder(f?: string) {
     setBuilderFile(f ?? file);
     setShowBuilder(true);
+  }
+
+  function openLocatorBuilder(f?: string) {
+    const target = f ?? (file.endsWith(".py") ? file : "");
+    setBuilderLocatorFile(target);
+    setShowLocatorBuilder(true);
   }
 
   async function refreshTree() {
@@ -1913,6 +1926,7 @@ export default function App() {
       { id: "duplicate-file", title: t("cmd.duplicateFile"), hint: "copy", run: () => { if (file) duplicateFile(file); } },
       { id: "new-kw", title: t("cmd.newKw"), hint: "name, doc, args, returns", run: () => file && openBuilder() },
       { id: "new-test", title: t("cmd.newTest"), hint: "docs, tags, setup, steps, teardown", run: () => root && openTestBuilder() },
+      { id: "new-locator", title: t("cmd.newLocator"), hint: "name, strategy, target file", run: () => root && openLocatorBuilder() },
       { id: "explorer", title: t("cmd.explorer"), hint: "panel", run: () => focusPanel("explorer") },
       { id: "keywords", title: t("cmd.keywords"), hint: "panel", run: () => focusPanel("keywords") },
       { id: "ai", title: t("cmd.ai"), hint: "panel", run: () => focusPanel("ai") },
@@ -2206,7 +2220,7 @@ export default function App() {
       <>
         {tree ? (
           <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} onOpen={openFile} onRefresh={refreshTree}
-            onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNotify={showToast} onHistory={(p) => {
+            onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNewLocator={newLocatorHere} onNotify={showToast} onHistory={(p) => {
               setGitFile(p.startsWith(root.replace(/\/$/, "")) ? p.slice(root.replace(/\/$/, "").length).replace(/^[/\\]/, "") : p);
               focusPanel("git");
             }}
@@ -3626,6 +3640,7 @@ export default function App() {
             <button onClick={save} disabled={!file || !dirty} title={t("tip.saveFile")}>{dirty ? t("topbar.save.dot") : t("topbar.save")}</button>
             <button onClick={() => openBuilder()} disabled={!file} title={t("tip.kwBuilder")}>{t("topbar.newKeyword")}</button>
             <button onClick={() => openTestBuilder()} disabled={!root} title={t("tip.testBuilder")}>{t("topbar.newTest")}</button>
+            <button onClick={() => openLocatorBuilder()} disabled={!root} title={t("tip.locatorBuilder")}>{t("topbar.newLocator")}</button>
             <span className="topbar-sep" />
             <button onClick={() => setShowEnv(true)} disabled={!root} title={t("tip.envPanel")}>{t("topbar.env")}</button>
           </>
@@ -3962,6 +3977,11 @@ export default function App() {
           onClose={() => setShowTestBuilder(false)}
           onSaved={(f) => { refreshTree(); openFile(f); setShowTestBuilder(false); }}
           onConfigSaved={setProjectConfig} />
+      )}
+      {showLocatorBuilder && (
+        <LocatorBuilder root={root} defaultFile={builderLocatorFile} index={index} onReloadIndex={() => refreshIndex()}
+          onClose={() => setShowLocatorBuilder(false)}
+          onSaved={(f) => { refreshTree(); openFile(f); setShowLocatorBuilder(false); }} />
       )}
       {showWizard && <ProjectWizard onClose={() => setShowWizard(false)} onCreated={openRoot} initialTemplate={wizardPreset ?? "browser"} />}
       {showEnv && projectConfig && (
