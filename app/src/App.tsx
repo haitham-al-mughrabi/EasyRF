@@ -231,6 +231,17 @@ export default function App() {
   const dragPendingRef = useRef<{ path: string; from: string; x: number; y: number } | null>(null);
   const dropKeyRef = useRef("");
   const dragStartPosRef = useRef<{ x: number; y: number } | null>(null);
+  // Per-pane file-load failures: a pane whose file failed to load shows the
+  // reason plus a retry instead of a silent blank editor.
+  const [paneErrors, setPaneErrors] = useState<Record<string, string>>({});
+  function clearPaneError(id: string) {
+    setPaneErrors((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }
   const dndActionsRef = useRef<{ move: (path: string, from: string, to: string) => Promise<void>; edge: (path: string, from: string, dir: SplitDir) => Promise<void> }>({ move: async () => {}, edge: async () => {} });
   // Explorer reveal: expand ancestors of this path in the file tree.
   const [revealPath, setRevealPath] = useState<string | null>(null);
@@ -1585,6 +1596,7 @@ export default function App() {
   async function openFileInPane(path: string, paneId: string, focus = false) {
     const timer = saveTimers.current[paneId];
     if (timer) { clearTimeout(timer); delete saveTimers.current[paneId]; }
+    clearPaneError(paneId);
     const slot = paneOfRef(paneId);
     const havePane = panesRef.current.some((p) => p.id === paneId);
     if (slot.file && slot.file !== path && slot.content !== slot.saved) {
@@ -1647,7 +1659,10 @@ export default function App() {
           }
           applyMeta(opened, path);
         } catch (e: any) {
-          if (!previewOnlyRef.current.has(path)) showToast(String(e), "error");
+          if (!previewOnlyRef.current.has(path)) {
+            showToast(String(e), "error");
+            setPaneErrors((prev) => ({ ...prev, [paneId]: String(e?.message ?? e) }));
+          }
         }
       }
       return;
@@ -1669,7 +1684,10 @@ export default function App() {
         }
         applyMeta(opened, path);
       } catch (e: any) {
-        if (!previewOnlyRef.current.has(path)) showToast(String(e), "error");
+        if (!previewOnlyRef.current.has(path)) {
+          showToast(String(e), "error");
+          setPaneErrors((prev) => ({ ...prev, [paneId]: String(e?.message ?? e) }));
+        }
       }
       return;
     }
@@ -1693,8 +1711,10 @@ export default function App() {
         return;
       }
       showToast(String(e), "error");
+      setPaneErrors((prev) => ({ ...prev, [paneId]: String(e?.message ?? e) }));
     }
   }
+
 
   async function openFile(path: string) {
     await openFileInPane(path, focusedPane, true);
@@ -4007,6 +4027,24 @@ export default function App() {
                 <button onClick={() => revealInExplorer(slot.file)}>{t("tab.revealExplorer")}</button>
                 <button onClick={() => revealInManager(slot.file)}>{t("tab.reveal")}</button>
                 <button onClick={() => closeTab(slot.file, pane)}>{t("tab.close")}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    // Failed text load: never a silent white editor — show why + retry.
+    const openErr = paneErrors[paneId];
+    if (slot.file && !isImageFile(slot.file) && binarySize == null && slot.content === "" && openErr && !previewOnlyRef.current.has(slot.file)) {
+      return (
+        <div className="editorwrap">
+          <div className="empty-editor">
+            <div className="empty-card">
+              <div className="empty-title">📄 {slot.file.split("/").slice(-1)[0]}</div>
+              <div className="muted" dir="auto">{openErr}</div>
+              <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
+                <button onClick={() => { clearPaneError(paneId); void openFileInPane(slot.file, paneId, true); }}>{t("common.refresh")}</button>
+                <button onClick={() => closeTab(slot.file, paneId)}>{t("tab.close")}</button>
               </div>
             </div>
           </div>
