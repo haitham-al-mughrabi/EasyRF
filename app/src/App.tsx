@@ -247,6 +247,7 @@ export default function App() {
     setQueue(next);
   }
   const [statsNonce, setStatsNonce] = useState(0);
+  const [tagFilter, setTagFilter] = useState<{ text: string; nonce: number } | null>(null);
   const [dockMenu, setDockMenu] = useState<{ id: PanelId; x: number; y: number } | null>(null);
   const [dragOverZone, setDragOverZone] = useState<DockZone | null>(null);
   const [draggingId, setDraggingId] = useState<PanelId | null>(null);
@@ -2367,7 +2368,9 @@ export default function App() {
                 {k.kind === "test" && (k.tags ?? []).length > 0 && (
                   <span style={{ marginInlineStart: 6 }} dir="ltr">
                     {(k.tags ?? []).slice(0, 3).map((tg) => (
-                      <span key={tg} className="pill" style={{ fontSize: 10, marginInlineEnd: 3 }} title={tg}>#{tg}</span>
+                      <span key={tg} className="pill" style={{ fontSize: 10, marginInlineEnd: 3, cursor: "pointer" }}
+                        title={t("tags.openInExplorer", { n: tg })}
+                        onClick={(e) => { e.stopPropagation(); setTagFilter({ text: tg, nonce: Date.now() }); focusPanel("tags"); }}>#{tg}</span>
                     ))}
                     {(k.tags ?? []).length > 3 && <span className="muted" style={{ fontSize: 10 }}>+{(k.tags ?? []).length - 3}</span>}
                   </span>
@@ -2489,7 +2492,7 @@ export default function App() {
       case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async () => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "stats": return <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
       case "problems": return renderProblems();
-      case "tags": return <TagsPanel root={root} onJump={openAt} onRunTags={(tags) => {
+      case "tags": return <TagsPanel root={root} onJump={openAt} filterSignal={tagFilter} onRunTags={(tags) => {
         if (!root || !tags.length) return;
         setRunRequest({ suites: ["Tests"], tests: [], vars: [], tagsInclude: tags, nonce: Date.now() });
         focusPanel("run");

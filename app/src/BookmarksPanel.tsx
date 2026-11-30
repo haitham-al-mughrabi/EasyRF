@@ -52,10 +52,14 @@ export default function BookmarksPanel({ root, currentFile, onJump }: {
   const [filter, setFilter] = useState("");
   const [label, setLabel] = useState("");
   const [line, setLine] = useState("1");
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (root) setItems(loadAll(root));
     else setItems([]);
+    setEditingId(null);
+    setLabel("");
+    setLine("1");
   }, [root]);
 
   function save(next: Bookmark[]) {
@@ -75,6 +79,17 @@ export default function BookmarksPanel({ root, currentFile, onJump }: {
     };
     save([b, ...items]);
     setLabel("");
+  }
+
+  function saveEdit() {
+    if (!editingId) return;
+    const ln = Math.max(1, Math.floor(Number(line) || 1));
+    save(items.map((b) => (b.id === editingId
+      ? { ...b, label: label.trim() || b.label, line: ln, updated: Date.now() }
+      : b)));
+    setEditingId(null);
+    setLabel("");
+    setLine("1");
   }
 
   function exportMd() {
@@ -106,10 +121,17 @@ export default function BookmarksPanel({ root, currentFile, onJump }: {
           placeholder={t("bookmarks.labelPh")} style={{ width: 150 }} />
         <input value={line} onChange={(e) => setLine(e.target.value)} inputMode="numeric"
           placeholder={t("bookmarks.linePh")} dir="ltr" style={{ width: 64, fontFamily: "var(--mono)" }} />
-        <button className="primary" disabled={!currentFile} onClick={addCurrent}
-          title={currentFile ? t("bookmarks.addHint", { n: relOf(root, currentFile) }) : t("bookmarks.noFile")}>
-          + {t("bookmarks.add")}
-        </button>
+        {editingId ? (
+          <>
+            <button className="primary" onClick={saveEdit} title={t("bookmarks.saveHint")}>✓ {t("common.save")}</button>
+            <button onClick={() => { setEditingId(null); setLabel(""); setLine("1"); }}>{t("common.cancel")}</button>
+          </>
+        ) : (
+          <button className="primary" disabled={!currentFile} onClick={addCurrent}
+            title={currentFile ? t("bookmarks.addHint", { n: relOf(root, currentFile) }) : t("bookmarks.noFile")}>
+            + {t("bookmarks.add")}
+          </button>
+        )}
         <span style={{ flex: 1 }} />
         <button onClick={() => void exportMd()} disabled={!items.length} title={t("bookmarks.exportHint")}>⤓ .md</button>
       </div>
@@ -127,6 +149,7 @@ export default function BookmarksPanel({ root, currentFile, onJump }: {
             <div className="muted" style={{ fontSize: 11 }}>{formatDateTime(new Date(b.updated), prefs)}</div>
           </span>
           <button onClick={() => onJump(b.file, b.line)} title={t("bookmarks.jumpHint", { n: b.line })}>↖</button>
+          <button onClick={() => { setEditingId(b.id); setLabel(b.label); setLine(String(b.line)); }} title={t("bookmarks.editHint")}>✎</button>
           <button onClick={() => {
             void confirmNative(t("bookmarks.confirmDelete")).then((ok) => {
               if (ok) save(items.filter((x) => x.id !== b.id));

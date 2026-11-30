@@ -8,11 +8,12 @@ type TagEntry = { tag: string; count: number; files: { file: string; tests: stri
 // Tags Explorer: every `[Tags]` value in the project, aggregated with counts.
 // Run one tag — or tick several and run them together — copy `--include`,
 // or jump to the defining test file.
-export default function TagsPanel({ root, onJump, onRunTags, onRunTagsExclude }: {
+export default function TagsPanel({ root, onJump, onRunTags, onRunTagsExclude, filterSignal }: {
   root: string;
   onJump: (absPath: string, line: number) => void;
   onRunTags: (tags: string[]) => void;
   onRunTagsExclude: (tags: string[]) => void;
+  filterSignal?: { text: string; nonce: number } | null;
 }) {
   const { t } = useT();
   const [tags, setTags] = useState<TagEntry[]>([]);
@@ -21,6 +22,14 @@ export default function TagsPanel({ root, onJump, onRunTags, onRunTagsExclude }:
   const [open, setOpen] = useState<string | null>(null);
   const [copied, setCopied] = useState("");
   const [sel, setSel] = useState<string[]>([]);
+
+  // Cross-panel jump (e.g. outline tag pill): focus the matching tag.
+  useEffect(() => {
+    if (filterSignal && filterSignal.text) {
+      setFilter(filterSignal.text);
+      setOpen(filterSignal.text);
+    }
+  }, [filterSignal]);
 
   useEffect(() => {
     if (!root) return;

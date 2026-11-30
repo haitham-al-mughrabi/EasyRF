@@ -11,6 +11,7 @@ const HELP = [
   "  rn [suite …]            run robot now (default: Tests/Smoke.robot)",
   "  rf [args …]             robot framework CLI (bare `rf` = versions)",
   "  !!                      repeat the last command",
+  "  !<start>                 repeat the last command starting with <start>",
   "  clear                   clear this panel",
   "Anything else runs in the system shell (non-interactive).",
 ].join("\n");
@@ -141,13 +142,15 @@ export default function Terminal({ root, onChanged, onRequestNew }: { root: stri
 
   async function run(raw?: string) {
     let command = (raw ?? cmd).trim();
-    if (command === "!!") {
-      const last = hist[0];
-      if (!last) {
-        print(t("term.noHistory"));
+    if (command === "!!" || command.startsWith("!")) {
+      const prefix = command === "!!" ? "" : command.slice(1);
+      const found = prefix ? hist.find((h) => h.startsWith(prefix)) : hist[0];
+      if (!found) {
+        if (prefix) print(t("term.noMatch", { n: prefix }));
+        else print(t("term.noHistory"));
         return;
       }
-      command = last;
+      command = found;
     }
     if (!root || !command || busy) return;
     setBusy(true);
