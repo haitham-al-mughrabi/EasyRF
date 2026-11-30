@@ -1525,7 +1525,7 @@ export default function App() {
     if (!settings.autosave.enabled) return;
     const timers = saveTimers.current;
     for (const p of panes) {
-      if (!p.file || p.content === p.saved) continue;
+      if (!p.file || p.content === p.saved || !mayImplicitPersist(p.content, p.saved)) continue;
       const prev = timers[p.id];
       if (prev) clearTimeout(prev);
       const path = p.file, c = p.content, pid = p.id;
@@ -1606,7 +1606,7 @@ export default function App() {
     const live = () => openGenRef.current[paneId] === gen;
     const slot = paneOfRef(paneId);
     const havePane = panesRef.current.some((p) => p.id === paneId);
-    if (slot.file && slot.file !== path && slot.content !== slot.saved) {
+    if (slot.file && slot.file !== path && slot.content !== slot.saved && mayImplicitPersist(slot.content, slot.saved)) {
       await persist(slot.file, slot.content, paneId).catch(() => {});
     }
     // Idempotent functional add: safe against queued duplicate calls
@@ -1775,7 +1775,7 @@ export default function App() {
     const fromPane = paneOfRef(fromId) ?? panesRef.current[0];
     if (!fromPane) return;
     // Preserve unsaved edits before the new pane takes over the file.
-    if (fromPane.file && fromPane.content !== fromPane.saved) {
+    if (fromPane.file && fromPane.content !== fromPane.saved && mayImplicitPersist(fromPane.content, fromPane.saved)) {
       await persist(fromPane.file, fromPane.content, fromPane.id).catch(() => {});
     }
     const id = addPane(fromPane.id, direction);
@@ -2384,10 +2384,18 @@ export default function App() {
     }));
   }
 
+  // Implicit writes (autosave, switch-away, pre-split, pane close) must never
+  // truncate a file to empty on their own: an empty buffer with non-empty
+  // saved state is far more likely a stale/clobbered slot than an intentional
+  // delete-all. Emptying a file always requires an explicit save.
+  function mayImplicitPersist(content: string, saved: string): boolean {
+    return content !== "" || saved === "";
+  }
+
   // Persist a pane's dirty buffer (skipping files deleted on disk).
   async function persistPaneDirty(paneId: string) {
     const slot = paneOfRef(paneId);
-    if (slot.file && slot.content !== slot.saved) {
+    if (slot.file && slot.content !== slot.saved && mayImplicitPersist(slot.content, slot.saved)) {
       await persist(slot.file, slot.content, paneId).catch(() => {});
     }
   }
