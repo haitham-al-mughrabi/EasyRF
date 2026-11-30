@@ -11,6 +11,7 @@ function escapeHtml(s) {
 let UI = {
   stroke: 2,
   glyphs: { logo: "#6b9bff", test: "#6b9bff", tabs: "#6b9bff", history: "#6b9bff" },
+  accent: "#6b9bff",
   themeId: "midnight",
   packName: "",
   mode: "dark"
@@ -57,6 +58,7 @@ function applyTheme(t) {
     if (t.themeId) UI.themeId = t.themeId;
     if (t.packName) UI.packName = t.packName;
     if (t.mode) UI.mode = t.mode;
+    if (t.vars && t.vars["--accent"]) UI.accent = t.vars["--accent"];
     document.body.dataset.mode = UI.mode;
   } catch {}
 }
@@ -91,6 +93,29 @@ function probeHint(probe) {
   return "— press ↻ in the address bar once.";
 }
 
+/** Port field auto-applies: Enter or a short pause after typing. */
+let livePort = 0;
+let portDebounce = null;
+async function applyPortField() {
+  const input = document.getElementById("port");
+  const res = document.getElementById("connErr");
+  const v = input.value.trim();
+  if (v === String(livePort ?? "")) return; // unchanged
+  if (!/^\d{1,5}$/.test(v) || Number(v) < 1 || Number(v) > 65535) {
+    res.style.display = "block";
+    res.textContent = `“${v || "empty"}” isn't a valid port (1–65535) — reverted.`;
+    try {
+      const s = await bg({ action: "status" });
+      input.value = s.port;
+    } catch {}
+    setTimeout(() => { if (res.textContent.endsWith("reverted.")) res.style.display = "none"; }, 3500);
+    return;
+  }
+  await bg({ action: "setPort", port: Number(v) });
+  livePort = Number(v);
+  void refresh();
+}
+
 async function refresh() {
   try {
     const s = await bg({ action: "status" });
@@ -100,8 +125,11 @@ async function refresh() {
     } catch {}
     paintStaticIcons();
     document.getElementById("ver").textContent = "v" + (chrome.runtime.getManifest().version || "");
-    document.getElementById("themeLine").textContent =
-      `Theme ${UI.themeId} · Icons ${UI.packName || "—"} · ${UI.mode}`;
+    document.getElementById("themeLine").innerHTML =
+      `<span class="dotm" style="background:${escapeHtml(UI.accent)}"></span>` +
+      `<span>${escapeHtml(UI.themeId)}</span><span>·</span>` +
+      `<span>${escapeHtml(UI.packName ? UI.packName + " icons" : "icons")}</span><span>·</span>` +
+      `<span>${escapeHtml(UI.mode)}</span>`;
 
     // --- connection pill ---
     const pill = document.getElementById("connPill");
@@ -116,8 +144,10 @@ async function refresh() {
       errBox.style.display = s.lastError ? "block" : "none";
       errBox.textContent = s.lastError || "";
     }
-    document.getElementById("port").value = s.port;
-    document.getElementById("wsUrl").textContent = `trying ws://127.0.0.1:${s.port} · ↻ rescans 64231–64240`;
+    const portInput = document.getElementById("port");
+    // Never clobber the field while the user is typing in it.
+    if (document.activeElement !== portInput) portInput.value = s.port;
+    livePort = s.port;
 
     // --- THIS PAGE card: the tab the user is viewing + bridge readiness ---
     const box = document.getElementById("thisPage");
@@ -187,10 +217,15 @@ async function runTest() {
   }
 }
 
-document.getElementById("save").addEventListener("click", async () => {
-  const p = parseInt(document.getElementById("port").value, 10);
-  if (Number.isFinite(p)) await bg({ action: "setPort", port: p });
-  void refresh();
+document.getElementById("port").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    if (portDebounce) clearTimeout(portDebounce);
+    void applyPortField();
+  }
+});
+document.getElementById("port").addEventListener("input", () => {
+  if (portDebounce) clearTimeout(portDebounce);
+  portDebounce = setTimeout(() => void applyPortField(), 900);
 });
 document.getElementById("retry").addEventListener("click", async () => {
   await bg({ action: "reconnect" });
