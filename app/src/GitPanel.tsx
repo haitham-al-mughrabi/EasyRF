@@ -18,7 +18,7 @@ type AiCfg = { provider: string; endpoint: string; model: string; key: string };
 // Everything goes through backend git commands — no shell needed.
 export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileFilter }: {
   root: string;
-  onChanged: () => void;
+  onChanged: (opts?: { worktree?: boolean }) => void;
   ai: AiCfg;
   fileFilter?: string | null;
   onClearFileFilter?: () => void;
@@ -167,7 +167,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root, fileFilter]);
 
-  async function run(fn: () => Promise<unknown>, after = true) {
+  async function run(fn: () => Promise<unknown>, after: boolean | { worktree: boolean } = true) {
     if (busy) return;
     setBusy(true);
     setErr("");
@@ -175,7 +175,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
       await fn();
       if (after) {
         await refresh();
-        onChanged();
+        onChanged(typeof after === "object" ? after : undefined);
       }
     } catch (e: any) {
       setErr(String(e));
@@ -271,9 +271,9 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
         <button onClick={refresh} disabled={busy} title={t("common.refresh")}>↻</button>
         <button onClick={() => run(() => api.gitStage(root, []))} disabled={busy || changed === 0} title={t("git.stageAllHint")}>{t("git.stageAll")}</button>
         <button onClick={() => run(() => api.gitUnstage(root, []))} disabled={busy || !(status?.staged.length)} title={t("git.unstageAllHint")}>{t("git.unstageAll")}</button>
-        <button onClick={() => run(() => api.gitStashPush(root, undefined))} disabled={busy || changed === 0} title={t("git.stashHint")}>{t("git.stashBtn")}</button>
+        <button onClick={() => run(() => api.gitStashPush(root, undefined), { worktree: true })} disabled={busy || changed === 0} title={t("git.stashHint")}>{t("git.stashBtn")}</button>
         <button onClick={() => run(() => api.gitFetch(root))} disabled={busy} title={t("git.fetchHint")}>{t("git.fetch")}</button>
-        <button onClick={() => run(() => api.gitPull(root))} disabled={busy} title={t("git.pullHint")}>⤓ {t("git.pull")}</button>
+        <button onClick={() => run(() => api.gitPull(root), { worktree: true })} disabled={busy} title={t("git.pullHint")}>⤓ {t("git.pull")}</button>
         <button onClick={() => run(() => api.gitPush(root))} disabled={busy} title={t("git.pushHint")}>⤒ {t("git.push")}</button>
         <button onClick={() => run(() => api.gitPushUpstream(root))} disabled={busy} title={t("git.pushUpstreamHint")}>⤒⇧</button>
         <button onClick={() => { void confirmNative(t("git.confirmPushTags")).then((ok) => { if (ok) run(() => api.gitPushTags(root)); }); }} disabled={busy} title={t("git.pushTagsHint")}>⤒🏷</button>
@@ -334,7 +334,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
               <span className="git-code" title={f.code}>{f.code.trim() || "•"}</span>
               <span className="git-path" onClick={() => showDiff(f.path, false)} title={t("git.viewDiff")}>{f.path}</span>
               <button onClick={() => run(() => api.gitStage(root, [f.path]))} disabled={busy} title={t("git.stage")}>+</button>
-              <button onClick={() => { void confirmNative(t("git.confirmDiscard", { n: f.path })).then((ok) => { if (ok) run(() => api.gitDiscard(root, [f.path])); }); }} disabled={busy} title={t("git.discard")}><span className="flip-rtl">↩</span></button>
+              <button onClick={() => { void confirmNative(t("git.confirmDiscard", { n: f.path })).then((ok) => { if (ok) run(() => api.gitDiscard(root, [f.path]), { worktree: true }); }); }} disabled={busy} title={t("git.discard")}><span className="flip-rtl">↩</span></button>
             </div>
           ))}
         </div>
@@ -383,7 +383,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
             <div key={b.name} className={`git-branch${b.current ? " current" : ""}`}>
               <span className={`dot${b.current ? "" : " off"}`}>{b.current ? "●" : "○"}</span>
               <span className="git-path" style={{ cursor: b.current ? "default" : "pointer" }}
-                onClick={() => { if (!b.current) run(() => api.gitCheckout(root, b.name, false)); }}
+                onClick={() => { if (!b.current) run(() => api.gitCheckout(root, b.name, false), { worktree: true }); }}
                 title={b.current ? b.name : t("git.switchTo", { n: b.name })}>{b.name}</span>
               {!b.current && (
                 <button disabled={busy} title={t("git.deleteBranch", { n: b.name })}
@@ -396,8 +396,8 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
             <div className="row" style={{ marginTop: 6 }}>
               <input value={newBranch} onChange={(e) => setNewBranch(e.target.value)} placeholder={t("git.newBranchPh")}
                 style={{ flex: 1, minWidth: 120 }} autoFocus
-                onKeyDown={(e) => { if (e.key === "Enter" && newBranch.trim()) { run(() => api.gitCheckout(root, newBranch.trim(), true).then(() => { setNewBranch(""); setShowBranch(false); })); } if (e.key === "Escape") setShowBranch(false); }} />
-              <button disabled={busy || !newBranch.trim()} onClick={() => run(() => api.gitCheckout(root, newBranch.trim(), true).then(() => { setNewBranch(""); setShowBranch(false); }))}>{t("common.add")}</button>
+                onKeyDown={(e) => { if (e.key === "Enter" && newBranch.trim()) { run(() => api.gitCheckout(root, newBranch.trim(), true).then(() => { setNewBranch(""); setShowBranch(false); }), { worktree: true }); } if (e.key === "Escape") setShowBranch(false); }} />
+              <button disabled={busy || !newBranch.trim()} onClick={() => run(() => api.gitCheckout(root, newBranch.trim(), true).then(() => { setNewBranch(""); setShowBranch(false); }), { worktree: true })}>{t("common.add")}</button>
             </div>
           )}
         </div>
@@ -423,8 +423,8 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
             <div key={s.index} className="git-row">
               <span className="git-hash">@{s.index}</span>
               <span className="git-path" style={{ cursor: "default" }} title={s.message}>{s.message || t("git.stashDefault")}</span>
-              <button onClick={() => run(() => api.gitStashPop(root))} disabled={busy} title={t("git.stashPopHint")}><span className="flip-rtl">↩</span></button>
-              <button onClick={() => run(() => api.gitStashApply(root, s.index))} disabled={busy} title={t("git.stashApplyHint")}>⤓</button>
+              <button onClick={() => run(() => api.gitStashPop(root), { worktree: true })} disabled={busy} title={t("git.stashPopHint")}><span className="flip-rtl">↩</span></button>
+              <button onClick={() => run(() => api.gitStashApply(root, s.index), { worktree: true })} disabled={busy} title={t("git.stashApplyHint")}>⤓</button>
               <button onClick={() => { void confirmNative(t("git.confirmDropStash")).then((ok) => { if (ok) run(() => api.gitStashDrop(root, s.index)); }); }} disabled={busy} title={t("git.stashDropHint")}>✕</button>
             </div>
           ))}
@@ -473,7 +473,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
                         <span className="muted">·</span>
                         <span className="muted git-author">{c.author}</span>
                         <button title={t("git.revertCommit")} style={{ padding: "0 4px" }}
-                          onClick={(e) => { e.stopPropagation(); void confirmNative(t("git.confirmRevert", { n: c.hash.slice(0, 7) })).then((ok) => { if (ok) run(() => api.gitRevert(root, c.hash)); }); }}>⏪</button>
+                          onClick={(e) => { e.stopPropagation(); void confirmNative(t("git.confirmRevert", { n: c.hash.slice(0, 7) })).then((ok) => { if (ok) run(() => api.gitRevert(root, c.hash), { worktree: true }); }); }}>⏪</button>
                       </div>
                     </div>
                   </div>
@@ -495,7 +495,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
                 <span className="muted">·</span>
                 <span className="muted">{c.date}</span>
                 <button title={t("git.revertCommit")} style={{ padding: "0 4px" }}
-                  onClick={(e) => { e.stopPropagation(); void confirmNative(t("git.confirmRevert", { n: c.hash.slice(0, 7) })).then((ok) => { if (ok) run(() => api.gitRevert(root, c.hash)); }); }}>⏪</button>
+                  onClick={(e) => { e.stopPropagation(); void confirmNative(t("git.confirmRevert", { n: c.hash.slice(0, 7) })).then((ok) => { if (ok) run(() => api.gitRevert(root, c.hash), { worktree: true }); }); }}>⏪</button>
               </div>
             </div>
           ))}
