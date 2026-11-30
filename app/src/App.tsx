@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
@@ -36,6 +36,7 @@ import ProjectSetupModal from "./ProjectSetupModal";
 import AiPanel from "./AiPanel";
 import SettingsModal from "./SettingsModal";
 import EditorPane from "./EditorPane";
+import { collectPanes, insertSplit, normalizeTree, removeSplit, treeFromFlat, type SplitDir, type SplitNode } from "./splitLayout";
 import ReportViewer from "./ReportViewer";
 import { isRobotFile, matchSectionHeader } from "./robotLanguage";
 import {
@@ -166,7 +167,10 @@ export default function App() {
   const emptyMainSlot = (): EditorSlot => ({ file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") });
   const emptySplitSlot = (): EditorSlot => ({ file: "", content: "", saved: "" });
   const [panes, setPanes] = useState<EditorPane[]>([{ id: "main", tabs: [], ...emptyMainSlot() }]);
-  const [splitDirection, setSplitDirection] = useState<null | "vertical" | "horizontal">(null);
+  // Mixed-direction split layout: a binary tree of panes where every split
+  // node carries its own direction, so right and down splits mix freely.
+  // (The flat `panes` array keeps owning tab/file state.)
+  const [splitTree, setSplitTree] = useState<SplitNode | null>(null);
   const [focusedPane, setFocusedPane] = useState<string>("main");
   const panesRef = useRef<EditorPane[]>([]);
   panesRef.current = panes;
@@ -217,7 +221,17 @@ export default function App() {
   // Cross-pane tab drag (HTML5 DnD): source tab + highlighted drop target.
   const [dragTab, setDragTab] = useState<{ path: string; from: string } | null>(null);
   const [tabDropPane, setTabDropPane] = useState<string | null>(null);
+  // Drop intent while pointer-dragging a tab: plain move, or split the
+  // target pane right (vertical) / down (horizontal).
+  const [dropDir, setDropDir] = useState<null | "move" | SplitDir>(null);
   const tabDragGuard = useRef(false);
+  // Pointer-drag payload lives in refs (never stale, no re-render storm).
+  const dragTabRef = useRef<{ path: string; from: string } | null>(null);
+  const dragGhostRef = useRef<HTMLDivElement | null>(null);
+  const dragPendingRef = useRef<{ path: string; from: string; x: number; y: number } | null>(null);
+  const dropKeyRef = useRef("");
+  const dragStartPosRef = useRef<{ x: number; y: number } | null>(null);
+  const dndActionsRef = useRef<{ move: (path: string, from: string, to: string) => Promise<void>; edge: (path: string, from: string, dir: SplitDir) => Promise<void> }>({ move: async () => {}, edge: async () => {} });
   // Explorer reveal: expand ancestors of this path in the file tree.
   const [revealPath, setRevealPath] = useState<string | null>(null);
   const [revealNonce, setRevealNonce] = useState(0);
@@ -1005,6 +1019,10 @@ export default function App() {
       setTabMenu(null);
       setDragTab(null);
       setTabDropPane(null);
+      setDropDir(null);
+      dragTabRef.current = null;
+      dragPendingRef.current = null;
+      dropKeyRef.current = "";
       setDiagnostics([]);
       setOutline([]);
       setRecents(recordRecent(path));
@@ -1049,7 +1067,12 @@ export default function App() {
         const totalRequested = wantRestore.panes?.reduce((a: number, q: any) => a + (Array.isArray(q?.tabs) ? q.tabs.length : 0), 0)
           ?? ((wantRestore as any).mainTabs?.length ?? 0) + ((wantRestore as any).splitTabs?.length ?? 0);
         const missing = Math.max(0, totalRequested - restored.reduce((a, q) => a + q.tabs.length, 0));
-        const nextSplitDir = restored.length > 1 && wantRestore.splitDirection ? wantRestore.splitDirection : null;
+        // Mixed-direction tree (already sanitized at load); fall back to the
+        // legacy flat strip when the session predates trees.
+        const nextTree = normalizeTree(
+          wantRestore.splitTree ?? (restored.length > 1 ? treeFromFlat(restored.map((q) => q.id), wantRestore.splitDirection ?? "vertical") : null),
+          restored.map((q) => q.id),
+        );
         const nextFocus = restored.some((q) => q.id === wantRestore.focusedId) ? wantRestore.focusedId : restored[0].id;
         const finalSet = new Set(restored.flatMap((q) => [q.file, ...q.tabs]).filter(Boolean));
         const finalPinned = wantRestore.pinned.filter((p) => finalSet.has(p));
@@ -1062,7 +1085,7 @@ export default function App() {
           ...(q.parentId ? { parentId: q.parentId } : {}),
         })));
         setPinned(finalPinned);
-        setSplitDirection(nextSplitDir);
+        setSplitTree(nextTree);
         setFocusedPane(nextFocus);
         // Contentless HTML previews survive as tabs without text content.
         previewOnlyRef.current.clear();
@@ -1125,7 +1148,7 @@ export default function App() {
         previewOnlyRef.current.clear();
         setPanes([{ id: "main", tabs: [], ...emptyMainSlot() }]);
         setPinned([]);
-        setSplitDirection(null);
+        setSplitTree(null);
         setFocusedPane("main");
       }
       setOpening({ path, stage: 2 });
@@ -1163,7 +1186,7 @@ export default function App() {
     setTree(null);
     setPanes([{ id: "main", tabs: [], ...emptyMainSlot() }]);
     setPinned([]);
-    setSplitDirection(null);
+    setSplitTree(null);
     setFocusedPane("main");
     setTabMenu(null);
     setIndex(null);
@@ -1180,8 +1203,8 @@ export default function App() {
   rootRef.current = root;
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
-  const splitDirectionRef = useRef(splitDirection);
-  splitDirectionRef.current = splitDirection;
+  const splitTreeRef = useRef<SplitNode | null>(null);
+  splitTreeRef.current = splitTree;
 
   function buildSessionFromRefs(): SessionState | null {
     const r = rootRef.current;
@@ -1200,7 +1223,8 @@ export default function App() {
       panes: list.map((s) => ({ id: s.id, tabs: [...s.tabs], file: s.file, ...(s.parentId ? { parentId: s.parentId } : {}) })),
       pinned: [...pinnedRef.current].filter((p) => openFiles.has(p)),
       focusedId: list.some((s) => s.id === focusedIdRef.current) ? focusedIdRef.current : list[0].id,
-      splitDirection: list.length > 1 ? splitDirectionRef.current : null,
+      splitDirection: null,
+      splitTree: list.length > 1 ? splitTreeRef.current : null,
       updatedAt: Date.now(),
       ...(Object.keys(buffers).length ? { dirtyBuffers: buffers } : {}),
       ...(() => {
@@ -1230,7 +1254,7 @@ export default function App() {
     const id = setTimeout(() => { flushSession(); }, 300);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root, panes, pinned, focusedPane, splitDirection, booted]);
+  }, [root, panes, pinned, focusedPane, splitTree, booted]);
 
   // Flush synchronously on reload / tab close — the debounced write above
   // would otherwise be lost.
@@ -1696,18 +1720,20 @@ export default function App() {
       : { file: "", content: "", saved: "" };
   }
 
-  // Insert a fresh empty pane right after `afterId` (or at the end).
+  // Insert a fresh empty pane right after `afterId` (or at the end) and
+  // hang it in the split tree next to its anchor in direction `dir`.
   // Returns the new id; the caller opens into it via openFileInPane.
-  function addPane(afterId?: string): string {
+  function addPane(afterId?: string, dir: SplitDir = "vertical"): string {
     const id = newPaneId();
+    const anchor = afterId ?? panesRef.current[panesRef.current.length - 1]?.id ?? "main";
     setPanes((prev) => {
       const at = afterId ? prev.findIndex((p) => p.id === afterId) : prev.length - 1;
       const pos = at < 0 ? prev.length : at + 1;
-      const anchor = prev[Math.max(0, Math.min(pos - 1, prev.length - 1))];
-      const entry: EditorPane = { id, tabs: [], file: "", content: "", saved: "", ...(anchor ? { parentId: anchor.id } : {}) };
+      const anchorPane = prev[Math.max(0, Math.min(pos - 1, prev.length - 1))];
+      const entry: EditorPane = { id, tabs: [], file: "", content: "", saved: "", ...(anchorPane ? { parentId: anchorPane.id } : {}) };
       return [...prev.slice(0, pos), entry, ...prev.slice(pos)];
     });
-    if (panesRef.current.length <= 1) setSplitDirection("vertical");
+    setSplitTree((prev) => insertSplit(prev, anchor, id, dir));
     return id;
   }
 
@@ -1719,8 +1745,7 @@ export default function App() {
     if (fromPane.file && fromPane.content !== fromPane.saved) {
       await persist(fromPane.file, fromPane.content, fromPane.id).catch(() => {});
     }
-    const id = addPane(fromPane.id);
-    setSplitDirection(direction);
+    const id = addPane(fromPane.id, direction);
     setFocusedPane(id);
     await openFileInPane(path, id, true);
   }
@@ -1729,12 +1754,18 @@ export default function App() {
   // The source pane keeps its remaining tabs; only the target pane gains it.
   async function moveTabToPane(path: string, fromId: string, toId: string) {
     if (fromId === toId) return;
-    const src = paneOfRef(fromId);
-    const srcTabs = src.tabs.filter((x) => x !== path);
-    updatePane(fromId, (s) => ({ ...s, tabs: srcTabs }));
+    // Capture source state up front: re-reading panesRef after awaits races
+    // with the very updates below and could strand or duplicate the tab.
+    const src = panesRef.current.find((x) => x.id === fromId);
+    const srcTabs = (src?.tabs ?? []).filter((x) => x !== path);
+    const srcFile = src?.file ?? "";
+    setPanes((prev) => prev.map((x) => {
+      if (x.id === fromId) return { ...x, tabs: srcTabs };
+      if (x.id === toId) return { ...x, tabs: x.tabs.includes(path) ? x.tabs : [...x.tabs, path] };
+      return x;
+    }));
     await openFileInPane(path, toId, true);
-    const srcSlot = paneOfRef(fromId);
-    if (srcSlot.file === path) {
+    if (srcFile === path) {
       if (srcTabs.length) await openFileInPane(srcTabs[srcTabs.length - 1], fromId);
       else {
         await persistPaneDirty(fromId);
@@ -1758,11 +1789,13 @@ export default function App() {
 
   // Drop a tab on the center's right/bottom edge: create the split there and
   // move the tab into it.
-  async function dropTabToEdge(path: string, fromId: string, direction: "vertical" | "horizontal") {
-    setSplitDirection(direction);
-    const id = addPane(fromId);
+  async function dropTabToEdge(path: string, fromId: string, direction: SplitDir) {
+    const id = addPane(fromId, direction);
     await moveTabToPane(path, fromId, id);
   }
+
+  // Latest DnD actions for the window-level pointer listeners (registered once).
+  dndActionsRef.current = { move: moveTabToPane, edge: dropTabToEdge };
 
   // Close a split pane. Its tabs merge back into a neighbor (parent first so
   // the file returns to the view it was split from) instead of being lost,
@@ -1770,6 +1803,7 @@ export default function App() {
   async function closePane(id: string) {
     const list = panesRef.current;
     if (list.length <= 1) return;
+    setSplitTree((prev) => removeSplit(prev, id));
     await persistPaneDirty(id);
     const cur = panesRef.current;
     const idx = cur.findIndex((p) => p.id === id);
@@ -1804,7 +1838,6 @@ export default function App() {
       setFocusedPane(target.id);
       void loadMeta(target.file);
     }
-    if (remaining.length <= 1) setSplitDirection(null);
   }
 
   async function closeSplit() {
@@ -3739,6 +3772,148 @@ export default function App() {
     }
   }, []);
 
+  // ---- Pointer-based tab dragging (works in every webview) ----
+  // HTML5 DnD is unreliable inside Tauri webviews, so tabs drag with pointer
+  // events: a floating ghost follows the cursor, the pane under it
+  // highlights, and dropping on a pane's right/bottom band splits it there
+  // (drops elsewhere move the tab). Payload state lives in refs so drop
+  // handling never reads a stale closure.
+  function tabDragLabel(): string {
+    const d = dragTabRef.current;
+    if (!d) return "";
+    const base = d.path.split("/").slice(-1)[0] || d.path;
+    if (dropDir === "vertical") return `\u2AFD ${base}`;
+    if (dropDir === "horizontal") return `\u2AFF ${base}`;
+    return base;
+  }
+
+  function placeGhost(x: number, y: number) {
+    const el = dragGhostRef.current;
+    if (el) el.style.transform = `translate(${Math.round(x + 12)}px, ${Math.round(y + 16)}px)`;
+  }
+
+  function dropTargetAt(x: number, y: number): { pane: string; dir: "move" | SplitDir } | null {
+    const el = document.elementFromPoint(x, y);
+    const zone = (el?.closest?.("[data-pane-id]") as HTMLElement | null) ?? null;
+    const pane = zone?.dataset?.paneId;
+    if (!pane || !panesRef.current.some((q) => q.id === pane)) return null;
+    const r = zone.getBoundingClientRect();
+    const w = r.width || 1;
+    const h = r.height || 1;
+    const rightBand = x >= r.right - Math.min(w * 0.25, 220);
+    const bottomBand = y >= r.bottom - Math.min(h * 0.25, 180);
+    if (rightBand && (!bottomBand || w >= h)) return { pane, dir: "vertical" };
+    if (bottomBand) return { pane, dir: "horizontal" };
+    return { pane, dir: "move" };
+  }
+
+  function onTabPointerDown(e: RPointerEvent<HTMLDivElement>, path: string, from: string) {
+    // Touch uses tap + context menu (no drag); other buttons open menus.
+    if (e.pointerType === "touch" || e.button !== 0) return;
+    dragPendingRef.current = { path, from, x: e.clientX, y: e.clientY };
+  }
+
+  function endPointerDrag(cancelled: boolean): { path: string; from: string } | null {
+    dragPendingRef.current = null;
+    dragStartPosRef.current = null;
+    const d = dragTabRef.current;
+    dragTabRef.current = null;
+    dropKeyRef.current = "";
+    setDragTab(null);
+    setTabDropPane(null);
+    setDropDir(null);
+    try { document.body.classList.remove("tab-dragging"); } catch { /* ignore */ }
+    if (!d || cancelled) return null;
+    // Swallow the click the pointer-up would otherwise synthesize.
+    tabDragGuard.current = true;
+    return d;
+  }
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const pend = dragPendingRef.current;
+      if (!pend || e.pointerType === "touch") return;
+      if (!dragTabRef.current) {
+        if (Math.hypot(e.clientX - pend.x, e.clientY - pend.y) < 7) return;
+        dragTabRef.current = { path: pend.path, from: pend.from };
+        dragStartPosRef.current = { x: e.clientX, y: e.clientY };
+        setDragTab({ path: pend.path, from: pend.from });
+        try { document.body.classList.add("tab-dragging"); } catch { /* ignore */ }
+      }
+      if (e.cancelable) e.preventDefault();
+      placeGhost(e.clientX, e.clientY);
+      const t = dropTargetAt(e.clientX, e.clientY);
+      const key = t ? `${t.pane}:${t.dir}` : "";
+      if (key !== dropKeyRef.current) {
+        dropKeyRef.current = key;
+        setTabDropPane(t ? t.pane : null);
+        setDropDir(t ? t.dir : null);
+      }
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!dragPendingRef.current && !dragTabRef.current) return;
+      const d = endPointerDrag(false);
+      if (!d) return;
+      const t = dropTargetAt(e.clientX, e.clientY);
+      if (!t) return;
+      if (t.dir === "move") {
+        if (t.pane !== d.from) void dndActionsRef.current.move(d.path, d.from, t.pane);
+      } else {
+        void dndActionsRef.current.edge(d.path, d.from, t.dir);
+      }
+    };
+    const onCancel = () => { endPointerDrag(true); };
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onCancel);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("blur", onCancel);
+    };
+  }, []);
+
+  // Backup: keep the focused pane's active tab scrolled into view (covers
+  // RTL containers and mounts where the ref callback didn't fire).
+  useEffect(() => {
+    try {
+      const active = document.querySelector(
+        `.split-pane[data-pane-id="${CSS.escape(focusedPane)}"] .tab.active`,
+      );
+      active?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panes, focusedPane]);
+
+  // Render the split tree: leaves are panes, inner nodes nest flex rows /
+  // columns so each split keeps its own direction.
+  function renderSplitNode(node: SplitNode): ReactNode {
+    if (node.kind === "pane") {
+      const q = panes.find((x) => x.id === node.pane);
+      if (!q) return null;
+      const hl = tabDropPane === q.id;
+      return (
+        <div
+          data-pane-id={q.id}
+          className={`split-pane${focusedPane === q.id ? " focused" : ""}${hl ? ` drop-target${dropDir === "vertical" ? " drop-split-right" : dropDir === "horizontal" ? " drop-split-down" : ""}` : ""}`}
+          onMouseDown={() => { if (focusedPane !== q.id) activatePane(q.id); }}
+        >
+          {renderTabBar(q.id)}
+          {renderEditorPane(q.id)}
+        </div>
+      );
+    }
+    return (
+      <div className={`split-branch ${node.dir}`}>
+        {renderSplitNode(node.first)}
+        <div className={`split-divider ${node.dir}`} />
+        {renderSplitNode(node.second)}
+      </div>
+    );
+  }
+
   function renderTabBar(paneId: string) {
     const pane = paneId;
     const slot = paneOf(pane);
@@ -3750,43 +3925,13 @@ export default function App() {
         // Focus follows the wheel too: scrolling a pane then hitting ⌘K/⌘S
         // must act on the pane under the cursor, not a stale focused pane.
         onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}
-        onDragOver={(e) => {
-          if (!dragTab && !Array.from(e.dataTransfer.types).includes("application/x-easyrf-tab")) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          if (tabDropPane !== pane) setTabDropPane(pane);
-        }}
-        onDragLeave={() => setTabDropPane((cur) => (cur === pane ? null : cur))}
-        onDrop={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          let d = dragTab;
-          if (!d) {
-            try { d = JSON.parse(e.dataTransfer.getData("application/x-easyrf-tab")); } catch { d = null; }
-          }
-          setDragTab(null);
-          setTabDropPane(null);
-          // Dropping onto the same pane is a no-op (reorder not supported);
-          // dropping onto the other pane moves the tab there.
-          if (d && d.from !== pane) void moveTabToPane(d.path, d.from, pane);
-        }}
       >
         {tabs.map((p) => (
           <div
             key={p}
             ref={p === slot.file ? scrollActiveTab : undefined}
-            className={`tab${p === slot.file ? " active" : ""}${isPinned(p) ? " pinned" : ""}${dragTab && dragTab.path === p && dragTab.from === pane ? " dragging" : ""}`}
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.setData("application/x-easyrf-tab", JSON.stringify({ path: p, from: pane }));
-              e.dataTransfer.effectAllowed = "move";
-              setDragTab({ path: p, from: pane });
-            }}
-            onDragEnd={() => {
-              tabDragGuard.current = true;
-              setDragTab(null);
-              setTabDropPane(null);
-            }}
+            className={`tab${p === slot.file ? " active" : ""}${isPinned(p) ? " pinned" : ""}${dragTab && dragTab.path === p && dragTab.from === pane ? " drag-src" : ""}`}
+            onPointerDown={(e) => onTabPointerDown(e, p, pane)}
             onMouseDown={() => { tabDragGuard.current = false; }}
             onClick={() => {
               if (tabDragGuard.current) { tabDragGuard.current = false; return; }
@@ -3941,6 +4086,14 @@ export default function App() {
           <button onClick={() => { setTabMenu(null); void splitPane(m.path, "vertical", m.pane); }}>{t("tab.splitRight")}</button>
           <button onClick={() => { setTabMenu(null); void splitPane(m.path, "horizontal", m.pane); }}>{t("tab.splitDown")}</button>
           <button onClick={() => { setTabMenu(null); void moveToOtherPane(m.path, m.pane); }}>{t("tab.moveToOther")}</button>
+          {(() => {
+             const full = splitTree ? collectPanes(splitTree) : panes.map((q) => q.id);
+             return full.filter((id) => id !== m.pane && panes.some((q) => q.id === id)).map((id) => (
+               <button key={id} onClick={() => { setTabMenu(null); void moveTabToPane(m.path, m.pane, id); }}>
+                 {t("tab.moveToPane", { n: String(full.indexOf(id) + 1) })}
+               </button>
+             ));
+           })()}
           <button onClick={() => { copyText(m.path); setTabMenu(null); }}>{t("tab.copyPath")}</button>
           <button onClick={() => { copyText(relPath(m.path)); setTabMenu(null); }}>{t("tab.copyRel")}</button>
           <button onClick={() => { copyText(m.path.split("/").slice(-1)[0]); setTabMenu(null); }}>{t("tab.copyName")}</button>
@@ -4103,53 +4256,36 @@ export default function App() {
             )}
             <span title={t("tip.autosave")} style={{ marginInlineStart: 8 }}>{saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}</span>
           </div>
-          <div className={`split-container${panes.length > 1 && splitDirection ? ` ${splitDirection}` : " single"}`}>
-            {panes.map((p, i) => (
-              <Fragment key={p.id}>
-                {i > 0 && <div className={`split-divider ${splitDirection ?? "vertical"}`} />}
-                <div
-                  className={`split-pane${focusedPane === p.id ? " focused" : ""}`}
-                  onMouseDown={() => { if (focusedPane !== p.id) activatePane(p.id); }}
-                >
-                  {renderTabBar(p.id)}
-                  {renderEditorPane(p.id)}
-                </div>
-              </Fragment>
-            ))}
+          <div className="split-container single">
+            {splitTree ? (
+              renderSplitNode(splitTree)
+            ) : (
+              panes.map((p) => {
+                const hl = tabDropPane === p.id;
+                return (
+                  <div
+                    key={p.id}
+                    data-pane-id={p.id}
+                    className={`split-pane${focusedPane === p.id ? " focused" : ""}${hl ? ` drop-target${dropDir === "vertical" ? " drop-split-right" : dropDir === "horizontal" ? " drop-split-down" : ""}` : ""}`}
+                    onMouseDown={() => { if (focusedPane !== p.id) activatePane(p.id); }}
+                  >
+                    {renderTabBar(p.id)}
+                    {renderEditorPane(p.id)}
+                  </div>
+                );
+              })
+            )}
           </div>
-          {dragTab && panes.length <= 1 && (
-            <>
-              <div
-                className="split-drop-edge right"
-                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "move"; }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  let d: { path: string; from: string } | null = dragTab;
-                  if (!d) {
-                    try { d = JSON.parse(e.dataTransfer.getData("application/x-easyrf-tab")); } catch { d = null; }
-                  }
-                  setDragTab(null);
-                  setTabDropPane(null);
-                  if (d) void dropTabToEdge(d.path, d.from, "vertical");
-                }}
-              ><span>⫽ {t("split.right")}</span></div>
-              <div
-                className="split-drop-edge bottom"
-                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "move"; }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  let d: { path: string; from: string } | null = dragTab;
-                  if (!d) {
-                    try { d = JSON.parse(e.dataTransfer.getData("application/x-easyrf-tab")); } catch { d = null; }
-                  }
-                  setDragTab(null);
-                  setTabDropPane(null);
-                  if (d) void dropTabToEdge(d.path, d.from, "horizontal");
-                }}
-              ><span>⫿ {t("split.down")}</span></div>
-            </>
+          {dragTab && (
+            <div
+              ref={(el) => {
+                dragGhostRef.current = el;
+                const pos = dragStartPosRef.current;
+                if (el && pos) el.style.transform = `translate(${Math.round(pos.x + 12)}px, ${Math.round(pos.y + 16)}px)`;
+              }}
+              className="tab-ghost"
+              dir="auto"
+            >{tabDragLabel()}</div>
           )}
           {visibleTabs("bottom").length > 0 && (layout.hidden.bottom ? (
           <div className="dock-rail-h" title={dockShowTitle("bottom")}>
