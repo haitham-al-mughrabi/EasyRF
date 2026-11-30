@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
@@ -155,18 +155,45 @@ export default function App() {
   const [pyInfo, setPyInfo] = useState(t("topbar.pyCheck"));
   // Per-pane tab lists: each split view owns its own tabs, so opening or
   // closing a file in one view never touches the other view.
-  const [mainTabs, setMainTabs] = useState<string[]>([]);
-  const [splitTabs, setSplitTabs] = useState<string[]>([]);
+  // N-pane model: `panes` is the ordered list of editor splits. The first
+  // pane is always id "main" (it is never removed); splits get unique ids.
+  // `focusedPane` is a pane id; `file`/`content`/saved getters below derive
+  // from the focused pane so single-file features follow focus automatically.
+  type EditorSlot = { file: string; content: string; saved: string };
+  type EditorPane = EditorSlot & { id: string; tabs: string[]; parentId?: string };
+  const emptyMainSlot = (): EditorSlot => ({ file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") });
+  const emptySplitSlot = (): EditorSlot => ({ file: "", content: "", saved: "" });
+  const [panes, setPanes] = useState<EditorPane[]>([{ id: "main", tabs: [], ...emptyMainSlot() }]);
+  const [splitDirection, setSplitDirection] = useState<null | "vertical" | "horizontal">(null);
+  const [focusedPane, setFocusedPane] = useState<string>("main");
+  const panesRef = useRef<EditorPane[]>([]);
+  panesRef.current = panes;
+  const focusedIdRef = useRef<string>(focusedPane);
+  focusedIdRef.current = focusedPane;
+  function paneOf(paneId: string): EditorPane {
+    return panes.find((p) => p.id === paneId) ?? panes[0];
+  }
+  function paneOfRef(paneId: string): EditorPane {
+    return panesRef.current.find((p) => p.id === paneId) ?? panesRef.current[0] ?? { id: paneId, tabs: [], file: "", content: "", saved: "" };
+  }
+  function updatePane(paneId: string, fn: (s: EditorPane) => EditorPane) {
+    setPanes((prev) => prev.map((p) => (p.id === paneId ? fn(p) : p)));
+  }
+  const focused = paneOf(focusedPane);
+  const file = focused.file;
+  const content = focused.content;
+  const savedContent = focused.saved;
+  function setFile(v: string) {
+    updatePane(focusedPane, (s) => ({ ...s, file: v }));
+  }
+  function setContent(v: string) {
+    updatePane(focusedPane, (s) => ({ ...s, content: v }));
+  }
+  function setSavedContent(v: string) {
+    updatePane(focusedPane, (s) => ({ ...s, saved: v }));
+  }
   // Pinned tabs (shown first with a 📌 marker).
   const [pinned, setPinned] = useState<string[]>([]);
-  // ---- split editor: two slots, one focused. `file`/`content`/`savedContent`
-  // below are derived from the focused slot so all single-file features
-  // (diagnostics, outline, run, AI, builders…) follow focus automatically.
-  type EditorSlot = { file: string; content: string; saved: string };
-  const [mainSlot, setMainSlot] = useState<EditorSlot>({ file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") });
-  const [splitSlot, setSplitSlot] = useState<EditorSlot>({ file: "", content: "", saved: "" });
-  const [splitDirection, setSplitDirection] = useState<null | "vertical" | "horizontal">(null);
-  const [focusedPane, setFocusedPane] = useState<"main" | "split">("main");
   // ---- Rendered HTML preview (Robot log.html / report.html) in the main
   // area instead of raw source. `htmlPreview` is the per-file Preview/Code
   // toggle (reports default to Preview); `previewOnly` marks files whose
@@ -181,10 +208,10 @@ export default function App() {
     const v = htmlPreview[path];
     return v ?? isReportHtml(path);
   }
-  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string; pane: "main" | "split" } | null>(null);
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string; pane: string } | null>(null);
   // Cross-pane tab drag (HTML5 DnD): source tab + highlighted drop target.
-  const [dragTab, setDragTab] = useState<{ path: string; from: "main" | "split" } | null>(null);
-  const [tabDropPane, setTabDropPane] = useState<"main" | "split" | null>(null);
+  const [dragTab, setDragTab] = useState<{ path: string; from: string } | null>(null);
+  const [tabDropPane, setTabDropPane] = useState<string | null>(null);
   const tabDragGuard = useRef(false);
   // Explorer reveal: expand ancestors of this path in the file tree.
   const [revealPath, setRevealPath] = useState<string | null>(null);
@@ -198,24 +225,6 @@ export default function App() {
     setRevealPath(path);
     setRevealNonce((n) => n + 1);
     focusPanel("explorer");
-  }
-  const file = focusedPane === "main" ? mainSlot.file : splitSlot.file;
-  const content = focusedPane === "main" ? mainSlot.content : splitSlot.content;
-  const savedContent = focusedPane === "main" ? mainSlot.saved : splitSlot.saved;
-  function setFile(v: string) {
-    if (focusedPane === "main") setMainSlot((s) => ({ ...s, file: v }));
-    else setSplitSlot((s) => ({ ...s, file: v }));
-  }
-  function setContent(v: string) {
-    if (focusedPane === "main") setMainSlot((s) => ({ ...s, content: v }));
-    else setSplitSlot((s) => ({ ...s, content: v }));
-  }
-  function setSavedContent(v: string) {
-    if (focusedPane === "main") setMainSlot((s) => ({ ...s, saved: v }));
-    else setSplitSlot((s) => ({ ...s, saved: v }));
-  }
-  function slotOf(pane: "main" | "split"): EditorSlot {
-    return pane === "main" ? mainSlot : splitSlot;
   }
   const [diagnostics, setDiagnostics] = useState<Diag[]>([]);
   const [outline, setOutline] = useState<{ kind: "kw" | "test"; name: string; docType?: string; line: number; tags?: string[]; args?: string[] }[]>([]);
@@ -465,8 +474,9 @@ export default function App() {
   const [booted, setBooted] = useState(false);
   const bootedRef = useRef(false);
   const restoreGuard = useRef(false);
-  const mainEditorRef = useRef<any>(null);
-  const splitEditorRef = useRef<any>(null);
+  const editorsRef = useRef<Record<string, any>>({});
+  const paneFilesRef = useRef<Record<string, string>>({});
+  paneFilesRef.current = Object.fromEntries(panes.map((p) => [p.id, p.file]));
   const monacoRef = useRef<any>(null);
   const spellTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [spellCount, setSpellCount] = useState(0);
@@ -474,12 +484,9 @@ export default function App() {
   settingsRef.current = settings;
   // Latest app callbacks for editor actions (avoids stale closures in onMount).
   const actionsRef = useRef<any>({});
-  const gutterDecosMain = useRef<string[]>([]);
-  const gutterDecosSplit = useRef<string[]>([]);
-  const scmDecosMain = useRef<string[]>([]);
-  const scmDecosSplit = useRef<string[]>([]);
-  const blockDecosMain = useRef<string[]>([]);
-  const blockDecosSplit = useRef<string[]>([]);
+  const gutterDecosRef = useRef<Record<string, string[]>>({});
+  const scmDecosRef = useRef<Record<string, string[]>>({});
+  const blockDecosRef = useRef<Record<string, string[]>>({});
   const rfTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [rfCount, setRfCount] = useState(0);
   const [rfDiags, setRfDiags] = useState<{ message: string; line: number }[]>([]);
@@ -505,25 +512,20 @@ export default function App() {
     return () => { alive = false; clearInterval(id); };
   }, []);
   const problemsCount = diagnostics.length + rfDiags.length + (projectDiags?.reduce((a, g) => a + g.diagnostics.length, 0) ?? 0);
-  const slotsRef = useRef({ mainFile: "", splitFile: "" });
   const fileImportsRef = useRef<string[]>([]);
-  const mainCursorDisp = useRef<any>(null);
-  const splitCursorDisp = useRef<any>(null);
-  const [cursorLineMain, setCursorLineMain] = useState(1);
-  const [cursorLineSplit, setCursorLineSplit] = useState(1);
-  const cursorLine = focusedPane === "main" ? cursorLineMain : cursorLineSplit;
+  const cursorDispRef = useRef<Record<string, any>>({});
+  const [cursorLines, setCursorLines] = useState<Record<string, number>>({ main: 1 });
+  const cursorLine = cursorLines[focusedPane] ?? 1;
   const pendingLine = useRef<number | null>(null);
-  const pendingPane = useRef<"main" | "split">("main");
+  const pendingPane = useRef<string | null>(null);
   const dirty = content !== savedContent;
   function isDirtyPath(p: string): boolean {
-    if (mainSlot.file === p && mainSlot.content !== mainSlot.saved) return true;
-    if (splitDirection && splitSlot.file === p && splitSlot.content !== splitSlot.saved) return true;
-    return false;
+    return panes.some((s) => s.file === p && s.content !== s.saved);
   }
   // Pinned tabs first (pin order), then the rest in open order — per pane.
   // The Set guards the render against duplicate entries in state.
-  function orderedTabsFor(pane: "main" | "split"): string[] {
-    const tabs = [...new Set(pane === "main" ? mainTabs : splitTabs)];
+  function orderedTabsFor(paneId: string): string[] {
+    const tabs = [...new Set(paneOf(paneId).tabs)];
     const open = new Set(tabs);
     return [...pinned.filter((p) => open.has(p)), ...tabs.filter((p) => !pinned.includes(p))];
   }
@@ -532,8 +534,8 @@ export default function App() {
     setPinned((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]));
   }
 
-  function reveal(line: number, pane?: "main" | "split") {
-    const ed = ((pane ?? focusedPane) === "main" ? mainEditorRef : splitEditorRef).current;
+  function reveal(line: number, paneId?: string) {
+    const ed = editorsRef.current[paneId ?? focusedPane];
     ed?.revealLineInCenter?.(line);
     ed?.setPosition?.({ lineNumber: line, column: 1 });
     ed?.focus?.();
@@ -542,14 +544,14 @@ export default function App() {
   // Reveal a pending line once the new file content is in the editor.
   useEffect(() => {
     if (pendingLine.current) {
-      const ed = (pendingPane.current === "main" ? mainEditorRef : splitEditorRef).current;
+      const ed = editorsRef.current[pendingPane.current ?? ""];
       if (ed) {
         const l = pendingLine.current;
         pendingLine.current = null;
-        reveal(l, pendingPane.current);
+        reveal(l, pendingPane.current ?? undefined);
       }
     }
-  }, [mainSlot.content, splitSlot.content]);
+  }, [panes]);
   const [index, setIndex] = useState<{
     keywords: { name: string; source: string; docType?: string; line: number; args: string[]; doc?: string }[];
     variables: { name: string; source: string; line: number; value: string }[];
@@ -558,8 +560,7 @@ export default function App() {
   const indexing = useRef(false);
   const indexQueued = useRef(false);
   const indexTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const splitSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   // Single-flight content cache: tab switches reuse memory instead of disk+IPC.
   const contentCache = useRef(new Map<string, string>());
   function cachePut(p: string, text: string) {
@@ -590,7 +591,6 @@ export default function App() {
   lookupRef.current = { root, file, index };
   // Fresh closures for editor actions / gutter clicks (registered once per mount).
   actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, duplicateKeyword, organizeCurrentFile, openTestBuilder, openBuilder, openLocatorBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings };
-  slotsRef.current = { mainFile: mainSlot.file, splitFile: splitSlot.file };
   fileImportsRef.current = fileImports;
 
   // ---- spellcheck (debounced, Robot prose only) ----
@@ -600,8 +600,8 @@ export default function App() {
     if (!settings.editor.spellcheck || !mon) {
       try {
         if (mon) {
-          for (const ed of [mainEditorRef.current, splitEditorRef.current]) {
-            const model = ed?.getModel?.();
+          for (const p of panes) {
+            const model = editorsRef.current[p.id]?.getModel?.();
             if (model) mon.editor.setModelMarkers(model, "spell", []);
           }
         }
@@ -627,12 +627,9 @@ export default function App() {
           ...ROBOT_TAGS,
         ];
         const knownVariables = (index?.variables ?? []).map((v) => v.name);
-        const panes = [
-          { ed: mainEditorRef.current, f: mainSlot.file, c: mainSlot.content },
-          ...(splitDirection ? [{ ed: splitEditorRef.current, f: splitSlot.file, c: splitSlot.content }] : []),
-        ];
+        const eds = panes.map((s) => ({ ed: editorsRef.current[s.id], f: s.file, c: s.content }));
         let focused = 0;
-        for (const p of panes) {
+        for (const p of eds) {
           const model = p.ed?.getModel?.();
           if (!model || !p.f || !isRobotFile(p.f)) continue;
           if (!p.c || p.c.length > 200_000) {
@@ -661,7 +658,7 @@ export default function App() {
       if (spellTimer.current) clearTimeout(spellTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mainSlot.content, splitSlot.content, mainSlot.file, splitSlot.file, splitDirection, settings.editor.spellcheck, settings.editor.customWords, index, file]);
+  }, [panes, settings.editor.spellcheck, settings.editor.customWords, index, file]);
 
   // ---- inline layer diagnostics (mirror Problems panel as editor squiggles) ----
   useEffect(() => {
@@ -670,15 +667,12 @@ export default function App() {
       if (!mon) return;
       syncLayerMarkers(
         mon,
-        [
-          { ed: mainEditorRef.current, file: mainSlot.file },
-          ...(splitDirection ? [{ ed: splitEditorRef.current, file: splitSlot.file }] : []),
-        ],
+        panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file })),
         diagnostics,
         file
       );
     } catch { /* ignore */ }
-  }, [diagnostics, file, mainSlot.file, splitSlot.file, splitDirection, mainSlot.content, splitSlot.content]);
+  }, [diagnostics, file, panes]);
 
   // ---- test gutter: ▶ in the glyph margin for every Test/Task (click to run) ----
   // + bold definition lines for tests *and* keywords.
@@ -686,15 +680,12 @@ export default function App() {
     try {
       const mon = monacoRef.current;
       if (!mon) return;
-      const panes = [
-        { ed: mainEditorRef.current, f: mainSlot.file, c: mainSlot.content, ref: gutterDecosMain },
-        ...(splitDirection ? [{ ed: splitEditorRef.current, f: splitSlot.file, c: splitSlot.content, ref: gutterDecosSplit }] : []),
-      ];
-      for (const p of panes) {
+      const eds = panes.map((s) => ({ id: s.id, ed: editorsRef.current[s.id], f: s.file, c: s.content }));
+      for (const p of eds) {
         const model = p.ed?.getModel?.();
         if (!model || !p.f || !(p.f.endsWith(".robot") || p.f.endsWith(".resource"))) {
           try {
-            if (p.ed) p.ref.current = p.ed.deltaDecorations(p.ref.current, []);
+            if (p.ed) gutterDecosRef.current[p.id] = p.ed.deltaDecorations(gutterDecosRef.current[p.id] ?? [], []);
           } catch { /* ignore */ }
           continue;
         }
@@ -776,11 +767,11 @@ export default function App() {
           if (decos.length >= 400) break;
         }
         try {
-          p.ref.current = p.ed.deltaDecorations(p.ref.current, decos);
+          if (p.ed) gutterDecosRef.current[p.id] = p.ed.deltaDecorations(gutterDecosRef.current[p.id] ?? [], decos);
         } catch { /* ignore */ }
       }
     } catch { /* ignore */ }
-  }, [mainSlot.content, splitSlot.content, mainSlot.file, splitSlot.file, splitDirection, runStatusNonce]);
+  }, [panes, runStatusNonce]);
 
   // ---- SCM gutter: added / modified / deleted lines vs HEAD (disk state) ----
   useEffect(() => {
@@ -791,15 +782,12 @@ export default function App() {
           const mon = monacoRef.current;
           if (!mon || !root || cancelled) return;
           const base = root.replace(/\/$/, "");
-          const panes = [
-            { ed: mainEditorRef.current, f: mainSlot.file, ref: scmDecosMain },
-            ...(splitDirection ? [{ ed: splitEditorRef.current, f: splitSlot.file, ref: scmDecosSplit }] : []),
-          ];
-          for (const p of panes) {
+          const eds = panes.map((s) => ({ id: s.id, ed: editorsRef.current[s.id], f: s.file }));
+          for (const p of eds) {
             const model = p.ed?.getModel?.();
             if (!model || !p.f || !isRobotFile(p.f)) {
               try {
-                if (p.ed) p.ref.current = p.ed.deltaDecorations(p.ref.current, []);
+                if (p.ed) scmDecosRef.current[p.id] = p.ed.deltaDecorations(scmDecosRef.current[p.id] ?? [], []);
               } catch { /* ignore */ }
               continue;
             }
@@ -809,7 +797,7 @@ export default function App() {
               diff = await api.gitDiff(root, rel, false);
             } catch {
               try {
-                if (p.ed) p.ref.current = p.ed.deltaDecorations(p.ref.current, []);
+                if (p.ed) scmDecosRef.current[p.id] = p.ed.deltaDecorations(scmDecosRef.current[p.id] ?? [], []);
               } catch { /* ignore */ }
               continue;
             }
@@ -819,7 +807,7 @@ export default function App() {
               lineCount = model.getLineCount?.() ?? 1;
             } catch { /* ignore */ }
             try {
-              p.ref.current = p.ed.deltaDecorations(p.ref.current, scmDecorations(mon, diff, lineCount));
+              scmDecosRef.current[p.id] = p.ed.deltaDecorations(scmDecosRef.current[p.id] ?? [], scmDecorations(mon, diff, lineCount));
             } catch { /* ignore */ }
           }
         } catch { /* ignore */ }
@@ -829,24 +817,19 @@ export default function App() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [root, mainSlot.file, splitSlot.file, mainSlot.saved, splitSlot.saved, splitDirection]);
+  }, [root, panes]);
 
   // ---- current block highlight: subtle background on the test/keyword under the cursor ----
   useEffect(() => {
     try {
       const mon = monacoRef.current;
       if (!mon) return;
-      const panes = [
-        { ed: mainEditorRef.current, f: mainSlot.file, c: mainSlot.content, cursor: cursorLineMain, ref: blockDecosMain },
-        ...(splitDirection
-          ? [{ ed: splitEditorRef.current, f: splitSlot.file, c: splitSlot.content, cursor: cursorLineSplit, ref: blockDecosSplit }]
-          : []),
-      ];
-      for (const p of panes) {
+      const eds = panes.map((s) => ({ id: s.id, ed: editorsRef.current[s.id], f: s.file, c: s.content, cursor: cursorLines[s.id] ?? 1 }));
+      for (const p of eds) {
         const model = p.ed?.getModel?.();
         if (!model || !p.f || !isRobotFile(p.f) || !p.c || p.c.length > 300_000) {
           try {
-            if (p.ed) p.ref.current = p.ed.deltaDecorations(p.ref.current, []);
+            if (p.ed) blockDecosRef.current[p.id] = p.ed.deltaDecorations(blockDecosRef.current[p.id] ?? [], []);
           } catch { /* ignore */ }
           continue;
         }
@@ -862,11 +845,11 @@ export default function App() {
             ]
           : [];
         try {
-          p.ref.current = p.ed.deltaDecorations(p.ref.current, decos);
+          if (p.ed) blockDecosRef.current[p.id] = p.ed.deltaDecorations(blockDecosRef.current[p.id] ?? [], decos);
         } catch { /* ignore */ }
       }
     } catch { /* ignore */ }
-  }, [cursorLineMain, cursorLineSplit, mainSlot.content, splitSlot.content, mainSlot.file, splitSlot.file, splitDirection]);
+  }, [cursorLines, panes]);
 
   // ---- RF static checks: arg counts, control blocks, unknown settings (owner "rf") ----
   useEffect(() => {
@@ -881,11 +864,10 @@ export default function App() {
       try {
         const m = monacoRef.current;
         if (!m) return;
-        const panes = [{ ed: mainEditorRef.current, file: mainSlot.file }];
-        if (splitDirection) panes.push({ ed: splitEditorRef.current, file: splitSlot.file });
-        const counts = syncRfMarkers(m, panes, index);
-        const slot = focusedPane === "main" ? mainSlot : splitSlot;
-        const order = splitDirection ? [mainSlot.file, splitSlot.file] : [mainSlot.file];
+        const eds = panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file }));
+        const counts = syncRfMarkers(m, eds, index);
+        const slot = paneOf(focusedPane);
+        const order = panes.map((s) => s.file);
         const fi = order.indexOf(slot.file);
         setRfCount(fi >= 0 ? (counts[fi] ?? 0) : 0);
         if (slot.file && isRobotFile(slot.file) && slot.content && slot.content.length <= 300_000) {
@@ -904,7 +886,7 @@ export default function App() {
       if (rfTimer.current) clearTimeout(rfTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mainSlot.content, splitSlot.content, mainSlot.file, splitSlot.file, splitDirection, index, file, focusedPane]);
+  }, [panes, index, file, focusedPane]);
 
   // ---- last-run test status: map test name -> {status, elapsed} from latest output.xml ----
   useEffect(() => {
@@ -1007,28 +989,51 @@ export default function App() {
           (n.children ?? []).forEach(walk);
         };
         walk(treeData);
-        const totalRequested = wantRestore.mainTabs.length + wantRestore.splitTabs.length;
-        const keptMain = [...new Set(wantRestore.mainTabs.filter((p) => present.has(p)))];
-        const keptSplit = [...new Set(wantRestore.splitTabs.filter((p) => present.has(p)))];
-        const missing = totalRequested - keptMain.length - keptSplit.length;
-        const splitFilePresent = !!wantRestore.splitFile && present.has(wantRestore.splitFile);
-        const hasSplit = !!wantRestore.splitDirection && (keptSplit.length > 0 || splitFilePresent);
-        const nextSplitDir = hasSplit ? wantRestore.splitDirection : null;
-        const nextFocus: "main" | "split" = wantRestore.focusedPane === "split" && nextSplitDir ? "split" : "main";
-        const mainTarget = keptMain.includes(wantRestore.mainFile)
-          ? wantRestore.mainFile
-          : keptMain[keptMain.length - 1] ?? "";
-        const splitTarget = nextSplitDir && wantRestore.splitFile && present.has(wantRestore.splitFile)
-          ? wantRestore.splitFile
-          : nextSplitDir ? keptSplit[keptSplit.length - 1] ?? "" : "";
-        const finalMain = mainTarget && !keptMain.includes(mainTarget) ? [...keptMain, mainTarget] : keptMain;
-        const finalSplit = nextSplitDir
-          ? (splitTarget && !keptSplit.includes(splitTarget) ? [...keptSplit, splitTarget] : keptSplit)
-          : [];
-        const finalSet = new Set([...finalMain, ...finalSplit]);
+        type RestoredPane = { id: string; tabs: string[]; file: string; parentId?: string };
+        const cleanTabs = (tabs: unknown) => [...new Set(
+          (Array.isArray(tabs) ? tabs : []).filter((x): x is string => typeof x === "string" && !!x && present.has(x)),
+        )].slice(0, 100);
+        let restored: RestoredPane[] = [];
+        if (Array.isArray((wantRestore as any).panes)) {
+          for (const q of (wantRestore as any).panes as unknown[]) {
+            if (!q || typeof q !== "object") continue;
+            const id = typeof (q as any).id === "string" && (q as any).id ? String((q as any).id).slice(0, 40) : "";
+            if (!id || restored.some((r) => r.id === id)) continue;
+            const tabs = cleanTabs((q as any).tabs);
+            const file = typeof (q as any).file === "string" && present.has((q as any).file) ? (q as any).file : "";
+            const parentId = typeof (q as any).parentId === "string" && (q as any).parentId ? String((q as any).parentId) : undefined;
+            if (!tabs.length && !file && restored.length) continue;
+            restored.push(parentId ? { id, tabs, file, parentId } : { id, tabs, file });
+            if (restored.length >= 12) break;
+          }
+        }
+        if (!restored.length) {
+          // Legacy two-pane sessions (pre N-pane).
+          const keptMain = cleanTabs((wantRestore as any).mainTabs);
+          const keptSplit = cleanTabs((wantRestore as any).splitTabs);
+          const mainFile = typeof (wantRestore as any).mainFile === "string" && present.has((wantRestore as any).mainFile) ? (wantRestore as any).mainFile : "";
+          const splitFile = typeof (wantRestore as any).splitFile === "string" && present.has((wantRestore as any).splitFile) ? (wantRestore as any).splitFile : "";
+          const mainTabs = mainFile && !keptMain.includes(mainFile) ? [...keptMain, mainFile] : keptMain;
+          const splitTabs = splitFile && !keptSplit.includes(splitFile) ? [...keptSplit, splitFile] : keptSplit;
+          if (mainTabs.length || mainFile) restored.push({ id: "main", tabs: mainTabs, file: (mainFile || mainTabs[mainTabs.length - 1]) ?? "" });
+          if (splitTabs.length || splitFile) restored.push({ id: "split", tabs: splitTabs, file: (splitFile || splitTabs[splitTabs.length - 1]) ?? "", parentId: "main" });
+          if (!restored.length) restored = [{ id: "main", tabs: [], file: "" }];
+        }
+        const totalRequested = wantRestore.panes?.reduce((a: number, q: any) => a + (Array.isArray(q?.tabs) ? q.tabs.length : 0), 0)
+          ?? ((wantRestore as any).mainTabs?.length ?? 0) + ((wantRestore as any).splitTabs?.length ?? 0);
+        const missing = Math.max(0, totalRequested - restored.reduce((a, q) => a + q.tabs.length, 0));
+        const nextSplitDir = restored.length > 1 && wantRestore.splitDirection ? wantRestore.splitDirection : null;
+        const nextFocus = restored.some((q) => q.id === wantRestore.focusedId) ? wantRestore.focusedId : restored[0].id;
+        const finalSet = new Set(restored.flatMap((q) => [q.file, ...q.tabs]).filter(Boolean));
         const finalPinned = wantRestore.pinned.filter((p) => finalSet.has(p));
-        setMainTabs(finalMain);
-        setSplitTabs(finalSplit);
+        setPanes(restored.map((q, i) => ({
+          id: q.id,
+          tabs: q.tabs,
+          file: "",
+          content: i === 0 ? t("editor.placeholder") : "",
+          saved: i === 0 ? t("editor.placeholder") : "",
+          ...(q.parentId ? { parentId: q.parentId } : {}),
+        })));
         setPinned(finalPinned);
         setSplitDirection(nextSplitDir);
         setFocusedPane(nextFocus);
@@ -1042,12 +1047,11 @@ export default function App() {
         // Load the active file of each open pane (dirty buffers overlay disk).
         const buffers = wantRestore.dirtyBuffers ?? {};
         let restoredUnsaved = 0;
-        async function loadRestored(target: string, pane: "main" | "split") {
-          const setSlot = pane === "main" ? setMainSlot : setSplitSlot;
+        async function loadRestored(target: string, paneId: string) {
+          const setSlot = (file: string, content: string, saved: string) => updatePane(paneId, (s) => ({ ...s, file, content, saved }));
           if (!target) {
-            setSlot(pane === "main"
-              ? { file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") }
-              : { file: "", content: "", saved: "" });
+            if (paneId === "main") setSlot("", t("editor.placeholder"), t("editor.placeholder"));
+            else setSlot("", "", "");
             return;
           }
           try {
@@ -1056,49 +1060,43 @@ export default function App() {
             const stashed = buffers[target];
             if (typeof stashed === "string" && stashed !== opened.content) {
               restoredUnsaved += 1;
-              setSlot({ file: target, content: stashed, saved: opened.content });
+              setSlot(target, stashed, opened.content);
             } else {
-              setSlot({ file: target, content: opened.content, saved: opened.content });
+              setSlot(target, opened.content, opened.content);
             }
-            if (pane === nextFocus) applyMeta(opened, target);
+            if (paneId === nextFocus) applyMeta(opened, target);
           } catch {
-            if (/\.html?$/i.test(target)) {
-              // Report preview needs no text: keep the tab, viewer reads disk.
+            if (isHtmlFile(target)) {
+              // Rendered preview needs no text: keep the tab, viewer reads disk.
               previewOnlyRef.current.add(target);
-              setSlot({ file: target, content: "", saved: "" });
-              if (pane === nextFocus) {
+              setSlot(target, "", "");
+              if (paneId === nextFocus) {
                 setDiagnostics([]);
                 setOutline([]);
                 setFileImports([]);
               }
             } else {
               // File vanished between tree + read (or unreadable): drop the tab.
-              (pane === "main" ? setMainTabs : setSplitTabs)((prev) => prev.filter((p) => p !== target));
-              setSlot(pane === "main"
-                ? { file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") }
-                : { file: "", content: "", saved: "" });
+              setPanes((prev) => prev.map((p) => (p.id === paneId ? { ...p, tabs: p.tabs.filter((x) => x !== target) } : p)));
+              if (paneId === "main") setSlot("", t("editor.placeholder"), t("editor.placeholder"));
+              else setSlot("", "", "");
             }
           }
         }
-        // Main first so diagnostics/outline reflect the focused pane ordering.
-        if (nextFocus === "main") {
-          await loadRestored(mainTarget, "main");
-          if (nextSplitDir && splitTarget) await loadRestored(splitTarget, "split");
-        } else {
-          if (nextSplitDir && splitTarget) await loadRestored(splitTarget, "split");
-          await loadRestored(mainTarget, "main");
+        // Focused pane first so diagnostics/outline reflect its ordering.
+        const ordered = [...restored].sort((a, b) => (a.id === nextFocus ? -1 : b.id === nextFocus ? 1 : 0));
+        for (const q of ordered) {
+          const target = q.file || q.tabs[q.tabs.length - 1] || "";
+          if (target) await loadRestored(target, q.id);
         }
         if (missing > 0) showToast(t("toast.sessionTabsMissing", { n: missing }));
         else if (restoredUnsaved > 0) showToast(t("toast.sessionUnsaved", { n: restoredUnsaved }));
       } else {
         previewOnlyRef.current.clear();
-        setMainTabs([]);
-        setSplitTabs([]);
+        setPanes([{ id: "main", tabs: [], ...emptyMainSlot() }]);
         setPinned([]);
         setSplitDirection(null);
         setFocusedPane("main");
-        setMainSlot({ file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") });
-        setSplitSlot({ file: "", content: "", saved: "" });
       }
       setOpening({ path, stage: 2 });
       // Index in the background: the tree shows immediately, keywords arrive
@@ -1126,21 +1124,18 @@ export default function App() {
   }
 
   function closeProject() {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    if (splitSaveTimer.current) clearTimeout(splitSaveTimer.current);
+    for (const t of Object.values(saveTimers.current)) { if (t) clearTimeout(t); }
+    saveTimers.current = {};
     if (indexTimer.current) clearTimeout(indexTimer.current);
     clearSession();
     previewOnlyRef.current.clear();
     setRoot("");
     setTree(null);
-    setMainTabs([]);
-    setSplitTabs([]);
+    setPanes([{ id: "main", tabs: [], ...emptyMainSlot() }]);
     setPinned([]);
     setSplitDirection(null);
     setFocusedPane("main");
     setTabMenu(null);
-    setMainSlot({ file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") });
-    setSplitSlot({ file: "", content: "", saved: "" });
     setIndex(null);
     setProjectConfig(null);
     setDiagnostics([]);
@@ -1149,51 +1144,37 @@ export default function App() {
 
   // ---- Workspace session: survive reloads (project + tabs + unsaved) ----
   // Refs mirror state so beforeunload/pagehide can flush the latest values
-  // even though the listener is registered once.
+  // even though the listener is registered once. (panesRef/focusedIdRef are
+  // declared with the pane state above.)
   const rootRef = useRef(root);
   rootRef.current = root;
-  const mainTabsRef = useRef(mainTabs);
-  mainTabsRef.current = mainTabs;
-  const splitTabsRef = useRef(splitTabs);
-  splitTabsRef.current = splitTabs;
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
-  const mainSlotRef = useRef(mainSlot);
-  mainSlotRef.current = mainSlot;
-  const splitSlotRef = useRef(splitSlot);
-  splitSlotRef.current = splitSlot;
-  const focusedPaneRef = useRef(focusedPane);
-  focusedPaneRef.current = focusedPane;
   const splitDirectionRef = useRef(splitDirection);
   splitDirectionRef.current = splitDirection;
 
   function buildSessionFromRefs(): SessionState | null {
     const r = rootRef.current;
     if (!r) return null;
+    const list = panesRef.current;
+    if (!list.length) return null;
     const buffers: Record<string, string> = {};
-    const ms = mainSlotRef.current;
-    const ss = splitSlotRef.current;
-    if (ms.file && ms.content !== ms.saved && ms.content.length <= 100 * 1024) {
-      buffers[ms.file] = ms.content;
+    for (const s of list) {
+      if (s.file && s.content !== s.saved && s.content.length <= 100 * 1024 && !(s.file in buffers)) {
+        buffers[s.file] = s.content;
+      }
     }
-    if (splitDirectionRef.current && ss.file && ss.content !== ss.saved && ss.content.length <= 100 * 1024) {
-      if (!(ss.file in buffers)) buffers[ss.file] = ss.content;
-    }
+    const openFiles = new Set(list.flatMap((s) => [s.file, ...s.tabs]).filter(Boolean));
     return {
       root: r,
-      mainTabs: [...mainTabsRef.current],
-      splitTabs: [...splitTabsRef.current],
-      pinned: [...pinnedRef.current],
-      mainFile: ms.file,
-      splitFile: ss.file,
-      focusedPane: focusedPaneRef.current,
-      splitDirection: splitDirectionRef.current,
+      panes: list.map((s) => ({ id: s.id, tabs: [...s.tabs], file: s.file, ...(s.parentId ? { parentId: s.parentId } : {}) })),
+      pinned: [...pinnedRef.current].filter((p) => openFiles.has(p)),
+      focusedId: list.some((s) => s.id === focusedIdRef.current) ? focusedIdRef.current : list[0].id,
+      splitDirection: list.length > 1 ? splitDirectionRef.current : null,
       updatedAt: Date.now(),
       ...(Object.keys(buffers).length ? { dirtyBuffers: buffers } : {}),
       ...(() => {
-        const po = [...previewOnlyRef.current].filter(
-          (p) => p && (p === ms.file || p === ss.file || mainTabsRef.current.includes(p) || splitTabsRef.current.includes(p))
-        );
+        const po = [...previewOnlyRef.current].filter((p) => p && openFiles.has(p));
         return po.length ? { previewOnly: po } : {};
       })(),
     };
@@ -1219,7 +1200,7 @@ export default function App() {
     const id = setTimeout(() => { flushSession(); }, 300);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root, mainTabs, splitTabs, pinned, mainSlot, splitSlot, focusedPane, splitDirection, booted]);
+  }, [root, panes, pinned, focusedPane, splitDirection, booted]);
 
   // Flush synchronously on reload / tab close — the debounced write above
   // would otherwise be lost.
@@ -1419,14 +1400,13 @@ export default function App() {
     };
     walk(treeData);
     contentCache.current.forEach((_v, k) => { if (!present.has(k)) contentCache.current.delete(k); });
-    const goneMain = mainTabs.filter((p) => !present.has(p));
-    const goneSplit = splitTabs.filter((p) => !present.has(p));
-    if (goneMain.length) await closePathsInPane(goneMain, "main");
-    if (goneSplit.length) await closePathsInPane(goneSplit, "split");
+    for (const p of panesRef.current) {
+      const gone = p.tabs.filter((x) => !present.has(x));
+      if (gone.length) await closePathsInPane(gone, p.id);
+    }
   }
 
-  async function persist(path: string, text: string, pane?: "main" | "split") {
-    const target = pane ?? focusedPane;
+  async function persist(path: string, text: string, _paneId?: string) {
     const orig = text;
     // Save-time cleanup for Robot files (all undoable in the editor buffer).
     if ((path.endsWith(".robot") || path.endsWith(".resource")) && text.length <= 500_000) {
@@ -1444,18 +1424,12 @@ export default function App() {
       await api.writeFile(path, text);
       setSaveSeq((n) => n + 1);
       cachePut(path, text);
-      // Mark saved — and when cleanup rewrote the text, sync the buffer too
-      // (but only if the user hasn't typed more meanwhile) so buffer == disk
-      // and the dirty dot clears instead of sticking forever. External buffer
-      // updates are cursor-safe (executeEdits) and never echo onChange.
-      const markSaved = (s: EditorSlot) => (s.file === path
+      // Mark saved everywhere this file is open — and when cleanup rewrote
+      // the text, sync each buffer too (unless the user typed more meanwhile)
+      // so buffer == disk and the dirty dot clears instead of sticking.
+      setPanes((prev) => prev.map((s) => (s.file === path
         ? { ...s, saved: text, content: s.content === orig ? text : s.content }
-        : s);
-      if (target === "main") setMainSlot(markSaved);
-      else setSplitSlot(markSaved);
-      // Keep the other pane in sync when both show the same file.
-      if (target === "main" && splitDirection && splitSlot.file === path) setSplitSlot(markSaved);
-      if (target === "split" && mainSlot.file === path) setMainSlot(markSaved);
+        : s)));
     } finally {
       setSaving(false);
     }
@@ -1468,31 +1442,29 @@ export default function App() {
   }
 
   // Auto-save after the user stops typing (delay + on/off from Settings).
+  // One effect for all panes: each dirty pane gets its own timer so typing
+  // in one view never delays saving another.
   useEffect(() => {
-    if (!settings.autosave.enabled || !mainSlot.file || mainSlot.content === mainSlot.saved) return;
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    const p = mainSlot.file, c = mainSlot.content;
-    saveTimer.current = setTimeout(() => {
-      void persist(p, c, "main").catch((e: any) => showToast(String(e?.message ?? e)));
-    }, settings.autosave.delayMs);
+    if (!settings.autosave.enabled) return;
+    const timers = saveTimers.current;
+    for (const p of panes) {
+      if (!p.file || p.content === p.saved) continue;
+      const prev = timers[p.id];
+      if (prev) clearTimeout(prev);
+      const path = p.file, c = p.content, pid = p.id;
+      timers[pid] = setTimeout(() => {
+        delete timers[pid];
+        void persist(path, c, pid).catch((e: any) => showToast(String(e?.message ?? e)));
+      }, settings.autosave.delayMs);
+    }
     return () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
+      for (const p of panes) {
+        const t = timers[p.id];
+        if (t) { clearTimeout(t); delete timers[p.id]; }
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mainSlot.content, mainSlot.file, settings.autosave.enabled, settings.autosave.delayMs]);
-
-  useEffect(() => {
-    if (!splitDirection || !settings.autosave.enabled || !splitSlot.file || splitSlot.content === splitSlot.saved) return;
-    if (splitSaveTimer.current) clearTimeout(splitSaveTimer.current);
-    const p = splitSlot.file, c = splitSlot.content;
-    splitSaveTimer.current = setTimeout(() => {
-      void persist(p, c, "split").catch((e: any) => showToast(String(e?.message ?? e)));
-    }, settings.autosave.delayMs);
-    return () => {
-      if (splitSaveTimer.current) clearTimeout(splitSaveTimer.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [splitSlot.content, splitSlot.file, splitDirection, settings.autosave.enabled, settings.autosave.delayMs]);
+  }, [panes, settings.autosave.enabled, settings.autosave.delayMs]);
 
   function applyMeta(opened: { diagnostics: Diag[]; keywords: { name: string; docType?: string; line: number; args: string[] }[]; imports: { path: string }[]; tests: { name: string; line: number; tags: string[] }[] }, path: string) {
     setDiagnostics(opened.diagnostics);
@@ -1523,23 +1495,33 @@ export default function App() {
     }
   }
 
-  async function openFileInPane(path: string, pane: "main" | "split", focus = false) {
-    const timer = pane === "main" ? saveTimer : splitSaveTimer;
-    if (timer.current) clearTimeout(timer.current);
-    const slot = slotOf(pane);
+  async function openFileInPane(path: string, paneId: string, focus = false) {
+    const timer = saveTimers.current[paneId];
+    if (timer) { clearTimeout(timer); delete saveTimers.current[paneId]; }
+    const slot = paneOfRef(paneId);
+    const havePane = panesRef.current.some((p) => p.id === paneId);
     if (slot.file && slot.file !== path && slot.content !== slot.saved) {
-      await persist(slot.file, slot.content, pane).catch(() => {});
+      await persist(slot.file, slot.content, paneId).catch(() => {});
     }
     // Idempotent functional add: safe against queued duplicate calls
     // (e.g. splitPane sets [path] then this runs with stale state).
-    (pane === "main" ? setMainTabs : setSplitTabs)((o) => (o.includes(path) ? o : [...o, path]));
-    if (focus && pane !== focusedPane) setFocusedPane(pane);
-    const setSlot = pane === "main" ? setMainSlot : setSplitSlot;
+    const addTab = (tabs: string[]) => (tabs.includes(path) ? tabs : [...tabs, path]);
+    if (havePane) updatePane(paneId, (s) => ({ ...s, tabs: addTab(s.tabs) }));
+    else {
+      // Brand-new pane (just created): plant it with this tab.
+      setPanes((prev) => (prev.some((p) => p.id === paneId)
+        ? prev.map((p) => (p.id === paneId ? { ...p, tabs: addTab(p.tabs) } : p))
+        : [...prev, { id: paneId, tabs: [path], file: "", content: "", saved: "" }]));
+    }
+    if (focus && paneId !== focusedIdRef.current) setFocusedPane(paneId);
+    const setSlot = (file: string, content: string, saved: string) =>
+      updatePane(paneId, (s) => ({ ...s, file, content, saved }));
+    const isFocused = (id: string) => focus || id === focusedIdRef.current;
     // Contentless preview (large HTML report): no text to load, the viewer
     // reads straight from disk. Skip the re-reads below entirely.
     if (previewOnlyRef.current.has(path) && isHtmlFile(path)) {
-      setSlot({ file: path, content: "", saved: "" });
-      if (focus || pane === focusedPane) {
+      setSlot(path, "", "");
+      if (isFocused(paneId)) {
         setDiagnostics([]);
         setOutline([]);
         setFileImports([]);
@@ -1547,19 +1529,21 @@ export default function App() {
       return;
     }
     // Fast path: same file already in memory (tab switch) — no disk read.
-    const otherSlot = pane === "main" ? splitSlot : mainSlot;
-    if (otherSlot.file === path) {
-      setSlot({ file: path, content: otherSlot.content, saved: otherSlot.saved });
-      if (focus || pane === focusedPane) {
+    // Any other pane already showing it is the source of truth.
+    const other = panesRef.current.find((p) => p.id !== paneId && p.file === path);
+    if (other) {
+      setSlot(path, other.content, other.saved);
+      if (isFocused(paneId)) {
         try {
           const opened = await api.openFileFull(path, root || undefined);
           cachePut(path, opened.content);
           // Prefer the fresher in-memory text when the user has unsaved edits
           // in the other pane; meta still comes from disk.
-          if (otherSlot.content !== otherSlot.saved) {
-            setSlot({ file: path, content: otherSlot.content, saved: opened.content === otherSlot.content ? opened.content : otherSlot.saved });
+          const cur = paneOfRef(paneId);
+          if (other.content !== other.saved) {
+            if (cur.file === path) setSlot(path, other.content, opened.content === other.content ? opened.content : other.saved);
           } else {
-            setSlot({ file: path, content: opened.content, saved: opened.content });
+            setSlot(path, opened.content, opened.content);
           }
           applyMeta(opened, path);
         } catch (e: any) {
@@ -1570,17 +1554,17 @@ export default function App() {
     }
     const cached = contentCache.current.get(path);
     // Serve stale-instantly, then confirm with one batched IPC.
-    if (cached !== undefined && (focus || pane === focusedPane)) {
-      setSlot({ file: path, content: cached, saved: cached });
+    if (cached !== undefined && isFocused(paneId)) {
+      setSlot(path, cached, cached);
       try {
         const opened = await api.openFileFull(path, root || undefined);
         cachePut(path, opened.content);
         // Don't clobber the buffer if the user already typed during the fetch.
-        const cur = (pane === "main" ? mainSlot : splitSlot);
+        const cur = paneOfRef(paneId);
         if (cur.file === path && cur.content === cached) {
-          setSlot({ file: path, content: opened.content, saved: opened.content });
+          setSlot(path, opened.content, opened.content);
         } else if (cur.file !== path) {
-          setSlot({ file: path, content: opened.content, saved: opened.content });
+          setSlot(path, opened.content, opened.content);
         }
         applyMeta(opened, path);
       } catch (e: any) {
@@ -1591,15 +1575,15 @@ export default function App() {
     try {
       const opened = await api.openFileFull(path, root || undefined);
       cachePut(path, opened.content);
-      setSlot({ file: path, content: opened.content, saved: opened.content });
-      if (focus || pane === focusedPane) applyMeta(opened, path);
+      setSlot(path, opened.content, opened.content);
+      if (isFocused(paneId)) applyMeta(opened, path);
     } catch (e: any) {
       if (isHtmlFile(path)) {
         // Rendered preview needs no text content: keep the tab usable even
         // when the file is too large (or unreadable) for the editor.
         previewOnlyRef.current.add(path);
-        setSlot({ file: path, content: "", saved: "" });
-        if (focus || pane === focusedPane) {
+        setSlot(path, "", "");
+        if (isFocused(paneId)) {
           setDiagnostics([]);
           setOutline([]);
           setFileImports([]);
@@ -1614,85 +1598,139 @@ export default function App() {
     await openFileInPane(path, focusedPane, true);
   }
 
-  function activatePane(pane: "main" | "split") {
-    if (pane === focusedPane) return;
-    const target = pane === "main" ? mainSlot : splitSlot;
+  function activatePane(paneId: string) {
+    if (paneId === focusedPane) return;
+    const target = paneOf(paneId);
     if (target.file && target.file !== file) void loadMeta(target.file);
-    setFocusedPane(pane);
+    setFocusedPane(paneId);
   }
 
-  async function splitPane(path: string, direction: "vertical" | "horizontal", from: "main" | "split" = "main") {
-    const other = from === "main" ? "split" : "main";
-    const wasClosed = !splitDirection;
+  // Unique pane ids (stable across renders; persisted in the session).
+  const paneIdCounter = useRef(0);
+  function newPaneId() {
+    paneIdCounter.current += 1;
+    return `pane-${Date.now().toString(36)}${paneIdCounter.current}`;
+  }
+
+  function emptySlotFor(id: string, isFirst: boolean): EditorSlot {
+    return isFirst
+      ? { file: "", content: t("editor.placeholder"), saved: t("editor.placeholder") }
+      : { file: "", content: "", saved: "" };
+  }
+
+  // Insert a fresh empty pane right after `afterId` (or at the end).
+  // Returns the new id; the caller opens into it via openFileInPane.
+  function addPane(afterId?: string): string {
+    const id = newPaneId();
+    setPanes((prev) => {
+      const at = afterId ? prev.findIndex((p) => p.id === afterId) : prev.length - 1;
+      const pos = at < 0 ? prev.length : at + 1;
+      const anchor = prev[Math.max(0, Math.min(pos - 1, prev.length - 1))];
+      const entry: EditorPane = { id, tabs: [], file: "", content: "", saved: "", ...(anchor ? { parentId: anchor.id } : {}) };
+      return [...prev.slice(0, pos), entry, ...prev.slice(pos)];
+    });
+    if (panesRef.current.length <= 1) setSplitDirection("vertical");
+    return id;
+  }
+
+  async function splitPane(path: string, direction: "vertical" | "horizontal", from?: string) {
+    const fromId = from ?? focusedIdRef.current;
+    const fromPane = paneOfRef(fromId) ?? panesRef.current[0];
+    if (!fromPane) return;
+    // Preserve unsaved edits before the new pane takes over the file.
+    if (fromPane.file && fromPane.content !== fromPane.saved) {
+      await persist(fromPane.file, fromPane.content, fromPane.id).catch(() => {});
+    }
+    const id = addPane(fromPane.id);
     setSplitDirection(direction);
-    // Preserve unsaved edits in the target pane before replacing its file.
-    const target = other === "main" ? mainSlot : splitSlot;
-    if (target.file && target.content !== target.saved) {
-      await persist(target.file, target.content, other).catch(() => {});
-    }
-    if (wasClosed) {
-      // A fresh split starts with just the split file (VS Code behavior) so
-      // each view owns a different tab list instead of mirroring the other.
-      (other === "main" ? setMainTabs : setSplitTabs)([path]);
-    }
-    if (focusedPane !== other || (other === "main" ? mainSlot.file : splitSlot.file) !== path) {
-      await openFileInPane(path, other, true);
-    }
+    setFocusedPane(id);
+    await openFileInPane(path, id, true);
   }
 
-  // Move a tab from one pane to the other (drag & drop, context menu).
+  // Move a tab into another pane (drag & drop, context menu).
   // The source pane keeps its remaining tabs; only the target pane gains it.
-  async function moveTabToPane(path: string, from: "main" | "split", to: "main" | "split") {
-    if (from === to) return;
-    const srcTabs = (from === "main" ? mainTabs : splitTabs).filter((x) => x !== path);
-    (from === "main" ? setMainTabs : setSplitTabs)(srcTabs);
-    await openFileInPane(path, to, true);
-    const srcSlot = from === "main" ? mainSlot : splitSlot;
+  async function moveTabToPane(path: string, fromId: string, toId: string) {
+    if (fromId === toId) return;
+    const src = paneOfRef(fromId);
+    const srcTabs = src.tabs.filter((x) => x !== path);
+    updatePane(fromId, (s) => ({ ...s, tabs: srcTabs }));
+    await openFileInPane(path, toId, true);
+    const srcSlot = paneOfRef(fromId);
     if (srcSlot.file === path) {
-      if (srcTabs.length) await openFileInPane(srcTabs[srcTabs.length - 1], from);
+      if (srcTabs.length) await openFileInPane(srcTabs[srcTabs.length - 1], fromId);
       else {
-        await persistPaneDirty(from);
-        if (from === "main") setMainSlot({ file: "", content: t("editor.openFile"), saved: t("editor.openFile") });
-        else setSplitSlot({ file: "", content: "", saved: "" });
+        await persistPaneDirty(fromId);
+        updatePane(fromId, () => ({ id: fromId, tabs: [], ...emptySlotFor(fromId, panesRef.current[0]?.id === fromId) }));
       }
     }
   }
 
-  async function moveToOtherPane(path: string, from: "main" | "split") {
-    const other = from === "main" ? "split" : "main";
-    if (!splitDirection) setSplitDirection("vertical");
-    await moveTabToPane(path, from, other);
+  async function moveToOtherPane(path: string, fromId: string) {
+    const list = panesRef.current;
+    if (list.length < 2) {
+      // Single pane: split first, then move.
+      const id = addPane(fromId);
+      await moveTabToPane(path, fromId, id);
+      return;
+    }
+    const idx = list.findIndex((p) => p.id === fromId);
+    const to = list[(idx + 1) % list.length];
+    await moveTabToPane(path, fromId, to.id);
   }
 
   // Drop a tab on the center's right/bottom edge: create the split there and
   // move the tab into it.
-  async function dropTabToEdge(path: string, from: "main" | "split", direction: "vertical" | "horizontal") {
-    const other = from === "main" ? "split" : "main";
+  async function dropTabToEdge(path: string, fromId: string, direction: "vertical" | "horizontal") {
     setSplitDirection(direction);
-    const srcTabs = (from === "main" ? mainTabs : splitTabs).filter((x) => x !== path);
-    (from === "main" ? setMainTabs : setSplitTabs)(srcTabs);
-    (other === "main" ? setMainTabs : setSplitTabs)([path]);
-    await openFileInPane(path, other, true);
-    const srcSlot = from === "main" ? mainSlot : splitSlot;
-    if (srcSlot.file === path) {
-      if (srcTabs.length) await openFileInPane(srcTabs[srcTabs.length - 1], from);
-      else {
-        await persistPaneDirty(from);
-        if (from === "main") setMainSlot({ file: "", content: t("editor.openFile"), saved: t("editor.openFile") });
-        else setSplitSlot({ file: "", content: "", saved: "" });
+    const id = addPane(fromId);
+    await moveTabToPane(path, fromId, id);
+  }
+
+  // Close a split pane. Its tabs merge back into a neighbor (parent first so
+  // the file returns to the view it was split from) instead of being lost,
+  // and a pane showing no file adopts the closed pane's file.
+  async function closePane(id: string) {
+    const list = panesRef.current;
+    if (list.length <= 1) return;
+    await persistPaneDirty(id);
+    const cur = panesRef.current;
+    const idx = cur.findIndex((p) => p.id === id);
+    if (idx < 0) return;
+    const closing = cur[idx];
+    const remaining = cur.filter((p) => p.id !== id);
+    const target = remaining.find((p) => p.id === closing.parentId)
+      ?? remaining[Math.max(0, idx - 1)]
+      ?? remaining[0];
+    const mergedTabs = [...new Set([...target.tabs, ...closing.tabs])];
+    const adoptFile = !target.file && !!closing.file;
+    setPanes(remaining.map((p) => (p.id === target.id
+      ? {
+        ...p,
+        tabs: mergedTabs,
+        ...(adoptFile ? { file: closing.file, content: closing.content, saved: closing.saved } : {}),
       }
+      : p)));
+    setPinned((o) => o.filter((x) => remaining.some((p) => p.tabs.includes(x))));
+    if (id in saveTimers.current) {
+      clearTimeout(saveTimers.current[id]);
+      delete saveTimers.current[id];
     }
+    try { cursorDispRef.current[id]?.dispose?.(); } catch { /* ignore */ }
+    delete editorsRef.current[id];
+    delete cursorDispRef.current[id];
+    delete gutterDecosRef.current[id];
+    delete scmDecosRef.current[id];
+    delete blockDecosRef.current[id];
+    setCursorLines((prev) => { const next = { ...prev }; delete next[id]; return next; });
+    if (focusedIdRef.current === id) {
+      setFocusedPane(target.id);
+      void loadMeta(target.file);
+    }
+    if (remaining.length <= 1) setSplitDirection(null);
   }
 
   async function closeSplit() {
-    await persistPaneDirty("split");
-    setSplitDirection(null);
-    // A closed split forgets its tabs so the next split starts fresh.
-    setSplitTabs([]);
-    setPinned((o) => o.filter((x) => mainTabs.includes(x)));
-    setSplitSlot({ file: "", content: "", saved: "" });
-    setFocusedPane("main");
-    if (mainSlot.file) void loadMeta(mainSlot.file);
+    await closePane(focusedIdRef.current);
   }
 
   async function duplicateTest(testName: string) {
@@ -2159,67 +2197,65 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file, content]);
 
-  function closeTab(path: string, pane?: "main" | "split") {
+  function closeTab(path: string, pane?: string) {
     void closePathsInPane([path], pane ?? focusedPane);
   }
 
-  function closeOthers(path: string, pane: "main" | "split") {
+  function closeOthers(path: string, paneId: string) {
     // Keep the clicked tab plus everything pinned in this pane; the other
-    // pane is untouched.
-    const tabs = pane === "main" ? mainTabs : splitTabs;
-    void closePathsInPane(tabs.filter((p) => p !== path && !pinned.includes(p)), pane);
+    // panes are untouched.
+    const tabs = paneOfRef(paneId).tabs;
+    void closePathsInPane(tabs.filter((p) => p !== path && !pinned.includes(p)), paneId);
   }
 
-  function closeToRight(path: string, pane: "main" | "split") {
-    const list = orderedTabsFor(pane);
+  function closeToRight(path: string, paneId: string) {
+    const list = orderedTabsFor(paneId);
     const idx = list.indexOf(path);
     if (idx === -1) return;
-    void closePathsInPane(list.slice(idx + 1).filter((p) => !pinned.includes(p)), pane);
+    void closePathsInPane(list.slice(idx + 1).filter((p) => !pinned.includes(p)), paneId);
   }
 
-  function closeUnpinned(pane: "main" | "split") {
-    const tabs = pane === "main" ? mainTabs : splitTabs;
-    void closePathsInPane(tabs.filter((p) => !pinned.includes(p)), pane);
+  function closeUnpinned(paneId: string) {
+    const tabs = paneOfRef(paneId).tabs;
+    void closePathsInPane(tabs.filter((p) => !pinned.includes(p)), paneId);
   }
 
-  function closeAll(pane: "main" | "split") {
-    void closePathsInPane([...(pane === "main" ? mainTabs : splitTabs)], pane);
+  function closeAll(paneId: string) {
+    void closePathsInPane([...paneOfRef(paneId).tabs], paneId);
   }
 
   // Apply freshly-read text to every pane showing this path (split panes can
   // show the same file; both must stay in sync).
   function applyFreshText(path: string, text: string) {
     cachePut(path, text);
-    if (mainSlot.file === path) setMainSlot((s) => ({ ...s, content: text, saved: text }));
-    if (splitDirection && splitSlot.file === path) setSplitSlot((s) => ({ ...s, content: text, saved: text }));
+    setPanes((prev) => prev.map((s) => (s.file === path ? { ...s, content: text, saved: text } : s)));
   }
 
   // Persist a pane's dirty buffer (skipping files deleted on disk).
-  async function persistPaneDirty(pane: "main" | "split") {
-    const slot = pane === "main" ? mainSlot : splitSlot;
+  async function persistPaneDirty(paneId: string) {
+    const slot = paneOfRef(paneId);
     if (slot.file && slot.content !== slot.saved) {
-      await persist(slot.file, slot.content, pane).catch(() => {});
+      await persist(slot.file, slot.content, paneId).catch(() => {});
     }
   }
 
-  // Close tabs in ONE pane only — the other pane keeps its tabs and files.
-  async function closePathsInPane(paths: string[], pane: "main" | "split") {
+  // Close tabs in ONE pane only — the other panes keep their tabs and files.
+  async function closePathsInPane(paths: string[], paneId: string) {
     if (!paths.length) return;
     const drop = new Set(paths);
-    const tabs = pane === "main" ? mainTabs : splitTabs;
-    const otherTabs = pane === "main" ? splitTabs : mainTabs;
+    const tabs = paneOfRef(paneId).tabs;
+    const otherTabs = panesRef.current.filter((p) => p.id !== paneId).flatMap((p) => p.tabs);
     // Set-dedupe also heals any duplicate entries already in state.
     const remaining = [...new Set(tabs.filter((x) => !drop.has(x)))];
-    (pane === "main" ? setMainTabs : setSplitTabs)(remaining);
+    updatePane(paneId, (s) => ({ ...s, tabs: remaining }));
     // Drop pins for files that are no longer open anywhere.
     setPinned((o) => o.filter((x) => !drop.has(x) || otherTabs.includes(x) || remaining.includes(x)));
-    const slot = pane === "main" ? mainSlot : splitSlot;
+    const slot = paneOfRef(paneId);
     if (drop.has(slot.file)) {
-      if (remaining.length) await openFileInPane(remaining[remaining.length - 1], pane);
+      if (remaining.length) await openFileInPane(remaining[remaining.length - 1], paneId);
       else {
-        await persistPaneDirty(pane);
-        if (pane === "main") setMainSlot({ file: "", content: t("editor.openFile"), saved: t("editor.openFile") });
-        else setSplitSlot({ file: "", content: "", saved: "" });
+        await persistPaneDirty(paneId);
+        updatePane(paneId, (s) => ({ ...s, ...(panesRef.current[0]?.id === paneId ? emptyMainSlot() : emptySplitSlot()) }));
       }
     }
   }
@@ -2251,16 +2287,16 @@ export default function App() {
     }
   }
 
-  async function openAt(path: string, line: number, pane?: "main" | "split") {
+  async function openAt(path: string, line: number, pane?: string) {
     const target = pane ?? focusedPane;
-    const slot = target === "main" ? mainSlot : splitSlot;
+    const slot = paneOf(target);
     if (slot.file !== path) await openFileInPane(path, target);
     else if (target !== focusedPane) void loadMeta(path);
     pendingPane.current = target;
     setFocusedPane(target);
     pendingLine.current = line;
     // If the file was already open (content unchanged), reveal immediately.
-    const ed = (target === "main" ? mainEditorRef : splitEditorRef).current;
+    const ed = editorsRef.current[target];
     if (ed) {
       setTimeout(() => {
         if (pendingLine.current) {
@@ -2628,15 +2664,12 @@ export default function App() {
     );
   }
 
-  function handleEditorMount(e: any, mon: any, pane: "main" | "split") {
-    if (pane === "main") mainEditorRef.current = e;
-    else splitEditorRef.current = e;
+  function handleEditorMount(e: any, mon: any, paneId: string) {
+    editorsRef.current[paneId] = e;
     if (!monacoRef.current) monacoRef.current = mon;
-    const dispRef = pane === "main" ? mainCursorDisp : splitCursorDisp;
-    const setCur = pane === "main" ? setCursorLineMain : setCursorLineSplit;
-    try { dispRef.current?.dispose?.(); } catch { /* ignore */ }
-    dispRef.current = e.onDidChangeCursorPosition?.((ev: any) => {
-      if (ev?.position?.lineNumber) setCur(ev.position.lineNumber);
+    try { cursorDispRef.current[paneId]?.dispose?.(); } catch { /* ignore */ }
+    cursorDispRef.current[paneId] = e.onDidChangeCursorPosition?.((ev: any) => {
+      if (ev?.position?.lineNumber) setCursorLines((prev) => ({ ...prev, [paneId]: ev.position.lineNumber }));
     });
     // Per-editor actions: right-click + Cmd/Ctrl palette (F1), always fresh via actionsRef.
     try {
@@ -3367,12 +3400,11 @@ export default function App() {
       try {
         registerRobotEditorFeatures(mon, lookupRef, {
           fileImportsRef,
-          slotsRef,
-          mainEditorRef,
-          splitEditorRef,
+          editorsRef,
+          paneFilesRef,
           actionsRef,
         });
-        registerRobotEditorActions(e, mon, { actionsRef, slotsRef, mainEditorRef, splitEditorRef, lookupRef });
+        registerRobotEditorActions(e, mon, { actionsRef, editorsRef, paneFilesRef, lookupRef });
       } catch { /* ignore */ }
       mon.languages.registerHoverProvider("robotframework", {
         provideHover: (model: any, position: any) => {
@@ -3383,7 +3415,7 @@ export default function App() {
           // 0) import path under cursor — show where it resolves (space- or pipe-separated).
           try {
             const { root: r } = lookupRef.current;
-            const cur = (pane === "main" ? mainSlot : splitSlot).file;
+            const cur = paneOfRef(paneId).file;
             let stmt: string | null = null;
             let target = "";
             let ts = 0;
@@ -3553,7 +3585,7 @@ export default function App() {
       });
     }
     e.onMouseDown((ev: any) => {
-      if (focusedPane !== pane) setFocusedPane(pane);
+      if (focusedPane !== paneId) setFocusedPane(paneId);
       // ▶ gutter click: run the test on that line (no modifier needed).
       try {
         const t = ev.target?.type;
@@ -3563,7 +3595,7 @@ export default function App() {
           const ln = ev.target.position.lineNumber;
           const name = getTestAtLine(model?.getValue?.() ?? "", ln);
           if (name) {
-            const curFile = (pane === "main" ? mainSlot : splitSlot).file;
+            const curFile = paneOfRef(paneId).file;
             if (curFile.endsWith(".robot")) {
               ev.event?.preventDefault?.();
               actionsRef.current?.runSingleTest?.(name);
@@ -3577,7 +3609,7 @@ export default function App() {
       const model = e.getModel?.();
       if (!pos || !model) return;
       const { root: r, index: idx } = lookupRef.current;
-      const cur = (pane === "main" ? mainSlot : splitSlot).file;
+      const cur = paneOfRef(paneId).file;
       if (!r || !idx) return;
       const line = model.getLineContent(pos.lineNumber);
       const imp = line.match(/^\s*(Resource|Variables|Library)\s+(\S+)/);
@@ -3585,7 +3617,7 @@ export default function App() {
         const target = imp[2].replace(/^["']|["']$/g, "");
         if (!target.includes("$") && !/^(https?:|\/|([A-Za-z]:))/.test(target)) {
           api.resolveImportFile(cur, target, r || undefined).then((abs) => {
-            if (abs) openAt(abs, 1, pane);
+            if (abs) openAt(abs, 1, paneId);
           });
           return;
         }
@@ -3598,7 +3630,7 @@ export default function App() {
         if (pos.column >= vs && pos.column <= ve) {
           const v = idx.variables.find((x) => x.name === m![0]);
           if (v) {
-            openAt(`${r}/${v.source}`.replace(/\/\//g, "/"), v.line, pane);
+            openAt(`${r}/${v.source}`.replace(/\/\//g, "/"), v.line, paneId);
             return;
           }
         }
@@ -3607,12 +3639,23 @@ export default function App() {
       const hit = idx.keywords
         .filter((k) => k.name && low.includes(k.name.toLowerCase()))
         .sort((a, b) => b.name.length - a.name.length)[0];
-      if (hit) openAt(`${r}/${hit.source}`.replace(/\/\//g, "/"), hit.line, pane);
+      if (hit) openAt(`${r}/${hit.source}`.replace(/\/\//g, "/"), hit.line, paneId);
     });
   }
 
-  function renderTabBar(pane: "main" | "split") {
-    const slot = pane === "main" ? mainSlot : splitSlot;
+  // Scroll the active tab into view when it (or the tab list) changes —
+  // opening a file must reveal its tab instead of leaving it cut off.
+  const scrollActiveTab = useCallback((el: HTMLDivElement | null) => {
+    if (el) {
+      try {
+        el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      } catch { /* ignore */ }
+    }
+  }, []);
+
+  function renderTabBar(paneId: string) {
+    const pane = paneId;
+    const slot = paneOf(pane);
     const tabs = orderedTabsFor(pane);
     return (
       <div
@@ -3645,6 +3688,7 @@ export default function App() {
         {tabs.map((p) => (
           <div
             key={p}
+            ref={p === slot.file ? scrollActiveTab : undefined}
             className={`tab${p === slot.file ? " active" : ""}${isPinned(p) ? " pinned" : ""}${dragTab && dragTab.path === p && dragTab.from === pane ? " dragging" : ""}`}
             draggable
             onDragStart={(e) => {
@@ -3676,12 +3720,20 @@ export default function App() {
           </div>
         ))}
         <span style={{ flex: 1 }} />
+        {panes.length > 1 && (
+          <span
+            onClick={() => closePane(pane)}
+            title={t("tab.closeSplit")}
+            style={{ opacity: 0.6, cursor: "pointer", padding: "0 4px", alignSelf: "center" }}
+          >✕</span>
+        )}
       </div>
     );
   }
 
-  function renderEditorPane(pane: "main" | "split") {
-    const slot = pane === "main" ? mainSlot : splitSlot;
+  function renderEditorPane(paneId: string) {
+    const pane = paneId;
+    const slot = paneOf(pane);
     if (!slot.file) {
       return (
         <div className="editorwrap">
@@ -3692,7 +3744,7 @@ export default function App() {
               <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
                 <button onClick={() => focusPanel("search")}>{t("empty.search")}</button>
                 <button onClick={() => setShowPalette(true)}>{t("empty.palette")}</button>
-                {pane === "split" && <button onClick={() => closeSplit()}>{t("tab.closeSplit")}</button>}
+                {panes.length > 1 && <button onClick={() => closePane(pane)}>{t("tab.closeSplit")}</button>}
               </div>
             </div>
           </div>
@@ -3710,15 +3762,11 @@ export default function App() {
         inlayHints={settings.editor.inlayHints}
         onMount={(e, mon) => handleEditorMount(e, mon, pane)}
         onChange={(nv) => {
-          if (pane === "main") {
-            setMainSlot((s) => (s.content === nv ? s : { ...s, content: nv }));
-            if (splitDirection && splitSlot.file && splitSlot.file === mainSlot.file && splitSlot.content !== nv) {
-              setSplitSlot((s) => ({ ...s, content: nv }));
-            }
-          } else {
-            setSplitSlot((s) => (s.content === nv ? s : { ...s, content: nv }));
-            if (mainSlot.file && mainSlot.file === splitSlot.file && mainSlot.content !== nv) {
-              setMainSlot((s) => ({ ...s, content: nv }));
+          updatePane(pane, (s) => (s.content === nv ? s : { ...s, content: nv }));
+          // Keep every other pane showing the same file in sync.
+          for (const q of panesRef.current) {
+            if (q.id !== pane && q.file && q.file === paneOfRef(pane).file && q.content !== nv) {
+              updatePane(q.id, (s) => ({ ...s, content: nv }));
             }
           }
         }}
@@ -3775,9 +3823,7 @@ export default function App() {
           </button>
           <button onClick={() => { setTabMenu(null); void splitPane(m.path, "vertical", m.pane); }}>{t("tab.splitRight")}</button>
           <button onClick={() => { setTabMenu(null); void splitPane(m.path, "horizontal", m.pane); }}>{t("tab.splitDown")}</button>
-          {splitDirection && (
-            <button onClick={() => { setTabMenu(null); void moveToOtherPane(m.path, m.pane); }}>{t("tab.moveToOther")}</button>
-          )}
+          <button onClick={() => { setTabMenu(null); void moveToOtherPane(m.path, m.pane); }}>{t("tab.moveToOther")}</button>
           <button onClick={() => { copyText(m.path); setTabMenu(null); }}>{t("tab.copyPath")}</button>
           <button onClick={() => { copyText(relPath(m.path)); setTabMenu(null); }}>{t("tab.copyRel")}</button>
           <button onClick={() => { copyText(m.path.split("/").slice(-1)[0]); setTabMenu(null); }}>{t("tab.copyName")}</button>
@@ -3789,8 +3835,8 @@ export default function App() {
           <button onClick={() => { setTabMenu(null); closeToRight(m.path, m.pane); }}>{t("tab.closeRight")}</button>
           <button onClick={() => { setTabMenu(null); closeUnpinned(m.pane); }}>{t("tab.closeUnpinned")}</button>
           <button onClick={() => { setTabMenu(null); closeAll(m.pane); }}>{t("tab.closeAll")}</button>
-          {splitDirection && (
-            <button className="danger" style={{ color: "var(--red)" }} onClick={() => { setTabMenu(null); void closeSplit(); }}>{t("tab.closeSplit")}</button>
+          {panes.length > 1 && (
+            <button className="danger" style={{ color: "var(--red)" }} onClick={() => { setTabMenu(null); void closePane(m.pane); }}>{t("tab.closeSplit")}</button>
           )}
         </div>
       </>
@@ -3924,47 +3970,37 @@ export default function App() {
               </span>
             )}
             <span style={{ flex: 1 }} />
-            {!splitDirection ? (
-              <>
-                <button
-                  title={t("tab.splitRight")}
-                  onClick={() => { if (file) void splitPane(file, "vertical", focusedPane); }}
-                  disabled={!file}
-                >⫽ {t("split.right")}</button>
-                <button
-                  title={t("tab.splitDown")}
-                  onClick={() => { if (file) void splitPane(file, "horizontal", focusedPane); }}
-                  disabled={!file}
-                  style={{ marginInlineStart: 4 }}
-                >⫿ {t("split.down")}</button>
-              </>
-            ) : (
-              <button title={t("tab.closeSplit")} onClick={() => closeSplit()} style={{ marginInlineStart: 4 }}>⫼ {t("tab.closeSplit")}</button>
+            <button
+              title={t("tab.splitRight")}
+              onClick={() => { if (file) void splitPane(file, "vertical", focusedPane); }}
+              disabled={!file}
+            >⫽ {t("split.right")}</button>
+            <button
+              title={t("tab.splitDown")}
+              onClick={() => { if (file) void splitPane(file, "horizontal", focusedPane); }}
+              disabled={!file}
+              style={{ marginInlineStart: 4 }}
+            >⫿ {t("split.down")}</button>
+            {panes.length > 1 && (
+              <button title={t("tab.closeSplit")} onClick={() => closePane(focusedPane)} style={{ marginInlineStart: 4 }}>⫼ {t("tab.closeSplit")}</button>
             )}
             <span title={t("tip.autosave")} style={{ marginInlineStart: 8 }}>{saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}</span>
           </div>
-          <div className={`split-container${splitDirection ? ` ${splitDirection}` : " single"}`}>
-            <div
-              className={`split-pane${focusedPane === "main" ? " focused" : ""}`}
-              onMouseDown={() => { if (focusedPane !== "main") activatePane("main"); }}
-            >
-              {renderTabBar("main")}
-              {renderEditorPane("main")}
-            </div>
-            {splitDirection && (
-              <>
-                <div className={`split-divider ${splitDirection}`} />
+          <div className={`split-container${panes.length > 1 && splitDirection ? ` ${splitDirection}` : " single"}`}>
+            {panes.map((p, i) => (
+              <Fragment key={p.id}>
+                {i > 0 && <div className={`split-divider ${splitDirection ?? "vertical"}`} />}
                 <div
-                  className={`split-pane${focusedPane === "split" ? " focused" : ""}`}
-                  onMouseDown={() => { if (focusedPane !== "split") activatePane("split"); }}
+                  className={`split-pane${focusedPane === p.id ? " focused" : ""}`}
+                  onMouseDown={() => { if (focusedPane !== p.id) activatePane(p.id); }}
                 >
-                  {renderTabBar("split")}
-                  {renderEditorPane("split")}
+                  {renderTabBar(p.id)}
+                  {renderEditorPane(p.id)}
                 </div>
-              </>
-            )}
+              </Fragment>
+            ))}
           </div>
-          {dragTab && !splitDirection && (
+          {dragTab && panes.length <= 1 && (
             <>
               <div
                 className="split-drop-edge right"
@@ -3972,7 +4008,7 @@ export default function App() {
                 onDrop={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  let d: { path: string; from: "main" | "split" } | null = dragTab;
+                  let d: { path: string; from: string } | null = dragTab;
                   if (!d) {
                     try { d = JSON.parse(e.dataTransfer.getData("application/x-easyrf-tab")); } catch { d = null; }
                   }
@@ -3987,7 +4023,7 @@ export default function App() {
                 onDrop={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  let d: { path: string; from: "main" | "split" } | null = dragTab;
+                  let d: { path: string; from: string } | null = dragTab;
                   if (!d) {
                     try { d = JSON.parse(e.dataTransfer.getData("application/x-easyrf-tab")); } catch { d = null; }
                   }

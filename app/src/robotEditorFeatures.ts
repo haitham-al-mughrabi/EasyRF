@@ -392,9 +392,8 @@ export type RobotLookupRef = React.MutableRefObject<{
 
 export type RobotFeatureCtx = {
   fileImportsRef: React.MutableRefObject<string[]>;
-  slotsRef: React.MutableRefObject<{ mainFile: string; splitFile: string }>;
-  mainEditorRef: React.MutableRefObject<any>;
-  splitEditorRef: React.MutableRefObject<any>;
+  editorsRef: React.MutableRefObject<Record<string, any>>;
+  paneFilesRef: React.MutableRefObject<Record<string, string>>;
   actionsRef: React.MutableRefObject<any>;
 };
 
@@ -883,18 +882,26 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
   } catch { /* ignore */ }
 
   if (ctx) {
-    const { fileImportsRef, slotsRef, mainEditorRef, splitEditorRef, actionsRef } = ctx;
-    const paneForModel = (model: any): "main" | "split" => {
+    const { fileImportsRef, editorsRef, paneFilesRef, actionsRef } = ctx;
+    const paneForModel = (model: any): string | null => {
       try {
-        if (model && model === mainEditorRef.current?.getModel?.()) return "main";
+        if (!model) return null;
+        for (const [id, ed] of Object.entries(editorsRef.current ?? {})) {
+          try {
+            if (ed && (ed as any)?.getModel?.() === model) return id;
+          } catch { /* ignore */ }
+        }
       } catch { /* ignore */ }
-      return "split";
+      return null;
     };
     const fileForModel = (model: any): string => {
       try {
-        if (model && model === mainEditorRef.current?.getModel?.()) return slotsRef.current?.mainFile ?? "";
+        const id = paneForModel(model);
+        if (id) return paneFilesRef.current?.[id] ?? "";
+        const vals = Object.values(paneFilesRef.current ?? {});
+        return (vals.find((f) => !!f) as string) ?? "";
       } catch { /* ignore */ }
-      return slotsRef.current?.splitFile ?? "";
+      return "";
     };
 
     // ---- definitions: F12 / peek / Ctrl+Click for keywords, variables, imports ----
@@ -1885,13 +1892,31 @@ export function registerRobotEditorActions(
   mon: any,
   deps: {
     actionsRef: React.MutableRefObject<any>;
-    slotsRef: React.MutableRefObject<{ mainFile: string; splitFile: string }>;
-    mainEditorRef: React.MutableRefObject<any>;
-    splitEditorRef: React.MutableRefObject<any>;
+    editorsRef: React.MutableRefObject<Record<string, any>>;
+    paneFilesRef: React.MutableRefObject<Record<string, string>>;
     lookupRef?: RobotLookupRef;
   }
 ) {
-  const { actionsRef, slotsRef, mainEditorRef, lookupRef } = deps;
+  const { actionsRef, editorsRef, paneFilesRef, lookupRef } = deps;
+  // Which pane owns this editor? Falls back to the first pane with a file.
+  const paneOfEditor = (e: any): string | null => {
+    try {
+      const model = e?.getModel?.();
+      if (!model) return null;
+      for (const [id, other] of Object.entries(editorsRef.current ?? {})) {
+        try {
+          if (other && (other as any)?.getModel?.() === model) return id;
+        } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
+    return null;
+  };
+  const fileOfEditor = (e: any): string => {
+    const id = paneOfEditor(e);
+    if (id) return paneFilesRef.current?.[id] ?? "";
+    const vals = Object.values(paneFilesRef.current ?? {});
+    return (vals.find((f) => !!f) as string) ?? "";
+  };
   const applyLines = (fn: (lines: string[]) => { changed: boolean; lines: string[] }) => {
     try {
       const model = ed.getModel?.();
@@ -1993,14 +2018,7 @@ export function registerRobotEditorActions(
       order: 11,
       run: () => {
         try {
-          const sameMain = (() => {
-            try {
-              return ed.getModel?.() === mainEditorRef.current?.getModel?.();
-            } catch {
-              return true;
-            }
-          })();
-          const f = sameMain ? slotsRef.current?.mainFile : slotsRef.current?.splitFile;
+          const f = fileOfEditor(ed);
           if (f) actionsRef.current?.revealInExplorer?.(f);
         } catch { /* ignore */ }
       },
@@ -2073,14 +2091,7 @@ export function registerRobotEditorActions(
       order: 17,
       run: () => {
         try {
-          const sameMain = (() => {
-            try {
-              return ed.getModel?.() === mainEditorRef.current?.getModel?.();
-            } catch {
-              return true;
-            }
-          })();
-          const f = sameMain ? slotsRef.current?.mainFile : slotsRef.current?.splitFile;
+          const f = fileOfEditor(ed);
           actionsRef.current?.openTestBuilder?.(f);
         } catch { /* ignore */ }
       },
@@ -2091,14 +2102,7 @@ export function registerRobotEditorActions(
       order: 18,
       run: () => {
         try {
-          const sameMain = (() => {
-            try {
-              return ed.getModel?.() === mainEditorRef.current?.getModel?.();
-            } catch {
-              return true;
-            }
-          })();
-          const f = sameMain ? slotsRef.current?.mainFile : slotsRef.current?.splitFile;
+          const f = fileOfEditor(ed);
           actionsRef.current?.openBuilder?.(f);
         } catch { /* ignore */ }
       },
@@ -2109,14 +2113,7 @@ export function registerRobotEditorActions(
       order: 19,
       run: () => {
         try {
-          const sameMain = (() => {
-            try {
-              return ed.getModel?.() === mainEditorRef.current?.getModel?.();
-            } catch {
-              return true;
-            }
-          })();
-          const f = sameMain ? slotsRef.current?.mainFile : slotsRef.current?.splitFile;
+          const f = fileOfEditor(ed);
           (actionsRef.current as any)?.openLocatorBuilder?.(f);
         } catch { /* ignore */ }
       },

@@ -252,14 +252,13 @@ export function clearRecents(): RecentProject[] {
 }
 
 // ---- Last open project / workspace session (survives reload) ----
+export type PaneSnapshot = { id: string; tabs: string[]; file: string; parentId?: string };
+
 export type SessionState = {
   root: string;
-  mainTabs: string[];
-  splitTabs: string[];
+  panes: PaneSnapshot[];
   pinned: string[];
-  mainFile: string;
-  splitFile: string;
-  focusedPane: "main" | "split";
+  focusedId: string;
   splitDirection: null | "vertical" | "horizontal";
   updatedAt: number;
   /** Unsaved editor buffers keyed by absolute path (restored as dirty). */
@@ -283,14 +282,39 @@ export function loadSession(): SessionState | null {
     const p = JSON.parse(raw);
     if (!p || typeof p.root !== "string" || !p.root.trim()) return null;
     const strList = (v: unknown): string[] => (isStrArr(v) ? [...new Set(v.filter(Boolean))].slice(0, 100) : []);
-    const mainTabs = strList((p as any).mainTabs);
-    const splitTabs = strList((p as any).splitTabs);
-    const pinned = strList((p as any).pinned).filter((x) => mainTabs.includes(x) || splitTabs.includes(x)).slice(0, 100);
-    const mainFile = typeof (p as any).mainFile === "string" ? (p as any).mainFile : "";
-    const splitFile = typeof (p as any).splitFile === "string" ? (p as any).splitFile : "";
-    const focusedPane = (p as any).focusedPane === "split" ? "split" as const : "main" as const;
+    const cleanTabs = (v: unknown): string[] => strList(v);
+    let panes: PaneSnapshot[] = [];
+    if (Array.isArray((p as any).panes)) {
+      for (const q of (p as any).panes as unknown[]) {
+        if (!q || typeof q !== "object") continue;
+        const id = typeof (q as any).id === "string" && (q as any).id ? String((q as any).id).slice(0, 40) : "";
+        if (!id || panes.some((r) => r.id === id)) continue;
+        panes.push({
+          id,
+          tabs: cleanTabs((q as any).tabs),
+          file: typeof (q as any).file === "string" ? (q as any).file : "",
+          ...(typeof (q as any).parentId === "string" && (q as any).parentId ? { parentId: String((q as any).parentId) } : {}),
+        });
+        if (panes.length >= 12) break;
+      }
+    }
+    if (!panes.length) {
+      // Legacy two-pane shape.
+      const mainTabs = cleanTabs((p as any).mainTabs);
+      const splitTabs = cleanTabs((p as any).splitTabs);
+      const mainFile = typeof (p as any).mainFile === "string" ? (p as any).mainFile : "";
+      const splitFile = typeof (p as any).splitFile === "string" ? (p as any).splitFile : "";
+      if (mainTabs.length || mainFile) panes.push({ id: "main", tabs: mainTabs, file: mainFile });
+      if (splitTabs.length || splitFile) panes.push({ id: "split", tabs: splitTabs, file: splitFile, parentId: "main" });
+    }
+    if (!panes.length) return null;
+    const allFiles = new Set(panes.flatMap((q) => [q.file, ...q.tabs]).filter(Boolean));
+    const pinned = strList((p as any).pinned).filter((x) => allFiles.has(x)).slice(0, 100);
+    const focusedId = typeof (p as any).focusedId === "string" && panes.some((q) => q.id === (p as any).focusedId)
+      ? (p as any).focusedId
+      : (typeof (p as any).focusedPane === "string" && panes.some((q) => q.id === (p as any).focusedPane) ? (p as any).focusedPane : panes[0].id);
     const sd = (p as any).splitDirection;
-    const splitDirection = sd === "vertical" || sd === "horizontal" ? sd : null;
+    const splitDirection = (sd === "vertical" || sd === "horizontal") && panes.length > 1 ? sd : null;
     const previewOnlyRaw = strList((p as any).previewOnly);
     const previewOnly = previewOnlyRaw.length ? previewOnlyRaw : undefined;
     let dirtyBuffers: Record<string, string> | undefined;
@@ -303,13 +327,10 @@ export function loadSession(): SessionState | null {
     }
     return {
       root: (p as any).root,
-      mainTabs,
-      splitTabs,
+      panes,
       pinned,
-      mainFile,
-      splitFile,
-      focusedPane,
-      splitDirection: splitTabs.length && splitFile ? splitDirection : null,
+      focusedId,
+      splitDirection,
       updatedAt: typeof (p as any).updatedAt === "number" ? (p as any).updatedAt : 0,
       ...(dirtyBuffers ? { dirtyBuffers } : {}),
       ...(previewOnly?.length ? { previewOnly } : {}),
