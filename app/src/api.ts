@@ -37,6 +37,7 @@ export type OpenedFile = {
 export const api = {
   listTree: (root: string) => invoke<TreeNode>("list_tree", { root }),
   readFile: (path: string) => invoke<string>("read_file", { path }),
+  readFileBase64: (path: string) => invoke<string>("read_file_base64", { path }),
   pathsExist: (paths: string[]) => invoke<boolean[]>("paths_exist", { paths }),
   openFileFull: (path: string, projectRoot?: string) => invoke<OpenedFile>("open_file_full", { path, projectRoot: projectRoot || null }),
   writeFile: (path: string, content: string) => invoke<void>("write_file", { path, content }),
@@ -133,6 +134,8 @@ export const api = {
   createDir: (path: string) => invoke<void>("create_dir", { path }),
   createFile: (path: string, template?: string | null, content?: string | null) =>
     invoke<void>("create_file", { path, template: template ?? null, content: content ?? null }),
+  generateSizedFile: (path: string, sizeBytes: number, fill?: string | null) =>
+    invoke<{ path: string; sizeBytes: number }>("generate_sized_file", { path, sizeBytes, fill: fill ?? null }),
   createStubFile: (path: string) => invoke<string>("create_stub_file", { path }),
   renamePath: (old: string, next: string) => invoke<void>("rename_path", { old, new: next }),
   movePath: (src: string, destDir: string) => invoke<string>("move_path", { src, destDir }),
@@ -145,6 +148,8 @@ export const api = {
   readProjectConfig: (projectRoot: string) => invoke<ProjectConfig>("read_project_config", { projectRoot }),
   writeEasyrfConfig: (projectRoot: string, config: EasyrfConfig) => invoke<void>("write_easyrf_config", { projectRoot, config }),
   runShell: (projectRoot: string, command: string) => invoke<{ code: number; output: string }>("run_shell", { projectRoot, command }),
+  runShellTracked: (projectRoot: string, command: string, runId: string) => invoke<{ code: number; output: string }>("run_shell_tracked", { projectRoot, command, runId }),
+  stopShell: (runId: string) => invoke<string>("stop_shell", { runId }),
   keywordBlock: (layer: string, name: string, doc: string, args: string, steps: { keyword: string; args: string }[], returns: string) =>
     invoke<string>("keyword_block", { layer, name, doc, args, steps, returns }),
   getKeywordBlock: (path: string, name: string) => invoke<string | null>("get_keyword_block", { path, name }),

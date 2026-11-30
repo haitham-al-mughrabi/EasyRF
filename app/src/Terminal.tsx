@@ -1,23 +1,81 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import { copyFallback } from "./dialog";
 
 const HELP = [
   "Built-ins (run in project root):",
   "  help                    show this help",
-  "  pwd                     print project root",
-  "  add file <path>         create file (template auto by type/location)",
+  "  banner                  reprint the startup banner",
+  "  pwd                     print pane working directory",
+  "  cd <dir>                change pane directory (project-relative, `cd ..`, `cd /`)",
+  "  add file <path>         create file (project-relative, template auto by type/location)",
   "  add folder <path>       create folder",
   "  rn [suite …]            run robot now (default: Tests/Smoke.robot)",
   "  rf [args …]             robot framework CLI (bare `rf` = versions)",
+  "  clear | cls             wipe this pane (Ctrl+L works too)",
+  "  Ctrl+C                  stop the running command in this pane",
+  "  new                     open a new terminal tab",
+  "  split                   split this terminal (up to 3 panes)",
+  "  unsplit                 collapse back to a single pane",
+  "  close                   close this pane (last pane resets the tab)",
   "  !!                      repeat the last command",
   "  !<start>                 repeat the last command starting with <start>",
-  "  clear                   clear this panel",
   "Anything else runs in the system shell (non-interactive).",
 ].join("\n");
 
 const HIST_KEY = "easyrf.termhist.v1";
 const HIST_CAP = 50;
+const MAX_PANES = 3;
+
+// One-click actions for the toolbar. Each runs as if typed in the focused pane
+// (tracked + stoppable like any other command).
+const QUICK_FNS = [
+  { label: "versions", title: "python + robot versions", cmd: "python3 --version && python3 -m robot --version" },
+  { label: "ls", title: "list pane directory", cmd: "ls -la" },
+  { label: "git", title: "git status", cmd: "git status" },
+  { label: "pip list", title: "installed python packages", cmd: "pip list" },
+];
+
+type PaneState = { id: string; lines: string[]; cmd: string; busy: boolean; cwd: string; runId: string | null };
+type TermState = { id: string; name: string; panes: PaneState[] };
+
+// Strip ANSI color/motion codes so tool output (pytest, robot, ls --color)
+// stays readable in the plain <pre> log.
+function stripAnsi(s: string): string {
+  return s
+    .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, "")
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "")
+    .replace(/\r/g, "");
+}
+
+// Short prompt label for a pane dir: "" -> "~", else "~/rel" (front-trimmed).
+function shortCwd(cwd: string): string {
+  if (!cwd) return "~";
+  const s = `~/${cwd}`;
+  return s.length > 26 ? "…/" + s.slice(-25) : s;
+}
+
+// Resolve a `cd` target against the pane dir. Absolute (`/x`) and `~` mean
+// project-relative; anything escaping the project root is rejected.
+function resolveCd(cwd: string, target: string): { ok: boolean; rel: string; err: string } {
+  const t = target.trim();
+  if (!t || t === "~" || t === "/") return { ok: true, rel: "", err: "" };
+  const base = t.startsWith("/") || t.startsWith("~/") ? [] : cwd.split("/").filter(Boolean);
+  const segs = [...base];
+  for (const s of t.replace(/^~\//, "").split("/")) {
+    if (!s || s === ".") continue;
+    if (s === "..") {
+      if (!segs.length) return { ok: false, rel: cwd, err: "already at project root" };
+      segs.pop();
+    } else if (/^[\w.\- +@]+$/.test(s)) {
+      segs.push(s);
+    } else {
+      return { ok: false, rel: cwd, err: `bad path segment: ${s}` };
+    }
+  }
+  return { ok: true, rel: segs.join("/"), err: "" };
+}
 
 function loadHist(root: string): string[] {
   try {
@@ -37,102 +95,360 @@ function storeHist(root: string, hist: string[]) {
   } catch { /* ignore */ }
 }
 
+let seq = 0;
+const nextId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+function bannerLines(projectRoot: string, env: string): string[] {
+  const name = projectRoot.split("/").filter(Boolean).pop() ?? projectRoot;
+  const shortRoot = projectRoot.length > 45 ? "\u2026" + projectRoot.slice(-44) : projectRoot;
+  const date = new Date().toLocaleString();
+  const W = 62;
+  const row = (k: string, v: string) => `| ${(k + " : " + v).slice(0, W - 4).padEnd(W - 4)} |`;
+  const bar = "+" + "-".repeat(W - 2) + "+";
+  return [
+    " _____                 ______ _____",
+    "| ____|__ _ ___ _   _ |  _ \\|  ___|",
+    "|  _| / _` / __| | | || |_) | |_",
+    "| |__| (_| \\__ \\ |_| ||  _ <|  _|",
+    "|_____\\__,_|___/\\__,_||_| \\_\\_|",
+    "",
+    bar,
+    row("Project", name),
+    row("Root", shortRoot),
+    row("Env", env),
+    row("Date", date),
+    bar,
+    "Type `help` for built-ins \u00b7 `rn` to run the smoke suite \u00b7 `split` for panes.",
+  ];
+}
+
+async function fetchEnv(): Promise<string> {
+  try {
+    const p = await api.detectPython();
+    let rf = "not installed";
+    try {
+      const v = await api.robotVersion(p.python);
+      rf = v.split("(")[0].trim() || v;
+    } catch { /* robot missing — keep placeholder */ }
+    return `${p.python} · ${rf}`;
+  } catch {
+    return "python not found";
+  }
+}
+
+function PaneView({ pane, cwdLabel, onFocusPane, onCmd, onSubmit, onNav, onClear, onStop, canStop, onCopy, copied, onClose, canClose, placeholder }: {
+  pane: PaneState;
+  cwdLabel: string;
+  onFocusPane: () => void;
+  onCmd: (v: string) => void;
+  onSubmit: () => void;
+  onNav: (dir: 1 | -1) => void;
+  onClear: () => void;
+  onStop: () => void;
+  canStop: boolean;
+  onCopy: () => void;
+  copied: boolean;
+  onClose: () => void;
+  canClose: boolean;
+  placeholder: string;
+}) {
+  const preRef = useRef<HTMLPreElement | null>(null);
+  useEffect(() => {
+    const el = preRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [pane.lines, pane.busy]);
+  return (
+    <div style={{ flex: "1 1 300px", minWidth: 0, display: "flex", flexDirection: "column", border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden" }}>
+      <div className="row" style={{ justifyContent: "flex-end", gap: 2, padding: "2px 4px", borderBottom: "1px solid var(--border)" }}>
+        {pane.busy && <span className="muted" style={{ fontSize: 11 }}>…</span>}
+        <button onClick={onCopy} title="Copy this pane's output">{copied ? "copied" : "copy"}</button>
+        <button onClick={onClear} title="Clear this pane (clear)">clear</button>
+        {canStop && <button onClick={onStop} title="Stop the running command (Ctrl+C)">■</button>}
+        {canClose && <button onClick={onClose} title="Close this pane (close)">✕</button>}
+      </div>
+      <pre className="log" ref={preRef} style={{ flex: 1, minHeight: 180, maxHeight: 340, margin: 0, border: 0, borderRadius: 0 }}>{pane.lines.slice(-500).join("\n")}</pre>
+      <div className="row" style={{ padding: 4, borderTop: "1px solid var(--border)" }}>
+        <span style={{ fontFamily: "var(--mono)", color: "var(--muted)", fontSize: 12 }} title={cwdLabel === "~" ? "project root" : cwdLabel}>{cwdLabel}</span>
+        <span style={{ fontFamily: "var(--mono)" }}>$</span>
+        <input value={pane.cmd} onChange={(e) => onCmd(e.target.value)}
+          onFocus={onFocusPane}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") onSubmit();
+            else if (e.key === "ArrowUp") { e.preventDefault(); onNav(1); }
+            else if (e.key === "ArrowDown") { e.preventDefault(); onNav(-1); }
+            else if (e.key === "l" && e.ctrlKey) { e.preventDefault(); onClear(); }
+            else if (e.key === "c" && e.ctrlKey) { e.preventDefault(); onStop(); }
+          }}
+          placeholder={placeholder} disabled={pane.busy}
+          style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} />
+      </div>
+    </div>
+  );
+}
+
 export default function Terminal({ root, onChanged, onRequestNew }: { root: string; onChanged: () => void; onRequestNew?: (kind: "resource" | "robot" | "pylib" | "variables" | "folder") => void }) {
   const { t } = useT();
-  const [lines, setLines] = useState([`${t("terminal.banner1")}`, t("terminal.banner2")]);
-  const [cmd, setCmd] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [terms, setTerms] = useState<TermState[]>([]);
+  const [activeId, setActiveId] = useState<string>("");
+  const [focusPaneId, setFocusPaneId] = useState<string>("");
   const [hist, setHist] = useState<string[]>(() => loadHist(root));
-  const histIdx = useRef(-1);
+  const [env, setEnv] = useState<string>("detecting environment…");
+  const [copiedPane, setCopiedPane] = useState<string>("");
+  const [showHist, setShowHist] = useState(false);
+  const histIdx = useRef<Record<string, number>>({});
+  const termCount = useRef(0);
 
-  // Project-scoped history: reload when switching projects.
+  const active = terms.find((x) => x.id === activeId) ?? terms[0];
+  const focusPane: PaneState | undefined = active?.panes.find((p) => p.id === focusPaneId) ?? active?.panes[0];
+
+  function makePane(lines: string[] = [], cwd = ""): PaneState {
+    return { id: nextId("pane"), lines, cmd: "", busy: false, cwd, runId: null };
+  }
+
+  function makeTerm(banner: string[]): TermState {
+    termCount.current += 1;
+    return { id: nextId("term"), name: `term ${termCount.current}`, panes: [makePane(banner)] };
+  }
+
+  // Fresh terminal per project, with a neofetch-style banner once env resolves.
   useEffect(() => {
+    setTerms([]);
+    setActiveId("");
+    setFocusPaneId("");
     setHist(loadHist(root));
-    histIdx.current = -1;
+    histIdx.current = {};
+    termCount.current = 0;
+    setEnv("detecting environment…");
+    let dead = false;
+    void (async () => {
+      const e = await fetchEnv();
+      if (dead) return;
+      setEnv(e);
+      const term = makeTerm(bannerLines(root, e));
+      setTerms([term]);
+      setActiveId(term.id);
+      setFocusPaneId(term.panes[0].id);
+    })();
+    return () => { dead = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root]);
 
-  function print(...parts: string[]) {
-    setLines((l) => [...l, ...parts]);
+  function updatePane(paneId: string, fn: (p: PaneState) => PaneState) {
+    setTerms((ts) => ts.map((term) => ({ ...term, panes: term.panes.map((p) => (p.id === paneId ? fn(p) : p)) })));
   }
 
-  async function shell(command: string) {
+  function print(paneId: string, ...parts: string[]) {
+    updatePane(paneId, (p) => ({ ...p, lines: [...p.lines, ...parts] }));
+  }
+
+  function pushHist(command: string) {
+    setHist((h) => {
+      const next = [command, ...h.filter((x) => x !== command)].slice(0, HIST_CAP);
+      storeHist(root, next);
+      return next;
+    });
+  }
+
+  function addTerm() {
+    const term = makeTerm(bannerLines(root, env));
+    setTerms((ts) => [...ts, term]);
+    setActiveId(term.id);
+    setFocusPaneId(term.panes[0].id);
+  }
+
+  function closeTerm(termId: string) {
+    setTerms((ts) => {
+      if (ts.length <= 1) return [makeTerm(bannerLines(root, env))];
+      return ts.filter((x) => x.id !== termId);
+    });
+  }
+
+  function splitActive() {
+    if (!active || active.panes.length >= MAX_PANES) return;
+    const pane = makePane([`— split ${active.panes.length + 1} · same project root · type \`help\` —`]);
+    setTerms((ts) => ts.map((x) => (x.id === active.id ? { ...x, panes: [...x.panes, pane] } : x)));
+    setFocusPaneId(pane.id);
+  }
+
+  function unsplitActive() {
+    if (!active) return;
+    const keep = active.panes.find((p) => p.id === focusPaneId) ?? active.panes[0];
+    setTerms((ts) => ts.map((x) => (x.id === active.id ? { ...x, panes: [{ ...keep }] } : x)));
+    setFocusPaneId(keep.id);
+  }
+
+  function closePane(termId: string, paneId: string) {
+    setTerms((ts) => ts.map((x) => {
+      if (x.id !== termId) return x;
+      if (x.panes.length <= 1) return makeTerm(bannerLines(root, env));
+      return { ...x, panes: x.panes.filter((p) => p.id !== paneId) };
+    }));
+  }
+
+  // Keep active/focus pointers valid after closes.
+  useEffect(() => {
+    if (!terms.length) return;
+    if (!terms.some((x) => x.id === activeId)) {
+      const last = terms[terms.length - 1];
+      setActiveId(last.id);
+      setFocusPaneId(last.panes[0]?.id ?? "");
+    } else {
+      const term = terms.find((x) => x.id === activeId)!;
+      if (!term.panes.some((p) => p.id === focusPaneId)) setFocusPaneId(term.panes[0]?.id ?? "");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [terms]);
+
+  async function shell(paneId: string, command: string) {
+    const runId = nextId("run");
+    updatePane(paneId, (p) => ({ ...p, runId }));
     try {
-      const r = await api.runShell(root, command);
-      print(`(exit ${r.code})`, r.output || "(no output)");
+      // Run in the pane's directory; tracked so it can be stopped.
+      const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+      const dir = pane?.cwd ? `${root}/${pane.cwd}` : root;
+      const r = await api.runShellTracked(dir, command, runId);
+      print(paneId, `(exit ${r.code})`, stripAnsi(r.output) || "(no output)");
     } catch (e: any) {
-      print(String(e));
+      print(paneId, String(e));
     }
   }
 
-  async function builtin(command: string): Promise<boolean> {
+  async function stopPane(paneId: string) {
+    const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+    if (!pane?.busy || !pane.runId) return;
+    try {
+      const msg = await api.stopShell(pane.runId);
+      print(paneId, `■ ${msg}`);
+    } catch (e: any) {
+      print(paneId, String(e));
+    }
+  }
+
+  async function copyPane(paneId: string) {
+    const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+    if (!pane) return;
+    const text = pane.lines.join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      void copyFallback(text);
+    }
+    setCopiedPane(paneId);
+    setTimeout(() => setCopiedPane((cur) => (cur === paneId ? "" : cur)), 1500);
+  }
+
+  async function builtin(termId: string, paneId: string, command: string): Promise<boolean> {
     const [head, ...rest] = command.split(/\s+/);
     const arg = rest.join(" ").trim();
     if (head === "help") {
-      print(HELP);
+      print(paneId, HELP);
+      return true;
+    }
+    if (head === "banner" || head === "neofetch" || head === "motd") {
+      print(paneId, ...bannerLines(root, env));
       return true;
     }
     if (head === "pwd") {
-      print(root);
+      const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+      print(paneId, pane?.cwd ? `${root}/${pane.cwd}` : root);
       return true;
     }
-    if (head === "clear") {
-      setLines([]);
+    if (head === "cd") {
+      const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+      const cur = pane?.cwd ?? "";
+      const r = resolveCd(cur, arg);
+      if (!r.ok) {
+        print(paneId, `cd: ${r.err}`);
+        return true;
+      }
+      if (r.rel) {
+        try {
+          const [exists] = await api.pathsExist([`${root}/${r.rel}`]);
+          if (!exists) {
+            print(paneId, `cd: no such directory: ${r.rel}`);
+            return true;
+          }
+        } catch {
+          // existence check unavailable — switch anyway
+        }
+      }
+      updatePane(paneId, (p) => ({ ...p, cwd: r.rel }));
+      print(paneId, r.rel ? `${root}/${r.rel}` : root);
+      return true;
+    }
+    if (head === "clear" || head === "cls") {
+      updatePane(paneId, (p) => ({ ...p, lines: [] }));
+      return true;
+    }
+    if (head === "new" || head === "tab") {
+      addTerm();
+      return true;
+    }
+    if (head === "split") {
+      splitActive();
+      return true;
+    }
+    if (head === "unsplit") {
+      unsplitActive();
+      return true;
+    }
+    if (head === "close" || head === "exit") {
+      closePane(termId, paneId);
       return true;
     }
     if ((head === "add" && rest[0] === "file" && rest.slice(1).join(" ").trim()) || head === "touch") {
       const name = head === "touch" ? arg : rest.slice(1).join(" ").trim();
       if (!name) {
-        print(t("term.usageFile"));
+        print(paneId, t("term.usageFile"));
         return true;
       }
       try {
         await api.createFile(`${root}/${name}`);
         onChanged();
-        print(t("term.createdFile", { n: name }));
+        print(paneId, t("term.createdFile", { n: name }));
       } catch (e: any) {
-        print(String(e));
+        print(paneId, String(e));
       }
       return true;
     }
     if ((head === "add" && rest[0] === "folder") || head === "mkdir") {
       const name = head === "mkdir" ? arg : rest.slice(1).join(" ").trim();
       if (!name) {
-        print(t("term.usageFolder"));
+        print(paneId, t("term.usageFolder"));
         return true;
       }
       try {
         await api.createDir(`${root}/${name}`);
         onChanged();
-        print(t("term.createdFolder", { n: name }));
+        print(paneId, t("term.createdFolder", { n: name }));
       } catch (e: any) {
-        print(String(e));
+        print(paneId, String(e));
       }
       return true;
     }
     if (head === "rn") {
       // rn = run now: robot on given suites (or the default smoke suite).
       const suites = arg ? arg.split(/\s+/) : ["Tests/Smoke.robot"];
-      print(`$ robot ${suites.join(" ")}`);
+      print(paneId, `$ robot ${suites.join(" ")}`);
       try {
         const out = await api.runTests(root, suites, [], "INFO", "", "Results/Reports", [], [], [], false, 0);
-        print(out.slice(-6000) || "(no output)");
+        print(paneId, stripAnsi(out).slice(-6000) || "(no output)");
       } catch (e: any) {
-        print(String(e));
+        print(paneId, String(e));
       }
       return true;
     }
     if (head === "rf") {
       // rf = robot framework CLI passthrough (bare `rf` prints versions).
       if (!arg) {
-        await shell("python -m robot --version");
+        await shell(paneId, "python -m robot --version");
       } else {
-        print(`$ robot ${arg}`);
+        print(paneId, `$ robot ${arg}`);
         try {
           const out = await api.runTests(root, arg.split(/\s+/), [], "INFO", "", "Results/Reports", [], [], [], false, 0);
-          print(out.slice(-6000) || "(no output)");
+          print(paneId, stripAnsi(out).slice(-6000) || "(no output)");
         } catch (e: any) {
-          print(String(e));
+          print(paneId, String(e));
         }
       }
       return true;
@@ -140,33 +456,40 @@ export default function Terminal({ root, onChanged, onRequestNew }: { root: stri
     return false;
   }
 
-  async function run(raw?: string) {
-    let command = (raw ?? cmd).trim();
+  async function run(termId: string, paneId: string, raw?: string, historySeed?: string[]) {
+    const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+    let command = (raw ?? pane?.cmd ?? "").trim();
+    const h = historySeed ?? hist;
     if (command === "!!" || command.startsWith("!")) {
       const prefix = command === "!!" ? "" : command.slice(1);
-      const found = prefix ? hist.find((h) => h.startsWith(prefix)) : hist[0];
+      const found = prefix ? h.find((x) => x.startsWith(prefix)) : h[0];
       if (!found) {
-        if (prefix) print(t("term.noMatch", { n: prefix }));
-        else print(t("term.noHistory"));
+        if (prefix) print(paneId, t("term.noMatch", { n: prefix }));
+        else print(paneId, t("term.noHistory"));
         return;
       }
       command = found;
     }
-    if (!root || !command || busy) return;
-    setBusy(true);
-    print(`$ ${command}`);
-    setHist((h) => {
-      const next = [command, ...h.filter((x) => x !== command)].slice(0, HIST_CAP);
-      storeHist(root, next);
-      return next;
-    });
-    histIdx.current = -1;
-    setCmd("");
+    if (!root || !command || pane?.busy) return;
+    updatePane(paneId, (p) => ({ ...p, busy: true }));
+    print(paneId, `$ ${command}`);
+    pushHist(command);
+    histIdx.current[paneId] = -1;
+    updatePane(paneId, (p) => ({ ...p, cmd: "" }));
     try {
-      if (!(await builtin(command))) await shell(command);
+      if (!(await builtin(termId, paneId, command))) await shell(paneId, command);
     } finally {
-      setBusy(false);
+      updatePane(paneId, (p) => ({ ...p, busy: false, runId: null }));
     }
+  }
+
+  function nav(paneId: string, dir: 1 | -1) {
+    const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+    if (!pane) return;
+    let i = histIdx.current[paneId] ?? -1;
+    i = dir === 1 ? Math.min(i + 1, hist.length - 1) : Math.max(i - 1, -1);
+    histIdx.current[paneId] = i;
+    updatePane(paneId, (p) => ({ ...p, cmd: i === -1 ? "" : hist[i] ?? "" }));
   }
 
   function promptAdd(kind: "file" | "folder") {
@@ -176,39 +499,72 @@ export default function Terminal({ root, onChanged, onRequestNew }: { root: stri
     }
   }
 
-  function onKey(e: React.KeyboardEvent) {
-    if (e.key === "Enter") run();
-    else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      histIdx.current = Math.min(histIdx.current + 1, hist.length - 1);
-      if (hist[histIdx.current]) setCmd(hist[histIdx.current]);
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      histIdx.current = Math.max(histIdx.current - 1, -1);
-      setCmd(histIdx.current === -1 ? "" : hist[histIdx.current] ?? "");
-    } else if (e.key === "l" && e.ctrlKey) {
-      e.preventDefault();
-      setLines([]);
-    }
-  }
+  if (!active) return <div className="muted">initializing terminal…</div>;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <div className="row" style={{ marginBottom: 6, flexWrap: "wrap" }}>
-        <button disabled={busy} onClick={() => promptAdd("file")} title={t("tip.termAddFile")}>{t("terminal.file")}</button>
-        <button disabled={busy} onClick={() => promptAdd("folder")} title={t("tip.termAddFolder")}>{t("terminal.folder")}</button>
-        <button disabled={busy} onClick={() => run("pwd")} title={t("tip.termPwd")}>pwd</button>
-        <button disabled={busy} onClick={() => run("rn")} title={t("tip.termRn")}>▶ rn</button>
-        <button disabled={busy} onClick={() => run("rf")} title={t("tip.termRf")}>rf</button>
-        <button disabled={busy} onClick={() => setLines([])}>{t("terminal.clear")}</button>
-        <button disabled={busy || !hist.length} onClick={() => { setHist([]); storeHist(root, []); histIdx.current = -1; }} title={t("terminal.clearHistHint")}>{t("terminal.clearHist")}</button>
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: 6 }}>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        {terms.map((x) => (
+          <span key={x.id} className="row" style={{ gap: 2 }}>
+            <button className={x.id === active.id ? "active" : ""} onClick={() => { setActiveId(x.id); setFocusPaneId(x.panes[0]?.id ?? ""); }}>
+              {x.name}{x.panes.length > 1 ? ` ×${x.panes.length}` : ""}
+            </button>
+            {terms.length > 1 && <button onClick={() => closeTerm(x.id)} title="Close terminal">✕</button>}
+          </span>
+        ))}
+        <button onClick={addTerm} title="New terminal (new)">+ term</button>
+        <span style={{ flex: 1 }} />
+        <button onClick={splitActive} disabled={active.panes.length >= MAX_PANES} title="Split active terminal (split)">split</button>
+        {active.panes.length > 1 && <button onClick={unsplitActive} title="Collapse to one pane (unsplit)">unsplit</button>}
       </div>
-      <pre className="log" style={{ flex: 1, maxHeight: "none" }}>{lines.slice(-300).join("\n")}</pre>
-      <div className="row" style={{ marginTop: 6 }}>
-        <span style={{ fontFamily: "var(--mono)" }}>$</span>
-        <input value={cmd} onChange={(e) => setCmd(e.target.value)} onKeyDown={onKey}
-          placeholder={t("terminal.placeholder")} disabled={!root || busy}
-          style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} />
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <button disabled={!focusPane || focusPane.busy} onClick={() => promptAdd("file")} title={t("tip.termAddFile")}>{t("terminal.file")}</button>
+        <button disabled={!focusPane || focusPane.busy} onClick={() => promptAdd("folder")} title={t("tip.termAddFolder")}>{t("terminal.folder")}</button>
+        <button disabled={!focusPane || focusPane.busy} onClick={() => focusPane && run(active.id, focusPane.id, "pwd")}>pwd</button>
+        <button disabled={!focusPane || focusPane.busy} onClick={() => focusPane && run(active.id, focusPane.id, "rn")} title={t("tip.termRn")}>▶ rn</button>
+        <button disabled={!focusPane || focusPane.busy} onClick={() => focusPane && run(active.id, focusPane.id, "rf")} title={t("tip.termRf")}>rf</button>
+        {QUICK_FNS.map((q) => (
+          <button key={q.label} disabled={!focusPane || focusPane.busy} onClick={() => focusPane && run(active.id, focusPane.id, q.cmd)} title={q.title}>{q.label}</button>
+        ))}
+        <button onClick={() => setShowHist((v) => !v)} title="Browse, re-run or recall command history">🕘{hist.length ? ` ${hist.length}` : ""}</button>
+        <button disabled={!focusPane} onClick={() => focusPane && updatePane(focusPane.id, (p) => ({ ...p, lines: [] }))}>{t("terminal.clear")}</button>
+        <button disabled={!hist.length} onClick={() => { setHist([]); storeHist(root, []); histIdx.current = {}; }} title={t("terminal.clearHistHint")}>{t("terminal.clearHist")}</button>
+      </div>
+      {showHist && (
+        <div style={{ border: "1px solid var(--border)", borderRadius: 6, padding: 6, maxHeight: 190, overflowY: "auto" }}>
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
+            <strong style={{ fontSize: 12 }}>Command history</strong>
+            <span className="muted" style={{ fontSize: 11 }}>click to recall · ▶ to re-run</span>
+          </div>
+          {!hist.length && <div className="muted" style={{ fontSize: 12 }}>No previous commands yet — run something first.</div>}
+          {hist.map((h, i) => (
+            <div key={`${i}:${h}`} className="kwrow" title={h} onClick={() => focusPane && updatePane(focusPane.id, (p) => ({ ...p, cmd: h }))} style={{ cursor: "pointer" }}>
+              <span style={{ fontFamily: "var(--mono)", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h}</span>
+              <span style={{ marginInlineStart: 6, display: "inline-flex", gap: 4 }}>
+                <span style={{ cursor: "pointer" }} title="Run now in focused pane"
+                  onClick={(e) => { e.stopPropagation(); focusPane && run(active.id, focusPane.id, h); }}>▶</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {active.panes.map((p) => (
+          <PaneView key={p.id} pane={p}
+            cwdLabel={shortCwd(p.cwd)}
+            onFocusPane={() => setFocusPaneId(p.id)}
+            onCmd={(v) => updatePane(p.id, (prev) => ({ ...prev, cmd: v }))}
+            onSubmit={() => run(active.id, p.id)}
+            onNav={(dir) => nav(p.id, dir)}
+            onClear={() => updatePane(p.id, (prev) => ({ ...prev, lines: [] }))}
+            onStop={() => stopPane(p.id)}
+            canStop={p.busy && !!p.runId}
+            onCopy={() => copyPane(p.id)}
+            copied={copiedPane === p.id}
+            onClose={() => closePane(active.id, p.id)}
+            canClose={active.panes.length > 1}
+            placeholder={t("terminal.placeholder")} />
+        ))}
       </div>
     </div>
   );

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "./i18n";
 import { FileIcon } from "./icons";
 
-export type PaletteCommand = { id: string; title: string; hint?: string; run: () => void };
+export type PaletteCommand = { id: string; title: string; hint?: string; shortcut?: string; run: () => void };
 export type PaletteFile = { path: string; name: string };
 export type PaletteKw = { name: string; source: string; line: number };
 
@@ -18,12 +18,12 @@ function fuzzy(hay: string, needle: string): boolean {
   return true;
 }
 
-function matchesCmd(title: string, hint: string | undefined, q: string): boolean {
+function matchesCmd(title: string, hint: string | undefined, shortcut: string | undefined, q: string): boolean {
   if (!q) return true;
-  return fuzzy(`${title} ${hint ?? ""}`, q);
+  return fuzzy(`${title} ${hint ?? ""} ${shortcut ?? ""}`, q);
 }
 
-type Row = { kind: "cmd" | "file" | "kw" | "var"; label: string; sub: string; act: () => void };
+type Row = { kind: "cmd" | "file" | "kw" | "var"; label: string; sub: string; shortcut?: string; act: () => void };
 
 export default function CommandPalette({ commands, files, keywords, variables, iconPack = "emoji", onOpenFile, onGoto, onClose }: {
   commands: PaletteCommand[];
@@ -47,7 +47,7 @@ export default function CommandPalette({ commands, files, keywords, variables, i
 
   const query = q.trim();
   const cmdHits = useMemo(
-    () => (query ? commands.filter((c) => matchesCmd(c.title, c.hint, query)) : commands).slice(0, 30),
+    () => (query ? commands.filter((c) => matchesCmd(c.title, c.hint, c.shortcut, query)) : commands).slice(0, 30),
     [query, commands],
   );
   const fileHits = useMemo(
@@ -64,7 +64,7 @@ export default function CommandPalette({ commands, files, keywords, variables, i
   );
 
   const rows: Row[] = useMemo(() => [
-    ...cmdHits.map((c) => ({ kind: "cmd" as const, label: c.title, sub: c.hint ?? "", act: c.run })),
+    ...cmdHits.map((c) => ({ kind: "cmd" as const, label: c.title, sub: c.hint ?? "", shortcut: c.shortcut, act: c.run })),
     ...fileHits.map((f) => ({ kind: "file" as const, label: f.name, sub: f.path, act: () => onOpenFile(f.path) })),
     ...kwHits.map((k) => ({ kind: "kw" as const, label: k.name, sub: k.source, act: () => onGoto(k.source, k.line) })),
     ...varHits.map((v) => ({ kind: "var" as const, label: v.name, sub: v.source, act: () => onGoto(v.source, v.line) })),
@@ -128,7 +128,9 @@ export default function CommandPalette({ commands, files, keywords, variables, i
                   className={`palette-row${i === sel ? " sel" : ""}`}
                   onMouseEnter={() => setSel(i)} onClick={() => { r.act(); onClose(); }}>
                   <span className="palette-label">{r.kind === "cmd" ? "⚡" : r.kind === "file" ? <FileIcon packId={iconPack} path={r.sub || r.label} size={14} /> : r.kind === "kw" ? "🔧" : "📦"} {r.label}</span>
-                  <span className="src">{r.sub}</span>
+                  {r.shortcut
+                    ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><span className="src">{r.sub}</span><kbd className="kbd">{r.shortcut}</kbd></span>
+                    : <span className="src">{r.sub}</span>}
                 </div>
               </div>
             );

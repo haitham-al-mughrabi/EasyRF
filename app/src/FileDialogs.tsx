@@ -95,6 +95,166 @@ const NAME_PLACEHOLDERS: Record<Exclude<NewFileKind, "file">, TKey> = {
   folder: "new.namePh.folder",
 };
 
+export const SIZED_FILE_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+export const SIZED_UNIT_MULT: Record<string, number> = { B: 1, KB: 1024, MB: 1024 * 1024, GB: 1024 * 1024 * 1024 };
+
+export function sizedBytesFrom(value: string, unit: string): number | null {
+  const v = Number(String(value).trim());
+  if (!Number.isFinite(v) || v <= 0) return null;
+  const mult = SIZED_UNIT_MULT[unit] ?? NaN;
+  if (!Number.isFinite(mult)) return null;
+  const bytes = Math.round(v * mult);
+  if (!Number.isSafeInteger(bytes) || bytes < 1) return null;
+  return bytes;
+}
+
+export function humanSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  const units = ["B", "KB", "MB", "GB"];
+  let v = bytes;
+  let u = 0;
+  while (v >= 1024 && u < units.length - 1) { v /= 1024; u += 1; }
+  const s = v >= 100 ? String(Math.round(v)) : String(Math.round(v * 100) / 100);
+  return `${s} ${units[u]}`;
+}
+
+export type SizedFill = "random" | "zeros" | "text";
+
+export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, iconPack = "emoji", onClose, onCreated }: {
+  defaultDir: string; root: string; tree?: TreeNode | null; iconPack?: string;
+  onClose: () => void;
+  onCreated: (absPath: string, sizeBytes: number) => void;
+}) {
+  const { t } = useT();
+  const [dir, setDir] = useState(defaultDir || root);
+  const [treeData, setTreeData] = useState<TreeNode | null>(treeProp ?? null);
+  const [fileName, setFileName] = useState("test-upload");
+  const [ext, setExt] = useState(".bin");
+  const [sizeValue, setSizeValue] = useState("1");
+  const [unit, setUnit] = useState("MB");
+  const [fill, setFill] = useState<SizedFill>("random");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (treeProp) { setTreeData(treeProp); return; }
+    let alive = true;
+    api.listTree(root).then((tr) => { if (alive) setTreeData(tr); }).catch(() => {});
+    return () => { alive = false; };
+  }, [root, treeProp]);
+
+  useEffect(() => { setDir(defaultDir || root); }, [defaultDir, root]);
+
+  const stem = sanitizeStem(fileName);
+  const bytes = useMemo(() => sizedBytesFrom(sizeValue, unit), [sizeValue, unit]);
+  const fullPath = useMemo(() => {
+    const d = (dir || root).replace(/\/$/, "");
+    return `${d}/${stem || "…" }${ext}`;
+  }, [dir, stem, ext, root]);
+  const tooLarge = bytes != null && bytes > SIZED_FILE_MAX_BYTES;
+
+  async function submit() {
+    setError("");
+    if (!stem) { setError(t("sized.errName")); return; }
+    if (!dir.trim()) { setError(t("sized.errDir")); return; }
+    if (bytes == null) { setError(t("sized.errSize")); return; }
+    if (bytes > SIZED_FILE_MAX_BYTES) { setError(t("sized.errTooLarge")); return; }
+    setBusy(true);
+    try {
+      const d = dir.trim().replace(/\/$/, "");
+      const abs = `${d}/${stem}${ext}`;
+      const res = await api.generateSizedFile(abs, bytes, fill);
+      onCreated(res.path || abs, res.sizeBytes ?? bytes);
+      onClose();
+    } catch (e: any) {
+      setError(String(e?.message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const presets: { label: string; v: string; u: string }[] = [
+    { label: "1 KB", v: "1", u: "KB" },
+    { label: "100 KB", v: "100", u: "KB" },
+    { label: "1 MB", v: "1", u: "MB" },
+    { label: "5 MB", v: "5", u: "MB" },
+    { label: "10 MB", v: "10", u: "MB" },
+    { label: "100 MB", v: "100", u: "MB" },
+  ];
+
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="modal" style={{ width: 560 }} onClick={(e) => e.stopPropagation()}>
+        <h3>{t("sized.title")}</h3>
+        <div className="muted" style={{ marginBottom: 10 }}>{t("sized.sub")}</div>
+        <div style={{ fontSize: 12, marginBottom: 8 }}>
+          <div style={{ marginBottom: 4 }}>{t("sized.dir")}</div>
+          <DirPicker root={root} tree={treeData} selected={dir || root} onSelect={setDir} iconPack={iconPack} />
+        </div>
+        <div className="row" style={{ marginBottom: 8, gap: 8 }}>
+          <label style={{ fontSize: 12, flex: 2 }}>{t("sized.name")}
+            <input value={fileName} autoFocus onChange={(e) => setFileName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
+              placeholder="test-upload" dir="ltr"
+              style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
+          </label>
+          <label style={{ fontSize: 12, flex: 1 }}>{t("sized.ext")}
+            <select value={ext} onChange={(e) => setExt(e.target.value)} dir="ltr" style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)" }}>
+              {[".bin", ".dat", ".txt", ".log", ".csv", ".json", ".xml", ".pdf", ".png", ".jpg", ".zip"].map((e) => (
+                <option key={e} value={e}>{e}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="row" style={{ marginBottom: 8, gap: 8 }}>
+          <label style={{ fontSize: 12, flex: 1 }}>{t("sized.size")}
+            <input value={sizeValue} onChange={(e) => setSizeValue(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
+              inputMode="decimal" dir="ltr" placeholder="1"
+              style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
+          </label>
+          <label style={{ fontSize: 12 }}>{t("sized.unit")}
+            <select value={unit} onChange={(e) => setUnit(e.target.value)} dir="ltr" style={{ marginInlineStart: 6, marginTop: 22 }}>
+              {Object.keys(SIZED_UNIT_MULT).map((u) => (
+                <option key={u} value={u}>{u}</option>
+              ))}
+            </select>
+          </label>
+          <label style={{ fontSize: 12, flex: 1 }}>{t("sized.fill")}
+            <select value={fill} onChange={(e) => setFill(e.target.value as SizedFill)} style={{ width: "100%", marginTop: 4 }}>
+              <option value="random">{t("sized.fill.random")}</option>
+              <option value="zeros">{t("sized.fill.zeros")}</option>
+              <option value="text">{t("sized.fill.text")}</option>
+            </select>
+          </label>
+        </div>
+        <div className="row wrap" style={{ marginBottom: 8, gap: 4 }}>
+          <span className="muted" style={{ fontSize: 11 }}>{t("sized.presets")}:</span>
+          {presets.map((p) => (
+            <button key={p.label} onClick={() => { setSizeValue(p.v); setUnit(p.u); }} title={`${p.v} ${p.u}`}>{p.label}</button>
+          ))}
+        </div>
+        <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11, marginBottom: 4 }} dir="ltr">→ {fullPath}</div>
+        <div style={{ fontSize: 12, marginBottom: 6 }}>
+          {bytes != null && !tooLarge ? (
+            <span>≡ {t("sized.exact", { n: bytes.toLocaleString("en-US") })} · {humanSize(bytes)}</span>
+          ) : bytes != null && tooLarge ? (
+            <span style={{ color: "var(--red)" }}>{t("sized.errTooLarge")}</span>
+          ) : (
+            <span className="muted">{t("sized.errSize")}</span>
+          )}
+        </div>
+        <div className="muted" style={{ fontSize: 11, marginBottom: 8 }}>{t("sized.fillHint")}</div>
+        {error && <div style={{ color: "var(--red)", fontSize: 12, marginBottom: 8 }}>{error}</div>}
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <button onClick={onClose}>{t("common.cancel")}</button>
+          <button className="primary" disabled={busy} onClick={() => void submit()}>{busy ? t("common.adding") : t("common.add")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ConfirmDialog({ title, body, confirmLabel, danger, onCancel, onConfirm }: {
   title: string; body: string; confirmLabel: string; danger?: boolean;
   onCancel: () => void; onConfirm: () => void;

@@ -1,4 +1,5 @@
 use easyrf_core::{imports, layers, parser};
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -58,6 +59,20 @@ fn read_file(path: String) -> Result<String, String> {
         }
     }
     std::fs::read_to_string(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn read_file_base64(path: String) -> Result<String, String> {
+    // Binary preview payloads (PDF-adjacent office files: docx/xlsx). Base64
+    // over IPC, capped so a huge workbook can't blow up the webview.
+    const CAP: u64 = 15 * 1024 * 1024;
+    if let Ok(m) = std::fs::metadata(&path) {
+        if m.len() > CAP {
+            return Err(format!("file too large ({} bytes) to preview", m.len()));
+        }
+    }
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(&bytes))
 }
 
 #[tauri::command]
@@ -352,6 +367,117 @@ fn create_file(path: String, template: Option<String>, content: Option<String>) 
         }
     };
     std::fs::write(&p, content).map_err(|e| e.to_string())
+}
+
+/// Upper bound for generated test files: 2 GiB. Large enough for upload/
+/// attachment limit testing, small enough to avoid accidental disk fill.
+const MAX_SIZED_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+#[derive(Serialize)]
+struct SizedFileInfo {
+    path: String,
+    #[serde(rename = "sizeBytes")]
+    size_bytes: u64,
+}
+
+/// Generate a file of *exactly* `size_bytes` bytes (verified after write).
+/// Used for upload/attachment limit testing where the size must match the
+/// selected value byte-for-byte.
+///
+/// `fill` selects the content pattern:
+/// - `"random"` (default): fast non-crypto PRNG bytes, works for any extension.
+/// - `"zeros"`: zero bytes (fastest, highly compressible).
+/// - `"text"`: repeating ASCII sentence (readable, good for .txt/.csv/.log).
+///
+/// Content is filler, not a valid PDF/image/document — size checks and
+/// upload flows are the target, not format parsers.
+#[tauri::command]
+fn generate_sized_file(path: String, size_bytes: u64, fill: Option<String>) -> Result<SizedFileInfo, String> {
+    if size_bytes == 0 {
+        return Err("size must be at least 1 byte".into());
+    }
+    if size_bytes > MAX_SIZED_FILE_BYTES {
+        return Err(format!(
+            "size too large ({} bytes — max {} bytes / 2 GiB)",
+            size_bytes, MAX_SIZED_FILE_BYTES
+        ));
+    }
+    let p = PathBuf::from(&path);
+    if p.exists() {
+        return Err(format!("already exists: {path}"));
+    }
+    if let Some(parent) = p.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+    }
+    let mode = fill.as_deref().unwrap_or("random").trim().to_lowercase();
+    if mode != "random" && mode != "zeros" && mode != "text" {
+        return Err(format!("unknown fill pattern: {mode} (expected random, zeros or text)"));
+    }
+    let mut f = std::fs::File::create(&p).map_err(|e| e.to_string())?;
+    const CHUNK: u64 = 64 * 1024;
+    let mut remaining = size_bytes;
+    use std::io::Write;
+    if mode == "zeros" {
+        let zeros = vec![0u8; CHUNK as usize];
+        while remaining > 0 {
+            let n = remaining.min(CHUNK) as usize;
+            f.write_all(&zeros[..n]).map_err(|e| e.to_string())?;
+            remaining -= n as u64;
+        }
+    } else if mode == "text" {
+        const PATTERN: &[u8] = b"The quick brown fox jumps over the lazy dog 0123456789\n";
+        let mut offset = 0usize;
+        let mut buf = vec![0u8; CHUNK as usize];
+        while remaining > 0 {
+            let n = remaining.min(CHUNK) as usize;
+            for i in 0..n {
+                buf[i] = PATTERN[(offset + i) % PATTERN.len()];
+            }
+            offset = (offset + n) % PATTERN.len();
+            f.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            remaining -= n as u64;
+        }
+    } else {
+        // Deterministic xorshift64* stream seeded from time + size: fast,
+        // dependency-free, good enough for filler bytes.
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0x853c_49e6_748f_ea9b);
+        let mut state = nanos ^ size_bytes.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        if state == 0 {
+            state = 0x2545_F491_4F6C_DD1D;
+        }
+        let mut buf = vec![0u8; CHUNK as usize];
+        while remaining > 0 {
+            let n = remaining.min(CHUNK) as usize;
+            let mut i = 0;
+            while i < n {
+                state ^= state >> 12;
+                state ^= state << 25;
+                state ^= state >> 27;
+                let r = state.wrapping_mul(0x2545_F491_4F6C_DD1D);
+                let bytes = r.to_le_bytes();
+                let take = (n - i).min(8);
+                buf[i..i + take].copy_from_slice(&bytes[..take]);
+                i += take;
+            }
+            f.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            remaining -= n as u64;
+        }
+    }
+    f.flush().map_err(|e| e.to_string())?;
+    drop(f);
+    let actual = std::fs::metadata(&p).map(|m| m.len()).map_err(|e| e.to_string())?;
+    if actual != size_bytes {
+        let _ = std::fs::remove_file(&p);
+        return Err(format!(
+            "wrote {actual} bytes, expected {size_bytes} — file removed"
+        ));
+    }
+    Ok(SizedFileInfo { path, size_bytes })
 }
 
 #[tauri::command]
@@ -889,6 +1015,67 @@ async fn detect_python() -> Result<PythonInfo, String> {
     Err("no python found".into())
 }
 
+/// Build robot/pabot CLI args (everything after `python -m robot|pabot`).
+/// Pure helper so arg ordering is unit-testable.
+/// Robot requires ALL options before positional suite paths — suites go last,
+/// otherwise options are parsed as data sources and the run dies with
+/// exit 252 and no output.xml.
+fn robot_args(
+    suites: &[String],
+    extra_vars: &[String],
+    log_level: &str,
+    out_dir: &str,
+    tests: &[String],
+    tags_include: &[String],
+    tags_exclude: &[String],
+    dry_run: bool,
+    parallel: u32,
+) -> Vec<String> {
+    let mut args: Vec<String> = Vec::new();
+    if parallel > 1 {
+        args.extend(["--processes".into(), parallel.to_string()]);
+    }
+    args.extend([
+        "--pythonpath".into(), ".".into(),
+        "--loglevel".into(), log_level.into(),
+        "--outputdir".into(), out_dir.into(),
+    ]);
+    for t in tests {
+        if !t.trim().is_empty() {
+            args.push("--test".into());
+            args.push(t.clone());
+        }
+    }
+    for t in tags_include {
+        if !t.trim().is_empty() {
+            args.push("--include".into());
+            args.push(t.clone());
+        }
+    }
+    for t in tags_exclude {
+        if !t.trim().is_empty() {
+            args.push("--exclude".into());
+            args.push(t.clone());
+        }
+    }
+    for v in extra_vars {
+        args.push("--variable".into());
+        args.push(v.clone());
+    }
+    if dry_run {
+        args.extend([
+            "--dryrun".into(),
+            "--output".into(), "NONE".into(),
+            "--log".into(), "NONE".into(),
+            "--report".into(), "NONE".into(),
+        ]);
+    }
+    for s in suites {
+        args.push(s.clone());
+    }
+    args
+}
+
 #[tauri::command]
 async fn run_tests(
     project_root: String,
@@ -917,39 +1104,16 @@ async fn run_tests(
         cmd.process_group(0);
     }
     if parallel > 1 {
-        cmd.arg("-m").arg("pabot").arg("--processes").arg(parallel.to_string());
+        cmd.arg("-m").arg("pabot");
     } else {
         cmd.arg("-m").arg("robot");
     }
-    cmd.current_dir(&project_root)
-        .arg("--pythonpath").arg(".")
-        .arg("--loglevel").arg(&log_level_s)
-        .arg("--outputdir").arg(&out_dir_s);
-    for s in &suites {
-        cmd.arg(s);
-    }
-    for t in &tests {
-        if !t.trim().is_empty() {
-            cmd.arg("--test").arg(t);
-        }
-    }
-    for t in &tags_include {
-        if !t.trim().is_empty() {
-            cmd.arg("--include").arg(t);
-        }
-    }
-    for t in &tags_exclude {
-        if !t.trim().is_empty() {
-            cmd.arg("--exclude").arg(t);
-        }
-    }
-    for v in &extra_vars {
-        cmd.arg("--variable").arg(v);
-    }
-    let dry = dry_run;
-    if dry {
-        // Parse-only validation: no outputs written, nothing recorded.
-        cmd.arg("--dryrun").arg("--output").arg("NONE").arg("--log").arg("NONE").arg("--report").arg("NONE");
+    cmd.current_dir(&project_root);
+    for a in robot_args(
+        &suites, &extra_vars, &log_level_s, &out_dir_s,
+        &tests, &tags_include, &tags_exclude, dry_run, parallel,
+    ) {
+        cmd.arg(a);
     }
     let child = cmd.spawn().map_err(|e| e.to_string())?;
     if let Some(pid) = child.id() {
@@ -964,7 +1128,7 @@ async fn run_tests(
     s.push_str(&String::from_utf8_lossy(&out.stderr));
     // Best-effort run-history record for the reports viewer. Never fails the run.
     // Dry runs write nothing and record nothing.
-    if !dry {
+    if !dry_run {
         let xml = PathBuf::from(&project_root).join(&out_dir_s).join("output.xml");
         let (passed, failed, skipped) = results_summary(xml.to_string_lossy().to_string())
             .map(|r| (r.passed, r.failed, r.skipped))
@@ -1399,6 +1563,11 @@ struct ShellResult {
 #[derive(Debug, Default)]
 struct RunState(tokio::sync::Mutex<Option<u32>>);
 
+// In-flight shell commands by client run id, so a terminal pane can stop
+// exactly its own command (Ctrl+C / Stop) without touching other panes.
+#[derive(Debug, Default)]
+struct ShellState(tokio::sync::Mutex<std::collections::HashMap<String, u32>>);
+
 #[tauri::command]
 async fn stop_run(state: tauri::State<'_, RunState>) -> Result<String, String> {
     let pid = state.0.lock().await.take();
@@ -1545,6 +1714,37 @@ async fn ai_ask(provider: String, endpoint: String, model: String, key: String, 
 
 #[tauri::command]
 async fn run_shell(project_root: String, command: String) -> Result<ShellResult, String> {
+    shell_exec(project_root, command, None, None).await
+}
+
+/// Tracked shell run: the child pid is stored under `run_id` so `stop_shell`
+/// can kill exactly this command (terminal Ctrl+C / Stop button).
+#[tauri::command]
+async fn run_shell_tracked(
+    project_root: String,
+    command: String,
+    run_id: String,
+    state: tauri::State<'_, ShellState>,
+) -> Result<ShellResult, String> {
+    shell_exec(project_root, command, Some(run_id), Some(&state.0)).await
+}
+
+/// Kill a tracked shell command started via `run_shell_tracked`.
+#[tauri::command]
+async fn stop_shell(run_id: String, state: tauri::State<'_, ShellState>) -> Result<String, String> {
+    let pid = state.0.lock().await.remove(&run_id);
+    match pid {
+        Some(p) => kill_tree(p).await,
+        None => Ok("nothing running".into()),
+    }
+}
+
+async fn shell_exec(
+    project_root: String,
+    command: String,
+    run_id: Option<String>,
+    shells: Option<&tokio::sync::Mutex<std::collections::HashMap<String, u32>>>,
+) -> Result<ShellResult, String> {
     if command.trim().is_empty() {
         return Err("empty command".into());
     }
@@ -1552,13 +1752,26 @@ async fn run_shell(project_root: String, command: String) -> Result<ShellResult,
     let (sh, flag) = ("cmd", "/C");
     #[cfg(not(windows))]
     let (sh, flag) = ("sh", "-c");
-    let out = tokio::process::Command::new(sh)
-        .arg(flag)
+    let mut cmd = tokio::process::Command::new(sh);
+    cmd.arg(flag)
         .arg(&command)
         .current_dir(&project_root)
-        .output()
-        .await
-        .map_err(|e| e.to_string())?;
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    #[cfg(not(windows))]
+    {
+        // Own process group so stop_shell kills the whole tree (and so the
+        // `kill -PID` group kill below can't hit the app itself).
+        cmd.process_group(0);
+    }
+    let child = cmd.spawn().map_err(|e| e.to_string())?;
+    if let (Some(id), Some(map), Some(pid)) = (run_id.as_ref(), shells, child.id()) {
+        map.lock().await.insert(id.clone(), pid);
+    }
+    let out = child.wait_with_output().await.map_err(|e| e.to_string())?;
+    if let (Some(id), Some(map)) = (run_id.as_ref(), shells) {
+        map.lock().await.remove(id);
+    }
     let mut s = String::from_utf8_lossy(&out.stdout).to_string();
     let err = String::from_utf8_lossy(&out.stderr);
     if !err.is_empty() {
@@ -4668,6 +4881,7 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(RunState::default())
+        .manage(ShellState::default())
         .manage(bridge::BridgeState::new())
         .invoke_handler(tauri::generate_handler![
             list_tree, read_file, paths_exist, open_file_full, write_file, parse_file, validate_layer,
@@ -4675,9 +4889,10 @@ fn main() {
             resolve_import, prepare_insert, scaffold_new_project,
             keyword_template, detect_python, run_tests, index_workspace,
             list_results, results_summary, search_text,
-            create_dir, create_file, rename_path, move_path, delete_path,
+            create_dir, create_file, generate_sized_file, rename_path, move_path, delete_path,
             list_pythons, create_venv, pip_install, robot_version, rfbrowser_init,
-            read_project_config, write_easyrf_config, run_shell,
+            read_project_config, write_easyrf_config, run_shell, run_shell_tracked, stop_shell,
+            read_file_base64,
             keyword_block, get_keyword_block, upsert_keyword_in_file,
             imports_for_body, apply_import_statements,
             find_usages, project_stats, project_tags, project_imports, project_docs, project_duplicates, tidy_robot, lib_keywords, report_tree, list_runs,
@@ -4704,8 +4919,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn file_stubs_use_root_imports_and_browser() {
-        let page = file_stub("page", "My Page");
+    fn read_file_base64_round_trips() {
+        let dir = std::env::temp_dir().join(format!("easyrf-b64-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("a.bin");
+        let bytes: Vec<u8> = (0..=255u8).collect();
+        std::fs::write(&f, &bytes).unwrap();
+        let b64 = read_file_base64(f.to_string_lossy().to_string()).unwrap();
+        // 256 bytes -> 344 base64 chars; bytes 0,1,2,3,4,5 encode to AAECAwQF.
+        assert_eq!(b64.len(), 344);
+        assert!(b64.starts_with("AAECAwQF"));
+        assert!(read_file_base64(dir.join("missing.bin").to_string_lossy().to_string()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn robot_args_put_suites_last() {
+        // Regression: options after suite paths make Robot exit 252 with no
+        // output.xml (it parses `--variable` etc. as data sources).
+        let args = robot_args(
+            &["Tests/Smoke.robot".into()],
+            &["FOO:bar".into()],
+            "INFO", "Results/Reports",
+            &["My Test".into()], &["smoke".into()], &[], false, 0,
+        );
+        let suite_pos = args.iter().position(|a| a == "Tests/Smoke.robot").unwrap();
+        for opt in ["--test", "--include", "--variable", "--outputdir", "--loglevel", "--pythonpath"] {
+            let p = args.iter().position(|a| a == opt).unwrap();
+            assert!(p < suite_pos, "{opt} must precede suite paths (got {args:?})");
+        }
+        assert_eq!(args.last().unwrap(), "Tests/Smoke.robot");
+    }
+
+    #[test]
+    fn file_stubs_use_root_imports_and_browser() {        let page = file_stub("page", "My Page");
         assert!(page.contains("Resource    POM/Keywords/UI/Generic/Clickables.resource"));
         assert!(page.contains("Single-Action-Keyword"));
         assert!(!page.contains("../"));
@@ -4853,6 +5101,46 @@ mod tests {
         assert!(r.output.contains("hello-easyrf"));
         let err = run_shell(".".to_string(), "   ".to_string()).await;
         assert!(err.is_err());
+    }
+
+    #[tokio::test]
+    async fn shell_exec_tracks_and_releases_pid() {
+        let map = tokio::sync::Mutex::new(std::collections::HashMap::new());
+        let r = shell_exec(".".to_string(), "echo hi".to_string(), Some("run1".to_string()), Some(&map))
+            .await
+            .unwrap();
+        assert_eq!(r.code, 0);
+        assert!(r.output.contains("hi"));
+        // pid entry is cleaned up once the command finishes
+        assert!(map.lock().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn stop_shell_kills_a_running_command() {
+        // 'static so the spawned shell task can borrow it.
+        let map: &'static tokio::sync::Mutex<std::collections::HashMap<String, u32>> =
+            Box::leak(Box::new(tokio::sync::Mutex::new(std::collections::HashMap::new())));
+        let handle = tokio::spawn(shell_exec(
+            ".".to_string(),
+            "sleep 20".to_string(),
+            Some("stopme".to_string()),
+            Some(&map),
+        ));
+        // Wait for the child to register (spawn is async).
+        let pid = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                if let Some(&p) = map.lock().await.get("stopme") {
+                    return p;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("child should register quickly");
+        kill_tree(pid).await.expect("kill must succeed");
+        let r = handle.await.expect("task joins").unwrap();
+        assert_eq!(r.code, -1);
+        assert!(map.lock().await.is_empty());
     }
 
     #[tokio::test]
@@ -6257,6 +6545,44 @@ mod tests {
         assert_eq!(c.formatted, clean);
         assert_eq!(c.changed, 0);
         assert!(tidy_robot("x".repeat(600 * 1024)).is_err());
+    }
+
+    #[test]
+    fn generate_sized_file_writes_exact_bytes() {
+        let dir = std::env::temp_dir().join(format!("easyrf-sized-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Every fill pattern lands on the exact requested size.
+        for (fill, name, size) in [
+            ("random", "rand.bin", 1u64),
+            ("random", "rand1k.bin", 1024u64),
+            ("zeros", "zeros1m.bin", 1024u64 * 1024),
+            ("text", "lorem.txt", 100 * 1024u64),
+        ] {
+            let p = dir.join(name).to_string_lossy().to_string();
+            let info = generate_sized_file(p.clone(), size, Some(fill.into())).unwrap();
+            assert_eq!(info.size_bytes, size);
+            let actual = std::fs::metadata(&p).unwrap().len();
+            assert_eq!(actual, size, "fill={fill} size={size}");
+        }
+        // Text filler is readable ASCII.
+        let txt = std::fs::read_to_string(dir.join("lorem.txt")).unwrap();
+        assert!(txt.contains("quick brown fox"));
+        assert_eq!(txt.len() as u64, 100 * 1024);
+        // Zeros are really zeros.
+        let z = std::fs::read(dir.join("zeros1m.bin")).unwrap();
+        assert!(z.iter().take(4096).all(|&b| b == 0));
+        // Guards: zero size, oversize, existing path, bad fill.
+        assert!(generate_sized_file(dir.join("empty.bin").to_string_lossy().to_string(), 0, None).is_err());
+        assert!(generate_sized_file(
+            dir.join("huge.bin").to_string_lossy().to_string(),
+            MAX_SIZED_FILE_BYTES + 1,
+            None
+        )
+        .is_err());
+        assert!(generate_sized_file(dir.join("rand.bin").to_string_lossy().to_string(), 8, None).is_err());
+        assert!(generate_sized_file(dir.join("badfill.bin").to_string_lossy().to_string(), 8, Some("mp4".into())).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

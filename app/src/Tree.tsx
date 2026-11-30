@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { api, type TreeNode } from "./api";
 import { useT } from "./i18n";
 import { FileIcon, FolderIcon } from "./icons";
-import NewFileDialog, { ConfirmDialog, type NewFileKind } from "./FileDialogs";
+import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind } from "./FileDialogs";
 
 function badge(path: string): { label: string; cls: string } | null {
   const p = path.replace(/\\/g, "/");
@@ -75,6 +75,7 @@ export function TreeView({
   // Dialog state replaces window.prompt/confirm (blocked in Tauri webviews,
   // which is why New file/folder appeared to do nothing).
   const [createDlg, setCreateDlg] = useState<{ dir: string; kind: NewFileKind } | null>(null);
+  const [sizedDlg, setSizedDlg] = useState<{ dir: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
   // Git change sets, keyed by repo-relative path. Folders inherit a dot when
@@ -212,6 +213,11 @@ export function TreeView({
       : template === "locators" || template === "constants" || template === "db-command" ? "variables"
       : "resource";
     setCreateDlg({ dir: base, kind });
+  }
+
+  async function newSizedFile(base: string) {
+    setMenu(null);
+    setSizedDlg({ dir: base });
   }
 
   async function handleCreated(absPath: string) {
@@ -375,6 +381,7 @@ export function TreeView({
         <button title={t("tree.collapse")} onClick={collapseAll}>⤡</button>
         <button title={t("tree.newFileRoot")} onClick={() => newFile(root).catch((e) => onNotify(String(e)))}>+F</button>
         <button title={t("tree.newFolderRoot")} onClick={() => newFolder(root).catch((e) => onNotify(String(e)))}>+D</button>
+        <button title={t("tree.genSized")} onClick={() => newSizedFile(root)}>📦</button>
         <button title={t("tree.refresh")} onClick={() => refresh()}>↻</button>
       </div>
       <div className="tree" onClick={() => setMenu(null)}>
@@ -393,6 +400,7 @@ export function TreeView({
             <>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFile(menu.path).catch((e) => onNotify(String(e)))}>{t("tree.newFile")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFolder(menu.path).catch((e) => onNotify(String(e)))}>{t("tree.newFolder")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newSizedFile(menu.path)}>{t("tree.genSized")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, true); setMenu(null); }}>{t("tree.expandSub")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, false); setMenu(null); }}>{t("tree.collapseSub")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => {
@@ -474,6 +482,20 @@ export function TreeView({
           iconPack={iconPack}
           onClose={() => setCreateDlg(null)}
           onCreated={(p) => void handleCreated(p)}
+        />
+      )}
+      {sizedDlg && (
+        <GenerateSizedFileDialog
+          defaultDir={sizedDlg.dir}
+          root={root}
+          tree={tree}
+          iconPack={iconPack}
+          onClose={() => setSizedDlg(null)}
+          onCreated={(p, b) => {
+            // Sized test files are filler bytes — refresh the tree but don't
+            // open them in the text editor (binary content would fail to load).
+            void refresh().then(() => onNotify(t("toast.sizedCreated", { n: p.split("/").pop() ?? p, b })));
+          }}
         />
       )}
     </div>

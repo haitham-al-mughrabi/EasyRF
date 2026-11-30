@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { Settings } from "./settings";
 import { DEFAULT_SETTINGS } from "./settings";
 import { useT } from "./i18n";
+import ShortcutsEditor from "./ShortcutsModal";
+import { sanitizeShortcutMap } from "./shortcuts";
 import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors } from "./themes";
 import { ICON_PACKS, normalizeIconPack, packPreview } from "./icons";
 
@@ -14,12 +16,13 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-export default function SettingsModal({ settings, onChange, onClose }: {
-  settings: Settings; onChange: (s: Settings) => void; onClose: () => void;
+export default function SettingsModal({ settings, onChange, onClose, initialTab }: {
+  settings: Settings; onChange: (s: Settings) => void; onClose: () => void; initialTab?: string;
 }) {
   const { t, lang } = useT();
   const TABS = [
     { id: "editor", label: t("settings.tab.editor") },
+    { id: "shortcuts", label: t("settings.tab.shortcuts") },
     { id: "autosave", label: t("settings.tab.autosave") },
     { id: "robot", label: t("settings.tab.robot") },
     { id: "ai", label: t("settings.tab.ai") },
@@ -30,7 +33,9 @@ export default function SettingsModal({ settings, onChange, onClose }: {
     { id: "appearance", label: t("settings.tab.appearance") },
     { id: "language", label: t("settings.tab.language") },
   ] as const;
-  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("editor");
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(
+    ((initialTab as (typeof TABS)[number]["id"]) ?? "editor"),
+  );
   const [themeQuery, setThemeQuery] = useState("");
   const [darkOpen, setDarkOpen] = useState(false);
   const [lightOpen, setLightOpen] = useState(false);
@@ -107,6 +112,12 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.formatOnSaveHint")}</div>
               </>
+            )}
+            {tab === "shortcuts" && (
+              <ShortcutsEditor
+                value={sanitizeShortcutMap((settings as any).shortcuts)}
+                onChange={(next) => onChange({ ...settings, shortcuts: sanitizeShortcutMap(next) })}
+              />
             )}
             {tab === "autosave" && (
               <>

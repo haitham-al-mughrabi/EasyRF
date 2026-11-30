@@ -99,6 +99,9 @@ export type StatusBarSettings = {
 /** File-explorer icon pack id (see icons.ts). "none" hides icons. */
 export type IconPackId = string;
 
+import type { ShortcutMap } from "./shortcuts";
+import { DEFAULT_SHORTCUTS, sanitizeShortcutMap } from "./shortcuts";
+
 export type Settings = {
   editor: { fontSize: number; wordWrap: boolean; minimap: boolean; spellcheck: boolean; completion: boolean; completionArgs: boolean; autoImport: boolean; inlayHints: boolean; customWords: string[]; formatOnSave: boolean; trimTrailingWhitespace: boolean };
   autosave: { enabled: boolean; delayMs: number };
@@ -111,6 +114,7 @@ export type Settings = {
   locale: { lang: Lang; numerals: Numerals; calendar: CalendarKind };
   statusbar: StatusBarSettings;
   layout: DockLayout;
+  shortcuts: ShortcutMap;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -133,6 +137,7 @@ export const DEFAULT_SETTINGS: Settings = {
     use24Hour: false,
   },
   layout: DEFAULT_DOCK_LAYOUT,
+  shortcuts: DEFAULT_SHORTCUTS,
 };
 
 const KEY = "easyrf.settings.v1";
@@ -207,6 +212,7 @@ export function loadSettings(): Settings {
       locale: { lang, numerals, calendar },
       statusbar: { ...DEFAULT_SETTINGS.statusbar, ...((p as any).statusbar ?? {}) },
       layout: sanitizeDockLayout((p as any).layout),
+      shortcuts: sanitizeShortcutMap((p as any).shortcuts),
     };
   } catch {
     return DEFAULT_SETTINGS;

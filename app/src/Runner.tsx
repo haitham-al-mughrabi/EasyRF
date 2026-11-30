@@ -160,7 +160,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       const py = effectivePy() || (await api.detectPython()).python;
       const runner = par > 1 ? `pabot x${par}` : "robot";
       const mode = dry ? "validate (dry-run)" : "run";
-      setLog(`using ${py} · ${runner} · loglevel=${logLevel} · out=${dry ? "(none — dry run)" : outputDir}\n$ ${par > 1 ? "pabot" : "robot"} ${dry ? "--dryrun " : ""}${par > 1 ? `--processes ${par} ` : ""}${runSuites.join(" ")}${runTests.map((t) => ` --test ${t}`).join("")}${inc.map((t) => ` --include ${t}`).join("")}${exc.map((t) => ` --exclude ${t}`).join("")} ${vars.map((v) => `--variable ${v}`).join(" ")}\n…`);
+      setLog(`using ${py} · ${runner} · loglevel=${logLevel} · out=${dry ? "(none — dry run)" : outputDir}\n$ ${par > 1 ? "pabot" : "robot"} ${dry ? "--dryrun " : ""}${par > 1 ? `--processes ${par} ` : ""}${runTests.map((t) => `--test ${t}`).join(" ")}${inc.map((t) => ` --include ${t}`).join("")}${exc.map((t) => ` --exclude ${t}`).join("")}${vars.map((v) => ` --variable ${v}`).join(" ")} ${runSuites.join(" ")}\n…`);
       const out = await api.runTests(root, runSuites, vars, logLevel, settings.robot.python.trim() || easyrf?.python.path.trim() || "", outputDir, runTests, inc, exc, dry, par);
       setLog(out.slice(-12000) || (dry ? "(dry-run passed — no output)" : "(no output)"));
       if (!dry) {
