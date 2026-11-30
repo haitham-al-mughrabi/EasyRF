@@ -2485,6 +2485,10 @@ export default function App() {
         if (!root || !tags.length) return;
         setRunRequest({ suites: ["Tests"], tests: [], vars: [], tagsInclude: tags, nonce: Date.now() });
         focusPanel("run");
+      }} onRunTagsExclude={(tags) => {
+        if (!root || !tags.length) return;
+        setRunRequest({ suites: ["Tests"], tests: [], vars: [], tagsExclude: tags, nonce: Date.now() });
+        focusPanel("run");
       }} />;
       case "bookmarks": return <BookmarksPanel root={root} currentFile={file} onJump={openAt} />;
       case "snippets": return <SnippetsPanel onInsert={(text) => void onInsert(text)} />;

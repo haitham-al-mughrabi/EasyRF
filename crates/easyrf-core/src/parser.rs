@@ -276,7 +276,39 @@ pub fn parse_variables(content: &str) -> Vec<SymDef> {
             section = current_section(line).unwrap_or("").to_string();
             continue;
         }
-        if section != "variables" || line.is_empty() || line.starts_with('#') {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        // RF 7 inline variables live in test/keyword bodies, not in a
+        // section of their own: `VAR    ${x}    value    scope=LOCAL`.
+        // Single-line form only; `...` continuations are rare and skipped.
+        if section == "tests" || section == "keywords" {
+            let cells = split_cells(line);
+            if cells.first().map(|c| c.eq_ignore_ascii_case("VAR")).unwrap_or(false) {
+                if let Some(name) = cells.get(1) {
+                    if (name.starts_with("${") || name.starts_with("@{") || name.starts_with("&{") || name.starts_with("%{"))
+                        && name.ends_with('}')
+                    {
+                        let raw_value: String = cells
+                            .iter()
+                            .skip(2)
+                            .take_while(|c| !c.starts_with('#'))
+                            .filter(|c| !c.is_empty() && *c != "=" && !c.to_lowercase().starts_with("scope="))
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        let mut value: String = raw_value.chars().take(120).collect();
+                        if raw_value.chars().count() > 120 {
+                            value.push('…');
+                        }
+                        out.push(SymDef { name: name.to_string(), line: idx + 1, value });
+                        continue;
+                    }
+                }
+            }
+            continue;
+        }
+        if section != "variables" {
             continue;
         }
         let cells = split_cells(line);
@@ -974,6 +1006,20 @@ Resource    POM/Keywords/UI/Pages/Login/Training_Provider.resource
         assert_eq!(vars.iter().map(|v| v.name.clone()).collect::<Vec<_>>(), vec!["${GET_TRAINING_PROVIDER_ENDPOINT}", "@{FRUITS}"]);
         assert_eq!(vars[0].line, 2);
         assert_eq!(vars[0].value, "api/v1/user");
+    }
+
+    #[test]
+    fn parses_rf7_inline_var_syntax() {
+        let src = "*** Test Cases ***\nT\n    VAR    ${token}    abc123    scope=TEST\n    VAR    @{ids}    1    2    3\n    Log    ${token}\n\n*** Keywords ***\nK\n    VAR    &{user}    name=test\n    VAR    ${eq}    =    spaced\n    No Operation\n";
+        let vars = parse_variables(src);
+        let names: Vec<String> = vars.iter().map(|v| v.name.clone()).collect();
+        assert_eq!(names, vec!["${token}", "@{ids}", "&{user}", "${eq}"], "got: {names:?}");
+        assert_eq!(vars[0].line, 3);
+        assert_eq!(vars[0].value, "abc123", "scope= stripped, got: {}", vars[0].value);
+        assert_eq!(vars[3].value, "spaced", "`=` separator stripped, got: {}", vars[3].value);
+        // Not definitions: plain usages and non-VAR calls stay out.
+        let src2 = "*** Test Cases ***\nT\n    Log    ${token}\n    ...    continued\n    My Keyword    ${x}\n";
+        assert!(parse_variables(src2).is_empty());
     }
 
     #[test]

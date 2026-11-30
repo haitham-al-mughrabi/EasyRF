@@ -8,10 +8,11 @@ type TagEntry = { tag: string; count: number; files: { file: string; tests: stri
 // Tags Explorer: every `[Tags]` value in the project, aggregated with counts.
 // Run one tag — or tick several and run them together — copy `--include`,
 // or jump to the defining test file.
-export default function TagsPanel({ root, onJump, onRunTags }: {
+export default function TagsPanel({ root, onJump, onRunTags, onRunTagsExclude }: {
   root: string;
   onJump: (absPath: string, line: number) => void;
   onRunTags: (tags: string[]) => void;
+  onRunTagsExclude: (tags: string[]) => void;
 }) {
   const { t } = useT();
   const [tags, setTags] = useState<TagEntry[]>([]);
@@ -81,6 +82,7 @@ export default function TagsPanel({ root, onJump, onRunTags }: {
             <span className="pill ok" title={t("tags.countHint")}>{x.count}</span>
             <span style={{ flex: 1 }} />
             <button onClick={() => onRunTags([x.tag])} title={t("tags.runHint", { n: x.tag })}>▶ {t("tags.run")}</button>
+            <button onClick={() => onRunTagsExclude([x.tag])} title={t("tags.excludeHint", { n: x.tag })}>⃠</button>
             <button onClick={() => void copy(`--include ${x.tag}`, x.tag)}
               title={t("tags.copyHint", { n: x.tag })}>{copied === x.tag ? t("tags.copied") : t("tags.copyInclude")}</button>
           </div>
