@@ -1090,6 +1090,9 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
                       <button onClick={(e) => { e.stopPropagation(); copyAllUsages(); }} title={t("loc.copyAll")}>
                         {copied === "use-all" ? "✓" : "⧉"}
                       </button>
+                      <button onClick={(e) => { e.stopPropagation(); copy(JSON.stringify(Object.fromEntries(fileEntries.map((x) => [x.name, x.value]))), "json"); }} title={t("loc.copyJson")}>
+                        {copied === "json" ? "✓" : "{ }"}
+                      </button>
                     </>
                   )}
                 </h4>

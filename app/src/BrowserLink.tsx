@@ -54,6 +54,14 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
   const [saving, setSaving] = useState("");
   const [fileTest, setFileTest] = useState<{ name: string; value: string; count: number; kind: string }[] | null>(null);
 
+  /** Name in this file already storing the exact same selector value. */
+  function dupNameFor(locator: string): string | null {
+    const v = locator.trim();
+    if (!v) return null;
+    const hit = (fileLocators ?? []).find((l) => l.value.trim() === v);
+    return hit ? hit.name : null;
+  }
+
   async function quickSaveIt(key: string, name: string, locator: string) {
     if (!onQuickSave) return;
     const clean = name.trim();
@@ -472,12 +480,24 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
           )}
           {pick && (() => {
             const best = pick.xpath[0] ? { loc: pick.xpath[0], f: "xpath" as const } : pick.css[0] ? { loc: pick.css[0], f: "css" as const } : null;
+            const dup = best ? dupNameFor(best.loc) : null;
+            const alts = [...pick.xpath.slice(0, 3).map((x) => ({ loc: x, f: "xpath" as const })), ...pick.css.slice(0, 3).map((c) => ({ loc: c, f: "css" as const }))];
             return (
               <>
                 <div className="muted" dir="ltr" style={{ fontSize: 11, marginTop: 4 }}>
                   ⌖ <code>{pick.snapshot.tag}{pick.snapshot.id ? `#${pick.snapshot.id}` : ""}{pick.snapshot.text ? ` “${pick.snapshot.text.slice(0, 40)}”` : ""}</code>
                   {pick.snapshot.frame !== "top" && <span> · {pick.snapshot.frame}</span>}
                 </div>
+                {!!alts.length && (
+                  <div style={{ fontSize: 11, marginTop: 2 }} dir="ltr">
+                    {alts.map((a) => (
+                      <div key={`${a.f}-${a.loc}`} className="row" style={{ marginTop: 2 }}>
+                        <code className="muted" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={a.loc}>{a.loc}</code>
+                        <button onClick={() => onUse(a.loc, a.f)} title={t("blink.useHint")}>⇥</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {best && (
                   <div className="row wrap" style={{ marginTop: 4 }}>
                     <button onClick={() => onUse(best.loc, best.f)} title={t("blink.useHint")}>{t("blink.use")}</button>
@@ -493,6 +513,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
                     )}
                   </div>
                 )}
+                {dup && <div style={{ fontSize: 11, color: "var(--yellow)", marginTop: 2 }}>⚠ {t("blink.dupNote", { n: dup })}</div>}
               </>
             );
           })()}
@@ -586,6 +607,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
             {gen && (
               <div className="muted" dir="ltr" style={{ fontSize: 11, marginTop: 4 }} title={gen.locator}>
                 ✓ <code>{gen.locator.slice(0, 160)}</code>
+                {(() => { const d = dupNameFor(gen.locator); return d ? <div style={{ color: "var(--yellow)", marginTop: 2 }}>⚠ {t("blink.dupNote", { n: d })}</div> : null; })()}
                 <div className="row wrap" style={{ marginTop: 4 }}>
                   <button onClick={() => onUse(gen.locator, gen.format)} title={t("blink.useHint")}>{t("blink.use")}</button>
                   <button onClick={() => copy(gen.locator)} title={t("blink.copyHint")}>{t("blink.copy")}</button>
