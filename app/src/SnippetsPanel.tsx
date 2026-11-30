@@ -1,8 +1,35 @@
 import { useMemo, useState } from "react";
 import { useT } from "./i18n";
-import { copyFallback } from "./dialog";
+import { confirmNative, copyFallback } from "./dialog";
 
 type Snippet = { id: string; titleKey: string; descKey: string; code: string };
+
+type CustomSnippet = { id: string; title: string; code: string; updated: number };
+
+const CUSTOM_KEY = "easyrf.snippets.custom.v1";
+const CUSTOM_CAP = 100;
+
+function loadCustom(): CustomSnippet[] {
+  try {
+    const arr = JSON.parse(localStorage.getItem(CUSTOM_KEY) ?? "[]");
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter((s: any) => s && typeof s.title === "string" && typeof s.code === "string")
+      .map((s: any) => ({
+        id: String(s.id ?? Date.now()),
+        title: String(s.title).slice(0, 80),
+        code: String(s.code).slice(0, 8000),
+        updated: Number(s.updated ?? Date.now()),
+      }))
+      .slice(0, CUSTOM_CAP);
+  } catch {
+    return [];
+  }
+}
+
+// User snippets live alongside the built-ins: same search, same insert,
+// same copy. Stored globally (not per project) like custom dictionary words.
+type CardSnippet = { id: string; title: string; desc?: string; code: string; mine?: boolean };
 
 // Snippets: one-click Robot Framework building blocks inserted at the end
 // of the open file (with auto-import via the existing insert pipeline).
@@ -109,23 +136,50 @@ export default function SnippetsPanel({ onInsert }: { onInsert: (text: string) =
   const { t } = useT();
   const [filter, setFilter] = useState("");
   const [copied, setCopied] = useState("");
+  const [custom, setCustom] = useState<CustomSnippet[]>(loadCustom);
+  const [form, setForm] = useState<{ id: string; title: string; code: string } | null>(null);
 
-  const shown = useMemo(() => {
-    const f = filter.trim().toLowerCase();
-    if (!f) return SNIPPETS;
-    return SNIPPETS.filter((s) =>
-      `${s.id}\n${s.code}`.toLowerCase().includes(f) ||
-      (t(s.titleKey as any) as string).toLowerCase().includes(f),
-    );
-  }, [filter, t]);
-
-  async function copy(s: Snippet) {
+  function saveCustom(next: CustomSnippet[]) {
+    setCustom(next);
     try {
-      await navigator.clipboard.writeText(s.code);
-    } catch {
-      copyFallback(s.code);
+      localStorage.setItem(CUSTOM_KEY, JSON.stringify(next.slice(0, CUSTOM_CAP)));
+    } catch { /* ignore */ }
+  }
+
+  function persistForm() {
+    if (!form || !form.title.trim() || !form.code.trim()) return;
+    const entry: CustomSnippet = {
+      id: form.id || `${Date.now()}`,
+      title: form.title.trim().slice(0, 80),
+      code: form.code.replace(/\r\n/g, "\n").slice(0, 8000),
+      updated: Date.now(),
+    };
+    if (form.id && custom.some((c) => c.id === form.id)) {
+      saveCustom(custom.map((c) => (c.id === form.id ? entry : c)));
+    } else {
+      saveCustom([entry, ...custom]);
     }
-    setCopied(s.id);
+    setForm(null);
+  }
+
+  const shown: CardSnippet[] = useMemo(() => {
+    const f = filter.trim().toLowerCase();
+    const builtin: CardSnippet[] = SNIPPETS.map((s) => ({
+      id: s.id, title: t(s.titleKey as any) as string, desc: t(s.descKey as any) as string, code: s.code,
+    }));
+    const mine: CardSnippet[] = custom.map((c) => ({ id: `custom-${c.id}`, title: c.title, code: c.code, mine: true }));
+    const all = [...mine, ...builtin];
+    if (!f) return all;
+    return all.filter((s) => `${s.title}\n${s.code}`.toLowerCase().includes(f));
+  }, [filter, t, custom]);
+
+  async function copy(code: string, id: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      copyFallback(code);
+    }
+    setCopied(id);
     setTimeout(() => setCopied(""), 1500);
   }
 
@@ -134,21 +188,57 @@ export default function SnippetsPanel({ onInsert }: { onInsert: (text: string) =
       <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
           placeholder={t("snippets.filterPh")} style={{ width: 180 }} />
+        <button onClick={() => setForm({ id: "", title: "", code: "" })}>+ {t("snippets.customNew")}</button>
         <span className="muted" style={{ fontSize: 12 }}>{t("snippets.hint")}</span>
       </div>
+      {form && (
+        <div className="panel-card">
+          <div className="row wrap">
+            <label style={{ flex: "1 1 200px", fontSize: 12 }}>{t("snippets.customTitle")}
+              <input value={form.title} autoFocus onChange={(e) => setForm({ ...form, title: e.target.value })}
+                placeholder={t("snippets.customTitlePh")} dir="auto" style={{ width: "100%", marginTop: 2 }} />
+            </label>
+          </div>
+          <label style={{ display: "block", fontSize: 12, marginTop: 6 }}>{t("snippets.customCode")}
+            <textarea value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })}
+              placeholder={t("snippets.customCodePh")} dir="ltr" rows={5}
+              style={{ width: "100%", marginTop: 2, fontFamily: "var(--mono)", fontSize: 12 }} />
+          </label>
+          <div className="row" style={{ marginTop: 8, justifyContent: "flex-end" }}>
+            <button onClick={() => setForm(null)}>{t("common.cancel")}</button>
+            <button className="primary" disabled={!form.title.trim() || !form.code.trim()} onClick={persistForm}>{t("common.save")}</button>
+          </div>
+        </div>
+      )}
       {!shown.length && <div className="muted">{t("snippets.empty")}</div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 10 }}>
         {shown.map((s) => (
           <div key={s.id} className="panel-card">
             <div className="row" style={{ alignItems: "center" }}>
-              <b dir="auto">{t(s.titleKey as any)}</b>
+              <b dir="auto">{s.title}</b>
+              {s.mine && <span className="pill" style={{ fontSize: 10 }}>{t("snippets.customBadge")}</span>}
               <span style={{ flex: 1 }} />
               <button className="primary" onClick={() => onInsert(s.code)} title={t("snippets.insertHint")}>+ {t("snippets.insert")}</button>
-              <button onClick={() => void copy(s)} title={t("snippets.copyHint")}>
+              <button onClick={() => void copy(s.code, s.id)} title={t("snippets.copyHint")}>
                 {copied === s.id ? t("snippets.copied") : t("snippets.copy")}
               </button>
+              {s.mine && (
+                <>
+                  <button onClick={() => {
+                    const c = custom.find((x) => `custom-${x.id}` === s.id);
+                    if (c) setForm({ id: c.id, title: c.title, code: c.code });
+                  }} title={t("snippets.customEditHint")}>✎</button>
+                  <button onClick={() => {
+                    const c = custom.find((x) => `custom-${x.id}` === s.id);
+                    if (!c) return;
+                    void confirmNative(t("snippets.customDelete", { n: c.title })).then((ok) => {
+                      if (ok) saveCustom(custom.filter((x) => x.id !== c.id));
+                    });
+                  }} title={t("snippets.customDeleteHint")} style={{ color: "var(--red)" }}>✕</button>
+                </>
+              )}
             </div>
-            <div className="muted" dir="auto" style={{ fontSize: 11, margin: "2px 0 6px" }}>{t(s.descKey as any)}</div>
+            {s.desc && <div className="muted" dir="auto" style={{ fontSize: 11, margin: "2px 0 6px" }}>{s.desc}</div>}
             <pre className="log" dir="ltr" style={{ maxHeight: 160, fontSize: 11.5, textAlign: "left" }}>{s.code}</pre>
           </div>
         ))}

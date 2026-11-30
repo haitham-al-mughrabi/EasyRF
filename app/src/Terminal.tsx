@@ -189,6 +189,7 @@ export default function Terminal({ root, onChanged, onRequestNew }: { root: stri
         <button disabled={busy} onClick={() => run("rn")} title={t("tip.termRn")}>▶ rn</button>
         <button disabled={busy} onClick={() => run("rf")} title={t("tip.termRf")}>rf</button>
         <button disabled={busy} onClick={() => setLines([])}>{t("terminal.clear")}</button>
+        <button disabled={busy || !hist.length} onClick={() => { setHist([]); storeHist(root, []); histIdx.current = -1; }} title={t("terminal.clearHistHint")}>{t("terminal.clearHist")}</button>
       </div>
       <pre className="log" style={{ flex: 1, maxHeight: "none" }}>{lines.slice(-300).join("\n")}</pre>
       <div className="row" style={{ marginTop: 6 }}>
