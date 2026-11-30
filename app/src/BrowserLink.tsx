@@ -40,6 +40,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
   const [pick, setPick] = useState<PickResult | null>(null);
   const [open, setOpen] = useState(true);
   const [caps, setCaps] = useState<{ hasBrowserAI: boolean; mainWorld?: boolean } | null>(null);
+  const [probed, setProbed] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   async function refresh() {
@@ -74,15 +75,16 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
   }, [clientId, tabs]);
 
   useEffect(() => {
-    // Probe Browser-AI availability for the selected target.
+    // Probe page readiness + Browser-AI availability for the selected target.
     let alive = true;
     setCaps(null);
+    setProbed(false);
     if (!status?.running || !client) return;
     (async () => {
       try {
         const d = await api.bridgeRequest(client.id, "capabilities", {}, tabId ?? null, 15000);
-        if (alive) setCaps({ hasBrowserAI: !!(d?.hasBrowserAI), mainWorld: !!d?.mainWorld });
-      } catch { if (alive) setCaps(null); }
+        if (alive) { setCaps({ hasBrowserAI: !!(d?.hasBrowserAI), mainWorld: !!d?.mainWorld }); setProbed(true); }
+      } catch { if (alive) { setCaps(null); setProbed(true); } }
     })();
     return () => { alive = false; };
   }, [status?.running, client, tabId]);
@@ -197,11 +199,16 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
 
   const running = !!status?.running;
   const clientCount = status?.clients.length ?? 0;
+  const dot = !running ? "var(--faint)" : !clientCount ? "var(--yellow)" : "var(--green)";
 
   return (
     <div className="kwbuilder-section">
       <h4 onClick={() => setOpen((o) => !o)} style={{ cursor: "pointer" }}>
         <span style={{ color: "var(--accent)", width: 14 }}>{open ? "▾" : "▸"}</span>{" "}
+        <span dir="ltr" style={{
+          display: "inline-block", width: 9, height: 9, borderRadius: "50%",
+          background: dot, boxShadow: `0 0 7px ${dot}`,
+        }} />{" "}
         {t("blink.title")}{" "}
         <span className="count">
           {running ? (clientCount ? t("blink.linked", { n: clientCount }) : t("blink.waiting")) : t("blink.off")}
@@ -246,17 +253,32 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse }: {
                     <option value="">{t("blink.activeTab")}</option>
                     {tabs.map((x, i) => (
                       <option key={`${x.tab_id}-${i}`} value={x.tab_id ?? ""}>
-                        {(x.title || x.url || `tab ${x.tab_id}`).slice(0, 60)}
+                        {((x.tab_id != null && x.tab_id === client?.active_tab ? `${t("blink.viewing")} ` : "") + (x.title || x.url || `tab ${x.tab_id}`)).slice(0, 64)}
                       </option>
                     ))}
                   </select>
                 </label>
               )}
-              <div className="muted" style={{ fontSize: 11, marginTop: 2 }} dir="ltr">
-                {client?.url.slice(0, 90)}
-                {caps && <span> · {caps.hasBrowserAI ? t("blink.aiYes") : t("blink.aiNo")}{caps.mainWorld ? t("blink.aiMain") : ""}</span>}
+              <div style={{
+                marginTop: 6, padding: "6px 8px", border: "1px solid var(--border)",
+                borderRadius: "var(--radius)", background: "var(--panel2)", fontSize: 11,
+              }}>
+                <div dir="ltr" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span style={{ color: caps ? "var(--green)" : probed ? "var(--red)" : "var(--yellow)" }}>
+                    {caps ? "●" : probed ? "○" : "◌"}
+                  </span>
+                  <span className="muted" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                    title={client?.url}>
+                    {(tabId == null && client?.active_tab != null ? `${t("blink.viewing")} ` : "") + (client?.url || "…")}
+                  </span>
+                </div>
+                <div className="muted" style={{ marginTop: 2 }} dir="ltr">
+                  {caps ? t("blink.pageOk") : probed ? t("blink.pageFail") : t("blink.probing")}
+                  {caps && <span> · {caps.hasBrowserAI ? t("blink.aiYes") : t("blink.aiNo")}{caps.mainWorld ? t("blink.aiMain") : ""}</span>}
+                  {staleSecs != null && <span> · {t("blink.signal", { n: staleSecs })}</span>}
+                </div>
                 {staleSecs != null && staleSecs > 45 && (
-                  <span style={{ color: "var(--yellow)" }}> · ⚠ {t("blink.stale", { n: staleSecs })}</span>
+                  <div style={{ color: "var(--yellow)", marginTop: 2 }}>⚠ {t("blink.stale", { n: staleSecs })}</div>
                 )}
               </div>
             </>

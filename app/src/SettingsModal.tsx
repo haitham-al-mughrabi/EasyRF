@@ -257,6 +257,8 @@ export default function SettingsModal({ settings, onChange, onClose }: {
                   const VS_PREVIEWS: Record<string, { bg: string; fg: string; kw: string; str: string }> = {
                     "vs-dark": { bg: "#1E1E1E", fg: "#D4D4D4", kw: "#569CD6", str: "#CE9178" },
                     "vs": { bg: "#FFFFFF", fg: "#000000", kw: "#0000FF", str: "#A31515" },
+                    "hc-black": { bg: "#000000", fg: "#FFFFFF", kw: "#FFFF00", str: "#CE9178" },
+                    "hc-light": { bg: "#FFFFFF", fg: "#000000", kw: "#0000FF", str: "#A31515" },
                   };
                   const ruleColor = (th: (typeof APP_THEMES)[number], token: string, fb: string) => {
                     const r = th.monacoRules.find((x) => x.token === token);

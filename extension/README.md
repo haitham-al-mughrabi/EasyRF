@@ -14,7 +14,7 @@ Companion extension that links any Chromium browser (Chrome, Edge, Brave, Opera,
      - **Browser AI** — Chrome built-in `LanguageModel` (Gemini Nano), on-device. Runs in the content script; if the model is invisible there, the extension automatically re-runs generation in **page context** (CSP-exempt `executeScript world:MAIN`) and tells you (`page ctx` badge).
      - **EasyRF AI** — the provider already configured in EasyRF Settings (OpenAI / Anthropic / Ollama / custom): the app pulls DOM candidates through the extension, asks your model with the resilient-locator system prompt, then validates the match count back in the page (retry loop included).
   5. **Apply** the result straight into the builder (XPath sets `xpath` type, CSS sets `css` type).
-- The extension **popup** (dark EasyRF-styled) shows connection status, open tabs, and a **quick tester**: type any XPath/CSS, Test it in the active tab (highlighted), with a clickable 10-item history.
+- The extension **popup** (dark EasyRF-styled) shows connection status, a **"This page" card with a live readiness badge** (page connected / not injected / can't run here), the open tabs (👁 viewing, click to switch), and a **quick tester**: type any XPath/CSS, Test it in the active tab (highlighted), with a clickable 10-item history.
 
 ## Install (load unpacked, 1 minute)
 

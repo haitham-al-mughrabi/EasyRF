@@ -38,14 +38,42 @@ function isScriptable(url) {
   return /^https?:\/\//i.test(url || "");
 }
 
-async function listTabs() {
+/** Scriptable tabs + which one the user is currently viewing. */
+async function getTabState() {
+  let tabs = [];
   try {
-    const tabs = await chrome.tabs.query({});
-    return tabs
+    const all = await chrome.tabs.query({});
+    tabs = all
       .filter((t) => isScriptable(t.url || ""))
       .slice(0, 50)
-      .map((t) => ({ tab_id: t.id, url: t.url, title: t.title || "" }));
-  } catch { return []; }
+      .map((t) => ({ tab_id: t.id, url: t.url || "", title: t.title || "", fav: t.favIconUrl || "" }));
+  } catch {
+    tabs = [];
+  }
+  let activeTabId = null;
+  try {
+    const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (active?.id != null) activeTabId = active.id;
+  } catch {}
+  return { tabs, activeTabId };
+}
+
+/** Is the bridge actually live in this tab? blocked = page can never run
+ *  extensions; absent = content script not injected yet (reload the tab);
+ *  gone = tab closed. */
+async function probeTab(tabId) {
+  let url = "";
+  try {
+    url = (await chrome.tabs.get(tabId)).url || "";
+  } catch {
+    return { ready: false, reason: "gone" };
+  }
+  if (!isScriptable(url)) return { ready: false, reason: "blocked", url };
+  try {
+    const pong = await chrome.tabs.sendMessage(tabId, { action: "ping", payload: {} });
+    if (pong?.ok) return { ready: true, url };
+  } catch {}
+  return { ready: false, reason: "absent", url };
 }
 
 /** Send on a captured socket, re-checking after every await: the socket may
@@ -54,17 +82,18 @@ async function listTabs() {
 async function sendHello() {
   const sock = ws;
   if (!sock || sock.readyState !== WebSocket.OPEN) return;
-  const tabs = await listTabs();
-  const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => [null]);
+  const { tabs, activeTabId } = await getTabState();
+  const active = tabs.find((t) => t.tab_id === activeTabId) || tabs[0];
   if (ws !== sock || sock.readyState !== WebSocket.OPEN) return;
   try {
     sock.send(JSON.stringify({
       type: "hello",
       browser: detectBrowser(),
       extensionVersion: EXT_VERSION,
-      url: active?.url || tabs[0]?.url || "",
-      title: active?.title || tabs[0]?.title || "",
-      tabs
+      url: active?.url || "",
+      title: active?.title || "",
+      tabs,
+      activeTabId
     }));
     helloSent = true;
   } catch { /* close handler will reconnect */ }
@@ -73,11 +102,11 @@ async function sendHello() {
 async function pushTabs() {
   const sock = ws;
   if (!sock || sock.readyState !== WebSocket.OPEN || !helloSent) return;
-  const tabs = await listTabs();
-  const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => [null]);
+  const { tabs, activeTabId } = await getTabState();
+  const active = tabs.find((t) => t.tab_id === activeTabId) || tabs[0];
   if (ws !== sock || sock.readyState !== WebSocket.OPEN) return;
   try {
-    sock.send(JSON.stringify({ type: "tabs", url: active?.url || "", title: active?.title || "", tabs }));
+    sock.send(JSON.stringify({ type: "tabs", url: active?.url || "", title: active?.title || "", tabs, activeTabId }));
   } catch { /* close handler will reconnect */ }
 }
 
@@ -142,7 +171,7 @@ async function resolveTabId(requested) {
   }
   const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => [null]);
   if (active?.id != null) return active.id;
-  const tabs = await listTabs();
+  const { tabs } = await getTabState();
   return tabs[0]?.tab_id ?? null;
 }
 
@@ -250,6 +279,7 @@ async function handleAppRequest(msg) {
 
 chrome.tabs.onActivated.addListener(() => void pushTabs());
 chrome.tabs.onUpdated.addListener((_id, info) => { if (info.status === "complete" || info.url || info.title) void pushTabs(); });
+chrome.tabs.onRemoved.addListener(() => void pushTabs());
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.easyrfPort) {
     try { ws?.close(); } catch {}
@@ -262,7 +292,19 @@ chrome.storage.onChanged.addListener((changes, area) => {
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   (async () => {
     if (msg?.action === "status") {
-      return { connected: status.connected, lastError: status.lastError, port, tabs: await listTabs() };
+      // Opening the popup means the user is looking: take one immediate
+      // retry if the socket is dead and no backoff wait is pending.
+      if ((!ws || ws.readyState === WebSocket.CLOSED) && !reconnectTimer) void connect();
+      const { tabs, activeTabId } = await getTabState();
+      let activeProbe = null;
+      if (activeTabId != null) {
+        try {
+          activeProbe = await probeTab(activeTabId);
+        } catch {
+          activeProbe = { ready: false, reason: "error" };
+        }
+      }
+      return { connected: status.connected, lastError: status.lastError, port, tabs, activeTabId, activeProbe };
     }
     if (msg?.action === "setPort") {
       await chrome.storage.local.set({ easyrfPort: msg.port });
@@ -270,6 +312,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       ws = null;
       void connect();
       return { ok: true, port: msg.port };
+    }
+    if (msg?.action === "activateTab") {
+      await chrome.tabs.update(msg.tabId, { active: true });
+      try {
+        const tb = await chrome.tabs.get(msg.tabId);
+        if (tb?.windowId != null) await chrome.windows.update(tb.windowId, { focused: true });
+      } catch {}
+      void pushTabs();
+      return { ok: true };
     }
     if (msg?.action === "reconnect") {
       resetBackoff();
@@ -317,9 +368,9 @@ setInterval(() => {
   if (ws && ws.readyState === WebSocket.OPEN && helloSent) {
     void (async () => {
       try {
-        const tabs = await listTabs();
+        const { tabs, activeTabId } = await getTabState();
         if (ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: "heartbeat", tabs, ts: Date.now() }));
+          ws.send(JSON.stringify({ type: "heartbeat", tabs, activeTabId, ts: Date.now() }));
         }
       } catch {}
     })();

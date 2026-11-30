@@ -10,6 +10,7 @@ export type BridgeClient = {
   tabs: { tab_id?: number | null; url: string; title: string }[];
   connected_at: number;
   last_seen: number;
+  active_tab?: number | null;
 };
 
 export type LocatorFormat = "xpath" | "css";

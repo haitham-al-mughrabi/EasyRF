@@ -47,6 +47,9 @@ pub struct BridgeClient {
     /// Unix seconds of the last hello/tabs/page/heartbeat frame.
     #[serde(default)]
     pub last_seen: i64,
+    /// Tab id the user is currently viewing in that browser (if reported).
+    #[serde(default)]
+    pub active_tab: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -298,6 +301,10 @@ async fn handle_connection(shared: Arc<Mutex<Inner>>, stream: tokio::net::TcpStr
         .get("tabs")
         .and_then(|v| serde_json::from_value(v.clone()).ok())
         .unwrap_or_default();
+    let active_tab: Option<i32> = hello
+        .get("activeTabId")
+        .and_then(|v| v.as_i64())
+        .map(|v| v as i32);
 
     let client_id = {
         let mut inner = shared.lock().await;
@@ -315,6 +322,7 @@ async fn handle_connection(shared: Arc<Mutex<Inner>>, stream: tokio::net::TcpStr
                 tabs,
                 connected_at: ts,
                 last_seen: ts,
+                active_tab,
             },
         );
         inner.senders.insert(id.clone(), out_tx);
@@ -381,6 +389,10 @@ async fn handle_connection(shared: Arc<Mutex<Inner>>, stream: tokio::net::TcpStr
                         if let Ok(t) = serde_json::from_value::<Vec<BridgeTab>>(arr.clone()) {
                             c.tabs = t;
                         }
+                    }
+                    // Which tab the user is viewing (-1/absent = unknown).
+                    if let Some(a) = val.get("activeTabId").and_then(|v| v.as_i64()) {
+                        c.active_tab = if a >= 0 { Some(a as i32) } else { None };
                     }
                 }
             }
