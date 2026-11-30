@@ -3616,8 +3616,11 @@ export default function App() {
     const tabs = orderedTabsFor(pane);
     return (
       <div
-        className={`tabs${tabDropPane === pane ? " drag-over" : ""}`}
+        className={`tabs${tabDropPane === pane ? " drag-over" : ""}${focusedPane === pane ? " focused" : ""}`}
         onMouseDown={() => { if (focusedPane !== pane) activatePane(pane); }}
+        // Focus follows the wheel too: scrolling a pane then hitting ⌘K/⌘S
+        // must act on the pane under the cursor, not a stale focused pane.
+        onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}
         onDragOver={(e) => {
           if (!dragTab && !Array.from(e.dataTransfer.types).includes("application/x-easyrf-tab")) return;
           e.preventDefault();
@@ -3721,7 +3724,13 @@ export default function App() {
         }}
       />
     );
-    if (!isHtmlFile(slot.file)) return code;
+    if (!isHtmlFile(slot.file)) {
+      return (
+        <div style={{ display: "contents" }} onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}>
+          {code}
+        </div>
+      );
+    }
     // HTML files (e.g. Robot log.html / report.html): rendered preview in the
     // main area instead of raw source, with a Code toggle for editing.
     const preview = wantPreview(slot.file);
@@ -3732,7 +3741,7 @@ export default function App() {
       await openFileInPane(slot.file, pane, true);
     };
     return (
-      <div className="editorwrap htmlview">
+      <div className="editorwrap htmlview" onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}>
         <div className="html-togglebar">
           <span className="seg" role="group" aria-label={slot.file}>
             <button className={preview ? "on" : ""} onClick={() => setHtmlPreview((m) => ({ ...m, [slot.file]: true }))}>👁 {t("viewer.preview")}</button>
