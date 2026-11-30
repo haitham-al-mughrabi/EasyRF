@@ -272,24 +272,67 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
     finally { setBusy(""); setMsg((m) => (m === t("blink.pickingMany") ? "" : m)); }
   }
 
-  async function testFile() {
+  async function testFile(onlyFailed = false) {
     if (!client) { setErr(t("blink.noClient")); return; }
-    const locs = (fileLocators ?? []).filter((l) => l.value.trim()).slice(0, 30);
-    if (!locs.length) { setErr(t("blink.emptySelector")); return; }
-    setErr(""); setMsg(""); setFileTest([]); setBusy("testfile");
-    const out: { name: string; value: string; count: number; kind: string }[] = [];
+    const all = (fileLocators ?? []).filter((l) => l.value.trim()).slice(0, 30);
+    const prev = fileTest ?? [];
+    const locs = onlyFailed && prev.length
+      ? all.filter((l) => { const r = prev.find((f) => f.name === l.name); return r && r.count !== 1; })
+      : all;
+    if (!locs.length) {
+      if (onlyFailed) setMsg(t("blink.noFailures"));
+      else setErr(t("blink.emptySelector"));
+      return;
+    }
+    setErr(""); setMsg("");
+    if (!onlyFailed) setFileTest([]);
+    setBusy("testfile");
+    const out: { name: string; value: string; count: number; kind: string }[] = onlyFailed ? [...prev] : [];
+    const upsert = (e: { name: string; value: string; count: number; kind: string }) => {
+      const i = out.findIndex((o) => o.name === e.name);
+      if (i >= 0) out[i] = e; else out.push(e);
+      setFileTest([...out]);
+    };
     for (let i = 0; i < locs.length; i++) {
       setMsg(t("blink.testing", { a: i + 1, b: locs.length }));
       try {
         const r = await evalInBrowser(client.id, tabId, locs[i].value);
-        out.push({ name: locs[i].name, value: locs[i].value, count: r.count, kind: r.kind });
+        upsert({ name: locs[i].name, value: locs[i].value, count: r.count, kind: r.kind });
       } catch {
-        out.push({ name: locs[i].name, value: locs[i].value, count: -1, kind: "" });
+        upsert({ name: locs[i].name, value: locs[i].value, count: -1, kind: "" });
       }
-      setFileTest([...out]);
     }
-    setMsg(t("blink.testedFile", { n: locs.length, ok: out.filter((o) => o.count === 1).length }));
+    setMsg(t("blink.testedFile", { n: out.length, ok: out.filter((o) => o.count === 1).length }));
     setBusy("");
+  }
+
+  /** Names in this file whose tokens strongly overlap the description —
+   *  offered as reuse candidates before spending AI calls. */
+  const similarExisting = useMemo(() => {
+    const words = desc.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+    const locs = fileLocators ?? [];
+    if (!words.length || !locs.length) return [] as { name: string; value: string; score: number }[];
+    return locs
+      .map((l) => {
+        const tokens = l.name.toLowerCase().split("_");
+        const shared = words.filter((w) => tokens.some((tk) => tk === w || (tk.length > 4 && (tk.includes(w) || w.includes(tk)))));
+        return { name: l.name, value: l.value, score: shared.length };
+      })
+      .filter((s) => s.score >= 2)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+  }, [desc, fileLocators]);
+
+  async function testExistingValue(value: string) {
+    if (!client) { setErr(t("blink.noClient")); return; }
+    setErr(""); setMsg(""); setBusy("testone");
+    try {
+      const r = await evalInBrowser(client.id, tabId, value);
+      setEvalInfo({ count: r.count, kind: r.kind, skipped: (r as any).skippedRestricted });
+      await highlightInBrowser(client.id, tabId, value).catch(() => null);
+      setMsg(t("blink.matches", { n: r.count }));
+    } catch (e: any) { setErr(String(e?.message ?? e)); setEvalInfo(null); }
+    finally { setBusy(""); }
   }
 
   async function doSuggest() {
@@ -465,9 +508,14 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
           </div>
           {!!fileLocators?.length && (
             <div className="row wrap" style={{ marginTop: 6 }}>
-              <button onClick={() => void testFile()} disabled={busy === "testfile" || !running || !client} title={t("blink.testFileHint")}>
+              <button onClick={() => void testFile(false)} disabled={busy === "testfile" || !running || !client} title={t("blink.testFileHint")}>
                 {busy === "testfile" ? "…" : t("blink.testFile", { n: Math.min(fileLocators.filter((l) => l.value.trim()).length, 30) })}
               </button>
+              {!!fileTest?.length && busy !== "testfile" && fileTest.some((f) => f.count !== 1) && (
+                <button onClick={() => void testFile(true)} disabled={!running || !client} title={t("blink.retestHint")}>
+                  {t("blink.retestFailures", { n: fileTest.filter((f) => f.count !== 1).length })}
+                </button>
+              )}
               {!!fileTest?.length && busy !== "testfile" && (
                 <button onClick={copyReport} title={t("blink.copyReportHint")}>{t("blink.copyReport")}</button>
               )}
@@ -596,6 +644,21 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
             </div>
             <textarea value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={t("blink.descPh")}
               rows={2} style={{ width: "100%", marginTop: 6, fontSize: 12 }} />
+            {!!similarExisting.length && (
+              <div style={{ fontSize: 11, marginTop: 4 }} dir="ltr">
+                <span className="muted">💡 {t("blink.similar")} </span>
+                {similarExisting.map((s, i) => (
+                  <span key={s.name}>
+                    {i > 0 && <span className="muted"> · </span>}
+                    <code style={{ cursor: "pointer", textDecoration: "underline" }}
+                      onClick={() => void testExistingValue(s.value)}
+                      title={`${t("blink.test")} ${s.value.slice(0, 100)}`}>
+                      {s.name}
+                    </code>
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="row wrap" style={{ marginTop: 6 }}>
               <button className="primary" onClick={() => void generate()} disabled={busy === "gen" || !running || !client || !desc.trim()}>
                 {busy === "gen" ? t("blink.genBusy") : t("blink.generate", { f: format.toUpperCase() })}
