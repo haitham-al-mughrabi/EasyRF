@@ -6,15 +6,60 @@
     <link rel="icon" type="image/png" href="/favicon.png" />
     <title>EasyRF</title>
     <script>
+      // First-paint theming: mirrors src/themes.ts + src/settings.ts so the
+      // loading screen paints in the real theme (not generic dark/light).
+      // If APP_THEMES gains a light theme, add its id to LIGHT_IDS below.
       try {
         var s = JSON.parse(localStorage.getItem("easyrf.settings.v1") || "{}");
-        var theme = (s.appearance && s.appearance.theme) || s.theme || "dark";
+        var ap = s.appearance || {};
+        var rawTheme = ap.theme || s.theme || "midnight";
+        var theme = rawTheme === "dark" ? "midnight" : rawTheme === "light" ? "daybreak"
+          : (typeof rawTheme === "string" && rawTheme.trim() ? rawTheme.trim() : "midnight");
+        var LIGHT_IDS = {
+          daybreak: 1, "github-light": 1, "solarized-light": 1, "one-light": 1,
+          "gruvbox-light": 1, "nord-light": 1, "rose-pine-dawn": 1, "everforest-light": 1,
+          "catppuccin-latte": 1, "flexoki-light": 1, "tokyo-night-light": 1, "ayu-light": 1,
+          "horizon-light": 1, "material-lighter": 1, "vscode-light-modern": 1, "custom-light": 1
+        };
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.dataset.mode = LIGHT_IDS[theme] ? "light" : "dark";
+        var setAccentVars = function (hex, softAlpha) {
+          var r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+          var dk = function (c) { return Math.max(0, Math.min(255, Math.round(c * 0.72))).toString(16).padStart(2, "0"); };
+          var st = document.documentElement.style;
+          st.setProperty("--accent", hex);
+          st.setProperty("--accent-deep", "#" + dk(r) + dk(g) + dk(b));
+          st.setProperty("--accent-soft", "rgba(" + r + ", " + g + ", " + b + ", " + (softAlpha === undefined ? 0.13 : softAlpha) + ")");
+        };
+        // Controllable custom themes: raw user colors apply as inline vars
+        // (same shape settings.ts stores: {"--var": "#rrggbb"}). A custom
+        // --accent also drives its deep/soft variants, like buildCustomVars.
+        var customAccent = "";
+        if (theme === "custom-dark" || theme === "custom-light") {
+          var custom = ap[theme === "custom-light" ? "customLight" : "customDark"] || {};
+          for (var k in custom) {
+            var v = custom[k];
+            if (/^--[a-z0-9-]+$/i.test(k) && typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v.trim())) {
+              v = v.trim().toLowerCase();
+              document.documentElement.style.setProperty(k, v);
+              if (k === "--accent") customAccent = v;
+            }
+          }
+          if (customAccent) setAccentVars(customAccent, theme === "custom-light" ? 0.1 : 0.14);
+        }
+        // Accent override ("auto" = theme default). Mirrors accentOverrideVars.
+        // Skipped for custom themes (their accent is controlled above), exactly
+        // like the runtime path in App.tsx.
+        var accent = typeof ap.accent === "string" ? ap.accent.trim().toLowerCase() : "auto";
+        if (theme !== "custom-dark" && theme !== "custom-light" && /^#[0-9a-f]{6}$/.test(accent)) {
+          setAccentVars(accent, 0.13);
+        }
         var lang = (s.locale && s.locale.lang) || s.lang || "en";
-        document.documentElement.dataset.theme = theme === "light" ? "light" : "dark";
         document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
         document.documentElement.lang = lang === "ar" ? "ar" : "en";
       } catch (e) {
-        document.documentElement.dataset.theme = "dark";
+        document.documentElement.dataset.theme = "midnight";
+        document.documentElement.dataset.mode = "dark";
       }
     </script>
   </head>

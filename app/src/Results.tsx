@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { open } from "@tauri-apps/plugin-shell";
 import { api, type ReportSuite, type ReportTest, type RunRecord } from "./api";
 
 import { useT } from "./i18n";
@@ -404,7 +403,7 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("results.filter")} style={{ flex: 1, minWidth: 140 }} />
               {filesExist.report && <button onClick={() => onViewFile?.(reportHtml)} title={reportHtml}>👁 {t("results.viewReport")}</button>}
               {filesExist.log && <button onClick={() => onViewFile?.(logHtml)} title={logHtml}>👁 {t("results.viewLog")}</button>}
-              <button onClick={() => open(logHtml)} disabled={!filesExist.log} title={t("results.openLog")}>{t("results.openLog")}</button>
+              <button onClick={() => { void api.openPath(logHtml).catch(() => {}); }} disabled={!filesExist.log} title={t("results.openLog")}>{t("results.openLog")}</button>
                 <button onClick={copySummary} title={t("results.copySummary")}>{copied ? t("results.copied") : t("results.copySummaryBtn")}</button>
               <button onClick={downloadSummary} title={t("results.downloadSummary")}>⤓ .md</button>
             </div>

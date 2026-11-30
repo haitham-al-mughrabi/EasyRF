@@ -94,6 +94,140 @@ fn paths_exist(paths: Vec<String>) -> Vec<bool> {
     paths.iter().map(|p| PathBuf::from(p).exists()).collect()
 }
 
+/// Program + args to open a path with the OS default handler. Pure for tests.
+fn open_program_args(path: &str) -> (String, Vec<String>) {
+    #[cfg(target_os = "windows")]
+    {
+        // `start` is a cmd builtin; the empty title keeps quoted paths working.
+        ("cmd".to_string(), vec!["/C".to_string(), "start".to_string(), String::new(), path.to_string()])
+    }
+    #[cfg(target_os = "macos")]
+    {
+        ("open".to_string(), vec![path.to_string()])
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        ("xdg-open".to_string(), vec![path.to_string()])
+    }
+}
+
+/// Program + args to show a path in the file manager (selecting files where
+/// the platform supports it). Pure for tests.
+fn reveal_program_args(path: &str, is_dir: bool) -> (String, Vec<String>) {
+    #[cfg(target_os = "windows")]
+    {
+        if is_dir {
+            ("explorer".to_string(), vec![path.to_string()])
+        } else {
+            ("explorer".to_string(), vec!["/select,".to_string(), path.to_string()])
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if is_dir {
+            ("open".to_string(), vec![path.to_string()])
+        } else {
+            ("open".to_string(), vec!["-R".to_string(), path.to_string()])
+        }
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        // No ubiquitous select-file API: reveal files via their parent dir.
+        if is_dir {
+            ("xdg-open".to_string(), vec![path.to_string()])
+        } else {
+            let parent = Path::new(path)
+                .parent()
+                .map(|p| p.to_string_lossy().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| ".".to_string());
+            ("xdg-open".to_string(), vec![parent])
+        }
+    }
+}
+
+async fn spawn_detached(prog: &str, args: &[String], what: &str, path: &str) -> Result<String, String> {
+    let status = tokio::process::Command::new(prog)
+        .args(args)
+        .status()
+        .await
+        .map_err(|e| format!("{what} failed: {e}"))?;
+    if status.success() {
+        Ok(format!("{what}: {path}"))
+    } else {
+        Err(format!("{what} failed (exit {}): {path}", status.code().unwrap_or(-1)))
+    }
+}
+
+/// Open a file or folder with the OS default handler (replaces the shell
+/// plugin's `open`, whose default scope rejects plain file paths).
+#[tauri::command]
+async fn open_path(path: String) -> Result<String, String> {
+    if !PathBuf::from(&path).exists() {
+        return Err(format!("not found: {path}"));
+    }
+    let (prog, args) = open_program_args(&path);
+    spawn_detached(&prog, &args, "opened", &path).await
+}
+
+/// Show a file or folder in the system file manager (selects the file on
+/// macOS/Windows). Replaces the shell plugin's `open` for reveal actions.
+#[tauri::command]
+async fn reveal_in_manager(path: String) -> Result<String, String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() {
+        return Err(format!("not found: {path}"));
+    }
+    let (prog, args) = reveal_program_args(&path, p.is_dir());
+    spawn_detached(&prog, &args, "revealed", &path).await
+}
+
+#[derive(Serialize)]
+struct FileInfo {
+    path: String,
+    name: String,
+    /// Lowercase extension without the dot ("" when none).
+    extension: String,
+    is_dir: bool,
+    size: u64,
+    /// Seconds since the Unix epoch (None when the platform won't say).
+    modified: Option<i64>,
+    created: Option<i64>,
+}
+
+fn sys_secs(t: std::io::Result<std::time::SystemTime>) -> Option<i64> {
+    t.ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_secs() as i64)
+}
+
+/// Filesystem metadata for the details viewer: works for text and binary
+/// files alike (unlike the text readers, which refuse non-UTF8 content).
+#[tauri::command]
+fn file_info(path: String) -> Result<FileInfo, String> {
+    let p = PathBuf::from(&path);
+    let m = std::fs::metadata(&p).map_err(|e| e.to_string())?;
+    let name = p
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.clone());
+    let extension = p
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    Ok(FileInfo {
+        path,
+        name,
+        extension,
+        is_dir: m.is_dir(),
+        size: m.len(),
+        modified: sys_secs(m.modified()),
+        created: sys_secs(m.created()),
+    })
+}
+
 #[derive(Serialize, Debug)]
 struct OpenedFile {
     content: String,
@@ -531,9 +665,10 @@ fn png_base(w: u32, h: u32, ctype: u8, px: &[u8], plte: Option<&[u8]>) -> Vec<u8
     out
 }
 
-/// Truly decodable PNG of exactly `size` bytes: fixed pixels + one tEXt
-/// padding chunk before IEND. Minimum ~70 bytes.
-fn build_valid_png(size: u64) -> Result<Vec<u8>, String> {
+/// Truly decodable PNG of exactly `size` bytes: fixed pixels + the embedded
+/// text as a `Comment` tEXt chunk + one padding tEXt chunk before IEND.
+/// Minimum ~70 bytes (plus the embedded text).
+fn build_valid_png(size: u64, embed: &[u8]) -> Result<Vec<u8>, String> {
     const PX_RGB: &[u8] = &[0x12, 0x34, 0x56];
     const PX_G: &[u8] = &[0x77];
     const PX_I: &[u8] = &[0x00];
@@ -555,15 +690,28 @@ fn build_valid_png(size: u64) -> Result<Vec<u8>, String> {
     for (w, h) in [(1, 1), (2, 1), (1, 2)] {
         configs.push((3, w, h, PX_I, Some(PLTE1)));
     }
+    // The embedded text rides in its own Comment chunk (present even when
+    // no padding chunk is needed), so every size check below accounts for it.
+    let mut embed_chunk = Vec::new();
+    if !embed.is_empty() {
+        let mut td = Vec::with_capacity(8 + embed.len());
+        td.extend_from_slice(b"Comment");
+        td.push(0);
+        td.extend_from_slice(embed);
+        png_chunk(b"tEXt", &td, &mut embed_chunk);
+    }
     for (ctype, w, h, px, plte) in configs {
         let base = png_base(w, h, ctype, px, plte);
-        let blen = base.len() as u64;
+        let blen = (base.len() + embed_chunk.len()) as u64;
         if blen > size {
             continue;
         }
         let r = (size - blen) as usize;
+        let mut out = base[..base.len() - 12].to_vec();
+        out.extend_from_slice(&embed_chunk);
         if r == 0 {
-            return Ok(base);
+            out.extend_from_slice(&base[base.len() - 12..]);
+            return Ok(out);
         }
         if r >= 14 {
             let (kw, text_len) = if r >= 19 { (&b"EasyRF"[..], r - 19) } else { (&b"E"[..], r - 14) };
@@ -571,7 +719,6 @@ fn build_valid_png(size: u64) -> Result<Vec<u8>, String> {
             td.extend_from_slice(kw);
             td.push(0);
             td.extend(std::iter::repeat(b'n').take(text_len));
-            let mut out = base[..base.len() - 12].to_vec();
             png_chunk(b"tEXt", &td, &mut out);
             out.extend_from_slice(&base[base.len() - 12..]);
             return Ok(out);
@@ -580,9 +727,10 @@ fn build_valid_png(size: u64) -> Result<Vec<u8>, String> {
     Err(format!("size {size} too small for a valid PNG (min ~70 bytes) — use zeros/random fill"))
 }
 
-/// Truly decodable GIF89a of exactly `size` bytes: fixed 1x1 image + comment
-/// padding. Minimum ~46 bytes.
-fn build_valid_gif(size: u64) -> Result<Vec<u8>, String> {
+/// Truly decodable GIF89a of exactly `size` bytes: fixed 1x1 image, the
+/// embedded text as the first comment extension, + comment padding.
+/// Minimum ~46 bytes (plus the embedded text).
+fn build_valid_gif(size: u64, embed: &[u8]) -> Result<Vec<u8>, String> {
     const IMG_1X1: &[u8] = &[
         0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, // descriptor
         0x02, // lzw min code size
@@ -592,6 +740,30 @@ fn build_valid_gif(size: u64) -> Result<Vec<u8>, String> {
     const GCE: &[u8] = &[0x21, 0xF9, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00];
     // Comment total for D data bytes: 3 + D + ceil(D/255).
     let comment_total = |d: usize| d + 3 + d.div_ceil(255);
+    // One comment carrying an exact byte slice (embedded text).
+    let mut push_data_comment = |out: &mut Vec<u8>, data: &[u8]| {
+        out.extend_from_slice(&[0x21, 0xFE]);
+        let mut rem = data;
+        while !rem.is_empty() {
+            let n = rem.len().min(255);
+            out.push(n as u8);
+            out.extend_from_slice(&rem[..n]);
+            rem = &rem[n..];
+        }
+        out.push(0x00);
+    };
+    // One comment of D filler bytes, streamed (D can be gigabytes).
+    let mut push_fill_comment = |out: &mut Vec<u8>, d: usize| {
+        out.extend_from_slice(&[0x21, 0xFE]);
+        let mut rem = d;
+        while rem > 0 {
+            let n = rem.min(255);
+            out.push(n as u8);
+            out.extend(std::iter::repeat(b'C').take(n));
+            rem -= n;
+        }
+        out.push(0x00);
+    };
     for (gct, gce) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut base = b"GIF89a".to_vec();
         base.extend_from_slice(&[0x01, 0x00, 0x01, 0x00, if gct { 0x80 } else { 0x00 }, 0x00, 0x00]);
@@ -603,15 +775,24 @@ fn build_valid_gif(size: u64) -> Result<Vec<u8>, String> {
         }
         base.extend_from_slice(IMG_1X1);
         // NOTE: the 0x3B trailer is appended last, after any comment
-        // padding — a GIF must end with its trailer.
+        // extensions — a GIF must end with its trailer.
         let blen = (base.len() + 1) as u64;
         if blen > size {
             continue;
         }
-        let r = (size - blen) as usize;
+        let mut r = (size - blen) as usize;
+        let mut out = base;
+        if !embed.is_empty() {
+            let ecost = comment_total(embed.len());
+            if ecost > r {
+                continue;
+            }
+            push_data_comment(&mut out, embed);
+            r -= ecost;
+        }
         if r == 0 {
-            base.push(0x3B);
-            return Ok(base);
+            out.push(0x3B);
+            return Ok(out);
         }
         if r >= 3 {
             // Find D with comment_total(D) == r.
@@ -619,16 +800,7 @@ fn build_valid_gif(size: u64) -> Result<Vec<u8>, String> {
             loop {
                 let t = comment_total(d);
                 if t == r {
-                    let mut out = base;
-                    out.extend_from_slice(&[0x21, 0xFE]);
-                    let mut rem = d;
-                    while rem > 0 {
-                        let n = rem.min(255);
-                        out.push(n as u8);
-                        out.extend(std::iter::repeat(b'C').take(n));
-                        rem -= n;
-                    }
-                    out.push(0x00);
+                    push_fill_comment(&mut out, d);
                     out.push(0x3B);
                     return Ok(out);
                 }
@@ -642,14 +814,24 @@ fn build_valid_gif(size: u64) -> Result<Vec<u8>, String> {
     Err(format!("size {size} too small for a valid GIF (min ~46 bytes) — use zeros/random fill"))
 }
 
-/// Truly decodable 24-bit BMP of exactly `size` bytes: header + zero gap +
-/// noise pixels. Minimum 58 bytes.
-fn build_valid_bmp(size: u64) -> Result<Vec<u8>, String> {
+/// Truly decodable 24-bit BMP of exactly `size` bytes: header + gap (carries
+/// the embedded text, zero-padded) + noise pixels. Minimum 58 bytes.
+fn build_valid_bmp(size: u64, embed: &[u8]) -> Result<Vec<u8>, String> {
     let (w, stride) = if size >= 54 + 768 { (256u32, 768u64) } else { (1, 4) };
     if size < 54 + stride {
         return Err(format!("size {size} too small for a valid BMP (min 58 bytes) — use zeros/random fill"));
     }
-    let gap = (size - 54) % stride;
+    // The header/pixel gap must stay a multiple of the row stride; grow it
+    // until the embedded text fits (decoders skip the gap via bfOffBits).
+    let mut gap = (size - 54) % stride;
+    if !embed.is_empty() {
+        while gap < embed.len() as u64 {
+            gap += stride;
+        }
+        if gap > size - 54 - stride {
+            return Err(format!("size {size} too small for a valid BMP with embedded text — use zeros/random fill"));
+        }
+    }
     let data = size - 54 - gap;
     let h = (data / stride) as i32;
     let mut out = Vec::with_capacity(size as usize);
@@ -668,7 +850,8 @@ fn build_valid_bmp(size: u64) -> Result<Vec<u8>, String> {
     out.extend_from_slice(&2835i32.to_le_bytes());
     out.extend_from_slice(&0u32.to_le_bytes());
     out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend(std::iter::repeat(0).take(gap as usize));
+    out.extend_from_slice(embed);
+    out.extend(std::iter::repeat(0).take((gap - embed.len() as u64) as usize));
     // Deterministic noise pixels (xorshift64*), rows bottom-up, padded.
     let mut state = 0x2545_F491_4F6C_DD1Du64 ^ size;
     if state == 0 {
@@ -750,9 +933,9 @@ const JPEG_BASE_BODY: &[u8] = &[
     0x28, 0xAF, 0xE5, 0x33, 0xFD, 0xFC, 0x3F,
 ];
 
-/// Truly decodable 1x1 JPEG of exactly `size` bytes: SOI + COM padding +
-/// minimal body + EOI. Minimum 623 bytes.
-fn build_valid_jpeg(size: u64) -> Result<Vec<u8>, String> {
+/// Truly decodable 1x1 JPEG of exactly `size` bytes: SOI + embedded-text COM
+/// + zero COM padding + minimal body + EOI. Minimum 623 bytes (plus text).
+fn build_valid_jpeg(size: u64, embed: &[u8]) -> Result<Vec<u8>, String> {
     const BASE_LEN: u64 = 623; // 2 (SOI) + 619 (body) + 2 (EOI)
     if size < BASE_LEN {
         return Err(format!("size {size} too small for a valid JPEG (min 623 bytes) — use zeros/random fill"));
@@ -760,12 +943,43 @@ fn build_valid_jpeg(size: u64) -> Result<Vec<u8>, String> {
     let mut out = Vec::with_capacity(size as usize);
     out.extend_from_slice(&[0xFF, 0xD8]);
     let mut r = size - BASE_LEN;
+    // Embedded text first, in its own COM segment(s) — decoders skip COM.
+    if !embed.is_empty() {
+        let mut m = embed;
+        let mut ecost = 0u64;
+        while !m.is_empty() {
+            let n = m.len().min(65500);
+            ecost += 4 + n as u64;
+            m = &m[n..];
+        }
+        if ecost > r {
+            return Err(format!(
+                "embedded text ({} bytes + {} COM overhead) doesn't fit in {size} bytes — use a bigger file",
+                embed.len(),
+                ecost - embed.len() as u64
+            ));
+        }
+        let mut m = embed;
+        while !m.is_empty() {
+            let n = m.len().min(65500);
+            out.extend_from_slice(&[0xFF, 0xFE]);
+            out.extend_from_slice(&((n + 2) as u16).to_be_bytes());
+            out.extend_from_slice(&m[..n]);
+            m = &m[n..];
+            r -= 4 + n as u64;
+        }
+    }
+    // r == 0 and r >= 4 are both representable with COM segments; a 1..=3
+    // remainder never is (minimum segment is 4 bytes).
+    if (1..=3).contains(&r) {
+        return Err(format!("size {size} can't form a valid JPEG (try {} or {}) — use zeros/random fill", size - r, size + (4 - r)));
+    }
     while r > 0 {
-        // r >= 4 always holds here by construction below.
         let mut payload = (r - 4).min(65533) as usize;
         let rem = r as usize - 4 - payload;
         if (1..=3).contains(&rem) {
-            payload -= rem; // collapse the tail into this segment
+            // Shrink so the tail lands on 0 instead of an unmakable 1..=3.
+            payload -= rem + 4;
         }
         out.extend_from_slice(&[0xFF, 0xFE]);
         out.extend_from_slice(&((payload + 2) as u16).to_be_bytes());
@@ -799,6 +1013,12 @@ fn build_valid_jpeg(size: u64) -> Result<Vec<u8>, String> {
 /// image fill (the image already opens with its real signature).
 ///
 /// `overwrite` (default false): allow replacing an existing file.
+///
+/// `embed_text`: optional UTF-8 text placed at the top of the file; the
+/// filler tops up the rest so the total stays exactly `size_bytes`.
+/// Only for text files (.txt/.csv/.json/...). With the image fill the
+/// text is stored as image metadata (PNG tEXt / JPEG COM / GIF comment /
+/// BMP header gap) so the picture stays decodable.
 #[tauri::command]
 fn generate_sized_file(
     path: String,
@@ -807,6 +1027,7 @@ fn generate_sized_file(
     overwrite: Option<bool>,
     magic_header: Option<bool>,
     pattern: Option<String>,
+    embed_text: Option<String>,
 ) -> Result<SizedFileInfo, String> {
     if size_bytes == 0 {
         return Err("size must be at least 1 byte".into());
@@ -855,24 +1076,59 @@ fn generate_sized_file(
     } else {
         None
     };
+    // Embedded header text: text files only, never with the image fill,
+    // and strictly smaller than the file (filler must top something up).
+    const TEXT_EMBED_EXTS: &[&str] = &[
+        ".txt", ".log", ".md", ".csv", ".tsv", ".json", ".jsonl", ".xml",
+        ".html", ".yaml", ".yml", ".toml", ".ini", ".sql",
+    ];
+    let dot_ext = p
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|e| format!(".{e}"))
+        .unwrap_or_default()
+        .to_lowercase();
+    let embed: Vec<u8> = match embed_text.as_deref().unwrap_or("") {
+        "" => Vec::new(),
+        s => {
+            // Image fill stores the text as metadata (still exact, still
+            // decodable); every other fill needs a text extension.
+            if mode != "image" && !TEXT_EMBED_EXTS.contains(&dot_ext.as_str()) {
+                return Err("embedded text is only supported for text files (.txt, .csv, .json, …) and valid images".into());
+            }
+            let b = s.as_bytes().to_vec();
+            if b.len() as u64 >= size_bytes {
+                return Err(format!(
+                    "embedded text ({} bytes) must be smaller than the file size ({} bytes)",
+                    b.len(),
+                    size_bytes
+                ));
+            }
+            b
+        }
+    };
     let mut f = std::fs::File::create(&p).map_err(|e| e.to_string())?;
     const CHUNK: u64 = 64 * 1024;
     use std::io::Write;
-    // Optional real file signature first; the filler below tops up to the
-    // exact total, so the head is realistic but the size never drifts.
-    // Skipped for the image fill — a real image already opens with one.
+    // Optional real file signature first, then the embedded text; the
+    // filler below tops up to the exact total, so the head is realistic
+    // but the size never drifts. Magic is skipped for the image fill —
+    // a real image already opens with one.
     let mut remaining = size_bytes;
     if mode != "image" && magic_header.unwrap_or(true) {
-        if let Some(ext) = p.extension().and_then(|s| s.to_str()) {
-            let dot_ext = format!(".{ext}");
-            if let Some(sig) = magic_bytes_for_ext(&dot_ext) {
-                let n = (sig.len() as u64).min(remaining) as usize;
-                if n > 0 {
-                    f.write_all(&sig[..n]).map_err(|e| e.to_string())?;
-                    remaining -= n as u64;
-                }
+        if let Some(sig) = magic_bytes_for_ext(&dot_ext) {
+            let n = (sig.len() as u64).min(remaining) as usize;
+            if n > 0 {
+                f.write_all(&sig[..n]).map_err(|e| e.to_string())?;
+                remaining -= n as u64;
             }
         }
+    }
+    // The image fill embeds the text itself as metadata (tEXt/COM/comment/
+    // gap) — writing it here too would exceed the size.
+    if !embed.is_empty() && mode != "image" {
+        f.write_all(&embed).map_err(|e| e.to_string())?;
+        remaining -= embed.len() as u64;
     }
     // Helper: cycle a static byte pattern to fill `remaining` exactly.
     let write_pattern = |pattern: &[u8], f: &mut std::fs::File, remaining: &mut u64| -> Result<(), String> {
@@ -919,16 +1175,12 @@ fn generate_sized_file(
         let owned = custom_bytes.unwrap_or_default();
         write_pattern(&owned, &mut f, &mut remaining)?;
     } else if mode == "image" {
-        let dot_ext = p
-            .extension()
-            .and_then(|s| s.to_str())
-            .map(|e| format!(".{e}"))
-            .unwrap_or_default();
-        let img = match dot_ext.to_lowercase().as_str() {
-            ".png" => build_valid_png(size_bytes)?,
-            ".jpg" | ".jpeg" => build_valid_jpeg(size_bytes)?,
-            ".gif" => build_valid_gif(size_bytes)?,
-            ".bmp" => build_valid_bmp(size_bytes)?,
+        // dot_ext (lowercased) was computed alongside the embed gate above.
+        let img = match dot_ext.as_str() {
+            ".png" => build_valid_png(size_bytes, &embed)?,
+            ".jpg" | ".jpeg" => build_valid_jpeg(size_bytes, &embed)?,
+            ".gif" => build_valid_gif(size_bytes, &embed)?,
+            ".bmp" => build_valid_bmp(size_bytes, &embed)?,
             _ => {
                 return Err(format!(
                     "valid-image fill only supports .png, .jpg, .jpeg, .gif and .bmp (got {dot_ext})"
@@ -5390,7 +5642,7 @@ fn main() {
             create_dir, create_file, generate_sized_file, rename_path, move_path, delete_path,
             list_pythons, create_venv, pip_install, robot_version, rfbrowser_init,
             read_project_config, write_easyrf_config, run_shell, run_shell_tracked, stop_shell,
-            read_file_base64,
+            read_file_base64, open_path, reveal_in_manager, file_info,
             keyword_block, get_keyword_block, upsert_keyword_in_file,
             imports_for_body, apply_import_statements,
             find_usages, project_stats, project_tags, project_imports, project_docs, project_duplicates, tidy_robot, lib_keywords, report_tree, list_runs,
@@ -5417,6 +5669,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn open_and_reveal_build_os_commands() {
+        let (prog, args) = open_program_args("/tmp/x.txt");
+        assert!(args.iter().any(|a| a == "/tmp/x.txt"));
+        let (rprog, rargs) = reveal_program_args("/tmp/x.txt", false);
+        assert!(rargs.iter().any(|a| a == "/tmp/x.txt"));
+        let (dprog, dargs) = reveal_program_args("/tmp/dir", true);
+        assert!(dargs.iter().any(|a| a == "/tmp/dir"));
+        // No shell involved: the program is launched directly (no -c/eval).
+        for p in [&prog, &rprog, &dprog] {
+            assert_ne!(p, "sh");
+            assert_ne!(p, "cmd");
+        }
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(prog, "open");
+            assert_eq!(rargs, vec!["-R".to_string(), "/tmp/x.txt".to_string()]);
+            assert_eq!(dargs, vec!["/tmp/dir".to_string()]);
+        }
+        #[cfg(target_os = "windows")]
+        {
+            assert!(rargs.iter().any(|a| a == "/select,"));
+        }
+    }
+
+    #[tokio::test]
+    async fn open_and_reveal_reject_missing_paths() {
+        assert!(open_path("/nonexistent-easyrf-xyz-123".to_string()).await.is_err());
+        assert!(reveal_in_manager("/nonexistent-easyrf-xyz-123".to_string()).await.is_err());
+    }
+
+    #[test]
     fn read_file_base64_round_trips() {
         let dir = std::env::temp_dir().join(format!("easyrf-b64-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -5429,6 +5712,31 @@ mod tests {
         assert_eq!(b64.len(), 344);
         assert!(b64.starts_with("AAECAwQF"));
         assert!(read_file_base64(dir.join("missing.bin").to_string_lossy().to_string()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn file_info_reports_meta_for_text_and_binary() {
+        let dir = std::env::temp_dir().join(format!("easyrf-fileinfo-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let txt = dir.join("note.txt");
+        std::fs::write(&txt, "hello").unwrap();
+        let info = file_info(txt.to_string_lossy().to_string()).unwrap();
+        assert_eq!(info.name, "note.txt");
+        assert_eq!(info.extension, "txt");
+        assert!(!info.is_dir);
+        assert_eq!(info.size, 5);
+        assert!(info.modified.is_some());
+        // Binary content is fine here — metadata never touches the bytes.
+        let bin = dir.join("blob.bin").to_string_lossy().to_string();
+        generate_sized_file(bin.clone(), 64, Some("random".into()), None, Some(false), None, None).unwrap();
+        let binfo = file_info(bin.clone()).unwrap();
+        assert_eq!(binfo.size, 64);
+        assert_eq!(binfo.extension, "bin");
+        let dinfo = file_info(dir.to_string_lossy().to_string()).unwrap();
+        assert!(dinfo.is_dir);
+        assert!(file_info(dir.join("missing.txt").to_string_lossy().to_string()).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -7063,7 +7371,7 @@ mod tests {
         ] {
             let p = dir.join(name).to_string_lossy().to_string();
             // Disable magic headers here so filler assertions below see pure patterns.
-            let info = generate_sized_file(p.clone(), size, Some(fill.into()), None, Some(false), None).unwrap();
+            let info = generate_sized_file(p.clone(), size, Some(fill.into()), None, Some(false), None, None).unwrap();
             assert_eq!(info.size_bytes, size);
             let actual = std::fs::metadata(&p).unwrap().len();
             assert_eq!(actual, size, "fill={fill} size={size}");
@@ -7085,27 +7393,27 @@ mod tests {
         assert!(json.contains("\"active\""));
         // Magic header keeps size exact while prefixing a real signature.
         let pdf = dir.join("doc.pdf").to_string_lossy().to_string();
-        generate_sized_file(pdf.clone(), 2048, Some("random".into()), None, Some(true), None).unwrap();
+        generate_sized_file(pdf.clone(), 2048, Some("random".into()), None, Some(true), None, None).unwrap();
         let raw = std::fs::read(&pdf).unwrap();
         assert_eq!(raw.len(), 2048);
         assert!(raw.starts_with(b"%PDF-1.4"));
         // No magic when disabled.
         let plain = dir.join("plain.pdf").to_string_lossy().to_string();
-        generate_sized_file(plain.clone(), 2048, Some("zeros".into()), None, Some(false), None).unwrap();
+        generate_sized_file(plain.clone(), 2048, Some("zeros".into()), None, Some(false), None, None).unwrap();
         let raw2 = std::fs::read(&plain).unwrap();
         assert_eq!(raw2.len(), 2048);
         assert!(!raw2.starts_with(b"%PDF"));
         // Custom pattern repeats verbatim and stays exact (magic off).
         let custom = dir.join("custom.bin").to_string_lossy().to_string();
-        generate_sized_file(custom.clone(), 100, Some("custom".into()), None, Some(false), Some("ABC-123-".into())).unwrap();
+        generate_sized_file(custom.clone(), 100, Some("custom".into()), None, Some(false), Some("ABC-123-".into()), None).unwrap();
         let raw3 = std::fs::read(&custom).unwrap();
         assert_eq!(raw3.len(), 100);
         assert!(raw3.starts_with(b"ABC-123-ABC-123-"));
-        assert!(generate_sized_file(dir.join("nocustom.bin").to_string_lossy().to_string(), 10, Some("custom".into()), None, None, None).is_err());
+        assert!(generate_sized_file(dir.join("nocustom.bin").to_string_lossy().to_string(), 10, Some("custom".into()), None, None, None, None).is_err());
         // New signatures: ttf + sqlite + exe.
         for (name, sig) in [("f.ttf", &[0x00u8, 0x01, 0x00, 0x00] as &[u8]), ("s.db", b"SQLite format 3\x00" as &[u8]), ("e.exe", b"MZ" as &[u8])] {
             let p = dir.join(name).to_string_lossy().to_string();
-            generate_sized_file(p.clone(), 64, Some("zeros".into()), None, Some(true), None).unwrap();
+            generate_sized_file(p.clone(), 64, Some("zeros".into()), None, Some(true), None, None).unwrap();
             let raw = std::fs::read(&p).unwrap();
             assert_eq!(raw.len(), 64);
             assert!(raw.starts_with(sig), "bad sig for {name}");
@@ -7113,20 +7421,20 @@ mod tests {
         // Binary content maps to a friendly error instead of raw UTF-8 noise,
         // and open_file_full reports it as a placeholder (no toast path).
         let bin = dir.join("raw.bin").to_string_lossy().to_string();
-        generate_sized_file(bin.clone(), 64, Some("random".into()), None, Some(false), None).unwrap();
+        generate_sized_file(bin.clone(), 64, Some("random".into()), None, Some(false), None, None).unwrap();
         let err = read_text_file(&bin).unwrap_err();
         assert!(err.contains("binary file") && err.contains("can't open as text"), "got: {err}");
         let opened = open_file_full(bin.clone(), None).unwrap();
         assert_eq!(opened.binary, Some(64));
         assert!(opened.content.is_empty());
         // Overwrite guard + opt-in replace.
-        assert!(generate_sized_file(dir.join("rand.bin").to_string_lossy().to_string(), 8, None, None, None, None).is_err());
-        generate_sized_file(dir.join("rand.bin").to_string_lossy().to_string(), 16, None, Some(true), Some(false), None).unwrap();
+        assert!(generate_sized_file(dir.join("rand.bin").to_string_lossy().to_string(), 8, None, None, None, None, None).is_err());
+        generate_sized_file(dir.join("rand.bin").to_string_lossy().to_string(), 16, None, Some(true), Some(false), None, None).unwrap();
         assert_eq!(std::fs::metadata(dir.join("rand.bin")).unwrap().len(), 16);
         // Valid-image fill: exact size AND structurally sound files.
         for (name, size) in [("img.png", 1024u64), ("img.jpg", 2048u64), ("img.gif", 512u64), ("img.bmp", 1024u64)] {
             let p = dir.join(name).to_string_lossy().to_string();
-            generate_sized_file(p.clone(), size, Some("image".into()), None, None, None).unwrap();
+            generate_sized_file(p.clone(), size, Some("image".into()), None, None, None, None).unwrap();
             let raw = std::fs::read(&p).unwrap();
             assert_eq!(raw.len() as u64, size, "image {name} size {size}");
         }
@@ -7141,24 +7449,65 @@ mod tests {
         assert!(bmp.starts_with(b"BM"));
         assert_eq!(u32::from_le_bytes(bmp[2..6].try_into().unwrap()) as u64, 1024);
         // 1 MB PNG stays exact too (padding-chunk path).
-        generate_sized_file(dir.join("big.png").to_string_lossy().to_string(), 1024 * 1024, Some("image".into()), None, None, None).unwrap();
+        generate_sized_file(dir.join("big.png").to_string_lossy().to_string(), 1024 * 1024, Some("image".into()), None, None, None, None).unwrap();
         assert_eq!(std::fs::metadata(dir.join("big.png")).unwrap().len(), 1024 * 1024);
         // Image fill rejects other extensions, tiny sizes and >256 MB.
-        assert!(generate_sized_file(dir.join("a.txt").to_string_lossy().to_string(), 100, Some("image".into()), None, None, None).is_err());
-        assert!(generate_sized_file(dir.join("b.png").to_string_lossy().to_string(), 10, Some("image".into()), None, None, None).is_err());
-        assert!(generate_sized_file(dir.join("c.png").to_string_lossy().to_string(), 300 * 1024 * 1024, Some("image".into()), None, None, None).is_err());
+        assert!(generate_sized_file(dir.join("a.txt").to_string_lossy().to_string(), 100, Some("image".into()), None, None, None, None).is_err());
+        assert!(generate_sized_file(dir.join("b.png").to_string_lossy().to_string(), 10, Some("image".into()), None, None, None, None).is_err());
+        assert!(generate_sized_file(dir.join("c.png").to_string_lossy().to_string(), 300 * 1024 * 1024, Some("image".into()), None, None, None, None).is_err());
+        // JPEG sizes that can't form COM segments error instead of panicking.
+        assert!(generate_sized_file(dir.join("j1.jpg").to_string_lossy().to_string(), 624, Some("image".into()), None, None, None, None).is_err());
+        assert!(generate_sized_file(dir.join("j2.jpg").to_string_lossy().to_string(), 626, Some("image".into()), None, None, None, None).is_err());
+        generate_sized_file(dir.join("j3.jpg").to_string_lossy().to_string(), 66165, Some("image".into()), None, None, None, None).unwrap();
+        assert_eq!(std::fs::metadata(dir.join("j3.jpg")).unwrap().len(), 66165);
+        // Embedded text rides as image metadata: exact size, still decodable.
+        for name in ["e.png", "e.jpg", "e.gif", "e.bmp"] {
+            let p = dir.join(name).to_string_lossy().to_string();
+            generate_sized_file(p.clone(), 2048, Some("image".into()), None, None, None, Some("TAG-42".into())).unwrap();
+            let raw = std::fs::read(&p).unwrap();
+            assert_eq!(raw.len(), 2048, "image {name}");
+            assert!(raw.windows(6).any(|w| w == b"TAG-42"), "embed missing in {name}");
+        }
+        let epng = std::fs::read(dir.join("e.png")).unwrap();
+        assert!(epng.starts_with(&[0x89, b'P', b'N', b'G']));
+        let ejpg = std::fs::read(dir.join("e.jpg")).unwrap();
+        assert!(ejpg.starts_with(&[0xFF, 0xD8]) && ejpg.ends_with(&[0xFF, 0xD9]));
+        let egif = std::fs::read(dir.join("e.gif")).unwrap();
+        assert!(egif.starts_with(b"GIF89a") && egif.ends_with(b"\x3B"));
+        let ebmp = std::fs::read(dir.join("e.bmp")).unwrap();
+        assert!(ebmp.starts_with(b"BM"));
+        // Image fill + text extension still refuses (wrong format for pixels).
+        assert!(generate_sized_file(dir.join("t.txt").to_string_lossy().to_string(), 100, Some("image".into()), None, None, None, Some("hi".into())).is_err());
         // Guards: zero size, oversize, bad fill.
-        assert!(generate_sized_file(dir.join("empty.bin").to_string_lossy().to_string(), 0, None, None, None, None).is_err());
+        assert!(generate_sized_file(dir.join("empty.bin").to_string_lossy().to_string(), 0, None, None, None, None, None).is_err());
         assert!(generate_sized_file(
             dir.join("huge.bin").to_string_lossy().to_string(),
             MAX_SIZED_FILE_BYTES + 1,
             None,
             None,
             None,
+            None,
             None
         )
         .is_err());
-        assert!(generate_sized_file(dir.join("badfill.bin").to_string_lossy().to_string(), 8, Some("mp4".into()), None, None, None).is_err());
+        assert!(generate_sized_file(dir.join("badfill.bin").to_string_lossy().to_string(), 8, Some("mp4".into()), None, None, None, None).is_err());
+        // Embedded text lands on top, filler tops up to the exact size.
+        generate_sized_file(
+            dir.join("note.txt").to_string_lossy().to_string(),
+            1024,
+            Some("text".into()),
+            None,
+            None,
+            None,
+            Some("BUILD_ID=1234\n".into()),
+        )
+        .unwrap();
+        let note = std::fs::read(dir.join("note.txt")).unwrap();
+        assert_eq!(note.len(), 1024);
+        assert!(note.starts_with(b"BUILD_ID=1234\n"));
+        // Too big, and binary extensions refuse embed text.
+        assert!(generate_sized_file(dir.join("big.txt").to_string_lossy().to_string(), 8, Some("text".into()), None, None, None, Some("12345678".into())).is_err());
+        assert!(generate_sized_file(dir.join("bin.dat").to_string_lossy().to_string(), 64, Some("zeros".into()), None, None, None, Some("hi".into())).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

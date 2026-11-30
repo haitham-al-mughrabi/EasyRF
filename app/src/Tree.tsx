@@ -3,6 +3,7 @@ import { api, type TreeNode } from "./api";
 import { useT } from "./i18n";
 import { FileIcon, FolderIcon } from "./icons";
 import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind } from "./FileDialogs";
+import FileDetailsDialog from "./FileDetails";
 
 function badge(path: string): { label: string; cls: string } | null {
   const p = path.replace(/\\/g, "/");
@@ -76,6 +77,7 @@ export function TreeView({
   // which is why New file/folder appeared to do nothing).
   const [createDlg, setCreateDlg] = useState<{ dir: string; kind: NewFileKind } | null>(null);
   const [sizedDlg, setSizedDlg] = useState<{ dir: string } | null>(null);
+  const [detailsPath, setDetailsPath] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
   // Git change sets, keyed by repo-relative path. Folders inherit a dot when
@@ -443,6 +445,9 @@ export function TreeView({
           <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onHistory(menu.path); setMenu(null); }}>
             {t("tree.history")}
           </button>
+          <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setDetailsPath(menu.path); setMenu(null); }}>
+            {t("tree.details")}
+          </button>
           {!menu.isDir && menu.path.endsWith(".resource") && (
             <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onNewKeyword(menu.path); setMenu(null); }}>
               {t("tree.kwHere")}
@@ -501,6 +506,9 @@ export function TreeView({
             });
           }}
         />
+      )}
+      {detailsPath && (
+        <FileDetailsDialog path={detailsPath} onClose={() => setDetailsPath(null)} />
       )}
     </div>
   );

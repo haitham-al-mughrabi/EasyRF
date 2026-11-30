@@ -61,8 +61,9 @@ import {
 } from "./robotLanguage";
 import { findMisspellings, loadCustomDict, suggestionsFor } from "./spellcheck";
 import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, relativeImportPath, syncRfMarkers, computeRfDiagnostics, formatElapsed, getTestAtLine, getKeywordAtLine, collectBufferVariables, findUnclosedOpener, collectLibraryAliases, aliasKeywordLabels, countSectionBlocks, collectFileTags, isRfDefinitionLine } from "./robotEditorFeatures";
-import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, humanSize, type NewFileKind } from "./FileDialogs";
+import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind } from "./FileDialogs";
 import ImageViewer, { isImageFile } from "./ImageViewer";
+import FileDetailsDialog, { FileDetailsCard, type DetailRow } from "./FileDetails";
 import { I18nProvider, dirFor, makeT } from "./i18n";
 import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, sanitizeNotifications, type Settings, type DockLayout, type DockZone, type PanelId, type ToastKind } from "./settings";
 import Toasts, { type ToastItem } from "./Toasts";
@@ -72,7 +73,6 @@ import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProje
 import { loadSession, saveSession, clearSession, type SessionState } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
 import { loadBridgePort } from "./browserBridge";
-import { open as openPath } from "@tauri-apps/plugin-shell";
 
 export default function App() {
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
@@ -486,6 +486,7 @@ export default function App() {
     variables: { name: string; source: string; line: number; value: string }[];
   } | null }>({ root: "", file: "", index: null });
   const [usages, setUsages] = useState<{ name: string; hits: { file: string; line: number; preview: string }[] } | null>(null);
+  const [detailsDlg, setDetailsDlg] = useState<{ path: string; extra?: DetailRow[] } | null>(null);
   const [projectDiags, setProjectDiags] = useState<{ file: string; diagnostics: Diag[] }[] | null>(null);
   const [validating, setValidating] = useState(false);
   const [renamePreview, setRenamePreview] = useState<{ oldName: string; newName: string; kind: "keyword" | "variable"; hits: { file: string; replacements: number }[] } | null>(null);
@@ -1399,8 +1400,8 @@ export default function App() {
 
   async function revealInManager(path: string) {
     try {
-      const target = path === root || (tree && path === tree.path) ? path : path.split("/").slice(0, -1).join("/") || root;
-      await openPath(target || root);
+      // Native select-in-Finder/Explorer (falls back to opening the folder).
+      await api.revealInManager(path);
     } catch (e: any) {
       showToast(String(e), "error");
     }
@@ -4041,10 +4042,10 @@ export default function App() {
       return (
         <div className="editorwrap">
           <div className="empty-editor">
-            <div className="empty-card">
+            <div className="empty-card" style={{ maxWidth: 460 }}>
               <div className="empty-title">📦 {slot.file.split("/").slice(-1)[0]}</div>
-              <div className="muted">{t("binary.size", { n: binarySize.toLocaleString("en-US"), h: humanSize(binarySize) })}</div>
-              <div className="muted" style={{ marginTop: 6 }}>{t("binary.hint")}</div>
+              <div className="muted" style={{ marginBottom: 8 }}>{t("binary.hint")}</div>
+              <FileDetailsCard path={slot.file} size={binarySize} />
               <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
                 <button onClick={() => revealInExplorer(slot.file)}>{t("tab.revealExplorer")}</button>
                 <button onClick={() => revealInManager(slot.file)}>{t("tab.reveal")}</button>
@@ -4122,7 +4123,7 @@ export default function App() {
           {preview && (
             <button onClick={() => setPreviewNonce((m) => ({ ...m, [slot.file]: (m[slot.file] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
           )}
-          <button onClick={() => { void openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")}>↗</button>
+          <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")}>↗</button>
         </div>
         {preview ? <ReportViewer path={slot.file} nonce={previewNonce[slot.file] ?? 0} /> : code}
       </div>
@@ -4158,6 +4159,7 @@ export default function App() {
           <button onClick={() => { copyText(relPath(m.path)); setTabMenu(null); }}>{t("tab.copyRel")}</button>
           <button onClick={() => { copyText(m.path.split("/").slice(-1)[0]); setTabMenu(null); }}>{t("tab.copyName")}</button>
           <button onClick={() => { setTabMenu(null); revealInExplorer(m.path); }}>{t("tab.revealExplorer")}</button>
+          <button onClick={() => { const s = paneOf(m.pane); setDetailsDlg({ path: m.path, extra: s.file === m.path && s.content ? [{ label: t("details.lines"), value: String(s.content.split("\n").length) }] : undefined }); setTabMenu(null); }}>{t("tab.details")}</button>
           <button onClick={() => { revealInManager(m.path); setTabMenu(null); }}>{t("tab.reveal")}</button>
           <button onClick={() => { setTabMenu(null); duplicateFile(m.path).catch((e) => showToast(String(e), "error")); }}>{t("tab.duplicate")}</button>
           <button onClick={() => { setTabMenu(null); closeTab(m.path, m.pane); }}>{t("tab.close")}</button>
@@ -4484,6 +4486,9 @@ export default function App() {
       {renderTabMenu()}
       {usages && (
         <UsagesModal name={usages.name} hits={usages.hits} onJump={openAt} onClose={() => setUsages(null)} />
+      )}
+      {detailsDlg && (
+        <FileDetailsDialog path={detailsDlg.path} extra={detailsDlg.extra} onClose={() => setDetailsDlg(null)} />
       )}
       {renamePreview && (
         <div className="modal-back" onClick={() => setRenamePreview(null)}>

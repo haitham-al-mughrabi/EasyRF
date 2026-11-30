@@ -142,6 +142,13 @@ const SIZED_TEXT_LIKE_EXTS = new Set([
   ".log", ".md", ".yaml", ".yml", ".toml", ".ini", ".sql",
 ]);
 
+// Extensions that accept embedded header text (mirrors the backend gate:
+// text formats only, never combined with the valid-image fill).
+const SIZED_TEXT_EMBED_EXTS = new Set([
+  ".txt", ".log", ".md", ".csv", ".tsv", ".json", ".jsonl", ".xml",
+  ".html", ".yaml", ".yml", ".toml", ".ini", ".sql",
+]);
+
 const SIZED_BINARY_FILLS: SizedFill[] = ["random", "zeros", "ones", "alternating"];
 
 const SIZED_MAGIC_EXTS = new Set([
@@ -162,7 +169,9 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
   const [dir, setDir] = useState(defaultDir || root);
   const [treeData, setTreeData] = useState<TreeNode | null>(treeProp ?? null);
   const [fileName, setFileName] = useState("test-upload");
+  const [category, setCategory] = useState("Other");
   const [ext, setExt] = useState(".bin");
+  const [embedText, setEmbedText] = useState("");
   const [sizeValue, setSizeValue] = useState("1");
   const [unit, setUnit] = useState("MB");
   const [fill, setFill] = useState<SizedFill>("random");
@@ -196,6 +205,25 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
     return Array.from({ length: Math.min(countNum, 5) }, (_, i) => `${d}/${base}-${i + 1}${ext}`);
   }, [dir, stem, ext, root, countNum]);
   const tooLarge = bytes != null && bytes > SIZED_FILE_MAX_BYTES;
+  // Embedded text is honored for text formats, and for valid images (stored
+  // as image metadata so the picture stays decodable). The backend enforces
+  // the same gate; this just drives the UI.
+  const embedOk = (SIZED_TEXT_EMBED_EXTS.has(ext) && fill !== "image")
+    || (fill === "image" && SIZED_VALID_IMAGE_EXTS.has(ext));
+  const embedBytes = useMemo(() => new TextEncoder().encode(embedText).length, [embedText]);
+  const embedTooBig = embedText.length > 0 && bytes != null && embedBytes >= bytes;
+  const groupExts = useMemo(
+    () => SIZED_EXT_GROUPS.find((g) => g.label === category)?.exts ?? SIZED_FLAT_EXTS,
+    [category],
+  );
+
+  function applyExt(v: string) {
+    setExt(v);
+    // Image extensions render in the viewer only with a real
+    // image fill; drop back to random bytes for anything else.
+    if (SIZED_VALID_IMAGE_EXTS.has(v) && (SIZED_BINARY_FILLS as string[]).includes(fill)) setFill("image");
+    else if (!SIZED_VALID_IMAGE_EXTS.has(v) && fill === "image") setFill("random");
+  }
 
   async function submit() {
     setError("");
@@ -205,6 +233,11 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
     if (bytes > SIZED_FILE_MAX_BYTES) { setError(t("sized.errTooLarge")); return; }
     if (countNum == null) { setError(t("sized.errCount")); return; }
     if (fill === "custom" && !customPattern) { setError(t("sized.errPattern")); return; }
+    if (embedText && !embedOk) { setError(t("sized.embedUnsupported")); return; }
+    if (embedText && bytes != null && new TextEncoder().encode(embedText).length >= bytes) {
+      setError(t("sized.errEmbedTooLarge"));
+      return;
+    }
     setBusy(true);
     try {
       const d = dir.trim().replace(/\/$/, "");
@@ -212,7 +245,7 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
       for (let i = 0; i < countNum; i++) {
         const name = countNum === 1 ? `${stem}${ext}` : `${stem}-${i + 1}${ext}`;
         const abs = `${d}/${name}`;
-        const res = await api.generateSizedFile(abs, bytes, fill, overwrite, magic, fill === "custom" ? customPattern : null);
+        const res = await api.generateSizedFile(abs, bytes, fill, overwrite, magic, fill === "custom" ? customPattern : null, embedText || null);
         created.push(res.path || abs);
       }
       onCreated(created, bytes);
@@ -245,7 +278,7 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
 
   return (
     <div className="modal-back" onClick={onClose}>
-      <div className="modal" style={{ width: 560 }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal" style={{ width: 720, maxWidth: "94vw" }} onClick={(e) => e.stopPropagation()}>
         <h3>{t("sized.title")}</h3>
         <div className="muted" style={{ marginBottom: 10 }}>{t("sized.sub")}</div>
         <div style={{ fontSize: 12, marginBottom: 8 }}>
@@ -259,21 +292,22 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
               placeholder="test-upload" dir="ltr"
               style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
           </label>
-          <label style={{ fontSize: 12, flex: 1 }}>{t("sized.ext")}
-            <select value={ext} onChange={(e) => {
+          <label style={{ fontSize: 12, flex: 1 }}>{t("sized.category")}
+            <select value={category} onChange={(e) => {
               const v = e.target.value;
-              setExt(v);
-              // Image extensions render in the viewer only with a real
-              // image fill; drop back to random bytes for anything else.
-              if (SIZED_VALID_IMAGE_EXTS.has(v) && (SIZED_BINARY_FILLS as string[]).includes(fill)) setFill("image");
-              else if (!SIZED_VALID_IMAGE_EXTS.has(v) && fill === "image") setFill("random");
-            }} dir="ltr" style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)" }}>
+              setCategory(v);
+              const first = SIZED_EXT_GROUPS.find((g) => g.label === v)?.exts[0] ?? ".bin";
+              applyExt(first);
+            }} dir="ltr" style={{ width: "100%", marginTop: 4 }}>
               {SIZED_EXT_GROUPS.map((g) => (
-                <optgroup key={g.label} label={g.label}>
-                  {g.exts.map((e) => (
-                    <option key={e} value={e}>{e}</option>
-                  ))}
-                </optgroup>
+                <option key={g.label} value={g.label}>{g.label}</option>
+              ))}
+            </select>
+          </label>
+          <label style={{ fontSize: 12, flex: 1 }}>{t("sized.ext")}
+            <select value={ext} onChange={(e) => applyExt(e.target.value)} dir="ltr" style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)" }}>
+              {groupExts.map((e) => (
+                <option key={e} value={e}>{e}</option>
               ))}
             </select>
           </label>
@@ -320,6 +354,24 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
               style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
           </label>
         )}
+        <label style={{ display: "block", fontSize: 12, marginBottom: 4 }}>{t("sized.embedText")}
+          <textarea value={embedText} onChange={(e) => setEmbedText(e.target.value)} disabled={!embedOk}
+            onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
+            placeholder={t("sized.embedTextPh")} dir="ltr" rows={2}
+            style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4, resize: "vertical" }} />
+        </label>
+        <div style={{ fontSize: 11, marginBottom: 8 }}>
+          {!embedOk ? (
+            <span className="muted">{t("sized.embedUnsupported")}</span>
+          ) : embedText ? (
+            <span style={embedTooBig ? { color: "var(--red)" } : undefined}>
+              {t("sized.embedHint", { u: embedBytes.toLocaleString("en-US"), t: bytes != null ? bytes.toLocaleString("en-US") : "…" })}
+              {fill === "image" && !embedTooBig ? ` ${t("sized.embedImageHint")}` : ""}
+            </span>
+          ) : (
+            <span className="muted">{fill === "image" ? t("sized.embedImageHint") : t("sized.embedTextPh")}</span>
+          )}
+        </div>
         <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>{t("sized.bytesExact")}
           <input value={bytes != null ? String(bytes) : ""} onChange={(e) => {
             const raw = e.target.value.replace(/[^\d]/g, "");

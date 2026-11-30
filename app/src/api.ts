@@ -36,10 +36,21 @@ export type OpenedFile = {
   tests: { name: string; line: number; tags: string[] }[];
 };
 
+export type FileInfo = {
+  path: string;
+  name: string;
+  extension: string;
+  is_dir: boolean;
+  size: number;
+  modified: number | null;
+  created: number | null;
+};
+
 export const api = {
   listTree: (root: string) => invoke<TreeNode>("list_tree", { root }),
   readFile: (path: string) => invoke<string>("read_file", { path }),
   readFileBase64: (path: string) => invoke<string>("read_file_base64", { path }),
+  fileInfo: (path: string) => invoke<FileInfo>("file_info", { path }),
   pathsExist: (paths: string[]) => invoke<boolean[]>("paths_exist", { paths }),
   openFileFull: (path: string, projectRoot?: string) => invoke<OpenedFile>("open_file_full", { path, projectRoot: projectRoot || null }),
   writeFile: (path: string, content: string) => invoke<void>("write_file", { path, content }),
@@ -136,8 +147,8 @@ export const api = {
   createDir: (path: string) => invoke<void>("create_dir", { path }),
   createFile: (path: string, template?: string | null, content?: string | null) =>
     invoke<void>("create_file", { path, template: template ?? null, content: content ?? null }),
-  generateSizedFile: (path: string, sizeBytes: number, fill?: string | null, overwrite?: boolean | null, magicHeader?: boolean | null, pattern?: string | null) =>
-    invoke<{ path: string; sizeBytes: number }>("generate_sized_file", { path, sizeBytes, fill: fill ?? null, overwrite: overwrite ?? null, magicHeader: magicHeader ?? null, pattern: pattern ?? null }),
+  generateSizedFile: (path: string, sizeBytes: number, fill?: string | null, overwrite?: boolean | null, magicHeader?: boolean | null, pattern?: string | null, embedText?: string | null) =>
+    invoke<{ path: string; sizeBytes: number }>("generate_sized_file", { path, sizeBytes, fill: fill ?? null, overwrite: overwrite ?? null, magicHeader: magicHeader ?? null, pattern: pattern ?? null, embedText: embedText ?? null }),
   createStubFile: (path: string) => invoke<string>("create_stub_file", { path }),
   renamePath: (old: string, next: string) => invoke<void>("rename_path", { old, new: next }),
   movePath: (src: string, destDir: string) => invoke<string>("move_path", { src, destDir }),
@@ -152,6 +163,8 @@ export const api = {
   runShell: (projectRoot: string, command: string) => invoke<{ code: number; output: string }>("run_shell", { projectRoot, command }),
   runShellTracked: (projectRoot: string, command: string, runId: string) => invoke<{ code: number; output: string }>("run_shell_tracked", { projectRoot, command, runId }),
   stopShell: (runId: string) => invoke<string>("stop_shell", { runId }),
+  openPath: (path: string) => invoke<string>("open_path", { path }),
+  revealInManager: (path: string) => invoke<string>("reveal_in_manager", { path }),
   keywordBlock: (layer: string, name: string, doc: string, args: string, steps: { keyword: string; args: string }[], returns: string) =>
     invoke<string>("keyword_block", { layer, name, doc, args, steps, returns }),
   getKeywordBlock: (path: string, name: string) => invoke<string | null>("get_keyword_block", { path, name }),

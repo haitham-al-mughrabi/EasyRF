@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { open } from "@tauri-apps/plugin-shell";
 import { api } from "./api";
 import { humanSize } from "./FileDialogs";
 import { useT } from "./i18n";
+import FileDetailsDialog from "./FileDetails";
 
 // Raster images the system webview renders natively. Everything else
 // (tiff/heic/psd/raw/…) falls through to the binary placeholder card.
@@ -43,6 +43,7 @@ export default function ImageViewer({ path, onRevealExplorer, onClose }: {
   const [loadError, setLoadError] = useState("");
   const [zoomIdx, setZoomIdx] = useState(2);
   const [fit, setFit] = useState(true);
+  const [showDetails, setShowDetails] = useState(false);
   const seq = useRef(0);
 
   const load = useCallback(() => {
@@ -92,11 +93,19 @@ export default function ImageViewer({ path, onRevealExplorer, onClose }: {
           {size != null ? ` · ${humanSize(size)}` : ""}
         </span>
         <span style={{ flex: 1 }} />
+        <button onClick={() => setShowDetails(true)} title={t("details.title")}>ⓘ</button>
         <button onClick={load} title={t("viewer.reload")}>↻</button>
         <button onClick={onRevealExplorer} title={t("tab.revealExplorer")}>🔍</button>
-        <button onClick={() => { void open(path).catch(() => {}); }} title={t("viewer.openBrowser")}>↗</button>
+        <button onClick={() => { void api.openPath(path).catch(() => {}); }} title={t("viewer.openBrowser")}>↗</button>
         <button onClick={onClose} title={t("tab.close")}>✕</button>
       </div>
+      {showDetails && (
+        <FileDetailsDialog
+          path={path}
+          extra={dims ? [{ label: t("details.dimensions"), value: `${dims.w} × ${dims.h}px` }] : undefined}
+          onClose={() => setShowDetails(false)}
+        />
+      )}
       <div className={`image-canvas${fit ? " fit" : ""}`}>
         {loadError ? (
           <div className="empty-editor">
@@ -104,7 +113,7 @@ export default function ImageViewer({ path, onRevealExplorer, onClose }: {
               <div className="empty-title">🖼 {path.split("/").slice(-1)[0]}</div>
               <div className="muted">{loadError}</div>
               <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
-                <button className="primary" onClick={() => { void open(path).catch(() => {}); }}>{t("viewer.openBrowser")}</button>
+                <button className="primary" onClick={() => { void api.openPath(path).catch(() => {}); }}>{t("viewer.openBrowser")}</button>
                 <button onClick={onClose}>{t("tab.close")}</button>
               </div>
             </div>
@@ -118,7 +127,7 @@ export default function ImageViewer({ path, onRevealExplorer, onClose }: {
               <div className="muted">{t("image.unsupported")}</div>
               {size != null && <div className="muted" dir="ltr">{humanSize(size)}</div>}
               <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
-                <button className="primary" onClick={() => { void open(path).catch(() => {}); }}>{t("viewer.openBrowser")}</button>
+                <button className="primary" onClick={() => { void api.openPath(path).catch(() => {}); }}>{t("viewer.openBrowser")}</button>
                 <button onClick={onClose}>{t("tab.close")}</button>
               </div>
             </div>

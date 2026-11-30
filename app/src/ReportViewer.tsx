@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-shell";
+import { api } from "./api";
 import { useT } from "./i18n";
 
 // Renders a Robot Framework HTML report (log.html / report.html) inside the
@@ -72,7 +72,7 @@ export default function ReportViewer({ path, nonce }: { path: string; nonce: num
           <div className="muted">{t("viewer.previewFailedHint")}</div>
           <div className="src" dir="ltr">{path}</div>
           <div className="row" style={{ marginTop: 8 }}>
-            <button className="primary" onClick={() => { void open(path).catch(() => {}); }}>{t("viewer.openBrowser")}</button>
+            <button className="primary" onClick={() => { void api.openPath(path).catch(() => {}); }}>{t("viewer.openBrowser")}</button>
           </div>
         </div>
       )}

@@ -3,7 +3,6 @@
 // Binary formats (xlsx/docx) are read as base64 and unzipped in-memory —
 import { useEffect, useMemo, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { open as openExternal } from "@tauri-apps/plugin-shell";
 import { api } from "./api";
 import { useT } from "./i18n";
 import { unzipEntries } from "./zip";
@@ -376,7 +375,7 @@ export function UnsupportedPreview({ path, note }: { path: string; note?: string
       <div className="muted">{note ?? t("preview.unsupportedHint")}</div>
       <div className="src" dir="ltr">{path}</div>
       <div className="row" style={{ marginTop: 8 }}>
-        <button className="primary" onClick={() => { void openExternal(path).catch(() => {}); }}>{t("preview.openExternal")}</button>
+        <button className="primary" onClick={() => { void api.openPath(path).catch(() => {}); }}>{t("preview.openExternal")}</button>
       </div>
     </div>
   );
