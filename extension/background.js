@@ -5,7 +5,7 @@
  * via tabId, while the app sees one client per browser with a tab list.
  */
 const DEFAULT_PORT = 64231;
-const EXT_VERSION = "1.3.1";
+const EXT_VERSION = "1.4.0";
 let ws = null;
 let port = DEFAULT_PORT;
 let reconnectTimer = null;

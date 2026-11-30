@@ -22,9 +22,30 @@
 
   // Accent pushed from the app (Settings → Appearance). Defaults match midnight.
   let pageAccent = "#6b9bff";
+  let pageLang = "en";
+  const PAGE_STR = {
+    en: {
+      picking: "EasyRF picker: click any element · Esc cancels",
+      pickingMany: (n) => `EasyRF picker: ${n} picked · click more, Esc done`,
+      matches: (n, extra) => `EasyRF: ${n} match${n === 1 ? "" : "es"}${extra || ""}`,
+      skipped: (n) => ` (${n} restricted frame${n === 1 ? "" : "s"} skipped)`
+    },
+    ar: {
+      picking: "منتقي EasyRF: انقر أي عنصر · Esc للإلغاء",
+      pickingMany: (n) => `منتقي EasyRF: تم التقاط ${n} · انقر المزيد، Esc للإنهاء`,
+      matches: (n, extra) => `EasyRF: ${n} تطابق${extra || ""}`,
+      skipped: (n) => ` (تم تخطي ${n} من الأطر المقيدة)`
+    }
+  };
+  function pt(key, arg, arg2) {
+    const d = PAGE_STR[pageLang] || PAGE_STR.en;
+    const v = d[key];
+    return typeof v === "function" ? v(arg, arg2) : v;
+  }
   function applyTheme(t) {
     const a = t && t.vars && t.vars["--accent"];
     if (typeof a === "string" && a.trim()) pageAccent = a.trim();
+    if (t && (t.lang === "ar" || t.lang === "en")) pageLang = t.lang;
   }
 
   /* ---------- frame + shadow traversal ----------
@@ -356,7 +377,7 @@
     if (!opts.silent) {
       const badge = document.createElement("div");
       badge.id = "__easyrf_hl_badge";
-      badge.textContent = `EasyRF: ${res.count} match${res.count === 1 ? "" : "es"}${res.skippedRestricted ? ` (${res.skippedRestricted} restricted frame${res.skippedRestricted === 1 ? "" : "s"} skipped)` : ""}`;
+      badge.textContent = pt("matches", res.count, res.skippedRestricted ? pt("skipped", res.skippedRestricted) : "");
       Object.assign(badge.style, {
         position: "fixed", top: "12px", right: "12px", zIndex: "2147483647",
         background: res.count === 1 ? "#16a34a" : res.count === 0 ? "#dc2626" : "#d97706",
@@ -518,9 +539,7 @@
       let last = null;
       const paintBadge = () => {
         try {
-          badge.textContent = multi
-            ? `EasyRF picker: ${picks.length} picked · click more, Esc done`
-            : "EasyRF picker: click any element · Esc cancels";
+          badge.textContent = multi ? pt("pickingMany", picks.length) : pt("picking");
         } catch {}
       };
       const unhover = () => {

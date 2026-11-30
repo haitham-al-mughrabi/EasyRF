@@ -42,6 +42,8 @@ export type UiThemePush = {
   vars: Record<string, string>;
   mode: "dark" | "light";
   themeId: string;
+  /** App locale — the extension mirrors it (including RTL). */
+  lang: "en" | "ar";
   packId: string;
   packName: string;
   stroke: number;
@@ -75,10 +77,13 @@ export function readAppTheme(settings: Settings): UiThemePush {
   const mode = (document.documentElement.dataset.mode === "light" ? "light" : "dark") as "dark" | "light";
   let themeId = "midnight";
   try { themeId = String((settings as any).appearance?.theme || "midnight"); } catch { /* ignore */ }
+  let lang: "en" | "ar" = "en";
+  try { lang = (settings as any).locale?.lang === "ar" ? "ar" : "en"; } catch { /* ignore */ }
   return {
     vars,
     mode,
     themeId,
+    lang,
     packId: pack.id,
     packName: pack.name,
     stroke: pack.stroke ?? 1.9,

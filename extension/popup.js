@@ -7,6 +7,73 @@ function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+/* ---- popup locale: mirrors the app (Settings → Language), incl. RTL ---- */
+const STR = {
+  en: {
+    sub: "Links this browser to the EasyRF desktop app.",
+    tabStatus: "Status", tabTest: "Test", tabTabs: "Tabs",
+    pillConn: (p) => `Connected · :${p}`, pillNot: "Not connected", pillWait: "Connecting…",
+    tagThisPage: "This page", tagQuick: "Quick test · active tab", tagRecent: "Recent",
+    tagTabs: "Open tabs · click to switch", tagLog: "Connection log",
+    noPage: "No scriptable page in focus — open an <b>https</b> page. (Cert-error, chrome:// and blank pages can never run extensions.)",
+    testBtn: "Test", clearBtn: "clear",
+    retryTitle: "Reconnect — rescans ports 64231–64240",
+    portTitle: "Bridge port — auto-applies on Enter",
+    histEmpty: "nothing tested yet", tabsEmpty: "no scriptable tabs (open an https page)", logEmpty: "no events yet",
+    viewing: "👁 viewing",
+    rdyUnknown: "unknown", rdyOk: "page connected", rdyBlocked: "can't run here", rdyGone: "tab closed", rdyAbsent: "not injected — reload tab",
+    hintBlocked: "— open the real https page.", hintAbsent: "— press ↻ in the address bar once.",
+    flow1: 'Open the Locator Builder <span class="muted">— bridge auto-starts</span>',
+    flow2: "This flips to <b>Connected</b>",
+    flow3: 'Open your page <span class="muted">— see it under This page</span>',
+    flow4: "Won't connect? Press ↻ — rescans ports 64231–64240",
+    matchOne: "match", matchMany: "matches",
+    skipped: (n) => ` · ${n} restricted frame(s) skipped`
+  },
+  ar: {
+    sub: "يربط هذا المتصفح بتطبيق EasyRF لسطح المكتب.",
+    tabStatus: "الحالة", tabTest: "اختبار", tabTabs: "التبويبات",
+    pillConn: (p) => `متصل · :${p}`, pillNot: "غير متصل", pillWait: "جارٍ الاتصال…",
+    tagThisPage: "هذه الصفحة", tagQuick: "اختبار سريع · التبويب النشط", tagRecent: "الأخيرة",
+    tagTabs: "التبويبات المفتوحة · انقر للتبديل", tagLog: "سجل الاتصال",
+    noPage: "لا صفحة قابلة للبرمجة في التركيز — افتح صفحة <b>https</b>. (صفحات خطأ الشهادة وchrome:// والصفحات الفارغة لا يمكن تشغيل الإضافات عليها.)",
+    testBtn: "اختبار", clearBtn: "مسح",
+    retryTitle: "إعادة الاتصال — يفحص المنافذ 64231–64240",
+    portTitle: "منفذ الجسر — يُطبق تلقائيًا عند Enter",
+    histEmpty: "لا شيء مُختبَر بعد", tabsEmpty: "لا تبويبات قابلة للبرمجة (افتح صفحة https)", logEmpty: "لا أحداث بعد",
+    viewing: "👁 يعرض",
+    rdyUnknown: "غير معروف", rdyOk: "الصفحة متصلةة", rdyBlocked: "لا يمكن العمل هنا", rdyGone: "التبويب مغلق", rdyAbsent: "غير مُحقن — أعد تحميل التبويب",
+    hintBlocked: "— افتح صفحة https الحقيقية.", hintAbsent: "— اضغط ↻ في شريط العناوين مرة واحدة.",
+    flow1: 'افتح منشئ المحددات <span class="muted">— الجسر يعمل تلقائيًا</span>',
+    flow2: "يتحول إلى <b>متصل</b>",
+    flow3: 'افتح صفحتك <span class="muted">— شاهدها تحت هذه الصفحة</span>',
+    flow4: "لا يتصل؟ اضغط ↻ — يفحص المنافذ 64231–64240",
+    matchOne: "تطابق", matchMany: "تطابق",
+    skipped: (n) => ` · تم تخطي ${n} من الأطر المقيدة`
+  }
+};
+let lang = "en";
+try {
+  const ui = chrome.i18n.getUILanguage && chrome.i18n.getUILanguage();
+  if (typeof ui === "string" && ui.toLowerCase().startsWith("ar")) lang = "ar";
+} catch {}
+function t(key, ...args) {
+  const d = STR[lang] || STR.en;
+  const v = d[key] !== undefined ? d[key] : STR.en[key];
+  return typeof v === "function" ? v(...args) : v;
+}
+function applyLocale() {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  document.getElementById("subTitle").textContent = t("sub");
+  document.getElementById("flow1").innerHTML = t("flow1");
+  document.getElementById("flow2").innerHTML = t("flow2");
+  document.getElementById("flow3").innerHTML = t("flow3");
+  document.getElementById("flow4").innerHTML = t("flow4");
+  document.getElementById("retry").title = t("retryTitle");
+  document.getElementById("port").title = t("portTitle");
+}
+
 /* ---- app-mirroring UI state (pushed from EasyRF Settings → Appearance) ---- */
 let UI = {
   stroke: 2,
@@ -41,7 +108,7 @@ function icon(name, color, size = 13) {
 function paintStaticIcons() {
   document.getElementById("logoBox").innerHTML = icon("crosshair", UI.glyphs.logo || "currentColor", 15);
   for (const el of document.querySelectorAll("[data-ico]")) {
-    const label = el.dataset.label || "";
+    const label = t(el.dataset.i18n || "");
     const glyphKey = ({ flask: "test", grid: "tabs", history: "history", check: "test", refresh: "tabs", x: "history", globe: "tabs", crosshair: "logo", activity: "tabs" })[el.dataset.ico] || "tabs";
     el.innerHTML = icon(el.dataset.ico, UI.glyphs[glyphKey] || "currentColor", 11) + (label ? `<span>${escapeHtml(label)}</span>` : "");
   }
@@ -60,13 +127,15 @@ function applyTheme(t) {
     if (t.packName) UI.packName = t.packName;
     if (t.mode) UI.mode = t.mode;
     if (t.vars && t.vars["--accent"]) UI.accent = t.vars["--accent"];
+    if (t.lang === "ar" || t.lang === "en") lang = t.lang;
     document.body.dataset.mode = UI.mode;
+    applyLocale();
   } catch {}
 }
 
 function badgeFor(count) {
   const cls = count === 1 ? "one" : count === 0 ? "zero" : "many";
-  return `<span class="badge ${cls}">${count} match${count === 1 ? "" : "es"}</span>`;
+  return `<span class="badge ${cls}">${count} ${escapeHtml(count === 1 ? t("matchOne") : t("matchMany"))}</span>`;
 }
 function favImg(fav, cls) {
   if (!fav) return "";
@@ -81,17 +150,17 @@ document.addEventListener("error", (e) => {
 
 function readinessBadge(probe) {
   // The indicator: is the page I'm looking at actually bridged?
-  if (!probe) return `<span class="pill wait"><span class="d"></span>unknown</span>`;
-  if (probe.ready) return `<span class="pill on"><span class="d"></span>page connected</span>`;
-  if (probe.reason === "blocked") return `<span class="pill off"><span class="d"></span>can't run here</span>`;
-  if (probe.reason === "gone") return `<span class="pill off"><span class="d"></span>tab closed</span>`;
-  return `<span class="pill wait"><span class="d"></span>not injected — reload tab</span>`;
+  if (!probe) return `<span class="pill wait"><span class="d"></span>${escapeHtml(t("rdyUnknown"))}</span>`;
+  if (probe.ready) return `<span class="pill on"><span class="d"></span>${escapeHtml(t("rdyOk"))}</span>`;
+  if (probe.reason === "blocked") return `<span class="pill off"><span class="d"></span>${escapeHtml(t("rdyBlocked"))}</span>`;
+  if (probe.reason === "gone") return `<span class="pill off"><span class="d"></span>${escapeHtml(t("rdyGone"))}</span>`;
+  return `<span class="pill wait"><span class="d"></span>${escapeHtml(t("rdyAbsent"))}</span>`;
 }
 
 function probeHint(probe) {
   if (!probe || probe.ready) return "";
-  if (probe.reason === "blocked") return "— open the real https page.";
-  return "— press ↻ in the address bar once.";
+  if (probe.reason === "blocked") return t("hintBlocked");
+  return t("hintAbsent");
 }
 
 /** Port field auto-applies: Enter or a short pause after typing. */
@@ -137,15 +206,15 @@ async function refresh() {
     const errBox = document.getElementById("connErr");
     if (s.connected) {
       pill.className = "pill on";
-      pill.innerHTML = `<span class="d"></span>Connected · :${s.port}`;
+      pill.innerHTML = `<span class="d"></span>${escapeHtml(t("pillConn", s.port))}`;
       errBox.style.display = "none";
     } else if (s.wsState === "connecting") {
       pill.className = "pill wait";
-      pill.innerHTML = `<span class="d"></span>Connecting…`;
+      pill.innerHTML = `<span class="d"></span>${escapeHtml(t("pillWait"))}`;
       errBox.style.display = "none";
     } else {
       pill.className = "pill off";
-      pill.innerHTML = `<span class="d"></span>Not connected`;
+      pill.innerHTML = `<span class="d"></span>${escapeHtml(t("pillNot"))}`;
       errBox.style.display = s.lastError ? "block" : "none";
       errBox.textContent = s.lastError || "";
     }
@@ -158,7 +227,7 @@ async function refresh() {
     const box = document.getElementById("thisPage");
     const active = s.tabs.find((t) => t.tab_id === s.activeTabId) || null;
     if (!active) {
-      box.innerHTML = `<div class="hint">No scriptable page in focus — open an <b>https</b> page. (Cert-error, chrome:// and blank pages can never run extensions.)</div>`;
+      box.innerHTML = `<div class="hint">${t("noPage")}</div>`;
     } else {
       box.innerHTML =
         `<div class="page">${favImg(active.fav, "fav")}<div style="flex:1;min-width:0">` +
@@ -175,10 +244,10 @@ async function refresh() {
         `<li data-id="${t.tab_id}" class="${t.tab_id === s.activeTabId ? "active" : ""}">` +
         `${favImg(t.fav, "fav")}<span class="tx"><span class="t">${escapeHtml(t.title || t.url)}</span>` +
         `<code>${escapeHtml((t.url || "").slice(0, 100))}</code></span>` +
-        (t.tab_id === s.activeTabId ? `<span class="viewpill">👁 viewing</span>` : "") +
+        (t.tab_id === s.activeTabId ? `<span class="viewpill">${escapeHtml(t("viewing"))}</span>` : "") +
         `</li>`
       )).join("")
-      : `<li style="color:var(--muted)">no scriptable tabs (open an https page)</li>`;
+      : `<li style="color:var(--muted)">${escapeHtml(t("tabsEmpty"))}</li>`;
     for (const li of ul.querySelectorAll("li[data-id]")) {
       li.addEventListener("click", async () => {
         try {
@@ -197,7 +266,7 @@ async function refresh() {
             const when = (() => { try { return new Date(e.ts).toLocaleTimeString(); } catch { return ""; } })();
             return `<li title="${escapeHtml(e.detail || "")}"><code>${escapeHtml(when)} · ${escapeHtml(e.kind)} — ${escapeHtml((e.detail || "").slice(0, 110))}</code></li>`;
           }).join("")
-        : `<li style="color:var(--muted)">no events yet</li>`;
+        : `<li style="color:var(--muted)">${escapeHtml(t("logEmpty"))}</li>`;
     } catch {}
 
     // --- history ---
@@ -205,7 +274,7 @@ async function refresh() {
     const h = await bg({ action: "history" });
     hist.innerHTML = h.items.length
       ? h.items.map((it, i) => `<li data-i="${i}" title="${escapeHtml(it.expression)}"><span class="tx hist"><code>${escapeHtml(it.expression)}</code></span>${badgeFor(it.count)}</li>`).join("")
-      : `<li style="color:var(--muted)">nothing tested yet</li>`;
+      : `<li style="color:var(--muted)">${escapeHtml(t("histEmpty"))}</li>`;
     for (const li of hist.querySelectorAll("li[data-i]")) {
       li.addEventListener("click", async () => {
         const it = h.items[Number(li.dataset.i)];
@@ -216,7 +285,7 @@ async function refresh() {
     }
   } catch (e) {
     document.getElementById("connPill").className = "pill off";
-    document.getElementById("connPill").innerHTML = `<span class="d"></span>Error`;
+    document.getElementById("connPill").innerHTML = `<span class="d"></span>${escapeHtml(t("pillNot"))}`;
   }
 }
 
@@ -227,7 +296,7 @@ async function runTest() {
   res.textContent = "…";
   try {
     const r = await bg({ action: "testLocator", expression: expr });
-    res.innerHTML = `${badgeFor(r.count)} <span style="color:var(--muted)">${escapeHtml(r.kind)}${r.skippedRestricted ? ` · ${r.skippedRestricted} restricted frame(s) skipped` : ""}</span>`;
+    res.innerHTML = `${badgeFor(r.count)} <span style="color:var(--muted)">${escapeHtml(r.kind)}${r.skippedRestricted ? escapeHtml(t("skipped", r.skippedRestricted)) : ""}</span>`;
     void refresh();
   } catch (e) {
     res.innerHTML = `<span style="color:var(--red)">${escapeHtml(String(e.message || e))}</span>`;
@@ -254,6 +323,31 @@ document.getElementById("clearHist").addEventListener("click", async () => {
   await bg({ action: "clearHistory" });
   void refresh();
 });
+
+/* ---- tabs ---- */
+let activePane = "status";
+async function switchPane(name) {
+  activePane = name;
+  try { await chrome.storage.local.set({ easyrfPopupTab: name }); } catch {}
+  for (const p of ["status", "test", "tabs"]) {
+    const el = document.getElementById(`pane-${p}`);
+    if (el) el.hidden = p !== name;
+  }
+  for (const b of document.querySelectorAll(".tabbar button")) {
+    b.classList.toggle("on", b.dataset.pane === name);
+  }
+}
+for (const b of document.querySelectorAll(".tabbar button")) {
+  b.addEventListener("click", () => void switchPane(b.dataset.pane));
+}
+void (async () => {
+  try {
+    const s = await chrome.storage.local.get({ easyrfPopupTab: "status" });
+    if (["status", "test", "tabs"].includes(s.easyrfPopupTab)) activePane = s.easyrfPopupTab;
+  } catch {}
+  applyLocale();
+  void switchPane(activePane);
+})();
 // Live theme switching while the popup is open.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.easyrfTheme) void refresh();

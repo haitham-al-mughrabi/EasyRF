@@ -17,7 +17,15 @@
   .logo { width: 26px; height: 26px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; }
   .logo svg { display: block; }
   .ver { margin-left: auto; font-size: 10px; color: var(--muted); font-family: var(--mono); }
-  .sub { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+
+  /* segmented tab bar */
+  .tabbar { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 3px; margin-top: 10px; }
+  .tabbar button { flex: 1; justify-content: center; border: none; background: transparent; border-radius: 9px; padding: 6px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .tabbar button:hover { color: var(--text); border: none; background: var(--panel2); }
+  .tabbar button.on { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+  .pane[hidden] { display: none; }
+
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 10px; margin-top: 8px; }
   .card.labeled { position: relative; margin-top: 14px; }
   .card .tag { position: absolute; top: -8px; left: 10px; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--bg); padding: 0 6px; display: inline-flex; align-items: center; gap: 4px; }
@@ -40,6 +48,7 @@
   .pill .d { width: 7px; height: 7px; border-radius: 50%; }
   .pill.on { color: var(--green); border-color: var(--green); } .pill.on .d { background: var(--green); box-shadow: 0 0 6px var(--green); }
   .pill.off { color: var(--red); border-color: var(--red); } .pill.off .d { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .pill.wait { color: var(--yellow); border-color: var(--yellow); } .pill.wait .d { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
   .page { display: flex; gap: 9px; align-items: flex-start; }
   .page img.fav { width: 20px; height: 20px; border-radius: 5px; margin-top: 1px; background: var(--panel3); }
   .page .tt { font-weight: 600; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -60,71 +69,91 @@
   .badge.zero { color: var(--red); border-color: var(--red); }
   .badge.many { color: var(--yellow); border-color: var(--yellow); }
   #testRes { font-size: 12px; margin-top: 6px; min-height: 18px; }
-  .hint { color: var(--muted); font-size: 11px; margin-top: 9px; line-height: 1.55; }
-  .hint code { font-family: var(--mono); font-size: 10px; }
+
+  /* collapsible log section */
+  details.card { padding: 0; }
+  details.card summary { cursor: pointer; padding: 9px 10px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); list-style: none; display: flex; align-items: center; gap: 6px; }
+  details.card summary::-webkit-details-marker { display: none; }
+  details.card summary .chev { margin-left: auto; transition: transform .15s; color: var(--faint, var(--muted)); }
+  details.card[open] summary .chev { transform: rotate(90deg); }
+  details.card ul { margin: 0 10px 10px; }
+
   .flow { margin-top: 10px; display: flex; flex-direction: column; gap: 5px; }
   .fstep { font-size: 11px; color: var(--text); display: flex; gap: 7px; align-items: baseline; line-height: 1.45; }
   .fstep .n { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; transform: translateY(3px); }
   .fstep .muted { color: var(--muted); }
   .fstep.trouble { color: var(--muted); }
+  .hint { color: var(--muted); font-size: 11px; margin-top: 9px; line-height: 1.55; }
+  .hint code { font-family: var(--mono); font-size: 10px; }
   .themeline { margin-top: 10px; padding-top: 7px; border-top: 1px solid var(--border); font-size: 10px; color: var(--muted); display: flex; gap: 6px; align-items: center; font-family: var(--mono); }
   .themeline .dotm { width: 7px; height: 7px; border-radius: 50%; flex: none; }
-  .themeline { margin-top: 9px; font-size: 10px; color: var(--muted); font-family: var(--mono); }
   .mini { padding: 1px 7px; font-size: 10px; }
 </style>
 </head>
 <body>
   <div class="head"><span class="logo" id="logoBox"></span><h3>EasyRF Locator Bridge</h3><span class="ver" id="ver"></span></div>
-  <div class="sub">Links this browser to the EasyRF desktop app.</div>
+  <div class="sub" id="subTitle"></div>
 
-  <div class="card">
-    <div class="row" style="margin-top:0">
-      <span id="connPill" class="pill wait"><span class="d"></span>…</span>
-      <span style="flex:1"></span>
-      <button id="retry" data-ico="refresh" data-label="" title="Reconnect — rescans ports 64231–64240"></button>
+  <div class="tabbar" role="tablist">
+    <button data-pane="status" data-ico="activity" data-i18n="tabStatus"></button>
+    <button data-pane="test" data-ico="flask" data-i18n="tabTest"></button>
+    <button data-pane="tabs" data-ico="grid" data-i18n="tabTabs"></button>
+  </div>
+
+  <div class="pane" id="pane-status">
+    <div class="card">
+      <div class="row" style="margin-top:0">
+        <span id="connPill" class="pill wait"><span class="d"></span>…</span>
+        <span style="flex:1"></span>
+        <button id="retry" data-ico="refresh" data-i18n="" title=""></button>
+      </div>
+      <div class="row urlrow">
+        <span class="mono muted">ws://127.0.0.1:</span>
+        <input id="port" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" title="Bridge port — auto-applies on Enter" />
+      </div>
+      <div id="connErr" class="hint" style="display:none"></div>
     </div>
-    <div class="row urlrow">
-      <span class="mono muted">ws://127.0.0.1:</span>
-      <input id="port" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" title="Bridge port — auto-applies on Enter" />
+
+    <div class="card labeled">
+      <span class="tag" data-ico="globe" data-i18n="tagThisPage"></span>
+      <div id="thisPage"><div class="hint">…</div></div>
     </div>
-    <div id="connErr" class="hint" style="display:none"></div>
+
+    <details class="card" id="logDetails">
+      <summary><span data-ico="activity" data-i18n="tagLog"></span><span class="chev">›</span></summary>
+      <ul id="connlog" style="max-height:96px"><li>…</li></ul>
+    </details>
   </div>
 
-  <div class="card labeled">
-    <span class="tag" data-ico="globe" data-label="This page"></span>
-    <div id="thisPage"><div class="hint">…</div></div>
-  </div>
-
-  <div class="card labeled">
-    <span class="tag" data-ico="flask" data-label="Quick test · active tab"></span>
-    <div class="row">
-      <input id="expr" placeholder='//button[@data-testid="go"] or .btn-go' />
-      <button id="test" class="primary" data-ico="flask" data-label="Test"></button>
+  <div class="pane" id="pane-test" hidden>
+    <div class="card labeled">
+      <span class="tag" data-ico="flask" data-i18n="tagQuick"></span>
+      <div class="row">
+        <input id="expr" placeholder='//button[@data-testid="go"] or .btn-go' />
+        <button id="test" class="primary" data-ico="flask" data-i18n="testBtn"></button>
+      </div>
+      <div id="testRes"></div>
     </div>
-    <div id="testRes"></div>
+
+    <div class="card labeled">
+      <span class="tag" data-ico="history" data-i18n="tagRecent"></span>
+      <ul id="hist" style="max-height:96px"><li>…</li></ul>
+      <div class="row"><span style="flex:1"></span><button id="clearHist" class="mini" data-ico="x" data-i18n="clearBtn"></button></div>
+    </div>
   </div>
 
-  <div class="card labeled">
-    <span class="tag" data-ico="history" data-label="Recent"></span>
-    <ul id="hist" style="max-height:96px"><li>…</li></ul>
-    <div class="row"><span style="flex:1"></span><button id="clearHist" class="mini" data-ico="x" data-label="clear"></button></div>
-  </div>
-
-  <div class="card labeled">
-    <span class="tag" data-ico="grid" data-label="Open tabs · click to switch"></span>
-    <ul id="tabs"><li>…</li></ul>
-  </div>
-
-  <div class="card labeled">
-    <span class="tag" data-ico="activity" data-label="Connection log"></span>
-    <ul id="connlog" style="max-height:96px"><li>…</li></ul>
+  <div class="pane" id="pane-tabs" hidden>
+    <div class="card labeled">
+      <span class="tag" data-ico="grid" data-i18n="tagTabs"></span>
+      <ul id="tabs"><li>…</li></ul>
+    </div>
   </div>
 
   <div class="flow">
-    <div class="fstep"><span class="n">1</span><span>Open the Locator Builder <span class="muted">— bridge auto-starts</span></span></div>
-    <div class="fstep"><span class="n">2</span><span>This flips to <b>Connected</b></span></div>
-    <div class="fstep"><span class="n">3</span><span>Open your page <span class="muted">— see it under This page</span></span></div>
-    <div class="fstep trouble"><span class="n">↻</span><span>Won't connect? Press ↻ — rescans ports 64231–64240</span></div>
+    <div class="fstep"><span class="n">1</span><span id="flow1"></span></div>
+    <div class="fstep"><span class="n">2</span><span id="flow2"></span></div>
+    <div class="fstep"><span class="n">3</span><span id="flow3"></span></div>
+    <div class="fstep trouble"><span class="n">↻</span><span id="flow4"></span></div>
   </div>
   <div class="themeline" id="themeLine"></div>
   <script src="popup.js"></script>
