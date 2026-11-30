@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
 
@@ -14,13 +14,41 @@ const HELP = [
   "Anything else runs in the system shell (non-interactive).",
 ].join("\n");
 
+const HIST_KEY = "easyrf.termhist.v1";
+const HIST_CAP = 50;
+
+function loadHist(root: string): string[] {
+  try {
+    const all = JSON.parse(localStorage.getItem(HIST_KEY) ?? "{}") as Record<string, unknown>;
+    const list = all[root];
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string").slice(0, HIST_CAP) : [];
+  } catch {
+    return [];
+  }
+}
+
+function storeHist(root: string, hist: string[]) {
+  try {
+    const all = JSON.parse(localStorage.getItem(HIST_KEY) ?? "{}") as Record<string, unknown>;
+    (all as Record<string, string[]>)[root] = hist.slice(0, HIST_CAP);
+    localStorage.setItem(HIST_KEY, JSON.stringify(all));
+  } catch { /* ignore */ }
+}
+
 export default function Terminal({ root, onChanged, onRequestNew }: { root: string; onChanged: () => void; onRequestNew?: (kind: "resource" | "robot" | "pylib" | "variables" | "folder") => void }) {
   const { t } = useT();
   const [lines, setLines] = useState([`${t("terminal.banner1")}`, t("terminal.banner2")]);
   const [cmd, setCmd] = useState("");
   const [busy, setBusy] = useState(false);
-  const [hist, setHist] = useState<string[]>([]);
+  const [hist, setHist] = useState<string[]>(() => loadHist(root));
   const histIdx = useRef(-1);
+
+  // Project-scoped history: reload when switching projects.
+  useEffect(() => {
+    setHist(loadHist(root));
+    histIdx.current = -1;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root]);
 
   function print(...parts: string[]) {
     setLines((l) => [...l, ...parts]);
@@ -115,7 +143,11 @@ export default function Terminal({ root, onChanged, onRequestNew }: { root: stri
     if (!root || !command || busy) return;
     setBusy(true);
     print(`$ ${command}`);
-    setHist((h) => [command, ...h].slice(0, 50));
+    setHist((h) => {
+      const next = [command, ...h.filter((x) => x !== command)].slice(0, HIST_CAP);
+      storeHist(root, next);
+      return next;
+    });
     histIdx.current = -1;
     setCmd("");
     try {

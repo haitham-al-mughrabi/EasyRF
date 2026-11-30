@@ -129,7 +129,7 @@ export const api = {
   tidyRobot: (content: string) =>
     invoke<{ formatted: string; changed: number }>("tidy_robot", { content }),
   libKeywords: (python: string | undefined, library: string) =>
-    invoke<{ name: string; doc: string; keywords: { name: string; args: string[]; doc: string }[] }>("lib_keywords", { python: python ?? null, library }),
+    invoke<{ name: string; version: string; doc: string; keywords: { name: string; args: string[]; doc: string }[] }>("lib_keywords", { python: python ?? null, library }),
   createDir: (path: string) => invoke<void>("create_dir", { path }),
   createFile: (path: string, template?: string | null, content?: string | null) =>
     invoke<void>("create_file", { path, template: template ?? null, content: content ?? null }),

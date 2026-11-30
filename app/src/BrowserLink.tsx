@@ -54,6 +54,13 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
   const [saving, setSaving] = useState("");
   const [fileTest, setFileTest] = useState<{ name: string; value: string; count: number; kind: string }[] | null>(null);
 
+  /** Other names in this file storing the exact same selector value. */
+  function dupOthers(value: string, selfName: string): string[] {
+    const v = value.trim();
+    if (!v) return [];
+    return (fileLocators ?? []).filter((l) => l.name !== selfName && l.value.trim() === v).map((l) => l.name);
+  }
+
   /** Name in this file already storing the exact same selector value. */
   function dupNameFor(locator: string): string | null {
     const v = locator.trim();
@@ -102,7 +109,11 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
       "",
       "| locator | matches |",
       "|---|---|",
-      ...fileTest.map((f) => `| ${f.name} | ${f.count === -2 ? "DYN (skipped)" : f.count < 0 ? "ERR" : `${f.count}×`} |`),
+      ...fileTest.map((f) => {
+        const dups = dupOthers(f.value, f.name);
+        const dup = dups.length ? ` ⚠ ${t("blink.dupOf", { n: dups.join(", ") })}` : "";
+        return `| ${f.name} | ${f.count === -2 ? "DYN (skipped)" : f.count < 0 ? "ERR" : `${f.count}×`}${dup} |`;
+      }),
     ];
     try {
       void navigator.clipboard.writeText(lines.join("\n")).then(() => setMsg(t("blink.copied")));
@@ -627,7 +638,10 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
           )}
           {!!fileTest?.length && (
             <div style={{ fontSize: 11, marginTop: 4, maxHeight: 150, overflowY: "auto" }}>
-              {fileTest.map((f) => (
+              {fileTest.map((f) => {
+                const dups = dupOthers(f.value, f.name);
+                const dupShort = dups.slice(0, 2).join(", ") + (dups.length > 2 ? "…" : "");
+                return (
                 <div key={f.name} className="row" style={{ marginTop: 2 }} dir="ltr">
                   <span style={{
                     color: f.count === 1 ? "var(--green)" : f.count === -2 ? "var(--muted)" : f.count === 0 ? "var(--red)" : f.count < 0 ? "var(--red)" : "var(--yellow)",
@@ -640,8 +654,15 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
                     onClick={() => { if (client && f.count > 1) void highlightInBrowser(client.id, tabId, f.value).catch(() => null); }}>
                     {f.name}
                   </code>
+                  {dups.length > 0 && (
+                    <span style={{ color: "var(--yellow)", fontSize: 10, whiteSpace: "nowrap" }}
+                      title={t("blink.dupOf", { n: dups.join(", ") })}>
+                      ⚠ {t("blink.dupOf", { n: dupShort })}
+                    </span>
+                  )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
 

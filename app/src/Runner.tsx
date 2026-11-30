@@ -10,7 +10,7 @@ function quote(s: string) {
   return /\s/.test(s) ? `"${s}"` : s;
 }
 
-export default function Runner({ root, settings, config, onManage, runRequest, onConsumedRun, onFinished }: { root: string; settings: Settings; config: ProjectConfig | null; onManage: () => void; runRequest?: { suites: string[]; tests: string[]; vars: string[]; tagsInclude?: string[]; tagsExclude?: string[]; nonce: number } | null; onConsumedRun: () => void; onFinished?: (summary: { passed: number; failed: number; skipped: number } | null) => void }) {
+export default function Runner({ root, settings, config, onManage, runRequest, onConsumedRun, onFinished }: { root: string; settings: Settings; config: ProjectConfig | null; onManage: () => void; runRequest?: { suites: string[]; tests: string[]; vars: string[]; tagsInclude?: string[]; tagsExclude?: string[]; nonce: number } | null; onConsumedRun: () => void; onFinished?: (summary: { passed: number; failed: number; skipped: number } | null, nonce: number) => void }) {
   const { t } = useT();
   const [suites, setSuites] = useState<string[]>(["Tests/Smoke.robot"]);
   const [available, setAvailable] = useState<string[]>([]);
@@ -109,7 +109,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       if (runRequest.tagsInclude?.length) setIncludeTags(runRequest.tagsInclude.join(" "));
       if (runRequest.tagsExclude?.length) setExcludeTags(runRequest.tagsExclude.join(" "));
       onConsumedRun();
-      void run(false, runRequest.suites, runRequest.tests, runRequest.vars, runRequest.tagsInclude, runRequest.tagsExclude);
+      void run(false, runRequest.suites, runRequest.tests, runRequest.vars, runRequest.tagsInclude, runRequest.tagsExclude, runRequest.nonce);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runRequest?.nonce, root]);
@@ -128,7 +128,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
     }
   }
 
-  async function run(dry = false, suitesOverride?: string[], testsOverride?: string[], adhocOverride?: string[], tagsIncOverride?: string[], tagsExcOverride?: string[]) {
+  async function run(dry = false, suitesOverride?: string[], testsOverride?: string[], adhocOverride?: string[], tagsIncOverride?: string[], tagsExcOverride?: string[], nonce?: number) {
     const runSuites = suitesOverride ?? suites;
     const runTests = testsOverride ?? testList();
     const runAdhoc = adhocOverride ?? adhoc.split("\n").map((v) => v.trim()).filter(Boolean);
@@ -147,16 +147,20 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       setLog(out.slice(-12000) || (dry ? "(dry-run passed — no output)" : "(no output)"));
       if (!dry) {
         // Best-effort completion summary for toast + auto-open of Results.
+        // The nonce lets the host match completions to queued requests.
         try {
           const xml = `${root.replace(/\/$/, "")}/${outputDir}/output.xml`;
           const s = await api.resultsSummary(xml);
-          onFinished?.({ passed: s.passed, failed: s.failed, skipped: s.skipped });
+          onFinished?.({ passed: s.passed, failed: s.failed, skipped: s.skipped }, nonce ?? 0);
         } catch {
-          onFinished?.(null);
+          onFinished?.(null, nonce ?? 0);
         }
       }
     } catch (e: any) {
       setLog(String(e));
+      // Infra failure (no suites, bad python, killed run): still report so a
+      // profile queue can advance instead of stalling forever.
+      if (!dry) onFinished?.(null, nonce ?? 0);
     } finally {
       setBusy(false);
     }

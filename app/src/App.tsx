@@ -227,6 +227,23 @@ export default function App() {
   const [gitBadges, setGitBadges] = useState<{ staged: string[]; unstaged: string[]; untracked: string[] } | null>(null);
   const [gitFile, setGitFile] = useState<string | null>(null);
   const [runRequest, setRunRequest] = useState<{ suites: string[]; tests: string[]; vars: string[]; tagsInclude?: string[]; tagsExclude?: string[]; nonce: number } | null>(null);
+  // Sequential profile queue: items run one after another via the nonce
+  // handshake in onFinished. queueNonceRef holds the nonce of the
+  // in-flight queue item so manual runs never advance the queue.
+  type QueueItem = {
+    key: string; name: string;
+    suites: string[]; tests: string[]; vars: string[];
+    tagsInclude: string[]; tagsExclude: string[];
+    status: "pending" | "running" | "done" | "failed" | "cancelled";
+    result?: { passed: number; failed: number; skipped: number } | null;
+  };
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const queueRef = useRef<QueueItem[]>([]);
+  const queueNonceRef = useRef<number | null>(null);
+  function setQueueBoth(next: QueueItem[]) {
+    queueRef.current = next;
+    setQueue(next);
+  }
   const [statsNonce, setStatsNonce] = useState(0);
   const [dockMenu, setDockMenu] = useState<{ id: PanelId; x: number; y: number } | null>(null);
   const [dragOverZone, setDragOverZone] = useState<DockZone | null>(null);
@@ -1740,6 +1757,73 @@ export default function App() {
     focusPanel("run");
   }
 
+  // ---- Sequential profile queue ----
+  function queueRun(p: { suites: string[]; tests: string[]; vars: string[]; tagsInclude: string[]; tagsExclude: string[] }): number {
+    const nonce = Date.now() + Math.floor(Math.random() * 1000);
+    queueNonceRef.current = nonce;
+    setRunRequest({ ...p, nonce });
+    focusPanel("run");
+    return nonce;
+  }
+
+  function startQueue(items: { name: string; suites: string[]; tests: string[]; vars: string[]; tagsInclude: string[]; tagsExclude: string[] }[]) {
+    if (!root || !items.length) return;
+    const built: QueueItem[] = items.map((p, i) => ({
+      key: `${Date.now()}-${i}`, name: p.name,
+      suites: p.suites.length ? p.suites : ["Tests"], tests: p.tests, vars: p.vars,
+      tagsInclude: p.tagsInclude, tagsExclude: p.tagsExclude, status: "pending" as const,
+    }));
+    built[0].status = "running";
+    setQueueBoth(built);
+    queueRun(built[0]);
+  }
+
+  function advanceQueue(summary: { passed: number; failed: number; skipped: number } | null, nonce: number) {
+    if (nonce !== queueNonceRef.current) {
+      // Manual run while a queue item was flagged running: abandon it so
+      // the queue never advances on a stranger's completion.
+      if (queueRef.current.some((q) => q.status === "running")) {
+        setQueueBoth(queueRef.current.map((q) => (q.status === "running" ? { ...q, status: "failed" as const } : q)));
+      }
+      if (summary) {
+        showToast(t("toast.runDone", { p: summary.passed, f: summary.failed, s: summary.skipped }));
+        focusPanel("results");
+      }
+      return;
+    }
+    queueNonceRef.current = null;
+    const cur = queueRef.current;
+    const idx = cur.findIndex((q) => q.status === "running");
+    if (idx < 0) return;
+    const item = cur[idx];
+    const failed = !summary || summary.failed > 0;
+    const marked = cur.map((q, i) => (i === idx ? { ...q, status: (failed ? "failed" as const : "done" as const), result: summary } : q));
+    if (!summary) {
+      // Infra failure (killed run, bad env): stop the queue, don't burn
+      // through the remaining profiles pointlessly.
+      setQueueBoth(marked.map((q) => (q.status === "pending" ? { ...q, status: "cancelled" as const } : q)));
+      showToast(t("profiles.queueAborted", { n: item.name }));
+      return;
+    }
+    const next = marked.find((q) => q.status === "pending");
+    if (!next) {
+      setQueueBoth(marked);
+      const fails = marked.filter((q) => q.status === "failed").length;
+      showToast(t("profiles.queueDone", { d: marked.length, f: fails }));
+      focusPanel("results");
+      return;
+    }
+    setQueueBoth(marked.map((q) => (q.key === next.key ? { ...q, status: "running" as const } : q)));
+    queueRun(next);
+  }
+
+  function cancelQueue() {
+    queueNonceRef.current = null;
+    setQueueBoth(queueRef.current.map((q) => (q.status === "pending" || q.status === "running" ? { ...q, status: "cancelled" as const } : q)));
+    void api.stopRun().catch(() => {});
+    showToast(t("profiles.queueCancelled"));
+  }
+
   function rerunSuite(suiteName: string) {
     if (!root || !suiteName.trim() || !tree) return;
     const base = root.replace(/\/$/, "");
@@ -2364,8 +2448,13 @@ export default function App() {
       case "explorer": return renderExplorer();
       case "keywords": return <RightPanel projectRoot={root} index={index} importedSources={fileImports} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} onRenameVar={renameVariable} />;
       case "ai": return <AiPanel settings={settings} currentFile={file} currentContent={content} diagnostics={diagnostics.map((d) => `L${d.line}: ${d.message}`)} sessionKey={aiKey} onSessionKey={setAiKey} />;
-      case "run": return <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} onFinished={(s) => {
+      case "run": return <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} onFinished={(s, nonce) => {
         setRunSeq((n) => n + 1);
+        // Queue items chain via nonce; manual runs keep the old behavior.
+        if (queueRef.current.length && queueRef.current.some((q) => q.status === "running" || q.status === "pending")) {
+          advanceQueue(s, nonce);
+          return;
+        }
         if (s) {
           showToast(t("toast.runDone", { p: s.passed, f: s.failed, s: s.skipped }));
           focusPanel("results");
@@ -2391,7 +2480,7 @@ export default function App() {
         if (!root) return;
         setRunRequest({ suites: p.suites, tests: p.tests, vars: p.vars, tagsInclude: p.tagsInclude, tagsExclude: p.tagsExclude, nonce: Date.now() });
         focusPanel("run");
-      }} />;
+      }} queue={queue} onRunQueue={(items) => startQueue(items)} onCancelQueue={cancelQueue} />;
       case "imports": return <ImportsPanel root={root} onJump={openAt} onChanged={() => refreshTree()} />;
       case "vars": return <VarsPanel root={root} onJump={openAt} onUsages={showUsages} />;
       case "docs": return <DocsPanel root={root} onJump={openAt} />;

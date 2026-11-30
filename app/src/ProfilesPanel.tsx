@@ -49,16 +49,52 @@ function storeAll(root: string, list: RunProfile[]) {
 const splitList = (s: string) => s.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
 const splitLines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 
+export type QueueItem = {
+  key: string;
+  name: string;
+  suites: string[];
+  tests: string[];
+  vars: string[];
+  tagsInclude: string[];
+  tagsExclude: string[];
+  status: "pending" | "running" | "done" | "failed" | "cancelled";
+  result?: { passed: number; failed: number; skipped: number } | null;
+};
+
+const STATUS_ICON: Record<QueueItem["status"], string> = {
+  pending: "○",
+  running: "▶",
+  done: "✓",
+  failed: "✗",
+  cancelled: "—",
+};
+
+function toQueueInput(p: RunProfile) {
+  return {
+    name: p.name,
+    suites: splitList(p.suites).length ? splitList(p.suites) : ["Tests"],
+    tests: splitList(p.tests),
+    vars: splitLines(p.vars),
+    tagsInclude: splitList(p.includeTags),
+    tagsExclude: splitList(p.excludeTags),
+  };
+}
+
 // Run Profiles: named execution presets (suites + tests + tags + vars).
 // One click fills the Runner and starts the run — no retyping flags.
-export default function ProfilesPanel({ root, onRun }: {
+// Tick several and Run selected to execute them back-to-back as a queue.
+export default function ProfilesPanel({ root, onRun, queue, onRunQueue, onCancelQueue }: {
   root: string;
   onRun: (p: { suites: string[]; tests: string[]; vars: string[]; tagsInclude: string[]; tagsExclude: string[] }) => void;
+  queue: QueueItem[];
+  onRunQueue: (items: { name: string; suites: string[]; tests: string[]; vars: string[]; tagsInclude: string[]; tagsExclude: string[] }[]) => void;
+  onCancelQueue: () => void;
 }) {
   const { t } = useT();
   const [items, setItems] = useState<RunProfile[]>([]);
   const [filter, setFilter] = useState("");
   const [form, setForm] = useState<RunProfile | null>(null);
+  const [sel, setSel] = useState<string[]>([]);
 
   useEffect(() => {
     if (root) setItems(loadAll(root));
@@ -118,16 +154,54 @@ export default function ProfilesPanel({ root, onRun }: {
     return [...list].sort((a, b) => b.updated - a.updated);
   }, [items, filter]);
 
+  const queueActive = queue.some((q) => q.status === "pending" || q.status === "running");
+
   if (!root) return <div className="muted">{t("profiles.openProject")}</div>;
 
   return (
     <div className="panel">
+      {queue.length > 0 && (
+        <div className="panel-card">
+          <div className="row wrap" style={{ marginBottom: 6 }}>
+            <b dir="auto">{t("profiles.queueTitle")} ({queue.filter((q) => q.status === "done").length}/{queue.length})</b>
+            <span style={{ flex: 1 }} />
+            {queueActive && <button onClick={onCancelQueue} title={t("profiles.cancelQueueHint")} style={{ color: "var(--red)" }}>■ {t("profiles.cancelQueue")}</button>}
+          </div>
+          {queue.map((q) => (
+            <div key={q.key} className="git-row">
+              <span title={t(`profiles.queue.${q.status}` as any)} style={{
+                color: q.status === "done" ? "var(--green)" : q.status === "failed" ? "var(--red)" : q.status === "running" ? "var(--accent)" : "var(--muted)",
+                fontWeight: 700,
+              }}>{STATUS_ICON[q.status]}</span>
+              <span dir="auto" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{q.name}</span>
+              {q.result && (
+                <span className="muted" dir="ltr" style={{ fontSize: 11, fontFamily: "var(--mono)" }}>
+                  ✓{q.result.passed} ✗{q.result.failed} ○{q.result.skipped}
+                </span>
+              )}
+              <span className="muted" style={{ fontSize: 11 }}>{t(`profiles.queue.${q.status}` as any)}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
           placeholder={t("profiles.filterPh")} style={{ width: 160 }} />
         <button className="primary" onClick={() => setForm({
           id: "", name: "", suites: "Tests", tests: "", includeTags: "", excludeTags: "", vars: "", updated: Date.now(),
         })}>+ {t("profiles.new")}</button>
+        {sel.length > 0 && (
+          <>
+            <button className="primary" disabled={queueActive} onClick={() => {
+              const picked = items.filter((p) => sel.includes(p.id)).map(toQueueInput);
+              if (picked.length) {
+                onRunQueue(picked);
+                setSel([]);
+              }
+            }} title={t("profiles.runSelectedHint")}>▶ {t("profiles.runSelected", { n: sel.length })}</button>
+            <button onClick={() => setSel([])} title={t("profiles.clearSelHint")}>{t("profiles.clearSel")}</button>
+          </>
+        )}
         <span style={{ flex: 1 }} />
         <button onClick={exportJson} disabled={!items.length} title={t("profiles.exportHint")}>⤓ JSON</button>
         <label className="pill" style={{ cursor: "pointer" }} title={t("profiles.importHint")}>
@@ -179,6 +253,8 @@ export default function ProfilesPanel({ root, onRun }: {
       {!shown.length && !form && <div className="muted">{t("profiles.empty")}</div>}
       {shown.map((p) => (
         <div key={p.id} className="git-row">
+          <input type="checkbox" checked={sel.includes(p.id)} title={t("profiles.selectHint", { n: p.name })}
+            onChange={() => setSel((s) => (s.includes(p.id) ? s.filter((x) => x !== p.id) : [...s, p.id]))} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <b dir="auto">{p.name}</b>
             <div className="muted" dir="ltr" style={{ fontSize: 11, fontFamily: "var(--mono)", overflowWrap: "anywhere" }}>
@@ -187,13 +263,7 @@ export default function ProfilesPanel({ root, onRun }: {
                 .filter(Boolean).join(" · ")}
             </div>
           </div>
-          <button className="primary" onClick={() => onRun({
-            suites: splitList(p.suites).length ? splitList(p.suites) : ["Tests"],
-            tests: splitList(p.tests),
-            vars: splitLines(p.vars),
-            tagsInclude: splitList(p.includeTags),
-            tagsExclude: splitList(p.excludeTags),
-          })} title={t("profiles.runHint", { n: p.name })}>▶ {t("profiles.run")}</button>
+          <button className="primary" onClick={() => onRun(toQueueInput(p))} title={t("profiles.runHint", { n: p.name })}>▶ {t("profiles.run")}</button>
           <button onClick={() => setForm({ ...p })} title={t("profiles.editHint")}>✎</button>
           <button onClick={() => {
             const copy: RunProfile = { ...p, id: `${Date.now()}`, name: `${p.name} (${t("profiles.copySuffix")})`, updated: Date.now() };

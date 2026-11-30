@@ -3222,6 +3222,7 @@ struct LibKeyword {
 #[derive(Debug, Serialize, Clone)]
 struct LibSpec {
     name: String,
+    version: String,
     doc: String,
     keywords: Vec<LibKeyword>,
 }
@@ -3281,6 +3282,7 @@ async fn lib_keywords(python: Option<String>, library: String) -> Result<LibSpec
     }
     let v: serde_json::Value = serde_json::from_str(&raw).map_err(|e| format!("libdoc JSON parse failed: {e}"))?;
     let name = v.get("name").and_then(|x| x.as_str()).unwrap_or(&library).to_string();
+    let version = v.get("version").and_then(|x| x.as_str()).unwrap_or("").chars().take(40).collect::<String>();
     let doc = v.get("doc").and_then(|x| x.as_str()).map(strip_libdoc_html).unwrap_or_default();
     let doc = doc.chars().take(1500).collect::<String>().trim().to_string();
     let mut keywords = Vec::new();
@@ -3307,7 +3309,7 @@ async fn lib_keywords(python: Option<String>, library: String) -> Result<LibSpec
         }
     }
     keywords.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-    Ok(LibSpec { name, doc, keywords })
+    Ok(LibSpec { name, version, doc, keywords })
 }
 
 #[derive(Debug, Serialize, Clone)]

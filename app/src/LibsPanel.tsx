@@ -3,7 +3,7 @@ import { api } from "./api";
 import { useT } from "./i18n";
 import { copyFallback } from "./dialog";
 
-type LibSpec = { name: string; doc: string; keywords: { name: string; args: string[]; doc: string }[] };
+type LibSpec = { name: string; version: string; doc: string; keywords: { name: string; args: string[]; doc: string }[] };
 
 const SUGGESTIONS = ["Browser", "SeleniumLibrary", "Collections", "String", "DateTime", "OperatingSystem", "BuiltIn"];
 
@@ -83,7 +83,7 @@ export default function LibsPanel({ root, python, onInsert }: {
       {err && <div style={{ color: "var(--red)", marginBottom: 6 }} dir="auto">{err}</div>}
       {spec && spec.doc && (
         <div className="muted" dir="auto" style={{ fontSize: 11, marginBottom: 8, maxWidth: 900 }}>
-          <b dir="ltr">{spec.name}</b> — {spec.doc.slice(0, 300)}{spec.doc.length > 300 ? "…" : ""}
+          <b dir="ltr">{spec.name}</b>{spec.version && <span className="pill" dir="ltr" style={{ marginInlineStart: 6 }}>v{spec.version}</span>} — {spec.doc.slice(0, 300)}{spec.doc.length > 300 ? "…" : ""}
         </div>
       )}
       {!spec && !err && <div className="muted">{t("libs.empty")}</div>}
