@@ -294,6 +294,9 @@ export function clearRecents(): RecentProject[] {
   return [];
 }
 
+import type { SplitDir, SplitNode } from "./splitLayout";
+import { sanitizeTree, treeFromFlat } from "./splitLayout";
+
 // ---- Last open project / workspace session (survives reload) ----
 export type PaneSnapshot = { id: string; tabs: string[]; file: string; parentId?: string };
 
@@ -303,6 +306,8 @@ export type SessionState = {
   pinned: string[];
   focusedId: string;
   splitDirection: null | "vertical" | "horizontal";
+  /** Mixed-direction split tree (replaces splitDirection when present). */
+  splitTree?: SplitNode | null;
   updatedAt: number;
   /** Unsaved editor buffers keyed by absolute path (restored as dirty). */
   dirtyBuffers?: Record<string, string>;
@@ -357,7 +362,12 @@ export function loadSession(): SessionState | null {
       ? (p as any).focusedId
       : (typeof (p as any).focusedPane === "string" && panes.some((q) => q.id === (p as any).focusedPane) ? (p as any).focusedPane : panes[0].id);
     const sd = (p as any).splitDirection;
-    const splitDirection = (sd === "vertical" || sd === "horizontal") && panes.length > 1 ? sd : null;
+    const legacyDir: SplitDir | null =
+      (sd === "vertical" || sd === "horizontal") && panes.length > 1 ? sd : null;
+    // Mixed-direction tree when present; otherwise rebuild the legacy flat
+    // strip (keeping its orientation) so old sessions keep their layout.
+    const splitTree = sanitizeTree((p as any).splitTree ?? null, panes.map((q) => q.id))
+      ?? (panes.length > 1 ? treeFromFlat(panes.map((q) => q.id), legacyDir ?? "vertical") : null);
     const previewOnlyRaw = strList((p as any).previewOnly);
     const previewOnly = previewOnlyRaw.length ? previewOnlyRaw : undefined;
     let dirtyBuffers: Record<string, string> | undefined;
@@ -373,7 +383,8 @@ export function loadSession(): SessionState | null {
       panes,
       pinned,
       focusedId,
-      splitDirection,
+      splitDirection: legacyDir,
+      ...(splitTree ? { splitTree } : {}),
       updatedAt: typeof (p as any).updatedAt === "number" ? (p as any).updatedAt : 0,
       ...(dirtyBuffers ? { dirtyBuffers } : {}),
       ...(previewOnly?.length ? { previewOnly } : {}),

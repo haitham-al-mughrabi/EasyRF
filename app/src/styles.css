@@ -1996,3 +1996,24 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 .notif-demo { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; max-width: 420px; }
 .notif-demo .toast-card { cursor: default; animation: none; }
 .notif-demo .toast-bar { display: none; }
+
+/* ---------- mixed-direction split tree ---------- */
+.split-branch { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; }
+.split-branch.vertical { flex-direction: row; }
+.split-branch.horizontal { flex-direction: column; }
+/* Drop highlight while pointer-dragging a tab. */
+.split-pane.drop-target { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: var(--radius); }
+.split-pane.drop-split-right { box-shadow: inset -6px 0 0 -2px var(--accent); }
+.split-pane.drop-split-down { box-shadow: inset 0 -6px 0 -2px var(--accent); }
+[dir="rtl"] .split-pane.drop-split-right { box-shadow: inset 6px 0 0 -2px var(--accent); }
+/* Floating tab ghost that follows the cursor during a pointer drag. */
+.tab-ghost {
+  position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none;
+  background: var(--panel3); border: 1px solid var(--accent); border-radius: 8px;
+  padding: 4px 10px; font-size: 12px; max-width: 320px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; opacity: 0.95;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+body.tab-dragging, body.tab-dragging * { user-select: none !important; cursor: grabbing !important; }
+.tab { cursor: grab; }
+.tab.drag-src { opacity: 0.45; }
