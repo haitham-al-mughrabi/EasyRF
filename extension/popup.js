@@ -12,6 +12,7 @@ const STR = {
   en: {
     sub: "Links this browser to the EasyRF desktop app.",
     tabStatus: "Status", tabTest: "Test", tabTabs: "Tabs",
+  inspectBtn: "Inspect", inspectTitle: "Open the floating inspector in the active tab",
     pillConn: (p) => `Connected · :${p}`, pillNot: "Not connected", pillWait: "Connecting…",
     tagThisPage: "This page", tagQuick: "Quick test · active tab", tagRecent: "Recent",
     tagTabs: "Open tabs · click to switch", tagLog: "Connection log",
@@ -33,6 +34,7 @@ const STR = {
   ar: {
     sub: "يربط هذا المتصفح بتطبيق EasyRF لسطح المكتب.",
     tabStatus: "الحالة", tabTest: "اختبار", tabTabs: "التبويبات",
+  inspectBtn: "فحص", inspectTitle: "فتح لوحة الفحص العائمة في التبويب النشط",
     pillConn: (p) => `متصل · :${p}`, pillNot: "غير متصل", pillWait: "جارٍ الاتصال…",
     tagThisPage: "هذه الصفحة", tagQuick: "اختبار سريع · التبويب النشط", tagRecent: "الأخيرة",
     tagTabs: "التبويبات المفتوحة · انقر للتبديل", tagLog: "سجل الاتصال",
@@ -72,6 +74,7 @@ function applyLocale() {
   document.getElementById("flow4").innerHTML = t("flow4");
   document.getElementById("retry").title = t("retryTitle");
   document.getElementById("port").title = t("portTitle");
+  document.getElementById("inspectBtn").title = t("inspectTitle");
 }
 
 /* ---- app-mirroring UI state (pushed from EasyRF Settings → Appearance) ---- */
@@ -93,6 +96,7 @@ const ICON_PATHS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/>',
   activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
   grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><path d="M2 12h20"/>'
@@ -318,6 +322,15 @@ document.getElementById("retry").addEventListener("click", async () => {
   setTimeout(refresh, 800);
 });
 document.getElementById("test").addEventListener("click", runTest);
+document.getElementById("inspectBtn").addEventListener("click", async () => {
+  try {
+    await bg({ action: "inspectTab" });
+    window.close();
+  } catch (e) {
+    const res = document.getElementById("testRes");
+    res.innerHTML = `<span style="color:var(--red)">${escapeHtml(String(e?.message || e))}</span>`;
+  }
+});
 document.getElementById("expr").addEventListener("keydown", (e) => { if (e.key === "Enter") void runTest(); });
 document.getElementById("clearHist").addEventListener("click", async () => {
   await bg({ action: "clearHistory" });

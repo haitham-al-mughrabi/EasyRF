@@ -610,6 +610,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       case "docs": return t("tabs.docs");
                       case "dupes": return t("tabs.dupes");
                       case "health": return t("tabs.health");
+                      case "widgets": return t("tabs.widgets");
                       default: return id;
                     }
                   };
@@ -617,7 +618,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   const groups: { key: string; label: string; ids: string[] }[] = [
                     { key: "left", label: t("dock.left"), ids: zones?.left ?? ["explorer"] },
                     { key: "right", label: t("dock.right"), ids: zones?.right ?? ["keywords", "ai"] },
-                    { key: "bottom", label: t("dock.bottom"), ids: zones?.bottom ?? ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health"] },
+                    { key: "bottom", label: t("dock.bottom"), ids: zones?.bottom ?? ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "widgets"] },
                   ];
                   const visibleCount = groups.reduce((a, g) => a + g.ids.filter((id) => !isHidden(id)).length, 0);
                   const totalCount = groups.reduce((a, g) => a + g.ids.length, 0);

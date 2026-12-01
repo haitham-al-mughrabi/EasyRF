@@ -620,6 +620,436 @@
     });
   }
 
+  /* ---------- floating inspector: hover layers + lock + AI locators ---------- */
+
+  const INSP_STR = {
+    en: {
+      title: "EasyRF Inspector", hover: "Hover", xpath: "XPath", css: "CSS",
+      ai: "✨ AI", aiBusy: "AI…", layers: "Layers (click to select)", element: "Element",
+      locators: "Locators", listeners: "listeners", attrs: "attributes",
+      copy: "copy", copied: "✓", hide: "hide", show: "inspect", min: "–", close: "✕",
+      noEl: "Hover the page…", stopped: "", tip: "Click an element to lock it · Esc closes"
+    },
+    ar: {
+      title: "فاحص EasyRF", hover: "تحويم", xpath: "XPath", css: "CSS",
+      ai: "✨ ذكاء", aiBusy: "…ذكاء", layers: "الطبقات (انقر للاختيار)", element: "العنصر",
+      locators: "المحددات", listeners: "مستمعات", attrs: "خصائص",
+      copy: "نسخ", copied: "✓", hide: "إخفاء", show: "فحص", min: "–", close: "✕",
+      noEl: "حوّم فوق الصفحة…", stopped: "", tip: "انقر عنصرًا لتثبيته · Esc يغلق"
+    }
+  };
+  function it(key) {
+    const d = INSP_STR[pageLang] || INSP_STR.en;
+    return d[key] !== undefined ? d[key] : INSP_STR.en[key];
+  }
+
+  let inspector = null;
+  function inspCleanup() {
+    if (!inspector) return;
+    try { inspector.unhover?.(); } catch {}
+    for (const { root, fns } of inspector.listeners) {
+      try {
+        root.removeEventListener("mousemove", fns.move, true);
+        root.removeEventListener("click", fns.click, true);
+        root.removeEventListener("keydown", fns.key, true);
+      } catch {}
+    }
+    try { inspector.panel?.remove(); } catch {}
+    try { inspector.bubble?.remove(); } catch {}
+    inspector = null;
+  }
+
+  /** Inline styles only (CSP-safe: no <style> tags, no style attributes). */
+  function S(el, obj) {
+    try { Object.assign(el.style, obj); } catch {}
+    return el;
+  }
+  function mk(tag, text) {
+    const el = document.createElement(tag);
+    if (text != null) el.textContent = text;
+    return el;
+  }
+  function copyText(str, btn) {
+    try {
+      void navigator.clipboard.writeText(str).then(() => {
+        if (!btn) return;
+        const old = btn.textContent;
+        btn.textContent = it("copied");
+        setTimeout(() => { try { btn.textContent = old; } catch {} }, 1100);
+      });
+    } catch {}
+  }
+
+  function ancestorChain(el) {
+    // Target first, outermost last — crossing shadow boundaries, capped.
+    const chain = [];
+    let cur = el;
+    let guard = 0;
+    while (cur && cur.nodeType === 1 && guard++ < 9) {
+      chain.push(cur);
+      let host = null;
+      try {
+        const root = cur.getRootNode?.();
+        if (root && root.host) host = root.host;
+      } catch {}
+      if (host) {
+        cur = host;
+        continue;
+      }
+      if (cur === cur.ownerDocument?.documentElement) break;
+      cur = cur.parentElement;
+    }
+    return chain;
+  }
+
+  function elLabel(el) {
+    let s = el.tagName.toLowerCase();
+    try {
+      if (el.id) s += `#${el.id}`;
+      else if (el.className && typeof el.className === "string") {
+        const c = el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join(".");
+        if (c) s += `.${c}`;
+      }
+      const role = el.getAttribute?.("role");
+      if (role && !/^(button|link|textbox)$/.test(role)) s += `[${role}]`;
+    } catch {}
+    return s;
+  }
+
+  function listenerSummary(el, win) {
+    try {
+      const d = getListenerDetails(el, win, "click");
+      const bits = [];
+      if (d.hasDirectListener) bits.push(`${d.listenerCount} direct`);
+      if (d.hasInline) bits.push("inline on*");
+      if (d.hasPointerCursor) bits.push("cursor:pointer");
+      if (d.hasTabIndex) bits.push("tabindex");
+      if (d.isNativeOrRole) bits.push("native/role");
+      return { text: bits.length ? bits.join(" · ") : "none", interactive: d.isInteractive };
+    } catch {
+      return { text: "?", interactive: false };
+    }
+  }
+
+  function autoDescFor(el) {
+    try {
+      const tag = el.tagName.toLowerCase();
+      const text = (el.innerText || el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 50);
+      const aria = el.getAttribute?.("aria-label");
+      const label = aria || (text ? `"${text}"` : el.id ? `#${el.id}` : el.getAttribute?.("name") || tag);
+      return `${tag} ${label}`.trim();
+    } catch {
+      return "element";
+    }
+  }
+
+  function startInspector() {
+    if (inspector) {
+      try {
+        inspector.panel.style.display = "";
+        inspector.bubble.style.display = "none";
+      } catch {}
+      return { ok: true, already: true };
+    }
+    const st = { hover: true, locked: null, format: "xpath", ai: null, aiBusy: false, minimized: false };
+    const { ctxs } = eachContext();
+
+    // --- panel DOM ---
+    const panel = mk("div");
+    S(panel, { position: "fixed", top: "12px", right: "12px", width: "340px", maxHeight: "calc(100vh - 24px)", display: "flex", flexDirection: "column", zIndex: "2147483647", background: "#111722", color: "#e6ebf4", border: "1px solid rgba(148,163,184,.25)", borderRadius: "12px", boxShadow: "0 8px 28px rgba(0,0,0,.5)", font: "12px system-ui, sans-serif", overflow: "hidden" });
+    const head = mk("div");
+    S(head, { display: "flex", alignItems: "center", gap: "6px", padding: "8px 10px", background: pageAccent, color: "#fff", fontWeight: "700", fontSize: "13px", cursor: "default" });
+    const title = mk("span", `⌖ ${it("title")}`);
+    S(title, { flex: "1" });
+    head.appendChild(title);
+    const mkBtn = (label, hint, fn) => {
+      const b = mk("button", label);
+      b.title = hint;
+      S(b, { background: "rgba(255,255,255,.15)", color: "#fff", border: "1px solid rgba(255,255,255,.35)", borderRadius: "6px", padding: "1px 8px", cursor: "pointer", fontSize: "12px", fontWeight: "700" });
+      b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
+      head.appendChild(b);
+      return b;
+    };
+    const body = mk("div");
+    S(body, { padding: "8px 10px", overflowY: "auto" });
+    const layersBox = mk("div");
+    const detailsBox = mk("div");
+    const locsBox = mk("div");
+    const sec = (txt) => {
+      const h = mk("div", txt);
+      S(h, { fontSize: "10px", fontWeight: "700", letterSpacing: ".05em", textTransform: "uppercase", color: "#8b94a7", margin: "8px 0 4px" });
+      return h;
+    };
+    const toolbar = mk("div");
+    S(toolbar, { display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" });
+    const hoverBtn = mk("button", `${it("hover")}: ON`);
+    const fmtBtn = mk("button", it("xpath"));
+    const aiBtn = mk("button", it("ai"));
+    for (const b of [hoverBtn, fmtBtn, aiBtn]) {
+      S(b, { background: "#18202e", color: "#e6ebf4", border: "1px solid rgba(148,163,184,.3)", borderRadius: "7px", padding: "3px 9px", cursor: "pointer", fontSize: "12px" });
+    }
+    S(hoverBtn, { borderColor: pageAccent });
+    toolbar.append(hoverBtn, fmtBtn, aiBtn);
+    const tip = mk("div", it("tip"));
+    S(tip, { fontSize: "11px", color: "#8b94a7", marginTop: "6px" });
+    body.append(toolbar, tip, sec(it("layers")), layersBox, sec(it("element")), detailsBox, sec(it("locators")), locsBox);
+    panel.append(head, body);
+    document.documentElement.appendChild(panel);
+
+    const bubble = mk("button", "⌖");
+    bubble.title = it("show");
+    S(bubble, { position: "fixed", bottom: "16px", right: "16px", width: "38px", height: "38px", borderRadius: "50%", zIndex: "2147483647", background: pageAccent, color: "#fff", border: "none", cursor: "pointer", fontSize: "18px", boxShadow: "0 4px 16px rgba(0,0,0,.4)", display: "none" });
+    document.documentElement.appendChild(bubble);
+
+    const minBtn = mkBtn(it("min"), "minimize", () => {
+      st.minimized = !st.minimized;
+      body.style.display = st.minimized ? "none" : "";
+      minBtn.textContent = st.minimized ? "+" : it("min");
+    });
+    mkBtn(it("hide"), it("hide"), () => {
+      panel.style.display = "none";
+      bubble.style.display = "";
+    });
+    mkBtn(it("close"), it("close"), () => { inspCleanup(); });
+    bubble.addEventListener("click", () => {
+      panel.style.display = "";
+      bubble.style.display = "none";
+    });
+
+    // --- rendering ---
+    let lastHover = null;
+    const unhover = () => {
+      if (lastHover) {
+        try { lastHover.style.removeProperty("outline"); } catch {}
+        lastHover = null;
+      }
+    };
+    function renderLayers(chain, lockedEl) {
+      layersBox.innerHTML = "";
+      if (!chain.length) {
+        const d = mk("div", it("noEl"));
+        S(d, { color: "#8b94a7", fontSize: "11px" });
+        layersBox.appendChild(d);
+        return;
+      }
+      [...chain].reverse().forEach((el, ri) => {
+        const row = mk("button", elLabel(el) + (el.shadowRoot ? " ⬓" : ""));
+        S(row, { marginLeft: `${ri * 10}px` });
+        const isLocked = lockedEl && el === lockedEl;
+        S(row, { display: "block", width: "100%", textAlign: "left", marginBottom: "2px", background: isLocked ? "rgba(107,155,255,.18)" : "#18202e", color: "#e6ebf4", border: `1px solid ${isLocked ? pageAccent : "rgba(148,163,184,.25)"}`, borderRadius: "6px", padding: "3px 8px", cursor: "pointer", fontSize: "11px", fontFamily: "ui-monospace, monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" });
+        row.title = elLabel(el);
+        row.addEventListener("click", () => lockEl(el));
+        layersBox.appendChild(row);
+        if (ri === 0) {
+          try {
+            const fp = mk("div", framePathOf(el));
+            S(fp, { fontSize: "10px", color: "#8b94a7", margin: "0 0 4px 2px", fontFamily: "ui-monospace, monospace" });
+            layersBox.appendChild(fp);
+          } catch {}
+        }
+      });
+    }
+    function renderDetails(el) {
+      detailsBox.innerHTML = "";
+      if (!el) return;
+      const win = el.ownerDocument?.defaultView || window;
+      const info = listenerSummary(el, win);
+      const head2 = mk("div", `<${el.tagName.toLowerCase()}> · ${info.listeners}: ${info.text}`);
+      S(head2, { fontSize: "11px", color: info.interactive ? "#34d399" : "#8b94a7", marginBottom: "4px" });
+      head2.textContent = `<${el.tagName.toLowerCase()}> · ${it("listeners")}: ${info.text}`;
+      detailsBox.appendChild(head2);
+      let names = [];
+      try { names = el.getAttributeNames ? el.getAttributeNames() : []; } catch {}
+      const list = names.filter((n) => n !== "data-easyrf-hl" && n !== "style");
+      if (!list.length) {
+        const d = mk("div", `— ${it("attrs")}: —`);
+        S(d, { color: "#8b94a7", fontSize: "11px" });
+        detailsBox.appendChild(d);
+        return;
+      }
+      const wrap = mk("div");
+      S(wrap, { maxHeight: "130px", overflowY: "auto", background: "#0a0e14", borderRadius: "7px", padding: "5px 7px", fontFamily: "ui-monospace, monospace", fontSize: "11px" });
+      for (const n of list.slice(0, 40)) {
+        let v = "";
+        try { v = el.getAttribute(n) ?? ""; } catch {}
+        if (v.length > 80) v = v.slice(0, 80) + "…";
+        const row = mk("div");
+        const k = mk("span", `${n}=`);
+        S(k, { color: pageAccent });
+        const val = mk("span", `"${v}"`);
+        S(val, { color: "#c9d4e8", wordBreak: "break-all" });
+        row.append(k, val);
+        wrap.appendChild(row);
+      }
+      detailsBox.appendChild(wrap);
+    }
+    function locRow(loc, fmt) {
+      const row = mk("div");
+      S(row, { display: "flex", gap: "6px", alignItems: "center", marginTop: "3px" });
+      const code = mk("code", loc);
+      S(code, { flex: "1", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#c9d4e8", fontSize: "11px", fontFamily: "ui-monospace, monospace" });
+      code.title = loc;
+      const cp = mk("button", it("copy"));
+      S(cp, { background: "#18202e", color: "#e6ebf4", border: "1px solid rgba(148,163,184,.3)", borderRadius: "6px", padding: "2px 8px", cursor: "pointer", fontSize: "11px" });
+      cp.addEventListener("click", () => copyText(loc, cp));
+      row.append(code, cp);
+      return row;
+    }
+    function renderLocs(el) {
+      locsBox.innerHTML = "";
+      if (!el) return;
+      let sug = null;
+      try { sug = suggestForElement(el); } catch { sug = { xpath: [], css: [] }; }
+      const list = st.format === "css" ? sug.css : sug.xpath;
+      if (!list.length) {
+        const d = mk("div", "—");
+        S(d, { color: "#8b94a7" });
+        locsBox.appendChild(d);
+      }
+      for (const loc of list.slice(0, 3)) locsBox.appendChild(locRow(loc, st.format));
+      if (st.ai && st.ai.locator) {
+        const r = mk("div");
+        S(r, { marginTop: "4px", padding: "5px 7px", background: "rgba(107,155,255,.1)", border: "1px solid rgba(107,155,255,.35)", borderRadius: "7px" });
+        const lab = mk("div", `✨ ${st.ai.format.toUpperCase()}`);
+        S(lab, { fontSize: "10px", fontWeight: "700", color: pageAccent, marginBottom: "2px" });
+        r.appendChild(lab);
+        r.appendChild(locRow(st.ai.locator, st.ai.format));
+        if (st.ai.reason) {
+          const rs = mk("div", String(st.ai.reason).slice(0, 200));
+          S(rs, { fontSize: "11px", color: "#8b94a7", marginTop: "3px" });
+          r.appendChild(rs);
+        }
+        locsBox.appendChild(r);
+      } else if (st.aiError) {
+        const er = mk("div", st.aiError);
+        S(er, { fontSize: "11px", color: "#f87171", marginTop: "4px" });
+        locsBox.appendChild(er);
+      }
+    }
+    function lockEl(el) {
+      st.locked = el;
+      unhover();
+      renderLayers(ancestorChain(el), el);
+      renderDetails(el);
+      st.ai = null;
+      st.aiError = "";
+      renderLocs(el);
+    }
+
+    hoverBtn.addEventListener("click", () => {
+      st.hover = !st.hover;
+      if (!st.hover) unhover();
+      hoverBtn.textContent = `${it("hover")}: ${st.hover ? "ON" : "OFF"}`;
+      S(hoverBtn, { borderColor: st.hover ? pageAccent : "rgba(148,163,184,.3)" });
+    });
+    fmtBtn.addEventListener("click", () => {
+      st.format = st.format === "xpath" ? "css" : "xpath";
+      fmtBtn.textContent = st.format === "xpath" ? it("xpath") : it("css");
+      if (st.locked) renderLocs(st.locked);
+    });
+    aiBtn.addEventListener("click", () => {
+      const el = st.locked;
+      if (!el || st.aiBusy) return;
+      st.aiBusy = true;
+      aiBtn.textContent = it("aiBusy");
+      const payload = {
+        description: autoDescFor(el),
+        scope: "body",
+        eventType: null,
+        maxAttempts: 3,
+        timeoutMs: 8000,
+        format: st.format
+      };
+      try {
+        chrome.runtime.sendMessage({ action: "aiGenerate", payload }, (r) => {
+          st.aiBusy = false;
+          aiBtn.textContent = it("ai");
+          st.aiError = "";
+          try {
+            if (r?.ok && r.data && (r.data.xpath || r.data.css)) {
+              const fmt = st.format;
+              st.ai = { locator: r.data[fmt] || r.data.xpath || r.data.css, format: fmt, reason: r.data.reason || "" };
+              if (r.data.mainWorld) st.ai.reason = `${st.ai.reason || ""} (page ctx)`.trim();
+            } else {
+              st.ai = null;
+              st.aiError = String((r && r.error) || "AI failed");
+            }
+          } catch {
+            st.ai = null;
+            st.aiError = "AI failed";
+          }
+          if (st.locked) renderLocs(st.locked);
+        });
+      } catch {
+        st.aiBusy = false;
+        aiBtn.textContent = it("ai");
+      }
+    });
+
+    let raf = false;
+    let rafTarget = null;
+    const fns = {
+      move: (e) => {
+        if (!st.hover || st.locked || raf) return;
+        // Resolve synchronously: the event object must not cross the rAF boundary.
+        let t = null;
+        try {
+          const path = e.composedPath?.();
+          t = (path && path[0] && path[0].nodeType === 1) ? path[0] : (e.target && e.target.nodeType === 1 ? e.target : null);
+        } catch {
+          t = e.target;
+        }
+        if (!t || t.nodeType !== 1) return;
+        if (panel.contains(t) || bubble.contains(t)) return;
+        rafTarget = t;
+        raf = true;
+        requestAnimationFrame(() => {
+          raf = false;
+          const el = rafTarget;
+          rafTarget = null;
+          if (!st.hover || st.locked || !el) return;
+          if (el !== lastHover) {
+            unhover();
+            lastHover = el;
+            try { el.style.outline = `2px solid ${pageAccent}`; } catch {}
+            renderLayers(ancestorChain(el), null);
+            renderDetails(el);
+          }
+        });
+      },
+      click: (e) => {
+        if (!st.hover) return;
+        const t = pickTarget(e);
+        if (!t || t.nodeType !== 1) return;
+        if (panel.contains(t) || bubble.contains(t)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        lockEl(t);
+      },
+      key: (e) => {
+        if (e.key === "Escape") inspCleanup();
+      }
+    };
+    const listeners = [];
+    for (const { root } of ctxs) {
+      try {
+        root.addEventListener("mousemove", fns.move, true);
+        root.addEventListener("click", fns.click, true);
+        root.addEventListener("keydown", fns.key, true);
+        listeners.push({ root, fns });
+      } catch {}
+    }
+    inspector = { listeners, panel, bubble, unhover };
+    renderLayers([], null);
+    return { ok: true };
+  }
+
+  function stopInspector() {
+    const was = !!inspector;
+    inspCleanup();
+    return { ok: true, wasActive: was };
+  }
+
   /* ---------- Browser built-in AI generation (XPath or CSS) ---------- */
 
   async function waitForUnique(expression, kind, { timeoutMs = 8000, pollMs = 250 } = {}) {
@@ -791,6 +1221,11 @@
       case "cancelPick":
         pickCleanup();
         return { ok: true, cancelled: true };
+      case "inspect": {
+        if ((p.mode || "start") === "stop") return stopInspector();
+        await stopInspector();
+        return startInspector();
+      }
       default:
         throw new Error(`unknown action: ${action}`);
     }

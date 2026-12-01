@@ -43,6 +43,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
   }
   const [newBranch, setNewBranch] = useState("");
   const [showBranch, setShowBranch] = useState(false);
+  const [gtab, setGtab] = useState<"changes" | "history" | "branches" | "stash">("changes");
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -280,6 +281,44 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
       </div>
       {err && <div className="git-card" style={{ color: "var(--red)", fontSize: 12 }}>{err}</div>}
 
+      {diff && (
+        <div className="git-card git-diff">
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+            <strong style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{diff.title ?? (diff.staged ? t("git.stagedDiff") : t("git.unstagedDiff"))}{diff.title ? "" : ` · ${diff.path}`}</strong>
+            <button onClick={() => { setDiff(null); setCommitFiles(null); }}>✕</button>
+          </div>
+          {!!commitFiles?.length && (
+            <div style={{ marginBottom: 6 }}>
+              <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>{t("git.changedFiles", { n: commitFiles.length })}</div>
+              <div className="git-files">
+                {commitFiles.map((f) => (
+                  <span key={f.path} className={`git-file-chip st${f.status}`} title={f.old_path ? `${f.old_path} → ${f.path}` : f.path}>
+                    {f.status} {f.path}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          <pre className="log" style={{ maxHeight: 220 }}>{diff.text}</pre>
+        </div>
+      )}
+
+      <div className="row" style={{ flexWrap: "wrap", flexShrink: 0 }}>
+        {(["changes", "history", "branches", "stash"] as const).map((id) => (
+          <button key={id} className={gtab === id ? "active" : ""}
+            onClick={() => setGtab(id)}
+            title={id === "changes" ? t("git.changes") : id === "history" ? t("git.history") : id === "branches" ? t("git.branches") : t("git.stash", { n: stashes.length })}>
+            {id === "changes" && <>{t("git.changes")}{changed ? ` (${changed})` : ""}</>}
+            {id === "history" && t("git.history")}
+            {id === "branches" && t("git.branches")}
+            {id === "stash" && t("git.stash", { n: stashes.length })}
+          </button>
+        ))}
+      </div>
+
+      <div style={{ flex: 1, minHeight: 120, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10, paddingInlineEnd: 2 }}>
+      {gtab === "changes" && (
+      <>
       <div className="git-card git-commit-box">
         <div className="row" style={{ marginBottom: 4 }}>
           <select value={ccType} onChange={(e) => setCcType(e.target.value)} title={t("git.ccTypeHint")} style={{ maxWidth: 110 }}>
@@ -352,31 +391,9 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
         </div>
       )}
       </div>
-
-      {diff && (
-        <div className="git-card git-diff">
-          <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-            <strong style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{diff.title ?? (diff.staged ? t("git.stagedDiff") : t("git.unstagedDiff"))}{diff.title ? "" : ` · ${diff.path}`}</strong>
-            <button onClick={() => { setDiff(null); setCommitFiles(null); }}>✕</button>
-          </div>
-          {!!commitFiles?.length && (
-            <div style={{ marginBottom: 6 }}>
-              <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>{t("git.changedFiles", { n: commitFiles.length })}</div>
-              <div className="git-files">
-                {commitFiles.map((f) => (
-                  <span key={f.path} className={`git-file-chip st${f.status}`} title={f.old_path ? `${f.old_path} → ${f.path}` : f.path}>
-                    {f.status} {f.path}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-          <pre className="log" style={{ maxHeight: 220 }}>{diff.text}</pre>
-        </div>
-      )}
-
-      <div className="git-cols">
-        <div className="git-sidecol">
+      </>)}
+      {gtab === "branches" && (
+      <>
         <div className="git-card">
           <div className="muted git-group-title">{t("git.branches")}</div>
           {branches.map((b) => (
@@ -416,6 +433,9 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
             <button disabled={busy || !newTag.trim()} onClick={() => run(() => api.gitCreateTag(root, newTag.trim()).then(() => setNewTag("")))} title={t("git.createTagHint")}>+ {t("git.tag")}</button>
           </div>
         </div>
+        </>)}
+        {gtab === "stash" && (
+        <>
         <div className="git-card">
           <div className="muted git-group-title">{t("git.stash", { n: stashes.length })}</div>
           {!stashes.length && <div className="muted">{t("git.noStash")}</div>}
@@ -429,7 +449,9 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
             </div>
           ))}
         </div>
-        </div>
+        </>)}
+        {gtab === "history" && (
+        <>
         <div className="git-card">
           <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
             <span className="muted git-group-title" style={{ marginBottom: 0 }}>{t("git.history")}{graph && !fileFilter ? ` · ${t("git.graph")}` : ""}{fileFilter ? ` — ${fileFilter}` : ""}</span>
@@ -502,6 +524,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
           </>
           )}
         </div>
+      </>)}
       </div>
     </div>
   );

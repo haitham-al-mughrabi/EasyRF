@@ -19,6 +19,7 @@ Companion extension that links any Chromium browser (Chrome, Edge, Brave, Opera,
   7. **Test file**: one click evaluates every locator in the open locators file against the live page (`✓ 12/13`); click a failing row to highlight it in-page.
 - Matching is **shadow-DOM aware** (open shadow roots are searched, frame paths like `top#shadow` reported) and **numbered** (ambiguous matches get ①②③ badges on the page).
 - The app pushes its **appearance to the extension live**: theme colors (any theme incl. custom + accent), and **icon-pack colors** (logo = your locators-folder icon, test = robot-file icon, etc., with the pack's stroke width; the `none` pack hides decorative glyphs). The popup footer shows `Theme <id> · Icons <pack>`. Page badges (picker, highlight) use your accent too.
+- **Floating inspector** (popup ⛶ button, app ⛶ button, or `inspect` bridge action): a page overlay with hover **layer breadcrumbs** (click any ancestor to select it — div-wrapping-button, li/span/svg nests and shadow hosts included), full **attribute tables + listener summary** per element, **deterministic XPath/CSS**, and an **✨ AI button** writing unique locators (isolated with automatic page-context fallback). Minimize / hide-to-bubble / Esc-to-close; follows your theme, Arabic included.
 
 ## Install (load unpacked, 1 minute)
 

@@ -5,7 +5,7 @@
  * via tabId, while the app sees one client per browser with a tab list.
  */
 const DEFAULT_PORT = 64231;
-const EXT_VERSION = "1.4.0";
+const EXT_VERSION = "1.5.0";
 let ws = null;
 let port = DEFAULT_PORT;
 let reconnectTimer = null;
@@ -475,9 +475,27 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const s = await chrome.storage.local.get({ easyrfHistory: [] });
       return { items: Array.isArray(s.easyrfHistory) ? s.easyrfHistory : [] };
     }
+    if (msg?.action === "aiGenerate") {
+      // Inspector AI button (page cannot reach the app socket itself):
+      // run the robust generate path and hand the locator back to the panel.
+      const fromTab = _sender && _sender.tab && _sender.tab.id != null ? _sender.tab.id : null;
+      const tabId = fromTab ?? await resolveTabId(msg.tabId ?? null);
+      if (tabId == null) throw new Error("no browsable tab open");
+      return await runGenerate(tabId, msg.payload || {});
+    }
     if (msg?.action === "getTheme") {
       const s = await chrome.storage.local.get({ easyrfTheme: null });
       return s.easyrfTheme || null;
+    }
+    if (msg?.action === "inspectTab") {
+      // Open the floating inspector in the active tab (popup / app button).
+      const tabId = await resolveTabId(msg.tabId ?? null);
+      if (tabId == null) throw new Error("no browsable tab open (open an https page first)");
+      let tabUrl = "";
+      try { tabUrl = (await chrome.tabs.get(tabId)).url || ""; } catch {}
+      if (tabUrl && !isScriptable(tabUrl)) throw new Error("active tab can't run extensions — open the real https page");
+      await sendToTab(tabId, "inspect", { mode: "start" });
+      return { ok: true, tabId };
     }
     if (msg?.action === "connLog") {
       const s = await chrome.storage.local.get({ easyrfConnLog: [] });

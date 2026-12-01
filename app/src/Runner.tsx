@@ -509,7 +509,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
                 <div style={{ padding: "4px 8px" }}>
                   <div className="row" style={{ gap: 4 }}>
                     {(["all", "include", "exclude"] as TestMode[]).map((m) => (
-                      <button key={m} className={testMode === m ? "primary" : ""} style={{ width: "auto" }} onClick={() => {
+                      <button key={m} className={testMode === m ? "active" : ""} style={{ width: "auto" }} onClick={() => {
                         setTestMode(m);
                         if (m === "all") setPickedTests([]);
                       }}>{t(`runner.mode${m[0].toUpperCase()}${m.slice(1)}` as any)}</button>
@@ -605,8 +605,8 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
                     <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere", fontFamily: "var(--mono)", fontSize: 12 }}>
                       {tg.tag} <span className="muted">×{tg.count}</span>
                     </span>
-                    <button className={incTags.includes(tg.tag) ? "primary" : ""} onClick={() => toggleTag(incTags, setIncTags, excTags, tg.tag)} title={t("tip.runnerInclude")}>+ {t("runner.tagInclude")}</button>
-                    <button className={excTags.includes(tg.tag) ? "primary" : ""} onClick={() => toggleTag(excTags, setExcTags, incTags, tg.tag)} title={t("tip.runnerExclude")}>− {t("runner.tagExclude")}</button>
+                    <button className={incTags.includes(tg.tag) ? "active" : ""} onClick={() => toggleTag(incTags, setIncTags, excTags, tg.tag)} title={t("tip.runnerInclude")}>+ {t("runner.tagInclude")}</button>
+                    <button className={excTags.includes(tg.tag) ? "active" : ""} onClick={() => toggleTag(excTags, setExcTags, incTags, tg.tag)} title={t("tip.runnerExclude")}>− {t("runner.tagExclude")}</button>
                   </div>
                 ))}
               </div>

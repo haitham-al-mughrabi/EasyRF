@@ -62,7 +62,7 @@ export default function LibsPanel({ root, python, onInsert }: {
   if (!root) return <div className="muted">{t("libs.openProject")}</div>;
 
   return (
-    <div>
+    <div className="panel">
       <div className="row wrap" style={{ marginBottom: 4 }}>
         <input value={lib} onChange={(e) => setLib(e.target.value)}
           placeholder={t("libs.libPh")} dir="ltr" style={{ width: 200, fontFamily: "var(--mono)", fontSize: 12 }}

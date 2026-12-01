@@ -6,6 +6,7 @@ import RightPanel from "./RightPanel";
 import Tree from "./Tree";
 import RunModal from "./RunModal";
 import ApiModal from "./ApiModal";
+import WidgetsPanel from "./WidgetsPanel";
 import Results from "./Results";
 import SearchPanel from "./SearchPanel";
 import NotesPanel from "./NotesPanel";
@@ -490,6 +491,7 @@ export default function App() {
       case "dupes": return t("tabs.dupes");
       case "health": return t("tabs.health");
       case "libs": return t("tabs.libs");
+      case "widgets": return t("tabs.widgets");
     }
   }
   const [showWizard, setShowWizard] = useState(false);
@@ -1035,23 +1037,30 @@ export default function App() {
     api.detectPython().then((p) => setPyInfo(`${p.python} · robot=${p.robot ? "yes" : "MISSING"}`)).catch((e) => setPyInfo(String(e)));
   }, []);
 
-  const [openMenu, setOpenMenu] = useState<null | { kind: "open" | "new"; x: number; y: number }>(null);
+  const [openMenu, setOpenMenu] = useState<null | { kind: "project" | "create" | "execute"; x: number; y: number }>(null);
+  const [menuSub, setMenuSub] = useState<null | "open" | "new">(null);
+
+  function closeMenus() {
+    setOpenMenu(null);
+    setMenuSub(null);
+  }
   const [newDlg, setNewDlg] = useState<{ kind: NewFileKind; dir: string } | null>(null);
   const [genSizedDlg, setGenSizedDlg] = useState<{ dir: string } | null>(null);
 
   // Close topbar dropdowns on Escape (outside clicks hit the veil).
   useEffect(() => {
     if (!openMenu) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpenMenu(null); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeMenus(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [openMenu]);
 
-  function toggleMenu(kind: "open" | "new", e: React.MouseEvent) {
+  function toggleMenu(kind: "project" | "create" | "execute", e: React.MouseEvent) {
     e.stopPropagation();
-    if (openMenu?.kind === kind) { setOpenMenu(null); return; }
+    if (openMenu?.kind === kind) { closeMenus(); return; }
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setOpenMenu({ kind, x: Math.min(r.left, window.innerWidth - 270), y: r.bottom + 6 });
+    setMenuSub(null);
   }
 
   async function openRoot(path: string, restore?: SessionState | null) {
@@ -2326,6 +2335,7 @@ export default function App() {
       { id: "dupes", title: t("cmd.dupes"), hint: "panel", run: () => focusPanel("dupes") },
       { id: "health", title: t("cmd.health"), hint: "panel", run: () => focusPanel("health") },
       { id: "libs", title: t("cmd.libs"), hint: "panel", run: () => focusPanel("libs") },
+      { id: "widgets", title: t("tabs.widgets"), hint: "panel", run: () => focusPanel("widgets") },
       { id: "tidy-file", title: t("cmd.tidyFile"), hint: "format", run: () => tidyCurrentFile() },
       { id: "validate", title: t("cmd.validate"), hint: "project", run: () => validateWholeProject() },
       { id: "fix-imports", title: t("cmd.fixImports"), hint: "imports", run: () => fixMissingImports() },
@@ -2772,6 +2782,7 @@ export default function App() {
       case "dupes": return <DupesPanel root={root} onJump={openAt} />;
       case "health": return <HealthPanel root={root} onFocus={focusPanel} refreshKey={saveSeq} />;
       case "libs": return <LibsPanel root={root} python={settings.robot.python} onInsert={(text) => void onInsert(text)} />;
+      case "widgets": return <WidgetsPanel root={root} onFocus={focusPanel} onOpenEnv={() => setShowEnv(true)} onOpenRun={openRun} refreshKey={saveSeq} />;
     }
   }
 
@@ -4318,21 +4329,16 @@ export default function App() {
         <span style={{ flex: "1 0 auto" }} />
         <div>
           <div className="row">
-            <button onClick={(e) => toggleMenu("open", e)} title={t("tip.openFolder")}>{t("topbar.open")} ▾</button>
-            <button onClick={(e) => toggleMenu("new", e)} title={t("tip.newProject")}>{t("topbar.new")} ▾</button>
+            <button onClick={(e) => toggleMenu("project", e)} title={t("tip.projectMenu")}>{t("topbar.project")} ▾</button>
+            <button onClick={(e) => toggleMenu("create", e)} disabled={!root} title={t("tip.createMenu")}>{t("topbar.create")} ▾</button>
           </div>
         </div>
         {root && (
           <>
             <span className="topbar-sep" />
             <button onClick={save} disabled={!file || !dirty} title={t("tip.saveFile")}>{dirty ? t("topbar.save.dot") : t("topbar.save")}</button>
-            <button onClick={() => openBuilder()} disabled={!file} title={t("tip.kwBuilder")}>{t("topbar.newKeyword")}</button>
-            <button onClick={() => openTestBuilder()} disabled={!root} title={t("tip.testBuilder")}>{t("topbar.newTest")}</button>
-            <button onClick={() => openLocatorBuilder()} disabled={!root} title={t("tip.locatorBuilder")}>{t("topbar.newLocator")}</button>
-            <span className="topbar-sep" />
-            <button onClick={() => setShowEnv(true)} disabled={!root} title={t("tip.envPanel")}>{t("topbar.env")}</button>
             <button className="primary" onClick={openRun} disabled={!root} title={t("cmd.run")}>{t("topbar.runBtn")}</button>
-            <button onClick={openApi} disabled={!root} title={t("cmd.api")}>{t("topbar.apiBtn")}</button>
+            <button onClick={(e) => toggleMenu("execute", e)} disabled={!root} title={t("tip.executeMenu")}>{t("topbar.execute")} ▾</button>
           </>
         )}
         <span className="seg" role="group" aria-label="Language">
@@ -4586,34 +4592,65 @@ export default function App() {
       )}
       {openMenu && (
         <div>
-          <div className="dock-menu-veil" onClick={() => setOpenMenu(null)} onContextMenu={(e) => { e.preventDefault(); setOpenMenu(null); }} />
-          <div className="dock-menu" style={{ position: "fixed", left: openMenu.x, top: openMenu.y, minWidth: openMenu.kind === "new" ? 250 : 220, zIndex: 80 }}>
-            {openMenu.kind === "open" ? (
+          <div className="dock-menu-veil" onClick={closeMenus} onContextMenu={(e) => { e.preventDefault(); closeMenus(); }} />
+          <div className="dock-menu" onMouseLeave={() => setMenuSub(null)}
+            style={{ position: "fixed", left: openMenu.x, top: openMenu.y, minWidth: 250, zIndex: 80 }}>
+            {openMenu.kind === "project" && (
               <>
-                <div className="dock-menu-head">{t("topbar.open")}</div>
-                <button onClick={openFilePicker}>📄 {t("menu.openFile")}</button>
-                <button onClick={openFolderPicker}>📁 {t("menu.openFolder")}</button>
-                <button onClick={() => { setOpenMenu(null); browseOpen(); }}>📦 {t("menu.openProject")}</button>
-                {recents.length > 0 && (
-                  <>
-                    <div className="dock-menu-head">{t("welcome.recent")}</div>
-                    {recents.slice(0, 5).map((r) => (
-                      <button key={r.path} title={r.path} onClick={() => { setOpenMenu(null); openRoot(r.path); }}>🕘 {r.name}</button>
-                    ))}
-                  </>
-                )}
+                <div className="dock-menu-head">{t("topbar.project")}</div>
+                <div style={{ position: "relative" }}>
+                  <button onMouseEnter={() => setMenuSub("open")} onClick={() => setMenuSub(menuSub === "open" ? null : "open")}>
+                    <span>📁 {t("topbar.open")}</span><span style={{ flex: 1 }} /><span className="flip-rtl">▸</span>
+                  </button>
+                  {menuSub === "open" && (
+                    <div className="dock-menu" style={{ position: "absolute", insetInlineStart: "100%", top: -4, minWidth: 230, zIndex: 85 }}>
+                      <button onClick={() => { closeMenus(); openFilePicker(); }}>📄 {t("menu.openFile")}</button>
+                      <button onClick={() => { closeMenus(); openFolderPicker(); }}>📁 {t("menu.openFolder")}</button>
+                      <button onClick={() => { closeMenus(); browseOpen(); }}>📦 {t("menu.openProject")}</button>
+                      {recents.length > 0 && (
+                        <>
+                          <div className="dock-menu-head">{t("welcome.recent")}</div>
+                          {recents.slice(0, 5).map((r) => (
+                            <button key={r.path} title={r.path} onClick={() => { closeMenus(); openRoot(r.path); }}>🕘 {r.name}</button>
+                          ))}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <div style={{ position: "relative" }}>
+                  <button onMouseEnter={() => setMenuSub("new")} onClick={() => setMenuSub(menuSub === "new" ? null : "new")}>
+                    <span>✨ {t("topbar.new")}</span><span style={{ flex: 1 }} /><span className="flip-rtl">▸</span>
+                  </button>
+                  {menuSub === "new" && (
+                    <div className="dock-menu" style={{ position: "absolute", insetInlineStart: "100%", top: -4, minWidth: 230, zIndex: 85 }}>
+                      <button onClick={() => { closeMenus(); openNewDialog("resource"); }}>🧩 {t("menu.newResource")}</button>
+                      <button onClick={() => { closeMenus(); openNewDialog("robot"); }}>🧪 {t("menu.newRobot")}</button>
+                      <button onClick={() => { closeMenus(); openNewDialog("pylib"); }}>🐍 {t("menu.newPyLib")}</button>
+                      <button onClick={() => { closeMenus(); openNewDialog("variables"); }}>🔣 {t("menu.newVariables")}</button>
+                      <button onClick={() => { closeMenus(); openNewDialog("folder"); }}>📁 {t("menu.newFolder")}</button>
+                      <button onClick={() => { closeMenus(); openSizedDialog(); }}>📦 {t("menu.newSized")}</button>
+                      <div className="dock-menu-head">{t("menu.fromTemplate")}</div>
+                      <button onClick={() => { closeMenus(); openWizard(); }}>✨ {t("cmd.new")}</button>
+                    </div>
+                  )}
+                </div>
               </>
-            ) : (
+            )}
+            {openMenu.kind === "create" && (
               <>
-                <div className="dock-menu-head">{t("topbar.new")}</div>
-                <button onClick={() => openNewDialog("resource")}>🧩 {t("menu.newResource")}</button>
-                <button onClick={() => openNewDialog("robot")}>🧪 {t("menu.newRobot")}</button>
-                <button onClick={() => openNewDialog("pylib")}>🐍 {t("menu.newPyLib")}</button>
-                <button onClick={() => openNewDialog("variables")}>🔣 {t("menu.newVariables")}</button>
-                <button onClick={() => openNewDialog("folder")}>📁 {t("menu.newFolder")}</button>
-                <button onClick={() => openSizedDialog()}>📦 {t("menu.newSized")}</button>
-                <div className="dock-menu-head">{t("menu.fromTemplate")}</div>
-                <button onClick={() => { setOpenMenu(null); openWizard(); }}>✨ {t("cmd.new")}</button>
+                <div className="dock-menu-head">{t("topbar.create")}</div>
+                <button disabled={!file} onClick={() => { closeMenus(); openBuilder(); }} title={t("tip.kwBuilder")}>🧩 {t("cmd.newKw")}</button>
+                <button disabled={!root} onClick={() => { closeMenus(); openTestBuilder(); }} title={t("tip.testBuilder")}>🧪 {t("cmd.newTest")}</button>
+                <button disabled={!root} onClick={() => { closeMenus(); openLocatorBuilder(); }} title={t("tip.locatorBuilder")}>📍 {t("cmd.newLocator")}</button>
+              </>
+            )}
+            {openMenu.kind === "execute" && (
+              <>
+                <div className="dock-menu-head">{t("topbar.execute")}</div>
+                <button onClick={() => { closeMenus(); openRun(); }} title={t("cmd.run")}>{t("topbar.runBtn")}</button>
+                <button onClick={() => { closeMenus(); setShowEnv(true); }} title={t("tip.envPanel")}>{t("topbar.env")}</button>
+                <button onClick={() => { closeMenus(); openApi(); }} title={t("cmd.api")}>{t("topbar.apiBtn")}</button>
               </>
             )}
           </div>

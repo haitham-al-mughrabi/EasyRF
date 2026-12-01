@@ -339,6 +339,15 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
     finally { setBusy(""); setMsg((m) => (m === t("blink.pickingMany") ? "" : m)); }
   }
 
+  async function doInspect() {
+    if (!client) { setErr(t("blink.noClient")); return; }
+    setErr("");
+    try {
+      await api.bridgeRequest(client.id, "inspect", { mode: "start" }, tabId ?? null, 15000);
+      setMsg(t("blink.inspectOpen"));
+    } catch (e: any) { setErr(String(e?.message ?? e)); }
+  }
+
   async function testFile(onlyFailed = false) {
     if (!client) { setErr(t("blink.noClient")); return; }
     const all = (fileLocators ?? []).filter((l) => l.value.trim()).slice(0, 30);
@@ -565,6 +574,9 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
             </button>
             <button onClick={() => void doPickMany()} disabled={busy === "pick" || busy === "pickmany" || !running || !client} title={t("blink.pickManyHint")}>
               {busy === "pickmany" ? t("blink.picking") : `⌖⌖ ${t("blink.pickMany")}`}
+            </button>
+            <button onClick={() => void doInspect()} disabled={!running || !client} title={t("blink.inspectHint")}>
+              {`⛶ ${t("blink.inspect")}`}
             </button>
             {(busy === "pick" || busy === "pickmany") && (
               <button onClick={() => { if (client) void cancelPick(client.id, tabId); setBusy(""); setMsg(""); }} title={t("blink.cancelPick")}>✕</button>

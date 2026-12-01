@@ -158,7 +158,7 @@ function PaneView({ pane, cwdLabel, onFocusPane, onCmd, onSubmit, onNav, onClear
     if (el) el.scrollTop = el.scrollHeight;
   }, [pane.lines, pane.busy]);
   return (
-    <div style={{ flex: "1 1 300px", minWidth: 0, display: "flex", flexDirection: "column", border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden" }}>
+    <div style={{ flex: "1 1 300px", minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden" }}>
       <div className="row" style={{ justifyContent: "flex-end", gap: 2, padding: "2px 4px", borderBottom: "1px solid var(--border)" }}>
         {pane.busy && <span className="muted" style={{ fontSize: 11 }}>…</span>}
         <button onClick={onCopy} title="Copy this pane's output">{copied ? "copied" : "copy"}</button>
@@ -166,7 +166,7 @@ function PaneView({ pane, cwdLabel, onFocusPane, onCmd, onSubmit, onNav, onClear
         {canStop && <button onClick={onStop} title="Stop the running command (Ctrl+C)">■</button>}
         {canClose && <button onClick={onClose} title="Close this pane (close)">✕</button>}
       </div>
-      <pre className="log" ref={preRef} style={{ flex: 1, minHeight: 180, maxHeight: 340, margin: 0, border: 0, borderRadius: 0 }}>{pane.lines.slice(-500).join("\n")}</pre>
+      <pre className="log" ref={preRef} style={{ flex: 1, minHeight: 180, maxHeight: "none", overflowY: "auto", margin: 0, border: 0, borderRadius: 0 }}>{pane.lines.slice(-500).join("\n")}</pre>
       <div className="row" style={{ padding: 4, borderTop: "1px solid var(--border)" }}>
         <span style={{ fontFamily: "var(--mono)", color: "var(--muted)", fontSize: 12 }} title={cwdLabel === "~" ? "project root" : cwdLabel}>{cwdLabel}</span>
         <span style={{ fontFamily: "var(--mono)" }}>$</span>
@@ -503,19 +503,25 @@ export default function Terminal({ root, onChanged, onRequestNew }: { root: stri
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: 6 }}>
-      <div className="row" style={{ flexWrap: "wrap" }}>
-        {terms.map((x) => (
-          <span key={x.id} className="row" style={{ gap: 2 }}>
-            <button className={x.id === active.id ? "active" : ""} onClick={() => { setActiveId(x.id); setFocusPaneId(x.panes[0]?.id ?? ""); }}>
-              {x.name}{x.panes.length > 1 ? ` ×${x.panes.length}` : ""}
-            </button>
-            {terms.length > 1 && <button onClick={() => closeTerm(x.id)} title="Close terminal">✕</button>}
-          </span>
-        ))}
+      <div className="row" style={{ flexWrap: "nowrap", overflowX: "auto", gap: 2, paddingBottom: 2, flexShrink: 0 }}>
+        {terms.map((x) => {
+          const busy = x.panes.some((p) => p.busy);
+          return (
+            <span key={x.id} className="row" style={{ gap: 0, flexShrink: 0 }}>
+              <button className={x.id === active.id ? "active" : ""} onClick={() => { setActiveId(x.id); setFocusPaneId(x.panes[0]?.id ?? ""); }}
+                title={`${x.name} · ${x.panes.length} pane${x.panes.length === 1 ? "" : "s"}${busy ? " · running" : ""}`}
+                style={{ maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {busy && <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: "50%", background: "var(--accent)", marginInlineEnd: 6, verticalAlign: "1px" }} />}
+                {x.name}{x.panes.length > 1 ? ` ×${x.panes.length}` : ""}
+              </button>
+              {terms.length > 1 && <button onClick={() => closeTerm(x.id)} title={t("terminal.closeTab", { n: x.name })}>✕</button>}
+            </span>
+          );
+        })}
         <button onClick={addTerm} title="New terminal (new)">+ term</button>
-        <span style={{ flex: 1 }} />
-        <button onClick={splitActive} disabled={active.panes.length >= MAX_PANES} title="Split active terminal (split)">split</button>
-        {active.panes.length > 1 && <button onClick={unsplitActive} title="Collapse to one pane (unsplit)">unsplit</button>}
+        <span style={{ flex: 1, minWidth: 8 }} />
+        <button onClick={splitActive} disabled={!active || active.panes.length >= MAX_PANES} title="Split active terminal (split)">split</button>
+        {active && active.panes.length > 1 && <button onClick={unsplitActive} title="Collapse to one pane (unsplit)">unsplit</button>}
       </div>
       <div className="row" style={{ flexWrap: "wrap" }}>
         <button disabled={!focusPane || focusPane.busy} onClick={() => promptAdd("file")} title={t("tip.termAddFile")}>{t("terminal.file")}</button>
@@ -530,13 +536,12 @@ export default function Terminal({ root, onChanged, onRequestNew }: { root: stri
         <button disabled={!focusPane} onClick={() => focusPane && updatePane(focusPane.id, (p) => ({ ...p, lines: [] }))}>{t("terminal.clear")}</button>
         <button disabled={!hist.length} onClick={() => { setHist([]); storeHist(root, []); histIdx.current = {}; }} title={t("terminal.clearHistHint")}>{t("terminal.clearHist")}</button>
       </div>
-      {showHist && (
-        <div style={{ border: "1px solid var(--border)", borderRadius: 6, padding: 6, maxHeight: 190, overflowY: "auto" }}>
+      {showHist && hist.length > 0 && (
+        <div style={{ border: "1px solid var(--border)", borderRadius: 6, padding: 6, maxHeight: 240, overflowY: "auto", flexShrink: 0 }}>
           <div className="row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
-            <strong style={{ fontSize: 12 }}>Command history</strong>
-            <span className="muted" style={{ fontSize: 11 }}>click to recall · ▶ to re-run</span>
+            <strong style={{ fontSize: 12 }}>{t("terminal.histTitle")}</strong>
+            <span className="muted" style={{ fontSize: 11 }}>{t("terminal.histHint")}</span>
           </div>
-          {!hist.length && <div className="muted" style={{ fontSize: 12 }}>No previous commands yet — run something first.</div>}
           {hist.map((h, i) => (
             <div key={`${i}:${h}`} className="kwrow" title={h} onClick={() => focusPane && updatePane(focusPane.id, (p) => ({ ...p, cmd: h }))} style={{ cursor: "pointer" }}>
               <span style={{ fontFamily: "var(--mono)", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h}</span>
@@ -548,7 +553,10 @@ export default function Terminal({ root, onChanged, onRequestNew }: { root: stri
           ))}
         </div>
       )}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      {showHist && !hist.length && (
+        <div className="muted" style={{ fontSize: 12 }}>{t("terminal.noHist")}</div>
+      )}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", flex: 1, minHeight: 0 }}>
         {active.panes.map((p) => (
           <PaneView key={p.id} pane={p}
             cwdLabel={shortCwd(p.cwd)}
