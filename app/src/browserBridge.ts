@@ -217,7 +217,8 @@ const XPATH_SYSTEM = [
   "2. Never use exact text()='...'. Use .//text()[normalize-space()='ExactText'] or contains(normalize-space(.), 'Text').",
   "3. Prefer data-testid/data-test/data-qa, name, aria-label, aria-haspopup, role, placeholder, then normalized visible text.",
   "4. Never use hashed/dynamic class names or fragile positional indexes.",
-  "5. Output valid XPath 1.0 only.",
+  "5. NEVER use an id that looks auto-generated: React useId (:r3:), hashes, css-/Mui-/emotion- prefixes, GUIDs, or trailing numbers like -r3. Candidates flagged unstableId:true MUST be ignored.",
+  "6. Output valid XPath 1.0 only.",
 ].join("\n");
 
 const CSS_SYSTEM = [
@@ -227,7 +228,8 @@ const CSS_SYSTEM = [
   "1. Target the actual interactive element, never a decorative inner <span> or <svg>.",
   "2. Prefer [data-testid]/[data-test]/[data-qa], stable #id, [name], [aria-label], [role], [placeholder], then tag+class combos.",
   "3. Never use hashed/dynamic class names or fragile :nth-child() chains.",
-  "4. Output valid CSS only.",
+  "4. NEVER use an id that looks auto-generated: React useId (:r3:), hashes, css-/Mui-/emotion- prefixes, GUIDs, or trailing numbers like -r3. Candidates flagged unstableId:true MUST be ignored.",
+  "5. Output valid CSS only.",
 ].join("\n");
 
 function parseLocatorJson(raw: string, key: "xpath" | "css"): { locator: string; reason: string } {

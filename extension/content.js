@@ -204,10 +204,12 @@
         if (!isControl && !info.isInteractive && !isCompactText) continue;
         if (eventType && !info.isInteractive) continue;
         seen.add(el);
+        const _id = el.id || null;
         out.push({
           tag: el.tagName.toLowerCase(),
           text: text || null,
-          id: el.id || null,
+          id: _id,
+          unstableId: !!_id && looksDynamic(_id),
           name: el.getAttribute("name"),
           type: el.getAttribute("type"),
           role: el.getAttribute("role"),
@@ -396,9 +398,27 @@
 
   /* ---------- deterministic XPath/CSS suggesters ---------- */
 
+  /** Stable-looking id? React useId (:r3:), hashes, css-in-js prefixes,
+   *  GUIDs and numbered stubs are auto-generated — never locator material. */
   function looksDynamic(s) {
     if (!s) return true;
-    return /[0-9a-f]{7,}|__[a-z0-9]+|--[a-z0-9]+-\d+|\d{4,}|^[0-9]+$|^[a-z]+[0-9]{3,}$/i.test(s) && !/^(submit|login|email|password|search|button|content|main|header|footer)$/i.test(s);
+    const t = String(s).trim();
+    if (/^(submit|login|email|password|search|button|content|main|header|footer|username|phone|message|name|title|description)$/i.test(t)) return false;
+    return (
+      t.length <= 2 ||
+      t.length > 48 ||
+      t.includes(":") ||
+      /^[a-z]{0,3}\d{1,4}$/i.test(t) ||
+      /[0-9a-f]{8}-[0-9a-f]{4}/i.test(t) ||
+      /[0-9a-f]{7,}/i.test(t) ||
+      /__[a-z0-9]+/i.test(t) ||
+      /--[a-z0-9]+-\d+/i.test(t) ||
+      /\d{4,}/.test(t) ||
+      /^[0-9]+$/.test(t) ||
+      /^[a-z]+[0-9]{3,}$/i.test(t) ||
+      /^(css|mui|emotion|jss|mantine|chakra)-/i.test(t) ||
+      /-r\d+$/i.test(t)
+    );
   }
 
   function cssEsc(s) {
@@ -640,9 +660,10 @@
       capCount: (n) => `${n} مستمعًا مُلتقطًا منذ تحميل الصفحة`
     }
   };
-  function it(key) {
+  function it(key, ...args) {
     const d = INSP_STR[pageLang] || INSP_STR.en;
-    return d[key] !== undefined ? d[key] : INSP_STR.en[key];
+    const v = d[key] !== undefined ? d[key] : INSP_STR.en[key];
+    return typeof v === "function" ? v(...args) : v;
   }
 
   let inspector = null;
@@ -796,12 +817,12 @@
       } catch {}
       return { ok: true, already: true };
     }
-    const st = { hover: true, frozen: false, frozenHold: false, locked: null, format: "xpath", ai: null, aiBusy: false, aiError: "", minimized: false };
+    const st = { hover: true, frozen: false, frozenHold: false, locked: null, chainEl: null, chain: [], format: "xpath", ai: null, aiBusy: false, aiError: "", minimized: false };
     const { ctxs } = eachContext();
 
     // --- panel DOM ---
     const panel = mk("div");
-    S(panel, { position: "fixed", top: "12px", right: "12px", width: "340px", maxHeight: "calc(100vh - 24px)", display: "flex", flexDirection: "column", zIndex: "2147483647", background: "#111722", color: "#e6ebf4", border: "1px solid rgba(148,163,184,.25)", borderRadius: "12px", boxShadow: "0 8px 28px rgba(0,0,0,.5)", font: "12px system-ui, sans-serif", overflow: "hidden" });
+    S(panel, { position: "fixed", top: "12px", right: "12px", width: "480px", maxWidth: "94vw", maxHeight: "calc(100vh - 24px)", display: "flex", flexDirection: "column", zIndex: "2147483647", background: "#111722", color: "#e6ebf4", border: "1px solid rgba(148,163,184,.25)", borderRadius: "12px", boxShadow: "0 8px 28px rgba(0,0,0,.5)", font: "12px system-ui, sans-serif", overflow: "hidden" });
     const head = mk("div");
     S(head, { display: "flex", alignItems: "center", gap: "6px", padding: "8px 10px", background: pageAccent, color: "#fff", fontWeight: "700", fontSize: "13px", cursor: "default" });
     const title = mk("span", `⌖ ${it("title")}`);
@@ -818,6 +839,9 @@
     const body = mk("div");
     S(body, { padding: "8px 10px", overflowY: "auto" });
     const layersBox = mk("div");
+    const layersScroll = mk("div");
+    S(layersScroll, { maxHeight: "230px", overflowY: "auto" });
+    layersScroll.appendChild(layersBox);
     const detailsBox = mk("div");
     const locsBox = mk("div");
     const sec = (txt) => {
@@ -843,7 +867,7 @@
     toolbar.append(hoverBtn, frzBtn, fmtBtn, aiBtn);
     const tip = mk("div", it("tip"));
     S(tip, { fontSize: "11px", color: "#8b94a7", marginTop: "6px" });
-    body.append(toolbar, tip, sec(it("layers")), layersBox, sec(it("element")), detailsBox, sec(it("locators")), locsBox);
+    body.append(toolbar, tip, sec(it("layers")), layersScroll, sec(it("element")), detailsBox, sec(it("locators")), locsBox);
     panel.append(head, body);
     document.documentElement.appendChild(panel);
 
@@ -889,7 +913,7 @@
         const isLocked = lockedEl && el === lockedEl;
         S(row, { display: "block", width: "100%", textAlign: "left", marginBottom: "2px", background: isLocked ? "rgba(107,155,255,.18)" : "#18202e", color: "#e6ebf4", border: `1px solid ${isLocked ? pageAccent : "rgba(148,163,184,.25)"}`, borderRadius: "6px", padding: "3px 8px", cursor: "pointer", fontSize: "11px", fontFamily: "ui-monospace, monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" });
         row.title = elLabel(el);
-        row.addEventListener("click", () => lockEl(el));
+        row.addEventListener("click", () => selectWithin(el));
         layersBox.appendChild(row);
         if (ri === 0) {
           try {
@@ -1016,8 +1040,21 @@
     }
     function lockEl(el) {
       st.locked = el;
+      st.chainEl = el;
+      st.chain = ancestorChain(el);
       unhover();
-      renderLayers(ancestorChain(el), el);
+      renderLayers(st.chain, el);
+      renderDetails(el);
+      st.ai = null;
+      st.aiError = "";
+      renderLocs(el);
+    }
+    /** Breadcrumb click: inspect the ancestor WITHOUT re-rooting the chain —
+     *  the original context stays visible in the side panel. */
+    function selectWithin(el) {
+      st.locked = el;
+      if (!st.chain || !st.chain.length) st.chain = ancestorChain(el);
+      renderLayers(st.chain, el);
       renderDetails(el);
       st.ai = null;
       st.aiError = "";
@@ -1104,7 +1141,9 @@
             unhover();
             lastHover = el;
             try { el.style.outline = `2px solid ${pageAccent}`; } catch {}
-            renderLayers(ancestorChain(el), null);
+            st.chainEl = el;
+            st.chain = ancestorChain(el);
+            renderLayers(st.chain, null);
             renderDetails(el);
           }
         });
@@ -1198,7 +1237,8 @@
               "1. Target the actual interactive element, never a decorative inner <span> or <svg>.",
               "2. Prefer [data-testid], #id (stable only), [name], [aria-label], [role], [placeholder], then tag+class combos.",
               "3. Never use hashed/dynamic class names or fragile :nth-child() chains.",
-              "4. Output valid CSS only."
+              "4. NEVER use an id that looks auto-generated: React useId (:r3:), hashes, css-/Mui-/emotion- prefixes, GUIDs, or trailing numbers like -r3. Candidates flagged unstableId:true MUST be ignored — use testId/name/aria-label/placeholder/text instead.",
+              "5. Output valid CSS only."
             ].join("\n")
             : [
               "You are a QA automation engineer writing resilient XPath 1.0 locators.",
@@ -1208,7 +1248,8 @@
               "2. Never use exact text()='...'. Use .//text()[normalize-space()='ExactText'] or contains(normalize-space(.), 'Text').",
               "3. Prefer testId, name, aria-label, aria-haspopup, role, placeholder, then normalized visible text.",
               "4. Never use hashed/dynamic class names or fragile positional indexes.",
-              "5. Output valid XPath 1.0 only."
+              "5. NEVER use an id that looks auto-generated: React useId (:r3:), hashes, css-/Mui-/emotion- prefixes, GUIDs, or trailing numbers like -r3. Candidates flagged unstableId:true MUST be ignored — use testId/name/aria-label/placeholder/text instead.",
+              "6. Output valid XPath 1.0 only."
             ].join("\n")
         }]
       });
