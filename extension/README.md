@@ -19,7 +19,7 @@ Companion extension that links any Chromium browser (Chrome, Edge, Brave, Opera,
   7. **Test file**: one click evaluates every locator in the open locators file against the live page (`✓ 12/13`); click a failing row to highlight it in-page.
 - Matching is **shadow-DOM aware** (open shadow roots are searched, frame paths like `top#shadow` reported) and **numbered** (ambiguous matches get ①②③ badges on the page).
 - The app pushes its **appearance to the extension live**: theme colors (any theme incl. custom + accent), and **icon-pack colors** (logo = your locators-folder icon, test = robot-file icon, etc., with the pack's stroke width; the `none` pack hides decorative glyphs). The popup footer shows `Theme <id> · Icons <pack>`. Page badges (picker, highlight) use your accent too.
-- **Floating inspector** (popup ⛶ button, app ⛶ button, or `inspect` bridge action): a page overlay with hover **layer breadcrumbs** (click any ancestor to select it — div-wrapping-button, li/span/svg nests and shadow hosts included), full **attribute tables + listener summary** per element, **deterministic XPath/CSS**, and an **✨ AI button** writing unique locators (isolated with automatic page-context fallback). Minimize / hide-to-bubble / Esc-to-close; follows your theme, Arabic included.
+- **Floating inspector** (popup ⛶ button, app ⛶ button, or `inspect` bridge action): a page overlay with hover **layer breadcrumbs** (click any ancestor to select it — div-wrapping-button, li/span/svg nests and shadow hosts included), full **attribute tables + listener summary** per element, **deterministic XPath/CSS**, and an **✨ AI button** writing unique locators (isolated with automatic page-context fallback). Minimize / hide-to-bubble / Esc-to-close; **Freeze** toggle (or hold `Alt`) keeps the hovered element while you travel to the panel; follows your theme, Arabic included.
 
 ## Install (load unpacked, 1 minute)
 
@@ -36,4 +36,5 @@ To change the port: type it into the `ws://127.0.0.1:` field in the popup — it
 - Extension → App: `{"type":"hello"|"tabs"|"heartbeat", ...}`, heartbeats every 20s.
 - App → Extension: `{"id":"q-1","action":"ping|collect|eval|highlight|clear|generate|suggest|startPick|cancelPick|capabilities","tabId":123,"payload":{...}}`.
 - Extension → App: `{"id":"q-1","ok":true,"data":{...}}`.
+- A `document_start` page-context hook transparently wraps `addEventListener` and stamps subscribed elements (`data-easyrf-listen`), so the inspector's per-event readout shows **real** handlers (live-captured), inline `on*` code, JS-assigned properties, and native inference — content scripts cannot enumerate listeners any other way.
 - Actions run in the target tab's content script; `generate` falls back to MAIN-world execution when the isolated context lacks `LanguageModel`.

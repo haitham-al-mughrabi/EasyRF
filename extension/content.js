@@ -624,18 +624,20 @@
 
   const INSP_STR = {
     en: {
-      title: "EasyRF Inspector", hover: "Hover", xpath: "XPath", css: "CSS",
+      title: "EasyRF Inspector", hover: "Hover", freeze: "Freeze", xpath: "XPath", css: "CSS",
       ai: "✨ AI", aiBusy: "AI…", layers: "Layers (click to select)", element: "Element",
       locators: "Locators", listeners: "listeners", attrs: "attributes",
       copy: "copy", copied: "✓", hide: "hide", show: "inspect", min: "–", close: "✕",
-      noEl: "Hover the page…", stopped: "", tip: "Click an element to lock it · Esc closes"
+      noEl: "Hover the page…", stopped: "", tip: "Click an element to lock it · Alt freezes hover · Esc closes",
+      capCount: (n) => `${n} listeners captured since page load`
     },
     ar: {
-      title: "فاحص EasyRF", hover: "تحويم", xpath: "XPath", css: "CSS",
+      title: "فاحص EasyRF", hover: "تحويم", freeze: "تثبيت", xpath: "XPath", css: "CSS",
       ai: "✨ ذكاء", aiBusy: "…ذكاء", layers: "الطبقات (انقر للاختيار)", element: "العنصر",
       locators: "المحددات", listeners: "مستمعات", attrs: "خصائص",
       copy: "نسخ", copied: "✓", hide: "إخفاء", show: "فحص", min: "–", close: "✕",
-      noEl: "حوّم فوق الصفحة…", stopped: "", tip: "انقر عنصرًا لتثبيته · Esc يغلق"
+      noEl: "حوّم فوق الصفحة…", stopped: "", tip: "انقر عنصرًا لتثبيته · Alt يثبّت التحويم · Esc يغلق",
+      capCount: (n) => `${n} مستمعًا مُلتقطًا منذ تحميل الصفحة`
     }
   };
   function it(key) {
@@ -652,6 +654,7 @@
         root.removeEventListener("mousemove", fns.move, true);
         root.removeEventListener("click", fns.click, true);
         root.removeEventListener("keydown", fns.key, true);
+        if (fns.keyup) root.removeEventListener("keyup", fns.keyup, true);
       } catch {}
     }
     try { inspector.panel?.remove(); } catch {}
@@ -716,19 +719,61 @@
     return s;
   }
 
-  function listenerSummary(el, win) {
+  /** Full per-event listener picture for one element:
+   *  - live: types captured by the document_start hook (real addEventListener calls)
+   *  - inline: on* attributes present in markup
+   *  - property: el.onclick-style assignments without an attribute
+   *  - native/cursor/tabindex: heuristic interactivity for the click case
+   *  (DevTools-only getEventListeners is unavailable to content scripts.) */
+  function listenerLines(el, win) {
+    const out = [];
+    let live = [];
     try {
-      const d = getListenerDetails(el, win, "click");
+      live = (el.getAttribute?.("data-easyrf-listen") || "").split(" ").filter(Boolean);
+    } catch {}
+    let inlineAttrs = [];
+    try {
+      const names = el.getAttributeNames ? el.getAttributeNames() : [];
+      for (const n of names) {
+        if (/^on[a-z]+$/i.test(n)) inlineAttrs.push(n.toLowerCase());
+      }
+    } catch {}
+    let capCount = 0;
+    try {
+      const root = el.ownerDocument ? el.ownerDocument.documentElement : null;
+      capCount = parseInt((root && root.getAttribute("data-easyrf-lcount")) || "0", 10) || 0;
+    } catch {}
+    const tag = (el.tagName || "").toLowerCase();
+    for (const t of ["click", "input", "change", "submit", "focus"]) {
       const bits = [];
-      if (d.hasDirectListener) bits.push(`${d.listenerCount} direct`);
-      if (d.hasInline) bits.push("inline on*");
-      if (d.hasPointerCursor) bits.push("cursor:pointer");
-      if (d.hasTabIndex) bits.push("tabindex");
-      if (d.isNativeOrRole) bits.push("native/role");
-      return { text: bits.length ? bits.join(" · ") : "none", interactive: d.isInteractive };
-    } catch {
-      return { text: "?", interactive: false };
+      if (live.includes(t)) bits.push("live");
+      let hasAttr = false;
+      try {
+        hasAttr = el.hasAttribute("on" + t);
+      } catch {}
+      if (hasAttr) {
+        bits.push("inline");
+      } else {
+        let fn = null;
+        try {
+          fn = el["on" + t];
+        } catch {}
+        if (typeof fn === "function") bits.push("property");
+      }
+      if (t === "click") {
+        const d = getListenerDetails(el, win, "click");
+        if (d.hasPointerCursor) bits.push("cursor:pointer");
+        if (d.hasTabIndex) bits.push("tabindex");
+        if (d.isNativeOrRole) bits.push("native/role");
+      } else {
+        if ((t === "input" || t === "change") && (tag === "input" || tag === "textarea" || tag === "select")) bits.push("native");
+        if (t === "submit" && tag === "form") bits.push("native");
+      }
+      if (bits.length) out.push({ type: t, bits });
     }
+    const known = new Set(["onclick", "oninput", "onchange", "onsubmit", "onfocus"]);
+    const others = inlineAttrs.filter((n) => !known.has(n));
+    return { lines: out, others, capCount };
   }
 
   function autoDescFor(el) {
@@ -751,7 +796,7 @@
       } catch {}
       return { ok: true, already: true };
     }
-    const st = { hover: true, locked: null, format: "xpath", ai: null, aiBusy: false, minimized: false };
+    const st = { hover: true, frozen: false, frozenHold: false, locked: null, format: "xpath", ai: null, aiBusy: false, aiError: "", minimized: false };
     const { ctxs } = eachContext();
 
     // --- panel DOM ---
@@ -783,13 +828,19 @@
     const toolbar = mk("div");
     S(toolbar, { display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" });
     const hoverBtn = mk("button", `${it("hover")}: ON`);
+    const frzBtn = mk("button", `${it("freeze")}: OFF`);
     const fmtBtn = mk("button", it("xpath"));
     const aiBtn = mk("button", it("ai"));
-    for (const b of [hoverBtn, fmtBtn, aiBtn]) {
+    for (const b of [hoverBtn, frzBtn, fmtBtn, aiBtn]) {
       S(b, { background: "#18202e", color: "#e6ebf4", border: "1px solid rgba(148,163,184,.3)", borderRadius: "7px", padding: "3px 9px", cursor: "pointer", fontSize: "12px" });
     }
+    const paintFrozen = () => {
+      const fz = st.frozen || st.frozenHold;
+      frzBtn.textContent = `${it("freeze")}: ${fz ? "ON" : "OFF"}`;
+      S(frzBtn, { borderColor: fz ? pageAccent : "rgba(148,163,184,.3)" });
+    };
     S(hoverBtn, { borderColor: pageAccent });
-    toolbar.append(hoverBtn, fmtBtn, aiBtn);
+    toolbar.append(hoverBtn, frzBtn, fmtBtn, aiBtn);
     const tip = mk("div", it("tip"));
     S(tip, { fontSize: "11px", color: "#8b94a7", marginTop: "6px" });
     body.append(toolbar, tip, sec(it("layers")), layersBox, sec(it("element")), detailsBox, sec(it("locators")), locsBox);
@@ -853,20 +904,57 @@
       detailsBox.innerHTML = "";
       if (!el) return;
       const win = el.ownerDocument?.defaultView || window;
-      const info = listenerSummary(el, win);
-      const head2 = mk("div", `<${el.tagName.toLowerCase()}> · ${info.listeners}: ${info.text}`);
-      S(head2, { fontSize: "11px", color: info.interactive ? "#34d399" : "#8b94a7", marginBottom: "4px" });
-      head2.textContent = `<${el.tagName.toLowerCase()}> · ${it("listeners")}: ${info.text}`;
+      const { lines, others, capCount } = listenerLines(el, win);
+      const anyLive = lines.some((l) => l.bits.includes("live"));
+      const head2 = mk("div");
+      head2.textContent = `<${el.tagName.toLowerCase()}> · ${it("listeners")}: ${lines.length ? lines.map((l) => l.type).join(", ") : "—"}`;
+      S(head2, { fontSize: "11px", color: lines.length ? "#34d399" : "#8b94a7", marginBottom: "4px" });
       detailsBox.appendChild(head2);
+      if (capCount > 0 || anyLive) {
+        const cap = mk("div", it("capCount", capCount));
+        S(cap, { fontSize: "10px", color: "#8b94a7", marginBottom: "4px" });
+        detailsBox.appendChild(cap);
+      }
+      for (const l of lines) {
+        const row = mk("div");
+        S(row, { fontSize: "11px", fontFamily: "ui-monospace, monospace", marginBottom: "2px" });
+        const tn = mk("span", `${l.type} — `);
+        S(tn, { color: "#e6ebf4", fontWeight: "700" });
+        row.appendChild(tn);
+        l.bits.forEach((b, i) => {
+          const hot = b === "live" || b === "inline" || b === "property" || b === "native";
+          const s = mk("span", (i ? " · " : "") + b);
+          S(s, { color: hot ? pageAccent : "#c9d4e8" });
+          row.appendChild(s);
+        });
+        detailsBox.appendChild(row);
+      }
+      for (const n of others.slice(0, 4)) {
+        let v = "";
+        try { v = el.getAttribute(n) ?? ""; } catch {}
+        if (v.length > 60) v = v.slice(0, 60) + "…";
+        const row = mk("div");
+        S(row, { fontSize: "11px", fontFamily: "ui-monospace, monospace" });
+        const k = mk("span", `${n}=`);
+        S(k, { color: pageAccent });
+        const val = mk("span", `"${v}"`);
+        S(val, { color: "#c9d4e8", wordBreak: "break-all" });
+        row.append(k, val);
+        detailsBox.appendChild(row);
+      }
       let names = [];
       try { names = el.getAttributeNames ? el.getAttributeNames() : []; } catch {}
-      const list = names.filter((n) => n !== "data-easyrf-hl" && n !== "style");
+      const INTERNAL = new Set(["data-easyrf-hl", "data-easyrf-listen", "style"]);
+      const list = names.filter((n) => !INTERNAL.has(n));
       if (!list.length) {
         const d = mk("div", `— ${it("attrs")}: —`);
-        S(d, { color: "#8b94a7", fontSize: "11px" });
+        S(d, { color: "#8b94a7", fontSize: "11px", marginTop: "4px" });
         detailsBox.appendChild(d);
         return;
       }
+      const at = mk("div", it("attrs"));
+      S(at, { fontSize: "10px", fontWeight: "700", letterSpacing: ".05em", textTransform: "uppercase", color: "#8b94a7", margin: "6px 0 3px" });
+      detailsBox.appendChild(at);
       const wrap = mk("div");
       S(wrap, { maxHeight: "130px", overflowY: "auto", background: "#0a0e14", borderRadius: "7px", padding: "5px 7px", fontFamily: "ui-monospace, monospace", fontSize: "11px" });
       for (const n of list.slice(0, 40)) {
@@ -942,6 +1030,10 @@
       hoverBtn.textContent = `${it("hover")}: ${st.hover ? "ON" : "OFF"}`;
       S(hoverBtn, { borderColor: st.hover ? pageAccent : "rgba(148,163,184,.3)" });
     });
+    frzBtn.addEventListener("click", () => {
+      st.frozen = !st.frozen;
+      paintFrozen();
+    });
     fmtBtn.addEventListener("click", () => {
       st.format = st.format === "xpath" ? "css" : "xpath";
       fmtBtn.textContent = st.format === "xpath" ? it("xpath") : it("css");
@@ -990,7 +1082,7 @@
     let rafTarget = null;
     const fns = {
       move: (e) => {
-        if (!st.hover || st.locked || raf) return;
+        if (!st.hover || st.locked || (st.frozen || st.frozenHold) || raf) return;
         // Resolve synchronously: the event object must not cross the rAF boundary.
         let t = null;
         try {
@@ -1027,7 +1119,20 @@
         lockEl(t);
       },
       key: (e) => {
+        if (e.key === "Alt" && !e.repeat) {
+          if (!st.frozenHold) {
+            st.frozenHold = true;
+            paintFrozen();
+          }
+          return;
+        }
         if (e.key === "Escape") inspCleanup();
+      },
+      keyup: (e) => {
+        if (e.key === "Alt" && st.frozenHold) {
+          st.frozenHold = false;
+          paintFrozen();
+        }
       }
     };
     const listeners = [];
@@ -1036,6 +1141,7 @@
         root.addEventListener("mousemove", fns.move, true);
         root.addEventListener("click", fns.click, true);
         root.addEventListener("keydown", fns.key, true);
+        root.addEventListener("keyup", fns.keyup, true);
         listeners.push({ root, fns });
       } catch {}
     }
