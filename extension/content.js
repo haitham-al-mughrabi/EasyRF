@@ -300,6 +300,26 @@
 
   let __hl = [];
   let __hlLabels = [];
+  /** Marker for temporary hover outlines (picker + inspector). Lets cleanup
+   *  sweep them across frames/shadow roots no matter which path exited. */
+  const HOVER_MARK = "data-easyrf-hover";
+  function sweepHoverOutlines() {
+    const { ctxs } = eachContext();
+    for (const { root } of ctxs) {
+      let els = null;
+      try {
+        els = root.querySelectorAll(`[${HOVER_MARK}]`);
+      } catch {
+        continue;
+      }
+      for (const el of els) {
+        try {
+          el.style.removeProperty("outline");
+          el.removeAttribute(HOVER_MARK);
+        } catch {}
+      }
+    }
+  }
   function clearHighlight() {
     for (const { el } of __hl) {
       try {
@@ -309,6 +329,7 @@
       } catch {}
     }
     __hl = [];
+    sweepHoverOutlines();
     for (const lab of __hlLabels) {
       try {
         lab.remove();
@@ -510,6 +531,8 @@
   let picking = null;
   function pickCleanup() {
     if (!picking) return;
+    try { picking.unhover?.(); } catch {}
+    sweepHoverOutlines();
     for (const { root, fns } of picking.listeners) {
       try {
         root.removeEventListener("mousemove", fns.move, true);
@@ -566,6 +589,7 @@
         if (last) {
           try {
             last.style.removeProperty("outline");
+            last.removeAttribute(HOVER_MARK);
           } catch {}
           last = null;
         }
@@ -579,6 +603,7 @@
             last = t;
             try {
               t.style.outline = `2px solid ${pageAccent}`;
+              t.setAttribute(HOVER_MARK, "1");
             } catch {}
           }
         },
@@ -636,7 +661,7 @@
           listeners.push({ root, fns });
         } catch {}
       }
-      picking = { listeners, badge };
+      picking = { listeners, badge, unhover };
     });
   }
 
@@ -670,6 +695,7 @@
   function inspCleanup() {
     if (!inspector) return;
     try { inspector.unhover?.(); } catch {}
+    sweepHoverOutlines();
     for (const { root, fns } of inspector.listeners) {
       try {
         root.removeEventListener("mousemove", fns.move, true);
@@ -895,7 +921,10 @@
     let lastHover = null;
     const unhover = () => {
       if (lastHover) {
-        try { lastHover.style.removeProperty("outline"); } catch {}
+        try {
+          lastHover.style.removeProperty("outline");
+          lastHover.removeAttribute(HOVER_MARK);
+        } catch {}
         lastHover = null;
       }
     };
@@ -1134,13 +1163,17 @@
         raf = true;
         requestAnimationFrame(() => {
           raf = false;
+          if (!inspector) { rafTarget = null; return; } // closed mid-frame: paint nothing
           const el = rafTarget;
           rafTarget = null;
           if (!st.hover || st.locked || !el) return;
           if (el !== lastHover) {
             unhover();
             lastHover = el;
-            try { el.style.outline = `2px solid ${pageAccent}`; } catch {}
+            try {
+              el.style.outline = `2px solid ${pageAccent}`;
+              el.setAttribute(HOVER_MARK, "1");
+            } catch {}
             st.chainEl = el;
             st.chain = ancestorChain(el);
             renderLayers(st.chain, null);

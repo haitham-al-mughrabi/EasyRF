@@ -36,5 +36,5 @@ To change the port: type it into the `ws://127.0.0.1:` field in the popup — it
 - Extension → App: `{"type":"hello"|"tabs"|"heartbeat", ...}`, heartbeats every 20s.
 - App → Extension: `{"id":"q-1","action":"ping|collect|eval|highlight|clear|generate|suggest|startPick|cancelPick|capabilities","tabId":123,"payload":{...}}`.
 - Extension → App: `{"id":"q-1","ok":true,"data":{...}}`.
-- A `document_start` page-context hook transparently wraps `addEventListener` and stamps subscribed elements (`data-easyrf-listen`), so the inspector's per-event readout shows **real** handlers (live-captured), inline `on*` code, JS-assigned properties, and native inference — content scripts cannot enumerate listeners any other way.
+- A `document_start` page-context hook transparently wraps `addEventListener` and stamps subscribed elements (`data-easyrf-listen`), so the inspector's per-event readout shows **real** handlers (live-captured), inline `on*` code, JS-assigned properties, and native inference — content scripts cannot enumerate listeners any other way. All temporary outlines (hover, test highlights) are tracked and swept on close/cancel/timeout, so nothing ever leaks into the DOM.
 - Actions run in the target tab's content script; `generate` falls back to MAIN-world execution when the isolated context lacks `LanguageModel`.
