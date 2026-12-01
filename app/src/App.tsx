@@ -69,7 +69,8 @@ import {
 import { findMisspellings, loadCustomDict, suggestionsFor } from "./spellcheck";
 import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, relativeImportPath, syncRfMarkers, computeRfDiagnostics, formatElapsed, getTestAtLine, getKeywordAtLine, collectBufferVariables, findUnclosedOpener, collectLibraryAliases, aliasKeywordLabels, countSectionBlocks, collectFileTags, isRfDefinitionLine, getJsCompletionContext, maskJsCode } from "./robotEditorFeatures";
 import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind } from "./FileDialogs";
-import ImageViewer, { isImageFile } from "./ImageViewer";
+import ImageViewer from "./ImageViewer";
+import { isImageFile } from "./imageUtils";
 import FileDetailsDialog, { FileDetailsCard, type DetailRow } from "./FileDetails";
 import { I18nProvider, dirFor, makeT } from "./i18n";
 import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, sanitizeNotifications, type Settings, type DockLayout, type DockZone, type PanelId, type ToastKind } from "./settings";
@@ -2751,7 +2752,7 @@ export default function App() {
     switch (id) {
       case "explorer": return renderExplorer();
       case "keywords": return <RightPanel projectRoot={root} index={index} importedSources={fileImports} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} onRenameVar={renameVariable} />;
-      case "ai": return <AiPanel settings={settings} currentFile={file} currentContent={content} diagnostics={diagnostics.map((d) => `L${d.line}: ${d.message}`)} sessionKey={aiKey} onSessionKey={setAiKey} />;
+      case "ai": return <AiPanel settings={settings} root={root} currentFile={file} currentContent={content} diagnostics={diagnostics.map((d) => `L${d.line}: ${d.message}`)} sessionKey={aiKey} onSessionKey={setAiKey} onInsertCode={(code) => void onInsert(code)} />;
       case "results": return <Results root={root} refreshKey={runSeq} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunSuite={rerunSuite} onViewFile={(p) => void openFile(p)} onOpenRun={() => openRun()} />;
       case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "notes": return <NotesPanel root={root} onJump={openAt} />;
@@ -2770,7 +2771,7 @@ export default function App() {
         openRun();
       }} />;
       case "bookmarks": return <BookmarksPanel root={root} currentFile={file} onJump={openAt} />;
-      case "snippets": return <SnippetsPanel onInsert={(text) => void onInsert(text)} />;
+      case "snippets": return <SnippetsPanel onInsert={(text, source) => void onInsert(text, source)} />;
       case "profiles": return <ProfilesPanel root={root} onRun={(p) => {
         if (!root) return;
         setRunRequest({ suites: p.suites, tests: p.tests, vars: p.vars, tagsInclude: p.tagsInclude, tagsExclude: p.tagsExclude, nonce: Date.now() });
@@ -4345,9 +4346,13 @@ export default function App() {
           <button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")} title="English (LTR)">EN</button>
           <button className={lang === "ar" ? "on" : ""} onClick={() => setLang("ar")} title={lang === "ar" ? t("topbar.lang.title.ar") : t("topbar.lang.title")}>عربي</button>
         </span>
-        <button onClick={() => setShowSettings(true)} title={t("tip.settings")}>⚙</button>
-        <button onClick={() => setShowPalette(true)} title={t("tip.palette")}>⌘K</button>
-        {root && <button onClick={closeProject} title={t("tip.closeProject")}>✕</button>}
+        <button className="icon-btn topbar-icon-btn" onClick={() => setShowSettings(true)} title={t("tip.settings")} aria-label={t("tip.settings")}>
+          <span aria-hidden className="topbar-gear">⚙️</span>
+        </button>
+        <button className="icon-btn topbar-icon-btn" onClick={() => setShowPalette(true)} title={t("tip.palette")} aria-label={t("tip.palette")}>
+          <span aria-hidden>⌘K</span>
+        </button>
+        {root && <button className="icon-btn topbar-icon-btn" onClick={closeProject} title={t("tip.closeProject")} aria-label={t("tip.closeProject")}><span aria-hidden>✕</span></button>}
       </div>
 
       {opening ? (
@@ -4629,7 +4634,6 @@ export default function App() {
                       <button onClick={() => { closeMenus(); openNewDialog("pylib"); }}>🐍 {t("menu.newPyLib")}</button>
                       <button onClick={() => { closeMenus(); openNewDialog("variables"); }}>🔣 {t("menu.newVariables")}</button>
                       <button onClick={() => { closeMenus(); openNewDialog("folder"); }}>📁 {t("menu.newFolder")}</button>
-                      <button onClick={() => { closeMenus(); openSizedDialog(); }}>📦 {t("menu.newSized")}</button>
                       <div className="dock-menu-head">{t("menu.fromTemplate")}</div>
                       <button onClick={() => { closeMenus(); openWizard(); }}>✨ {t("cmd.new")}</button>
                     </div>
@@ -4643,6 +4647,7 @@ export default function App() {
                 <button disabled={!file} onClick={() => { closeMenus(); openBuilder(); }} title={t("tip.kwBuilder")}>🧩 {t("cmd.newKw")}</button>
                 <button disabled={!root} onClick={() => { closeMenus(); openTestBuilder(); }} title={t("tip.testBuilder")}>🧪 {t("cmd.newTest")}</button>
                 <button disabled={!root} onClick={() => { closeMenus(); openLocatorBuilder(); }} title={t("tip.locatorBuilder")}>📍 {t("cmd.newLocator")}</button>
+                <button disabled={!root} onClick={() => { closeMenus(); openSizedDialog(); }} title={t("cmd.genSized")}>📦 {t("menu.newSized")}</button>
               </>
             )}
             {openMenu.kind === "execute" && (
@@ -4743,6 +4748,10 @@ export default function App() {
             });
             void refreshGitBadges();
           }}
+          onPickSized={(d) => {
+            setNewDlg(null);
+            setGenSizedDlg({ dir: d });
+          }}
         />
       )}
       {genSizedDlg && root && (
@@ -4752,6 +4761,10 @@ export default function App() {
           tree={tree}
           iconPack={iconPack}
           onClose={() => setGenSizedDlg(null)}
+          onPickRegular={(d) => {
+            setGenSizedDlg(null);
+            setNewDlg({ kind: "resource", dir: d });
+          }}
           onCreated={(paths, b) => {
             setGenSizedDlg(null);
             void refreshTree().then(() => {

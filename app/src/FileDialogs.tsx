@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type TreeNode } from "./api";
-import { suggestTemplate } from "./Tree";
+import { suggestTemplate } from "./fileTemplates";
 import { useT, type TKey } from "./i18n";
 import { FolderIcon } from "./icons";
 
@@ -163,10 +163,11 @@ const SIZED_MAGIC_EXTS = new Set([
   ".sqlite", ".db", ".parquet", ".rtf", ".ps", ".eps",
 ]);
 
-export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, iconPack = "emoji", onClose, onCreated }: {
+export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, iconPack = "emoji", onClose, onCreated, onPickRegular }: {
   defaultDir: string; root: string; tree?: TreeNode | null; iconPack?: string;
   onClose: () => void;
   onCreated: (absPaths: string[], sizeBytes: number) => void;
+  onPickRegular?: (dir: string) => void;
 }) {
   const { t } = useT();
   const [dir, setDir] = useState(defaultDir || root);
@@ -436,9 +437,22 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
           )}
         </div>
         {error && <div style={{ color: "var(--red)", fontSize: 12, marginBottom: 8 }}>{error}</div>}
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <button onClick={onClose}>{t("common.cancel")}</button>
-          <button className="primary" disabled={busy} onClick={() => void submit()}>{busy ? t("common.adding") : t("common.add")}</button>
+        <div style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center" }}>
+          <div>
+            {onPickRegular && (
+              <button
+                onClick={() => onPickRegular(dir || root)}
+                title={t("new.sub")}
+                style={{ fontSize: 12, color: "var(--muted)" }}
+              >
+                ← {t("new.fileTitle")}
+              </button>
+            )}
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={onClose}>{t("common.cancel")}</button>
+            <button className="primary" disabled={busy} onClick={() => void submit()}>{busy ? t("common.adding") : t("common.add")}</button>
+          </div>
         </div>
       </div>
     </div>
@@ -568,18 +582,26 @@ export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }
 
   return (
     <div>
-      <div className="row" style={{ marginBottom: 6, gap: 4 }}>
+      <div className="row" style={{ marginBottom: 6, gap: 6 }}>
         <input
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder={t("tree.filter")}
+          aria-label={t("tree.filter")}
           style={{ flex: 1, minWidth: 0 }}
         />
         <button
+          className="explorer-view-btn"
+          style={{ flex: "none", paddingInline: 10 }}
           title={t("tree.expand")}
           onClick={() => { if (tree) setExpanded(new Set(expandAll(tree))); }}
-        >⤢</button>
-        <button title={t("tree.collapse")} onClick={() => setExpanded(new Set())}>⤡</button>
+        >{t("tree.expandShort")}</button>
+        <button
+          className="explorer-view-btn"
+          style={{ flex: "none", paddingInline: 10 }}
+          title={t("tree.collapse")}
+          onClick={() => setExpanded(new Set())}
+        >{t("tree.collapseShort")}</button>
       </div>
       <div
         className="tree"
@@ -598,10 +620,11 @@ export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }
   );
 }
 
-export default function NewFileDialog({ kind: initialKind, defaultDir, root, tree: treeProp, iconPack = "emoji", onClose, onCreated }: {
+export default function NewFileDialog({ kind: initialKind, defaultDir, root, tree: treeProp, iconPack = "emoji", onClose, onCreated, onPickSized }: {
   kind: NewFileKind; defaultDir: string; root: string; tree?: TreeNode | null; iconPack?: string;
   onClose: () => void;
   onCreated: (absPath: string) => void;
+  onPickSized?: (dir: string) => void;
 }) {
   const { t } = useT();
   const [kind, setKind] = useState<NewFileKind>(initialKind);
@@ -689,12 +712,22 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
 
   return (
     <div className="modal-back" onClick={onClose}>
-      <div className="modal" style={{ width: 560 }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal create-modal" style={{ width: 560 }} onClick={(e) => e.stopPropagation()}>
         <h3>{t(meta.titleKey)}</h3>
         <div className="muted" style={{ marginBottom: 10 }}>{t("new.sub")}</div>
-        <div className="row wrap" style={{ marginBottom: 10 }}>
+        <div className="create-kinds row wrap" style={{ marginBottom: 10 }}>
           {((["resource", "robot", "pylib", "variables", "folder"] as NewFileKind[]).map((k) => (
-            <button key={k} className={kind === k ? "primary" : ""} onClick={() => setKind(k)}>{t(KIND_LABELS[k as Exclude<NewFileKind, "file">])}</button>
+            <button
+              key={k}
+              className={kind === k ? "primary create-kind-btn" : "create-kind-btn"}
+              onClick={() => setKind(k)}
+              title={t(KIND_LABELS[k as Exclude<NewFileKind, "file">])}
+            >
+              <span className="create-kind-ic" aria-hidden>
+                {k === "resource" ? "📄" : k === "robot" ? "🤖" : k === "pylib" ? "🐍" : k === "variables" ? "🔣" : "📁"}
+              </span>
+              <span>{t(KIND_LABELS[k as Exclude<NewFileKind, "file">])}</span>
+            </button>
           )))}
         </div>
         <div style={{ fontSize: 12, marginBottom: 8 }}>
@@ -788,9 +821,22 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
           <pre className="log" style={{ maxHeight: 140, marginBottom: 8 }}>{previewContent.slice(0, 1200)}</pre>
         )}
         {error && <div style={{ color: "var(--red)", fontSize: 12, marginBottom: 8 }}>{error}</div>}
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <button onClick={onClose}>{t("common.cancel")}</button>
-          <button className="primary" disabled={busy} onClick={() => void submit()}>{busy ? t("common.adding") : t("common.add")}</button>
+        <div style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center" }}>
+          <div>
+            {onPickSized && (
+              <button
+                onClick={() => onPickSized(dir || root)}
+                title={t("tree.genSized")}
+                style={{ fontSize: 12, color: "var(--muted)" }}
+              >
+                📦 {t("menu.newSized")}
+              </button>
+            )}
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={onClose}>{t("common.cancel")}</button>
+            <button className="primary" disabled={busy} onClick={() => void submit()}>{busy ? t("common.adding") : t("common.add")}</button>
+          </div>
         </div>
       </div>
     </div>

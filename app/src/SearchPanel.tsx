@@ -116,14 +116,16 @@ export default function SearchPanel({ root, onJump, onChanged }: {
       )}
       </div>
       {mode === "find" && (
-        <div className="panel-card">
-          <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 6 }}>{hits.length ? `${hits.length} ${t("search.hits")}` : t("search.enterHint")}</div>
+        <div className="panel-card" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+          <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 6, flex: "none" }}>{hits.length ? `${hits.length} ${t("search.hits")}` : t("search.enterHint")}</div>
+          <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
           {hits.map((h, i) => (
             <div key={`${h.file}${h.line}${i}`} className="kwrow" onClick={() => onJump(h.file, h.line)} title={`${h.file}:${h.line}`}>
               <span style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{h.preview || "(empty line)"}</span>
               <div className="src">{h.file.replace(root, "").replace(/^[/\\]/, "")}:{h.line}</div>
             </div>
           ))}
+          </div>
         </div>
       )}
     </div>

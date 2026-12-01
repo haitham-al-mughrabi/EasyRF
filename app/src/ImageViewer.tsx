@@ -1,33 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { humanSize } from "./FileDialogs";
+import { imageMimeFor } from "./imageUtils";
 import { useT } from "./i18n";
 import FileDetailsDialog from "./FileDetails";
 
-// Raster images the system webview renders natively. Everything else
-// (tiff/heic/psd/raw/…) falls through to the binary placeholder card.
-// SVG stays a text file: it opens in the editor so its source is editable.
-const IMAGE_MIME: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".bmp": "image/bmp",
-  ".webp": "image/webp",
-  ".ico": "image/x-icon",
-  ".avif": "image/avif",
-};
-
-export function imageMimeFor(path: string): string | null {
-  const dot = path.lastIndexOf(".");
-  const ext = dot === -1 ? "" : path.slice(dot).toLowerCase();
-  return IMAGE_MIME[ext] ?? null;
-}
-
-export function isImageFile(path: string): boolean {
-  return imageMimeFor(path) != null;
-}
-
+// Raster images the system webview renders natively. See ./imageUtils.ts
+// (SVG stays a text file: it opens in the editor so its source is editable).
 const ZOOMS = [0.25, 0.5, 1, 2, 4];
 
 export default function ImageViewer({ path, onRevealExplorer, onClose }: {
@@ -93,11 +72,11 @@ export default function ImageViewer({ path, onRevealExplorer, onClose }: {
           {size != null ? ` · ${humanSize(size)}` : ""}
         </span>
         <span style={{ flex: 1 }} />
-        <button onClick={() => setShowDetails(true)} title={t("details.title")}>ⓘ</button>
-        <button onClick={load} title={t("viewer.reload")}>↻</button>
-        <button onClick={onRevealExplorer} title={t("tab.revealExplorer")}>🔍</button>
-        <button onClick={() => { void api.openPath(path).catch(() => {}); }} title={t("viewer.openBrowser")}>↗</button>
-        <button onClick={onClose} title={t("tab.close")}>✕</button>
+        <button className="icon-btn" onClick={() => setShowDetails(true)} title={t("details.title")} aria-label={t("details.title")}><span aria-hidden>ⓘ</span></button>
+        <button className="icon-btn" onClick={load} title={t("viewer.reload")} aria-label={t("viewer.reload")}><span aria-hidden>↻</span></button>
+        <button className="icon-btn" onClick={onRevealExplorer} title={t("tab.revealExplorer")} aria-label={t("tab.revealExplorer")}><span aria-hidden>🔍</span></button>
+        <button className="icon-btn" onClick={() => { void api.openPath(path).catch(() => {}); }} title={t("viewer.openBrowser")} aria-label={t("viewer.openBrowser")}><span aria-hidden>↗</span></button>
+        <button className="icon-btn" onClick={onClose} title={t("tab.close")} aria-label={t("tab.close")}><span aria-hidden>✕</span></button>
       </div>
       {showDetails && (
         <FileDetailsDialog

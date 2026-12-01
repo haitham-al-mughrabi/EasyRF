@@ -166,6 +166,7 @@ export default function BookmarksPanel({ root, currentFile, onJump }: {
         </label>
       </div>
       {!currentFile && <div className="muted" style={{ marginBottom: 6 }}>{t("bookmarks.noFile")}</div>}
+      <div className="panel-card bookmarks-list">
       {!shown.length && <div className="muted">{t("bookmarks.empty")}</div>}
       {shown.map((b) => (
         <div key={b.id} className="git-row">
@@ -187,6 +188,7 @@ export default function BookmarksPanel({ root, currentFile, onJump }: {
           }} title={t("common.delete")} style={{ color: "var(--red)" }}>✕</button>
         </div>
       ))}
+      </div>
     </div>
   );
 }

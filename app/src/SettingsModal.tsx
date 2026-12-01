@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Settings, ToastDesign, ToastKind, ToastPosition } from "./settings";
-import { DEFAULT_SETTINGS } from "./settings";
+import { DEFAULT_SETTINGS, AI_PRESETS } from "./settings";
 import { useT } from "./i18n";
 import ShortcutsEditor from "./ShortcutsModal";
 import { sanitizeShortcutMap } from "./shortcuts";
@@ -154,10 +154,23 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             {tab === "ai" && (
               <>
                 <Field label={t("settings.provider")}>
-                  <select value={settings.ai.provider} onChange={(e) => set("ai", "provider", e.target.value as Settings["ai"]["provider"])}>
+                  <select value={settings.ai.provider} onChange={(e) => {
+                    const p = e.target.value as Settings["ai"]["provider"];
+                    if (p === "custom") {
+                      onChange({ ...settings, ai: { ...settings.ai, provider: p } });
+                    } else {
+                      const preset = AI_PRESETS[p];
+                      onChange({ ...settings, ai: { ...settings.ai, provider: p, endpoint: preset.endpoint, model: preset.model } });
+                    }
+                  }}>
                     <option value="ollama">Ollama (local)</option>
                     <option value="openai">OpenAI</option>
                     <option value="anthropic">Anthropic</option>
+                    <option value="deepseek">DeepSeek</option>
+                    <option value="groq">Groq</option>
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="mistral">Mistral</option>
+                    <option value="lmstudio">LM Studio (local)</option>
                     <option value="custom">{t("settings.customProvider")}</option>
                   </select>
                 </Field>

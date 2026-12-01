@@ -1,4 +1,27 @@
-export type AiProvider = "openai" | "anthropic" | "ollama" | "custom";
+export type AiProvider =
+  | "openai" | "anthropic" | "ollama" | "custom"
+  | "deepseek" | "groq" | "openrouter" | "mistral" | "lmstudio";
+
+/** Backend only speaks ollama / openai-compatible / anthropic.
+ *  Extra presets are OpenAI-compatible endpoints, sent as "custom",
+ *  so no backend change is needed to add providers. */
+export const AI_PRESETS: Record<AiProvider, { backend: "openai" | "anthropic" | "ollama" | "custom"; endpoint: string; model: string; label: string }> = {
+  ollama: { backend: "ollama", endpoint: "http://localhost:11434", model: "llama3.1", label: "Ollama (local)" },
+  openai: { backend: "openai", endpoint: "https://api.openai.com", model: "gpt-4o-mini", label: "OpenAI" },
+  anthropic: { backend: "anthropic", endpoint: "https://api.anthropic.com", model: "claude-sonnet-4-20250514", label: "Anthropic" },
+  deepseek: { backend: "custom", endpoint: "https://api.deepseek.com", model: "deepseek-chat", label: "DeepSeek" },
+  groq: { backend: "custom", endpoint: "https://api.groq.com/openai", model: "llama-3.3-70b-versatile", label: "Groq" },
+  openrouter: { backend: "custom", endpoint: "https://openrouter.ai/api", model: "meta-llama/llama-3.1-8b-instruct:free", label: "OpenRouter" },
+  mistral: { backend: "custom", endpoint: "https://api.mistral.ai", model: "mistral-large-latest", label: "Mistral" },
+  lmstudio: { backend: "custom", endpoint: "http://localhost:1234", model: "local-model", label: "LM Studio (local)" },
+  custom: { backend: "custom", endpoint: "", model: "", label: "Custom (OpenAI-compatible)" },
+};
+
+/** Provider id stored in settings → provider id the backend understands. */
+export function aiBackendFor(p: string): "openai" | "anthropic" | "ollama" | "custom" {
+  return (AI_PRESETS as Record<string, { backend: "openai" | "anthropic" | "ollama" | "custom" }>)[p]?.backend
+    ?? (p === "openai" || p === "anthropic" || p === "ollama" ? p : "custom");
+}
 
 export type Theme = "dark" | "light";
 /** UI theme id, e.g. "midnight" | "dracula" | ... | "daybreak". Legacy "dark"/"light" migrate. */

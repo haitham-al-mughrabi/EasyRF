@@ -349,6 +349,19 @@ button.danger:hover:not(:disabled) { background: var(--red-soft); border-color: 
 .kw-card-actions { display: flex; gap: 6px; }
 .kw-card-actions button { flex: 1; font-size: 11px; padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* ---------- keywords/vars: compact rows + detail section below ---------- */
+.kw-list { flex: 0 1 auto; min-height: 0; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-inline-end: 2px; }
+.kw-body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+.kw-body > input { flex: none; }
+.kw-body > .muted { flex: none; }
+.kw-body .kw-list { flex: 1 1 auto; min-height: 0; }
+.kw-items { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 12px; }
+.kw-detail { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.kw-detail-title { display: flex; gap: 6px; align-items: baseline; min-width: 0; font-size: 13px; }
+.kw-detail-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.kw-detail-actions { flex-wrap: wrap; }
+.kw-detail-actions button { font-size: 11px; padding: 4px 8px; white-space: nowrap; }
+
 .cards { display: flex; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
 .card { flex: 1 1 110px; min-width: 110px; background: var(--panel2); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px; text-align: center; }
 .card b { font-size: 24px; display: block; line-height: 1.2; }
@@ -1815,9 +1828,77 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 .jbody .jb { color: var(--purple); }
 
 /* ---- Kanban ---- */
-.kanban-cols { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; }
-.kanban-col { flex: 0 0 230px; background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 8px; align-self: flex-start; max-height: 46vh; overflow-y: auto; }
-.kanban-col-head { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; font-size: 12px; }
+.kanban { height: 100%; min-height: 0; }
+.kanban-cols { display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; padding-bottom: 10px; align-items: stretch; flex: 1 1 auto; min-height: 0; }
+.kanban-col {
+  flex: 0 0 272px;
+  width: 272px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  transition: border-color 0.12s, background 0.12s, box-shadow 0.12s;
+}
+.kanban-col.dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow);
+}
+.kanban-col-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 10px 10px 8px;
+  font-size: 12px;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.kanban-col-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kanban-icon-btn {
+  min-width: 28px;
+  min-height: 28px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  padding: 0;
+  flex: none;
+}
+.kanban-cards {
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kanban-cards:empty { justify-content: center; }
+.kanban-drop-hint {
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 8px;
+  color: var(--faint);
+  font-size: 11.5px;
+  text-align: center;
+  padding: 18px 8px;
+  pointer-events: none;
+  flex: 1 1 auto;
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.kanban-col.dragover .kanban-drop-hint { border-color: var(--accent); color: var(--accent); }
+.kanban-col-foot { flex: none; padding: 8px; border-top: 1px solid var(--border); }
+.kanban-col-foot button { width: 100%; min-height: 30px; font-size: 12px; }
+.kanban-card.dragging { opacity: 0.4; }
 .kanban-card { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; margin-bottom: 6px; cursor: grab; display: grid; gap: 3px; }
 .kanban-card:hover { border-color: var(--accent); }
 .kanban-card.active { border-color: var(--accent); background: var(--accent-soft); }
@@ -1836,6 +1917,68 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 .note-card .note-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }
 .note-card .note-date { font-size: 10.5px; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 .note-card .note-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+.note-card.note-yellow { border-inline-start: 3px solid #fbbf24; }
+.note-card.note-green { border-inline-start: 3px solid #34d399; }
+.note-card.note-blue { border-inline-start: 3px solid #6b9bff; }
+.note-card.note-purple { border-inline-start: 3px solid #c084fc; }
+.note-card.note-red { border-inline-start: 3px solid #f87171; }
+.note-color-pick { display: inline-flex; gap: 5px; align-items: center; }
+.note-dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--border-strong); cursor: pointer; display: inline-block; }
+.note-dot.on { box-shadow: 0 0 0 2px var(--accent-soft); border-color: var(--accent); }
+
+/* ---------- scrollable panel bodies (same card wrapper everywhere) ---------- */
+.docs-list, .vars-list, .bookmarks-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* ---------- AI panel: chat layout that fills the space ---------- */
+.ai-panel { min-height: 0; }
+.ai-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+.ai-actions button { min-height: 32px; font-size: 12.5px; justify-content: center; }
+.ai-chat-card { flex: 1 1 auto; min-height: 120px; overflow: hidden; display: flex; flex-direction: column; }
+.ai-chat-card > .ai-chat { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-inline-end: 2px; }
+.ai-msg { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 8px 10px; background: var(--bg-soft); }
+.ai-msg.ai-user { background: var(--accent-soft); border-color: var(--accent); align-self: flex-end; max-width: 95%; }
+.ai-msg.ai-error { border-color: var(--red); color: var(--red); }
+.ai-who { font-size: 10.5px; font-weight: 700; color: var(--faint); margin-bottom: 4px; }
+.ai-msg.ai-user .ai-who { color: var(--accent-deep); }
+.ai-text { font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-composer { flex: none; }
+.ai-composer textarea { font-size: 13px; line-height: 1.5; }
+.ai-history { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; max-height: 180px; overflow-y: auto; }
+.ai-history-row { display: flex; gap: 4px; align-items: center; }
+.ai-history-row.on .ai-history-open { border-color: var(--accent); background: var(--accent-soft); }
+.ai-history-open { flex: 1; min-width: 0; display: flex; gap: 6px; align-items: baseline; }
+.ai-history-open b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.ai-history-open .muted { font-size: 10.5px; flex: none; }
+.notes-toolbar { align-items: stretch; }
+.notes-toolbar > button,
+.notes-toolbar > input,
+.notes-toolbar > select {
+  height: 34px;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  line-height: 1;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin: 0;
+}
+.notes-toolbar > input,
+.notes-toolbar > select { padding-inline: 10px; }
+.notes-toolbar > button { justify-content: center; white-space: nowrap; }
+.note-mdbar { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+.note-mdbar button { min-width: 30px; min-height: 28px; font-size: 12px; padding: 2px 8px; }
+.note-modal .md-preview { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; background: var(--bg-soft); max-height: 320px; overflow: auto; margin-top: 8px; }
+.md-preview .task-list { list-style: none; padding-inline-start: 4px; }
+.md-preview .task-list li { display: flex; gap: 6px; align-items: baseline; }
+.md-preview hr { border: none; border-top: 1px solid var(--border-strong); margin: 8px 0; }
 .note-editor { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 10px 12px; background: var(--bg-soft); }
 .md-preview { font-size: 13px; line-height: 1.65; }
 .md-preview .md-h { margin: 8px 0 4px; font-size: 14px; }
@@ -2017,3 +2160,168 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 body.tab-dragging, body.tab-dragging * { user-select: none !important; cursor: grabbing !important; }
 .tab { cursor: grab; }
 .tab.drag-src { opacity: 0.45; }
+
+/* ---------- icon clarity: every icon-only button gets a readable hit area ---------- */
+button.icon-btn {
+  min-width: 34px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  line-height: 1;
+  padding: 5px 8px;
+}
+button.icon-btn > span { font-size: 16px; line-height: 1; }
+button.icon-btn:hover > span { transform: scale(1.06); }
+
+/* Top bar icon buttons: gear / palette / close were rendering tiny. */
+.topbar-icon-btn { min-width: 38px; min-height: 34px; font-size: 16px; }
+.topbar-gear { font-size: 19px; line-height: 1; display: inline-block; transform: translateY(-1px); }
+.topbar button { font-size: 14px; }
+
+/* Global icon-button legibility: refresh / close / expand glyphs were tiny. */
+.diagbar button,
+.html-togglebar button,
+.panel-toolbar button.icon-btn,
+.git-toolbar button.icon-btn,
+.bottomtabs button,
+.sidetabs button,
+.kwbuilder-head button,
+.modal-back .modal > h3 + * button {
+  min-height: 32px;
+}
+.diagbar button.icon-btn,
+.html-togglebar .icon-btn,
+.panel-toolbar button.icon-btn,
+.git-toolbar button.icon-btn {
+  font-size: 15px;
+}
+
+/* ---------- unified panel toolbars (snippets / imports / docs / problems / board) ---------- */
+.panel-toolbar {
+  align-items: center;
+  row-gap: 8px;
+}
+.panel-toolbar > button,
+.panel-toolbar > input,
+.panel-toolbar > select {
+  height: 34px;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin: 0;
+  flex: none;
+}
+.panel-toolbar > button { justify-content: center; white-space: nowrap; }
+.panel-toolbar > input,
+.panel-toolbar > select { padding-inline: 10px; font-weight: 400; }
+.panel-toolbar > input { flex: 1 1 140px; min-width: 120px; }
+.panel-toolbar > select { flex: none; max-width: 220px; }
+.panel-toolbar > strong { font-size: 13px; }
+.panel-toolbar > .muted { font-size: 12px; }
+.panel-toolbar button.primary { font-weight: 600; }
+
+/* ---------- explorer toolbar: search on its own row, actions refined ---------- */
+.explorer-tools { padding: 10px 10px 8px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* Search: icon lives inside the field so nothing is cut off on narrow widths. */
+.explorer-search-wrap { position: relative; display: flex; align-items: center; min-width: 0; }
+.explorer-search-wrap::before {
+  content: "🔍";
+  position: absolute;
+  inset-inline-start: 9px;
+  font-size: 14px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.explorer-search-wrap input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding-inline-start: 30px;
+  padding-inline-end: 30px;
+  font-size: 13px;
+}
+.explorer-search-clear {
+  position: absolute;
+  inset-inline-end: 4px;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  border-radius: 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.explorer-search-clear:hover { color: var(--text); }
+/* Creates: two equal high-contrast text buttons — no washed-out emoji. */
+.explorer-create-row { display: flex; gap: 6px; min-width: 0; }
+.explorer-create-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  padding: 6px 8px;
+  overflow: hidden;
+}
+.explorer-plus { font-size: 16px; font-weight: 800; line-height: 1; }
+/* View actions: text labels, equal thirds, never overflow. */
+.explorer-view-row { display: flex; gap: 6px; min-width: 0; }
+.explorer-view-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  border-color: var(--border);
+  white-space: nowrap;
+  padding: 4px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.explorer-view-btn:hover { color: var(--text); }
+.explorer-refresh-ic { font-size: 15px; line-height: 1; }
+
+/* ---------- create dialogs: shared structure ---------- */
+.create-modal h3, .modal h3 { display: flex; align-items: center; gap: 8px; }
+.create-kinds { gap: 6px; }
+.create-kind-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 34px;
+  padding: 6px 12px;
+}
+.create-kind-ic { font-size: 15px; line-height: 1; }
+.dock-menu-head {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
+  padding: 6px 10px 2px;
+}

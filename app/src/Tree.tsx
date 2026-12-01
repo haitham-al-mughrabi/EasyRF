@@ -4,6 +4,7 @@ import { useT } from "./i18n";
 import { FileIcon, FolderIcon } from "./icons";
 import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind } from "./FileDialogs";
 import FileDetailsDialog from "./FileDetails";
+import { suggestTemplate } from "./fileTemplates";
 
 function badge(path: string): { label: string; cls: string } | null {
   const p = path.replace(/\\/g, "/");
@@ -14,18 +15,6 @@ function badge(path: string): { label: string; cls: string } | null {
   if (p.includes("API/Actions")) return { label: "ACTION", cls: "act" };
   if (p.includes("/Tests/") || p.endsWith(".robot")) return { label: "TEST", cls: "mod" };
   return null;
-}
-
-export function suggestTemplate(dir: string): { template: string; ext: string } {  const p = dir.replace(/\\/g, "/");
-  if (p.includes("UI/Pages")) return { template: "page", ext: ".resource" };
-  if (p.includes("UI/Modules")) return { template: "module", ext: ".resource" };
-  if (p.includes("API/Calls")) return { template: "calls", ext: ".resource" };
-  if (p.includes("API/Actions")) return { template: "actions", ext: ".resource" };
-  if (p.includes("Keywords/DB")) return { template: "db-command", ext: ".resource" };
-  if (p.includes("Locators")) return { template: "locators", ext: ".py" };
-  if (p.includes("Variables") || p.includes("DataSources")) return { template: "constants", ext: ".py" };
-  if (p.includes("/Tests")) return { template: "test", ext: ".robot" };
-  return { template: "blank", ext: ".resource" };
 }
 
 type Menu = { x: number; y: number; path: string; isDir: boolean };
@@ -402,14 +391,52 @@ export function TreeView({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <div className="tools" style={{ padding: 8, display: "flex", gap: 4 }}>
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("tree.filter")} style={{ flex: 1, minWidth: 0 }} />
-        <button title={t("tree.expand")} onClick={expandAll}>⤢</button>
-        <button title={t("tree.collapse")} onClick={collapseAll}>⤡</button>
-        <button title={t("tree.newFileRoot")} onClick={() => newFile(root).catch((e) => onNotify(String(e), "error"))}>+F</button>
-        <button title={t("tree.newFolderRoot")} onClick={() => newFolder(root).catch((e) => onNotify(String(e), "error"))}>+D</button>
-        <button title={t("tree.genSized")} onClick={() => newSizedFile(root)}>📦</button>
-        <button title={t("tree.refresh")} onClick={() => refresh()}>↻</button>
+      <div className="explorer-tools">
+        <div className="explorer-search-wrap">
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder={t("tree.filter")}
+            aria-label={t("tree.filter")}
+          />
+          {!!filter && (
+            <button
+              className="explorer-search-clear"
+              onClick={() => setFilter("")}
+              title={t("common.clear")}
+              aria-label={t("common.clear")}
+            >
+              <span aria-hidden>✕</span>
+            </button>
+          )}
+        </div>
+        <div className="explorer-create-row">
+          <button
+            className="explorer-create-btn"
+            title={t("tree.newFileRoot")}
+            onClick={() => newFile(root).catch((e) => onNotify(String(e), "error"))}
+          >
+            <span aria-hidden className="explorer-plus">+</span><span>{t("tree.newFileShort")}</span>
+          </button>
+          <button
+            className="explorer-create-btn"
+            title={t("tree.newFolderRoot")}
+            onClick={() => newFolder(root).catch((e) => onNotify(String(e), "error"))}
+          >
+            <span aria-hidden className="explorer-plus">+</span><span>{t("tree.newFolderShort")}</span>
+          </button>
+        </div>
+        <div className="explorer-view-row" role="toolbar" aria-label={t("tree.filter")}>
+          <button className="explorer-view-btn" title={t("tree.expand")} onClick={expandAll}>
+            {t("tree.expandShort")}
+          </button>
+          <button className="explorer-view-btn" title={t("tree.collapse")} onClick={collapseAll}>
+            {t("tree.collapseShort")}
+          </button>
+          <button className="explorer-view-btn explorer-refresh" title={t("tree.refresh")} aria-label={t("tree.refresh")} onClick={() => refresh()}>
+            <span aria-hidden className="explorer-refresh-ic">↻</span><span>{t("tree.refreshShort")}</span>
+          </button>
+        </div>
       </div>
       <div className="tree" ref={treeRef} onClick={() => setMenu(null)}>
         {renderNode(tree)}
@@ -425,9 +452,10 @@ export function TreeView({
           </div>
           {menu.isDir && (
             <>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFile(menu.path).catch((e) => onNotify(String(e), "error"))}>{t("tree.newFile")}</button>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFolder(menu.path).catch((e) => onNotify(String(e), "error"))}>{t("tree.newFolder")}</button>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newSizedFile(menu.path)}>{t("tree.genSized")}</button>
+              <div className="dock-menu-head">{t("topbar.create")}</div>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFile(menu.path).catch((e) => onNotify(String(e), "error"))}>📄 {t("tree.newFile")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFolder(menu.path).catch((e) => onNotify(String(e), "error"))}>📁 {t("tree.newFolder")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newSizedFile(menu.path)}>📦 {t("tree.genSized")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, true); setMenu(null); }}>{t("tree.expandSub")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, false); setMenu(null); }}>{t("tree.collapseSub")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => {
@@ -512,6 +540,10 @@ export function TreeView({
           iconPack={iconPack}
           onClose={() => setCreateDlg(null)}
           onCreated={(p) => void handleCreated(p)}
+          onPickSized={(d) => {
+            setCreateDlg(null);
+            setSizedDlg({ dir: d });
+          }}
         />
       )}
       {sizedDlg && (
@@ -521,6 +553,10 @@ export function TreeView({
           tree={tree}
           iconPack={iconPack}
           onClose={() => setSizedDlg(null)}
+          onPickRegular={(d) => {
+            setSizedDlg(null);
+            setCreateDlg({ dir: d, kind: "resource" });
+          }}
           onCreated={(paths, b) => {
             void refresh().then(() => {
               if (paths.length === 1) onNotify(t("toast.sizedCreated", { n: paths[0].split("/").pop() ?? paths[0], b }), "success");

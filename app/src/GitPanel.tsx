@@ -316,10 +316,10 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
         ))}
       </div>
 
-      <div style={{ flex: 1, minHeight: 120, overflowY: "auto", display: "flex", flexDirection: "column", gap: 10, paddingInlineEnd: 2 }}>
+      <div style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column", gap: 10, paddingInlineEnd: 2 }}>
       {gtab === "changes" && (
       <>
-      <div className="git-card git-commit-box">
+      <div className="git-card git-commit-box" style={{ flex: "none" }}>
         <div className="row" style={{ marginBottom: 4 }}>
           <select value={ccType} onChange={(e) => setCcType(e.target.value)} title={t("git.ccTypeHint")} style={{ maxWidth: 110 }}>
             <option value="">{t("git.ccNone")}</option>
@@ -350,7 +350,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
         </div>
       </div>
 
-      <div className="git-card">
+      <div className="git-card" style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
         <div className="muted git-group-title">{t("git.changes")}{changed ? ` (${changed})` : ""}</div>
         {!changed && <div className="muted">{t("git.cleanTree")}</div>}
       {!!status?.staged.length && (
@@ -394,7 +394,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
       </>)}
       {gtab === "branches" && (
       <>
-        <div className="git-card">
+        <div className="git-card" style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
           <div className="muted git-group-title">{t("git.branches")}</div>
           {branches.map((b) => (
             <div key={b.name} className={`git-branch${b.current ? " current" : ""}`}>
@@ -436,7 +436,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
         </>)}
         {gtab === "stash" && (
         <>
-        <div className="git-card">
+        <div className="git-card" style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
           <div className="muted git-group-title">{t("git.stash", { n: stashes.length })}</div>
           {!stashes.length && <div className="muted">{t("git.noStash")}</div>}
           {stashes.map((s) => (
@@ -452,7 +452,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
         </>)}
         {gtab === "history" && (
         <>
-        <div className="git-card">
+        <div className="git-card" style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
           <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
             <span className="muted git-group-title" style={{ marginBottom: 0 }}>{t("git.history")}{graph && !fileFilter ? ` · ${t("git.graph")}` : ""}{fileFilter ? ` — ${fileFilter}` : ""}</span>
             <button disabled={busy} title={t("git.uncommitHint")}

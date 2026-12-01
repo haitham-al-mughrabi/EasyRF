@@ -119,6 +119,7 @@ export default function DocsPanel({ root, onJump }: {
         }} title={t("common.refresh")}>{t("common.refresh")}</button>
       </div>
       {exported && <div className="muted" style={{ fontSize: 12, marginBottom: 6 }} dir="auto">{exported}</div>}
+      <div className="panel-card docs-list">
       {!list.length && <div className="muted">{t("docs.clean")}</div>}
       {list.slice(0, 200).map((x, i) => (
         <div key={`${x.file}${x.line}${i}`} className="kwrow"
@@ -129,6 +130,7 @@ export default function DocsPanel({ root, onJump }: {
         </div>
       ))}
       {list.length > 200 && <div className="muted">{t("docs.andMore", { n: list.length - 200 })}</div>}
+      </div>
     </div>
   );
 }

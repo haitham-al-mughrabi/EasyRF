@@ -100,6 +100,8 @@ export default function KanbanPanel({ root, hidden, onHiddenChange }: {
   const [editing, setEditing] = useState<{ id: string | null; title: string; desc: string; column: string; priority: Task["priority"]; due: string; color?: string; checklist: { id: string; text: string; done: boolean }[]; preview: boolean } | null>(null);
   const [wipEdit, setWipEdit] = useState<string | null>(null);
   const [wipVal, setWipVal] = useState("");
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overCol, setOverCol] = useState<string | null>(null);
 
   useEffect(() => {
     setBoard(loadBoard(root));
@@ -136,9 +138,26 @@ export default function KanbanPanel({ root, hidden, onHiddenChange }: {
 
   function dropOn(column: string, e: React.DragEvent) {
     e.preventDefault();
-    const id = e.dataTransfer.getData("text/easyrf-task");
+    e.stopPropagation();
+    const id = e.dataTransfer.getData("text/easyrf-task") || dragId;
+    setDragId(null);
+    setOverCol(null);
     if (!id) return;
+    const task = board.tasks.find((x) => x.id === id);
+    if (!task || task.column === column) return;
     save({ ...board, tasks: board.tasks.map((x) => (x.id === id ? { ...x, column, updated: Date.now() } : x)) });
+  }
+
+  function onCardDragStart(id: string, e: React.DragEvent) {
+    e.dataTransfer.setData("text/easyrf-task", id);
+    e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", id); } catch { /* some browsers need a second type */ }
+    setDragId(id);
+  }
+
+  function onCardDragEnd() {
+    setDragId(null);
+    setOverCol(null);
   }
 
   function addColumn() {
@@ -258,26 +277,34 @@ export default function KanbanPanel({ root, hidden, onHiddenChange }: {
       <div className="kanban-cols">
         {visible.map((col) => {
           const color = colorFor(col, customIndex);
+          const list = byCol.get(col) ?? [];
+          const isOver = overCol === col;
           return (
-            <div key={col} className="kanban-col" style={{ borderTop: `2px solid ${color}` }}
-              onDragOver={(e) => e.preventDefault()} onDrop={(e) => dropOn(col, e)}>
+            <div
+              key={col}
+              className={`kanban-col${isOver ? " dragover" : ""}`}
+              style={{ borderTop: `2px solid ${color}` }}
+              onDragEnter={(e) => { e.preventDefault(); setOverCol(col); }}
+              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (overCol !== col) setOverCol(col); }}
+              onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setOverCol((c) => (c === col ? null : c)); }}
+              onDrop={(e) => dropOn(col, e)}
+            >
               <div className="kanban-col-head">
                 <span className="git-dot" style={{ background: color, boxShadow: `0 0 5px ${color}` }} />
-                <b>{colTitle(t, col)}</b>
-                <span className="muted" style={(board.wip[col] ?? 0) > 0 && (byCol.get(col) ?? []).length > (board.wip[col] ?? 0) ? { color: "var(--red)", fontWeight: 700 } : undefined}
+                <b title={colTitle(t, col)}>{colTitle(t, col)}</b>
+                <span className="muted" style={(board.wip[col] ?? 0) > 0 && list.length > (board.wip[col] ?? 0) ? { color: "var(--red)", fontWeight: 700 } : undefined}
                   title={board.wip[col] ? t("kanban.wipHint", { n: board.wip[col] }) : t("kanban.countHint")}>
-                  ({(byCol.get(col) ?? []).length}{board.wip[col] ? `/${board.wip[col]}` : ""})
+                  ({list.length}{board.wip[col] ? `/${board.wip[col]}` : ""})
                 </span>
                 <span style={{ flex: 1 }} />
-                <button title={t("kanban.wipSet")} onClick={() => { setWipVal(board.wip[col] ? String(board.wip[col]) : ""); setWipEdit(wipEdit === col ? null : col); }} style={{ opacity: board.wip[col] ? 1 : 0.45 }}>⏱</button>
-                <button title={t("kanban.hideCol")} onClick={() => onHiddenChange([...hidden, col])}>👁</button>
-                {(byCol.get(col) ?? []).length === 0 && !DEFAULT_COLUMNS.includes(col) && (
-                  <button title={t("kanban.deleteCol")} onClick={() => removeColumn(col)}>✕</button>
+                <button className="kanban-icon-btn" title={t("kanban.wipSet")} aria-label={t("kanban.wipSet")} onClick={() => { setWipVal(board.wip[col] ? String(board.wip[col]) : ""); setWipEdit(wipEdit === col ? null : col); }} style={{ opacity: board.wip[col] || wipEdit === col ? 1 : 0.55 }}>⏱</button>
+                <button className="kanban-icon-btn" title={t("kanban.hideCol")} aria-label={t("kanban.hideCol")} onClick={() => onHiddenChange([...hidden, col])}>👁</button>
+                {list.length === 0 && !DEFAULT_COLUMNS.includes(col) && (
+                  <button className="kanban-icon-btn" title={t("kanban.deleteCol")} aria-label={t("kanban.deleteCol")} onClick={() => removeColumn(col)}>✕</button>
                 )}
-                <button title={t("kanban.addTask", { n: colTitle(t, col) })} onClick={() => setEditing({ id: null, title: "", desc: "", column: col, priority: "none", due: "", checklist: [], preview: false , color: undefined })}>+</button>
               </div>
               {wipEdit === col && (
-                <div className="row" style={{ padding: "4px 8px" }}>
+                <div className="row" style={{ padding: "6px 8px", flex: "none" }}>
                   <input value={wipVal} onChange={(e) => setWipVal(e.target.value)} placeholder="WIP…" style={{ width: 70 }} autoFocus
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
@@ -300,9 +327,17 @@ export default function KanbanPanel({ root, hidden, onHiddenChange }: {
                   }}>{t("common.save")}</button>
                 </div>
               )}
-              {(byCol.get(col) ?? []).map((task) => (
-                <div key={task.id} className="kanban-card" style={{ borderInlineStart: `3px solid ${task.color || color}` }}
-                  draggable onDragStart={(e) => e.dataTransfer.setData("text/easyrf-task", task.id)}
+              <div
+                className="kanban-cards"
+                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }}
+                onDrop={(e) => dropOn(col, e)}
+              >
+                {!list.length && (
+                  <div className="kanban-drop-hint">{isOver ? t("kanban.dropHere") : t("kanban.emptyCol")}</div>
+                )}
+              {list.map((task) => (
+                <div key={task.id} className={`kanban-card${dragId === task.id ? " dragging" : ""}`} style={{ borderInlineStart: `3px solid ${task.color || color}` }}
+                  draggable onDragStart={(e) => onCardDragStart(task.id, e)} onDragEnd={onCardDragEnd}
                   onClick={() => setEditing({ id: task.id, title: task.title, desc: task.desc, column: task.column, priority: task.priority ?? "none", due: task.due ?? "", color: task.color, checklist: (task.checklist ?? []).map((c) => ({ ...c })), preview: false })}>
                   <div className="row" style={{ gap: 4 }}>
                     {task.priority !== "none" && PRIORITY_COLORS[task.priority] && (
@@ -331,6 +366,10 @@ export default function KanbanPanel({ root, hidden, onHiddenChange }: {
                   )}
                 </div>
               ))}
+              </div>
+              <div className="kanban-col-foot">
+                <button title={t("kanban.addTask", { n: colTitle(t, col) })} onClick={() => setEditing({ id: null, title: "", desc: "", column: col, priority: "none", due: "", checklist: [], preview: false, color: undefined })}>+ {t("kanban.addTaskShort")}</button>
+              </div>
             </div>
           );
         })}

@@ -82,6 +82,7 @@ export default function VarsPanel({ root, onJump, onUsages }: {
           if (root) api.indexWorkspace(root).then((idx) => setVars(idx.variables)).catch((e) => setErr(String(e)));
         }} title={t("common.refresh")}>{t("common.refresh")}</button>
       </div>
+      <div className="panel-card vars-list">
       {!shown.length && <div className="muted">{t("vars.empty")}</div>}
       {shown.slice(0, 200).map((v, i) => (
         <div key={`${v.source}${v.line}${i}`} className="git-row">
@@ -108,6 +109,7 @@ export default function VarsPanel({ root, onJump, onUsages }: {
         </div>
       ))}
       {shown.length > 200 && <div className="muted">{t("vars.andMore", { n: shown.length - 200 })}</div>}
+      </div>
     </div>
   );
 }

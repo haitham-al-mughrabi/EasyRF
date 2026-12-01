@@ -63,7 +63,8 @@ export default function LibsPanel({ root, python, onInsert }: {
 
   return (
     <div className="panel">
-      <div className="row wrap" style={{ marginBottom: 4 }}>
+      <div className="panel-card panel-toolbar">
+      <div className="row wrap" style={{ width: "100%" }}>
         <input value={lib} onChange={(e) => setLib(e.target.value)}
           placeholder={t("libs.libPh")} dir="ltr" style={{ width: 200, fontFamily: "var(--mono)", fontSize: 12 }}
           onKeyDown={(e) => { if (e.key === "Enter") void load(); }} />
@@ -74,11 +75,12 @@ export default function LibsPanel({ root, python, onInsert }: {
           placeholder={t("libs.filterPh")} style={{ width: 160 }} />
         {spec && <span className="muted" style={{ fontSize: 12 }}>{t("libs.count", { n: spec.keywords.length })}</span>}
       </div>
-      <div className="row wrap" style={{ marginBottom: 8 }}>
+      <div className="row wrap" style={{ width: "100%" }}>
         {SUGGESTIONS.map((s) => (
           <button key={s} className={spec?.name === s ? "active" : ""} onClick={() => void load(s)}
             title={t("libs.loadHint", { n: s })} dir="ltr" style={{ fontFamily: "var(--mono)", fontSize: 11 }}>{s}</button>
         ))}
+      </div>
       </div>
       {err && <div style={{ color: "var(--red)", marginBottom: 6 }} dir="auto">{err}</div>}
       {spec && spec.doc && (
