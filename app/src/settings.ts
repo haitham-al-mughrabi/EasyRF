@@ -18,7 +18,7 @@ export type CalendarKind = "gregory" | "hijri";
 export type DockZone = "left" | "right" | "bottom";
 export type PanelId =
   | "explorer" | "keywords" | "ai"
-  | "run" | "results" | "search" | "api" | "notes" | "kanban" | "terminal" | "git" | "stats" | "problems"
+  | "results" | "search" | "notes" | "kanban" | "terminal" | "git" | "stats" | "problems"
   | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health" | "libs";
 
 export type DockLayout = {
@@ -30,7 +30,7 @@ export type DockLayout = {
 
 export const ALL_PANELS: PanelId[] = [
   "explorer", "keywords", "ai",
-  "run", "results", "search", "api", "notes", "kanban", "terminal", "git", "stats", "problems",
+  "results", "search", "notes", "kanban", "terminal", "git", "stats", "problems",
   "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs",
 ];
 
@@ -38,9 +38,9 @@ export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   zones: {
     left: ["explorer"],
     right: ["keywords", "ai"],
-    bottom: ["run", "results", "search", "api", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs"],
+    bottom: ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs"],
   },
-  active: { left: "explorer", right: "keywords", bottom: "run" },
+  active: { left: "explorer", right: "keywords", bottom: "results" },
   sizes: { left: 284, right: 348, bottom: 238 },
   hidden: { left: false, right: false, bottom: false },
 };

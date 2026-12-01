@@ -2051,6 +2051,44 @@ fn robot_args(
     args
 }
 
+/// Quote one `--argumentfile` line (Robot format: one argument per line,
+/// double quotes group whitespace).
+fn argfile_escape(arg: &str) -> String {
+    if arg.is_empty() || arg.chars().any(|c| c.is_whitespace() || c == '"' || c == '\'') {
+        let mut o = String::with_capacity(arg.len() + 2);
+        o.push('"');
+        for c in arg.chars() {
+            if c == '"' || c == '\\' {
+                o.push('\\');
+            }
+            o.push(c);
+        }
+        o.push('"');
+        o
+    } else {
+        arg.to_string()
+    }
+}
+
+/// Oversized CLIs (thousands of `--test` flags) break OS argv limits, so
+/// spill the whole argument vector into a `--argumentfile` once it's big.
+/// Returns the temp path + file body, or None when direct argv is fine.
+/// Pure: unit-tested without spawning anything.
+fn spill_argfile(args: &[String]) -> Option<(PathBuf, String)> {
+    const LIMIT: usize = 100_000;
+    let total: usize = args.iter().map(|a| a.len() + 1).sum();
+    if total < LIMIT {
+        return None;
+    }
+    let body = args.iter().map(|a| argfile_escape(a)).collect::<Vec<_>>().join("\n") + "\n";
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let path = std::env::temp_dir().join(format!("easyrf-args-{}-{stamp}.txt", std::process::id()));
+    Some((path, body))
+}
+
 #[tauri::command]
 async fn run_tests(
     project_root: String,
@@ -2084,12 +2122,33 @@ async fn run_tests(
         cmd.arg("-m").arg("robot");
     }
     cmd.current_dir(&project_root);
-    for a in robot_args(
+    let args = robot_args(
         &suites, &extra_vars, &log_level_s, &out_dir_s,
         &tests, &tags_include, &tags_exclude, dry_run, parallel,
-    ) {
-        cmd.arg(a);
-    }
+    );
+    // Thousands of --test flags blow OS argv limits: spill into a
+    // --argumentfile instead. Serial robot only — pabot's own CLI parsing
+    // stays on direct argv.
+    let argfile: Option<PathBuf> = if parallel <= 1 {
+        match spill_argfile(&args) {
+            Some((path, body)) => {
+                std::fs::write(&path, body).map_err(|e| e.to_string())?;
+                cmd.arg("--argumentfile").arg(&path);
+                Some(path)
+            }
+            None => {
+                for a in &args {
+                    cmd.arg(a);
+                }
+                None
+            }
+        }
+    } else {
+        for a in &args {
+            cmd.arg(a);
+        }
+        None
+    };
     let child = cmd.spawn().map_err(|e| e.to_string())?;
     if let Some(pid) = child.id() {
         *state.0.lock().await = Some(pid);
@@ -2098,6 +2157,10 @@ async fn run_tests(
     let out = child.wait_with_output().await.map_err(|e| e.to_string())?;
     let elapsed_secs = t0.elapsed().as_secs_f64();
     *state.0.lock().await = None;
+    // The argfile carried the whole command: remove it best-effort.
+    if let Some(p) = argfile {
+        let _ = std::fs::remove_file(&p);
+    }
     let mut s = String::new();
     s.push_str(&String::from_utf8_lossy(&out.stdout));
     s.push_str(&String::from_utf8_lossy(&out.stderr));
@@ -5183,13 +5246,154 @@ struct TestListEntry {
     tags: Vec<String>,
 }
 
+#[derive(Serialize, Debug)]
+struct SuiteTests {
+    /// Requested suite as given (relative file or folder path).
+    suite: String,
+    /// Resolved .robot file, project-relative. For a folder suite there is
+    /// one entry per .robot file found inside it.
+    file: String,
+    tests: Vec<TestListEntry>,
+    /// True when the path doesn't exist (stale preset, typo).
+    missing: bool,
+    /// True when the listing was cut by a safety cap (see below) — the
+    /// picker shows this instead of silently hiding tests.
+    #[serde(default)]
+    truncated: bool,
+}
+
+/// A runnable suite: a `.robot` file under a `Tests` folder that isn't a
+/// suite-initialization file. `__init__.robot` files are executed
+/// automatically by Robot and must never be passed as suites; `POM/`,
+/// `Resources/` etc. hold keywords, not suites.
+fn is_runnable_suite(rel: &str) -> bool {
+    let mut parts: Vec<&str> = rel.split('/').collect();
+    let file = parts.pop().unwrap_or("");
+    if file.eq_ignore_ascii_case("__init__.robot") {
+        return false;
+    }
+    if !file.to_lowercase().ends_with(".robot") {
+        return false;
+    }
+    parts.iter().any(|p| p.eq_ignore_ascii_case("tests"))
+}
+
+/// Flat sorted list of runnable suites (see `is_runnable_suite`).
+/// The Run panel uses this instead of walking the whole explorer tree, so
+/// even thousands of suites stay cheap to discover.
+#[derive(Serialize, Debug)]
+struct RobotSuites {
+    files: Vec<String>,
+    truncated: bool,
+}
+
+#[tauri::command]
+fn list_robot_suites(project_root: String) -> Result<RobotSuites, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    const CAP: usize = 20_000;
+    let mut files = Vec::new();
+    collect_files_with_exts(&root, &root, &mut files, CAP + 1, &["robot"]);
+    files.sort();
+    let mut rel: Vec<String> = files
+        .into_iter()
+        .map(|f| f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/"))
+        .filter(|r| is_runnable_suite(r))
+        .collect();
+    let truncated = rel.len() > CAP;
+    if truncated {
+        rel.truncate(CAP);
+    }
+    Ok(RobotSuites { files: rel, truncated })
+}
+
+fn tests_of_file(path: &std::path::Path) -> Vec<TestListEntry> {
+    let content = match std::fs::read_to_string(path) {
+        Ok(c) => c,
+        Err(_) => return Vec::new(),
+    };
+    parser::parse_tests(&content)
+        .into_iter()
+        .map(|t| TestListEntry { name: t.name, line: t.line, tags: t.tags.into_iter().take(10).collect() })
+        .collect()
+}
+
 #[tauri::command]
 fn list_tests(path: String) -> Result<Vec<TestListEntry>, String> {
     let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    Ok(parser::parse_tests(&content)
-        .into_iter()
-        .map(|t| TestListEntry { name: t.name, line: t.line, tags: t.tags.into_iter().take(10).collect() })
-        .collect())
+    Ok(tests_of_file(&PathBuf::from(&path)))
+}
+
+/// Tests for whole suites in one round-trip: each entry may be a `.robot`
+/// file or a folder (expanded to the `.robot` files inside it, sorted).
+/// Powers the Run panel's test picker and `--test` expansion for folders.
+///
+/// Scale guards (10k-suite projects exist): at most 500 requested suites,
+/// 1000 files per folder, 5000 entries total. Anything cut sets
+/// `truncated` so the UI warns instead of silently dropping tests.
+#[tauri::command]
+fn list_suite_tests(project_root: String, suites: Vec<String>) -> Result<Vec<SuiteTests>, String> {
+    const MAX_SUITES: usize = 500;
+    const MAX_FILES_PER_DIR: usize = 1000;
+    const MAX_ENTRIES: usize = 5000;
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    let mut out = Vec::new();
+    for s in suites.iter().take(MAX_SUITES) {
+        if out.len() >= MAX_ENTRIES {
+            break;
+        }
+        let rel = s.trim().trim_start_matches("./");
+        if rel.is_empty() {
+            continue;
+        }
+        let abs = root.join(rel);
+        if abs.is_file() {
+            out.push(SuiteTests {
+                suite: rel.to_string(),
+                file: rel.to_string(),
+                tests: tests_of_file(&abs),
+                missing: false,
+                truncated: false,
+            });
+        } else if abs.is_dir() {
+            let mut files = Vec::new();
+            collect_files_with_exts(&abs, &root, &mut files, MAX_FILES_PER_DIR + 1, &["robot"]);
+            files.sort();
+            // Suite init files run automatically; passing them as suites is wrong.
+            files.retain(|f| {
+                f.file_name().and_then(|s| s.to_str()).map(|n| !n.eq_ignore_ascii_case("__init__.robot")).unwrap_or(true)
+            });
+            let mut cut = files.len() > MAX_FILES_PER_DIR;
+            if cut {
+                files.truncate(MAX_FILES_PER_DIR);
+            }
+            if files.is_empty() {
+                out.push(SuiteTests { suite: rel.to_string(), file: rel.to_string(), tests: Vec::new(), missing: false, truncated: false });
+            }
+            for f in files {
+                if out.len() >= MAX_ENTRIES {
+                    cut = true;
+                    break;
+                }
+                let fr = f.strip_prefix(&root).unwrap_or(&f).to_string_lossy().replace('\\', "/");
+                out.push(SuiteTests { suite: rel.to_string(), file: fr, tests: tests_of_file(&f), missing: false, truncated: false });
+            }
+            if cut {
+                // Mark the whole folder expansion as partial.
+                for e in out.iter_mut().rev().take_while(|e| e.suite == rel) {
+                    e.truncated = true;
+                }
+            }
+        } else {
+            out.push(SuiteTests { suite: rel.to_string(), file: rel.to_string(), tests: Vec::new(), missing: true, truncated: false });
+        }
+    }
+    Ok(out)
 }
 
 /// Locator name rules: UPPER_SNAKE at column 0 (`LOGIN_SUBMIT_BUTTON`).
@@ -6225,7 +6429,7 @@ fn main() {
             keyword_block, get_keyword_block, upsert_keyword_in_file,
             imports_for_body, apply_import_statements,
             find_usages, project_stats, project_tags, project_imports, project_docs, project_duplicates, tidy_robot, lib_keywords, report_tree, list_runs,
-            test_block, get_test_block, upsert_test_in_file, list_tests,
+            test_block, get_test_block, upsert_test_in_file, list_tests, list_suite_tests, list_robot_suites,
             upsert_locator_in_file, get_locator, remove_locator,
             git_init, stop_run, rename_keyword, rename_variable, organize_imports, find_unused, ai_ask,
             git_status, git_log, git_stage, git_unstage, git_commit, git_push, git_pull,
@@ -6574,6 +6778,68 @@ mod tests {
         assert!(execution_schema(empty.to_string_lossy().to_string()).is_err());
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&empty);
+    }
+
+    #[test]
+    fn list_suite_tests_resolves_files_and_folders() {
+        let dir = std::env::temp_dir().join(format!("easyrf-suite-tests-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Tests").join("Sub")).unwrap();
+        std::fs::write(
+            dir.join("Tests").join("A.robot"),
+            "*** Test Cases ***\nAlpha\n    Log    a\nBeta\n    [Tags]    smoke\n    Log    b\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("Tests").join("Sub").join("B.robot"), "*** Test Cases ***\nGamma\n    Log    g\n").unwrap();
+        // Suite init files are never suites, even inside Tests/.
+        std::fs::write(dir.join("Tests").join("__init__.robot"), "*** Settings ***\nDocumentation    init\n").unwrap();
+        let root = dir.to_string_lossy().to_string();
+        // Single file.
+        let one = list_suite_tests(root.clone(), vec!["Tests/A.robot".into()]).unwrap();
+        assert_eq!(one.len(), 1);
+        assert!(!one[0].missing);
+        assert_eq!(one[0].tests.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), vec!["Alpha", "Beta"]);
+        assert_eq!(one[0].tests[1].tags, vec!["smoke"]);
+        // Folder expands to the .robot files inside.
+        let all = list_suite_tests(root.clone(), vec!["Tests".into()]).unwrap();
+        assert_eq!(all.len(), 2);
+        assert!(all.iter().any(|e| e.file == "Tests/A.robot" && e.tests.len() == 2));
+        assert!(all.iter().any(|e| e.file == "Tests/Sub/B.robot" && e.tests.len() == 1));
+        // Missing path is reported, not an error.
+        let miss = list_suite_tests(root, vec!["Tests/Nope.robot".into()]).unwrap();
+        assert_eq!(miss.len(), 1);
+        assert!(miss[0].missing && miss[0].tests.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_robot_suites_lists_tests_only() {
+        let dir = std::env::temp_dir().join(format!("easyrf-robot-suites-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Tests")).unwrap();
+        std::fs::create_dir_all(dir.join("POM").join("Keywords")).unwrap();
+        for n in ["Tests/A.robot", "Tests/B.robot", "Tests/notes.txt", "POM/Keywords/C.robot", "POM/Keywords/__init__.robot", "Tests/__init__.robot"] {
+            std::fs::write(dir.join(n), "*** Test Cases ***\nT\n    Log    hi\n").unwrap();
+        }
+        let out = list_robot_suites(dir.to_string_lossy().to_string()).unwrap();
+        assert!(!out.truncated);
+        // Only runnable suites: under Tests/, no __init__.robot, no non-robot.
+        assert_eq!(out.files, vec!["Tests/A.robot".to_string(), "Tests/B.robot".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn argfile_spills_only_when_huge_and_quotes() {
+        assert!(spill_argfile(&["--test".into(), "Smoke".into()]).is_none());
+        assert_eq!(argfile_escape("plain"), "plain");
+        assert_eq!(argfile_escape("My Test"), "\"My Test\"");
+        assert_eq!(argfile_escape("a\"b"), "\"a\\\"b\"");
+        // Thousands of flags -> one temp file with one arg per line.
+        let big: Vec<String> = (0..5000).flat_map(|i| vec!["--test".into(), format!("Test number {i} with a longer name")]).collect();
+        let (path, body) = spill_argfile(&big).expect("must spill");
+        assert!(path.to_string_lossy().contains("easyrf-args-"));
+        assert!(body.contains("--test\n\"Test number 42 with a longer name\"\n"), "got: {}", &body[..80]);
+        assert_eq!(body.lines().count(), 10000);
     }
 
     #[tokio::test]

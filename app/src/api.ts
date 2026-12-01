@@ -13,6 +13,9 @@ export type ReportTest = { name: string; status: string; elapsed_ms: number; mes
 export type ReportSuite = { name: string; tests: ReportTest[]; suites: ReportSuite[] };
 export type ReportTree = { root: ReportSuite; total_tests: number; truncated: boolean };
 export type RunRecord = { ts: number; suites: string[]; vars: string[]; log_level: string; passed: number; failed: number; skipped: number; elapsed_secs: number; output_xml: string; code: number };
+export type SuiteTests = { suite: string; file: string; tests: { name: string; line: number; tags: string[] }[]; missing: boolean; truncated: boolean };
+export type RobotSuites = { files: string[]; truncated: boolean };
+export type ProjectTag = { tag: string; count: number; files: { file: string; tests: string[] }[] };
 export type VarSet = { name: string; vars: string[] };
 export type ExecVar = { name: string; token: string; default: string; line: number };
 export type ExecSchema = { path: string; vars: ExecVar[] };
@@ -196,6 +199,8 @@ export const api = {
   upsertTestInFile: (path: string, target: string | null, block: string) =>
     invoke<void>("upsert_test_in_file", { path, target, block }),
   listTests: (path: string) => invoke<{ name: string; line: number; tags: string[] }[]>("list_tests", { path }),
+  listSuiteTests: (projectRoot: string, suites: string[]) => invoke<SuiteTests[]>("list_suite_tests", { projectRoot, suites }),
+  listRobotSuites: (projectRoot: string) => invoke<RobotSuites>("list_robot_suites", { projectRoot }),
   upsertLocator: (path: string, name: string, selector: string, params?: string | null) =>
     invoke<void>("upsert_locator_in_file", { path, name, selector, params: params ?? null }),
   getLocator: (path: string, name: string) =>

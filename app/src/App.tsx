@@ -4,7 +4,8 @@ import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
 import RightPanel from "./RightPanel";
 import Tree from "./Tree";
-import Runner from "./Runner";
+import RunModal from "./RunModal";
+import ApiModal from "./ApiModal";
 import Results from "./Results";
 import SearchPanel from "./SearchPanel";
 import NotesPanel from "./NotesPanel";
@@ -318,6 +319,30 @@ export default function App() {
     return (["left", "right", "bottom"] as DockZone[]).find((z) => layout.zones[z].includes(id)) ?? "bottom";
   }
 
+  // The Run dialog (popup from the top header), replacing the old bottom-dock tab.
+  function openRun() {
+    if (!root) {
+      showToast(t("side.openProject"), "warning");
+      return;
+    }
+    setShowRun(true);
+  }
+
+  // The API dialog (popup from the top header), replacing the old bottom-dock tab.
+  function openApi() {
+    if (!root) {
+      showToast(t("side.openProject"), "warning");
+      return;
+    }
+    setShowApi(true);
+  }
+
+  // Queue/profile/shortcut/rerun requests open the Run dialog if it isn't already.
+  useEffect(() => {
+    if (runRequest && root) setShowRun(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runRequest?.nonce]);
+
   function focusPanel(id: PanelId) {
     // A hidden panel is revealed first so palette / health links keep working.
     const curHidden: string[] = Array.isArray((settings as any).panels?.hidden) ? (settings as any).panels.hidden : [];
@@ -447,12 +472,10 @@ export default function App() {
       case "explorer": return t("dock.explorer");
       case "keywords": return t("side.keywordsVars");
       case "ai": return t("side.ai");
-      case "run": return t("tabs.run");
       case "results": return t("tabs.results");
       case "search": return t("tabs.search");
       case "kanban": return t("tabs.kanban");
       case "notes": return t("tabs.notes");
-      case "api": return t("tabs.api");
       case "terminal": return t("tabs.terminal");
       case "git": return t("tabs.git");
       case "stats": return t("tabs.stats");
@@ -477,7 +500,9 @@ export default function App() {
     setShowWizard(true);
   }
   const [showSettings, setShowSettings] = useState(false);
+  const [showApi, setShowApi] = useState(false);
   const [showEnv, setShowEnv] = useState(false);
+  const [showRun, setShowRun] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
   const [showBuilder, setShowBuilder] = useState(false);
   const [builderFile, setBuilderFile] = useState("");
@@ -1944,7 +1969,7 @@ export default function App() {
     if (!root || !file.endsWith(".robot")) return;
     const rel = file.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
     setRunRequest({ suites: [rel], tests: [], vars: [], nonce: Date.now() });
-    focusPanel("run");
+    openRun();
   }
 
   // Test containing the cursor (outline order defines block extents).
@@ -1964,13 +1989,13 @@ export default function App() {
     if (!root || !target) return;
     const rel = target.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
     setRunRequest({ suites: [rel], tests: [testName], vars: [], nonce: Date.now() });
-    focusPanel("run");
+    openRun();
   }
 
   function rerunHistory(r: { suites: string[]; vars: string[] }) {
     if (!root) return;
     setRunRequest({ suites: r.suites.length ? r.suites : ["Tests"], tests: [], vars: r.vars ?? [], nonce: Date.now() });
-    focusPanel("run");
+    openRun();
   }
 
   // ---- Sequential profile queue ----
@@ -1978,7 +2003,7 @@ export default function App() {
     const nonce = Date.now() + Math.floor(Math.random() * 1000);
     queueNonceRef.current = nonce;
     setRunRequest({ ...p, nonce });
-    focusPanel("run");
+    openRun();
     return nonce;
   }
 
@@ -2040,6 +2065,19 @@ export default function App() {
     showToast(t("profiles.queueCancelled"), "warning");
   }
 
+  function handleRunFinished(s: { passed: number; failed: number; skipped: number } | null, nonce: number) {
+    setRunSeq((n) => n + 1);
+    // Queue items chain via nonce; manual runs keep the old behavior.
+    if (queueRef.current.length && queueRef.current.some((q) => q.status === "running" || q.status === "pending")) {
+      advanceQueue(s, nonce);
+      return;
+    }
+    if (s) {
+      showToast(t("toast.runDone", { p: s.passed, f: s.failed, s: s.skipped }), "success");
+      focusPanel("results");
+    }
+  }
+
   function rerunSuite(suiteName: string) {
     if (!root || !suiteName.trim() || !tree) return;
     const base = root.replace(/\/$/, "");
@@ -2061,7 +2099,7 @@ export default function App() {
       return;
     }
     setRunRequest({ suites: [hit.rel], tests: [], vars: [], nonce: Date.now() });
-    focusPanel("run");
+    openRun();
   }
 
   async function rerunFailed(xml: string, r: { suites: string[]; vars: string[] }) {
@@ -2073,7 +2111,7 @@ export default function App() {
         return;
       }
       setRunRequest({ suites: r.suites.length ? r.suites : ["Tests"], tests: names, vars: r.vars ?? [], nonce: Date.now() });
-      focusPanel("run");
+      openRun();
     } catch (e: any) {
       showToast(String(e), "error");
     }
@@ -2100,7 +2138,7 @@ export default function App() {
         return;
       }
       setRunRequest({ suites: [rel], tests: names, vars: [], nonce: Date.now() });
-      focusPanel("run");
+      openRun();
     } catch (e: any) {
       showToast(String(e?.message ?? e), "error");
     }
@@ -2267,14 +2305,14 @@ export default function App() {
       { id: "explorer", title: t("cmd.explorer"), hint: "panel", run: () => focusPanel("explorer") },
       { id: "keywords", title: t("cmd.keywords"), hint: "panel", run: () => focusPanel("keywords") },
       { id: "ai", title: t("cmd.ai"), hint: "panel", run: () => focusPanel("ai") },
-      { id: "run", title: t("cmd.run"), hint: "suites", run: () => focusPanel("run") },
+      { id: "run", title: t("cmd.run"), hint: "suites", run: () => openRun() },
       { id: "run-file", title: t("cmd.runFile"), hint: "▶ current", run: () => runCurrentFile() },
       { id: "run-cursor", title: t("cmd.runCursor"), hint: cursorTest ?? "test", run: () => { if (cursorTest) runSingleTest(cursorTest); } },
       { id: "results", title: t("cmd.results"), run: () => focusPanel("results") },
       { id: "search", title: t("cmd.search"), run: () => focusPanel("search") },
       { id: "kanban", title: t("cmd.kanban"), run: () => focusPanel("kanban") },
       { id: "notes", title: t("cmd.notes"), run: () => focusPanel("notes") },
-      { id: "api", title: t("cmd.api"), run: () => focusPanel("api") },
+      { id: "api", title: t("cmd.api"), hint: "request", run: () => openApi() },
       { id: "terminal", title: t("cmd.terminal"), run: () => focusPanel("terminal") },
       { id: "git", title: t("cmd.git"), hint: "panel", run: () => focusPanel("git") },
       { id: "problems", title: t("cmd.problems"), run: () => focusPanel("problems") },
@@ -2704,42 +2742,29 @@ export default function App() {
       case "explorer": return renderExplorer();
       case "keywords": return <RightPanel projectRoot={root} index={index} importedSources={fileImports} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} onRenameVar={renameVariable} />;
       case "ai": return <AiPanel settings={settings} currentFile={file} currentContent={content} diagnostics={diagnostics.map((d) => `L${d.line}: ${d.message}`)} sessionKey={aiKey} onSessionKey={setAiKey} />;
-      case "run": return <Runner root={root} settings={settings} config={projectConfig} onManage={() => setShowEnv(true)} runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} onFinished={(s, nonce) => {
-        setRunSeq((n) => n + 1);
-        // Queue items chain via nonce; manual runs keep the old behavior.
-        if (queueRef.current.length && queueRef.current.some((q) => q.status === "running" || q.status === "pending")) {
-          advanceQueue(s, nonce);
-          return;
-        }
-        if (s) {
-          showToast(t("toast.runDone", { p: s.passed, f: s.failed, s: s.skipped }), "success");
-          focusPanel("results");
-        }
-      }} />;
-      case "results": return <Results root={root} refreshKey={runSeq} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunSuite={rerunSuite} onViewFile={(p) => void openFile(p)} onOpenRun={() => focusPanel("run")} />;
+      case "results": return <Results root={root} refreshKey={runSeq} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunSuite={rerunSuite} onViewFile={(p) => void openFile(p)} onOpenRun={() => openRun()} />;
       case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "notes": return <NotesPanel root={root} onJump={openAt} />;
       case "kanban": return <KanbanPanel root={root} hidden={settings.kanban.hidden} onHiddenChange={(hidden) => updateSettings({ ...settings, kanban: { hidden } })} />;
       case "terminal": return <Terminal root={root} onChanged={() => refreshTree()} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
-      case "api": return <ApiClient root={root} variables={index?.variables ?? []} />;
       case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async (opts?: { worktree?: boolean }) => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, opts?.worktree === true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "stats": return <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
       case "problems": return renderProblems();
       case "tags": return <TagsPanel root={root} onJump={openAt} filterSignal={tagFilter} onRunTags={(tags) => {
         if (!root || !tags.length) return;
         setRunRequest({ suites: ["Tests"], tests: [], vars: [], tagsInclude: tags, nonce: Date.now() });
-        focusPanel("run");
+        openRun();
       }} onRunTagsExclude={(tags) => {
         if (!root || !tags.length) return;
         setRunRequest({ suites: ["Tests"], tests: [], vars: [], tagsExclude: tags, nonce: Date.now() });
-        focusPanel("run");
+        openRun();
       }} />;
       case "bookmarks": return <BookmarksPanel root={root} currentFile={file} onJump={openAt} />;
       case "snippets": return <SnippetsPanel onInsert={(text) => void onInsert(text)} />;
       case "profiles": return <ProfilesPanel root={root} onRun={(p) => {
         if (!root) return;
         setRunRequest({ suites: p.suites, tests: p.tests, vars: p.vars, tagsInclude: p.tagsInclude, tagsExclude: p.tagsExclude, nonce: Date.now() });
-        focusPanel("run");
+        openRun();
       }} queue={queue} onRunQueue={(items) => startQueue(items)} onCancelQueue={cancelQueue} />;
       case "imports": return <ImportsPanel root={root} onJump={openAt} onChanged={() => refreshTree()} />;
       case "vars": return <VarsPanel root={root} onJump={openAt} onUsages={showUsages} />;
@@ -4306,6 +4331,8 @@ export default function App() {
             <button onClick={() => openLocatorBuilder()} disabled={!root} title={t("tip.locatorBuilder")}>{t("topbar.newLocator")}</button>
             <span className="topbar-sep" />
             <button onClick={() => setShowEnv(true)} disabled={!root} title={t("tip.envPanel")}>{t("topbar.env")}</button>
+            <button className="primary" onClick={openRun} disabled={!root} title={t("cmd.run")}>{t("topbar.runBtn")}</button>
+            <button onClick={openApi} disabled={!root} title={t("cmd.api")}>{t("topbar.apiBtn")}</button>
           </>
         )}
         <span className="seg" role="group" aria-label="Language">
@@ -4653,6 +4680,14 @@ export default function App() {
         <ProjectSetupModal root={root} config={projectConfig}
           onSaved={setProjectConfig} onClose={() => setShowEnv(false)}
           onOpenFile={(p) => { setShowEnv(false); openFile(p); }} />
+      )}
+      {showRun && (
+        <RunModal root={root} settings={settings} config={projectConfig}
+          runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} onFinished={handleRunFinished}
+          onManage={() => setShowEnv(true)} onClose={() => setShowRun(false)} />
+      )}
+      {showApi && (
+        <ApiModal root={root} variables={index?.variables ?? []} onClose={() => setShowApi(false)} />
       )}
       {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)} onTestToast={(msg, kind) => pushToast(msg, kind)} />}
       {newDlg && root && (

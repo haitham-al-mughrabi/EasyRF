@@ -105,7 +105,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: "toggleRight", group: "view", titleKey: "sc.toggleRight", defaultTitle: "Toggle right dock", defaultTitleAr: "إظهار/إخفاء اليمين", default: "mod+shift+b" },
   { id: "focusExplorer", group: "view", titleKey: "sc.focusExplorer", defaultTitle: "Focus explorer", defaultTitleAr: "المستكشف", default: "mod+shift+e" },
   { id: "focusSearch", group: "view", titleKey: "sc.focusSearch", defaultTitle: "Focus search", defaultTitleAr: "البحث", default: "mod+shift+f" },
-  { id: "focusRun", group: "view", titleKey: "sc.focusRun", defaultTitle: "Focus run panel", defaultTitleAr: "لوحة التشغيل", default: "mod+shift+d" },
+  { id: "focusRun", group: "view", titleKey: "sc.focusRun", defaultTitle: "Open run dialog", defaultTitleAr: "فتح حوار التشغيل", default: "mod+shift+d" },
   { id: "focusResults", group: "view", titleKey: "sc.focusResults", defaultTitle: "Focus results", defaultTitleAr: "النتائج", default: "" },
   { id: "focusTerminal", group: "view", titleKey: "sc.focusTerminal", defaultTitle: "Focus terminal", defaultTitleAr: "الطرفية", default: "ctrl+`" },
   { id: "focusProblems", group: "view", titleKey: "sc.focusProblems", defaultTitle: "Focus problems", defaultTitleAr: "المشاكل", default: "mod+shift+m" },

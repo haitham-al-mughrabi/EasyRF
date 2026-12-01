@@ -593,12 +593,10 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       case "explorer": return t("dock.explorer");
                       case "keywords": return t("side.keywordsVars");
                       case "ai": return t("side.ai");
-                      case "run": return t("tabs.run");
                       case "results": return t("tabs.results");
                       case "search": return t("tabs.search");
                       case "kanban": return t("tabs.kanban");
                       case "notes": return t("tabs.notes");
-                      case "api": return t("tabs.api");
                       case "terminal": return t("tabs.terminal");
                       case "git": return t("tabs.git");
                       case "stats": return t("tabs.stats");
@@ -619,7 +617,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   const groups: { key: string; label: string; ids: string[] }[] = [
                     { key: "left", label: t("dock.left"), ids: zones?.left ?? ["explorer"] },
                     { key: "right", label: t("dock.right"), ids: zones?.right ?? ["keywords", "ai"] },
-                    { key: "bottom", label: t("dock.bottom"), ids: zones?.bottom ?? ["run", "results", "search", "api", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health"] },
+                    { key: "bottom", label: t("dock.bottom"), ids: zones?.bottom ?? ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health"] },
                   ];
                   const visibleCount = groups.reduce((a, g) => a + g.ids.filter((id) => !isHidden(id)).length, 0);
                   const totalCount = groups.reduce((a, g) => a + g.ids.length, 0);
