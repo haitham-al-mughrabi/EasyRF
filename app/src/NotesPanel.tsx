@@ -20,19 +20,42 @@ function esc(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-// Tiny markdown renderer (headings, bold, italic, code, links, task lists, quotes).
-// No dependency; output is escaped first so raw HTML can never inject.
+// Tiny markdown renderer (headings, bold, italic, strike, code, links,
+// images, tables, task lists, quotes). No dependency; output is escaped
+// first so raw HTML can never inject.
 export function renderMd(src: string): { __html: string } {
   const inline = (s: string) =>
     esc(s)
+      .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, '<img alt="$1" src="$2" />')
       .replace(/`([^`]+)`/g, "<code>$1</code>")
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/~~([^~]+)~~/g, "<del>$1</del>")
       .replace(/(^|[\s(])\*([^*\n]+)\*/g, "$1<em>$2</em>")
-      .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
   const out: string[] = [];
   let list: string[] = [];
   let tasks: { done: boolean; text: string }[] = [];
+  let table: string[][] = [];
+  let fence: string[] | null = null;
+  const isSepRow = (cells: string[]) =>
+    cells.length > 0 && cells.every((c) => /^:?-+:?$/.test(c.trim()));
+  const flushTable = () => {
+    if (!table.length) return;
+    let head: string[] = [];
+    let rows = table;
+    if (table.length > 1 && isSepRow(table[1])) {
+      head = table[0];
+      rows = table.slice(2);
+    }
+    const td = (c: string) => `<td>${inline(c.trim())}</td>`;
+    out.push(
+      `<table><thead><tr>${(head.length ? head : rows[0] ?? []).map((c) => `<th>${inline(c.trim())}</th>`).join("")}</tr></thead>` +
+      `<tbody>${(head.length ? rows : rows.slice(1)).map((r) => `<tr>${r.map(td).join("")}</tr>`).join("")}</tbody></table>`,
+    );
+    table = [];
+  };
   const flush = () => {
+    flushTable();
     if (tasks.length) {
       out.push(`<ul class="task-list">${tasks.map((x) => `<li><input type="checkbox" disabled${x.done ? " checked" : ""} /> <span>${inline(x.text)}</span></li>`).join("")}</ul>`);
       tasks = [];
@@ -44,22 +67,43 @@ export function renderMd(src: string): { __html: string } {
   };
   for (const rawLine of src.split("\n")) {
     const line = rawLine.replace(/\r$/, "");
+    if (/^\s*```/.test(line)) {
+      if (fence) {
+        out.push(`<pre><code>${esc(fence.join("\n"))}</code></pre>`);
+        fence = null;
+      } else {
+        flush();
+        fence = [];
+      }
+      continue;
+    }
+    if (fence) {
+      fence.push(rawLine.replace(/\r$/, ""));
+      continue;
+    }
     const h = line.match(/^(#{1,3})\s+(.*)$/);
     const task = line.match(/^\s*[-*]\s+\[([ xX])\]\s+(.*)$/);
-    if (task) {
-      if (list.length) flush();
-      tasks.push({ done: task[1].toLowerCase() === "x", text: task[2] });
+    const pipe = line.match(/^\s*\|(.*)\|\s*$/);
+    if (pipe) {
+      if (list.length || tasks.length) flush();
+      table.push(pipe[1].split("|"));
     } else if (/^\s*---+\s*$/.test(line)) {
       flush();
       out.push("<hr />");
     } else if (h) {
       flush();
-      out.push(`<h${h[1].length + 3} class="md-h">${inline(h[2])}</h${h[1].length + 3}>`);
+      const lvl = h[1].length;
+      out.push(`<h${lvl + 1} class="md-h md-h${lvl}">${inline(h[2])}</h${lvl + 1}>`);
     } else if (/^\s*>\s?/.test(line)) {
       flush();
       out.push(`<blockquote>${inline(line.replace(/^\s*>\s?/, ""))}</blockquote>`);
+    } else if (task) {
+      if (list.length) flush();
+      if (table.length) flushTable();
+      tasks.push({ done: task[1].toLowerCase() === "x", text: task[2] });
     } else if (/^\s*[-*]\s+/.test(line)) {
       if (tasks.length) flush();
+      if (table.length) flushTable();
       list.push(line.replace(/^\s*[-*]\s+/, ""));
     } else if (!line.trim()) {
       flush();
@@ -69,6 +113,7 @@ export function renderMd(src: string): { __html: string } {
       out.push(`<p>${inline(line)}</p>`);
     }
   }
+  if (fence) out.push(`<pre><code>${esc(fence.join("\n"))}</code></pre>`);
   flush();
   return { __html: out.join("\n") };
 }
@@ -351,6 +396,7 @@ export default function NotesPanel({ root, onJump }: { root: string; onJump: (ab
 
       {tab === "notes" && (
         <>
+          <div className="panel-card notes-body">
           {!notes.length && <div className="muted">{t("notes.empty")}</div>}
           {!!notes.length && (
             <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>
@@ -368,10 +414,18 @@ export default function NotesPanel({ root, onJump }: { root: string; onJump: (ab
           <div className="notes-grid">
             {shownNotes.map((n) => {
               const d = cardDate(n);
+              const taskMarks = n.body.match(/^\s*[-*]\s+\[([ xX])\]/gm) ?? [];
+              const taskDone = taskMarks.filter((x) => /\[[xX]\]/.test(x)).length;
               return (
               <button key={n.id} className={`note-card${sel === n.id ? " active" : ""}${n.color ? ` note-${n.color}` : ""}`} onClick={() => { setSel(n.id); openEditor(n); }} title={n.body.slice(0, 200)}>
                 <b>{n.pinned ? "📌 " : ""}{n.title || t("notes.untitled")}</b>
-                <span className="note-preview">{n.body ? n.body.slice(0, 80) : t("notes.emptyBody")}</span>
+                <span className="note-preview">{n.body ? n.body.slice(0, 120) : t("notes.emptyBody")}</span>
+                {(taskMarks.length > 0 || n.link) && (
+                  <span className="note-meta">
+                    {taskMarks.length > 0 && <span title={`${taskDone}/${taskMarks.length}`}>☑ {taskDone}/{taskMarks.length}</span>}
+                    {n.link && <span title={`${t("notes.openLink")}: ${n.link}`}>📎 {(n.link.split("/").slice(-1)[0] || n.link).slice(0, 24)}</span>}
+                  </span>
+                )}
                 <span className="note-foot">
                   <span className="muted note-date" title={d.full}>{d.short}</span>
                   <span className="note-actions">
@@ -400,6 +454,7 @@ export default function NotesPanel({ root, onJump }: { root: string; onJump: (ab
               </button>
               );
             })}
+          </div>
           </div>
           {editing && (
             <div className="modal-back" onClick={() => setEditing(null)}>
@@ -438,12 +493,19 @@ export default function NotesPanel({ root, onJump }: { root: string; onJump: (ab
                   <div className="note-mdbar" role="toolbar" aria-label="markdown">
                     <button title={t("notes.bold")} onClick={() => insertSnippet("**", "**", "bold")}><b>B</b></button>
                     <button title={t("notes.italic")} onClick={() => insertSnippet("*", "*", "italic")}><i>I</i></button>
+                    <button title={t("notes.strike")} onClick={() => insertSnippet("~~", "~~", "strike")}>S</button>
                     <button title={t("notes.code")} onClick={() => insertSnippet("`", "`", "code")}><code>&lt;/&gt;</code></button>
-                    <button title={t("notes.heading")} onClick={() => insertSnippet("## ", "", "Heading")}>H</button>
+                    <button title={t("notes.codeBlock")} onClick={() => insertSnippet("```\n", "\n```", "code")}>{"{ }"}</button>
+                    <button title={t("notes.h1")} onClick={() => insertSnippet("# ", "", "Heading 1")}><b>H1</b></button>
+                    <button title={t("notes.h2")} onClick={() => insertSnippet("## ", "", "Heading 2")}><b>H2</b></button>
+                    <button title={t("notes.h3")} onClick={() => insertSnippet("### ", "", "Heading 3")}><b>H3</b></button>
                     <button title={t("notes.bullet")} onClick={() => insertSnippet("- ", "", "item")}>•</button>
                     <button title={t("notes.task")} onClick={() => insertSnippet("- [ ] ", "", "task")}>☑</button>
                     <button title={t("notes.quote")} onClick={() => insertSnippet("> ", "", "quote")}>❝</button>
+                    <button title={t("notes.table")} onClick={() => insertSnippet("| Col A | Col B |\n| --- | --- |\n| ", " |", "a | b")}>▦</button>
+                    <button title={t("notes.image")} onClick={() => insertSnippet("![", "](https://)", "alt")}>🖼</button>
                     <button title={t("notes.link")} onClick={() => insertSnippet("[", "](https://)", "text")}>🔗</button>
+                    <button title={t("notes.divider")} onClick={() => insertSnippet("\n---\n", "", "")}>―</button>
                   </div>
                 )}
                 {preview ? (
@@ -474,7 +536,7 @@ export default function NotesPanel({ root, onJump }: { root: string; onJump: (ab
       )}
 
       {tab === "todos" && (
-        <div>
+        <div className="panel-card todos-body">
           {!shownTodos.length && <div className="muted">{busy ? t("notes.scanning") : t("notes.noTodos")}</div>}
           {groupedTodos.map(([f, items]) => (
             <div key={f} style={{ marginBottom: 6 }}>

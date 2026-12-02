@@ -32,6 +32,8 @@ import HealthPanel from "./HealthPanel";
 import LibsPanel from "./LibsPanel";
 import BookmarksPanel from "./BookmarksPanel";
 import SnippetsPanel from "./SnippetsPanel";
+import DataGenPanel from "./DataGenPanel";
+import PanelErrorBoundary from "./PanelError";
 import UsagesModal from "./UsagesModal";
 import ProjectWizard, { type TemplateId } from "./ProjectWizard";
 import ProjectSetupModal from "./ProjectSetupModal";
@@ -493,6 +495,7 @@ export default function App() {
       case "health": return t("tabs.health");
       case "libs": return t("tabs.libs");
       case "widgets": return t("tabs.widgets");
+      case "datagen": return t("tabs.datagen");
     }
   }
   const [showWizard, setShowWizard] = useState(false);
@@ -2337,6 +2340,7 @@ export default function App() {
       { id: "health", title: t("cmd.health"), hint: "panel", run: () => focusPanel("health") },
       { id: "libs", title: t("cmd.libs"), hint: "panel", run: () => focusPanel("libs") },
       { id: "widgets", title: t("tabs.widgets"), hint: "panel", run: () => focusPanel("widgets") },
+      { id: "datagen", title: t("cmd.datagen"), hint: "panel", run: () => focusPanel("datagen") },
       { id: "tidy-file", title: t("cmd.tidyFile"), hint: "format", run: () => tidyCurrentFile() },
       { id: "validate", title: t("cmd.validate"), hint: "project", run: () => validateWholeProject() },
       { id: "fix-imports", title: t("cmd.fixImports"), hint: "imports", run: () => fixMissingImports() },
@@ -2783,8 +2787,30 @@ export default function App() {
       case "dupes": return <DupesPanel root={root} onJump={openAt} />;
       case "health": return <HealthPanel root={root} onFocus={focusPanel} refreshKey={saveSeq} />;
       case "libs": return <LibsPanel root={root} python={settings.robot.python} onInsert={(text) => void onInsert(text)} />;
-      case "widgets": return <WidgetsPanel root={root} onFocus={focusPanel} onOpenEnv={() => setShowEnv(true)} onOpenRun={openRun} refreshKey={saveSeq} />;
+      case "widgets": return <WidgetsPanel root={root} settings={settings} onSettings={(s) => updateSettings(s)} onFocus={focusPanel} onOpenEnv={() => setShowEnv(true)} onOpenRun={openRun} refreshKey={saveSeq} />;
+      case "datagen": return <DataGenPanel onInsert={(text) => void onInsert(text)} />;
     }
+  }
+
+  // One crashing panel must never blank the whole app again: contain it with
+  // a boundary that offers Retry / Hide. Keyed by panel so switching tabs
+  // resets a previously crashed view.
+  function safePanel(id: PanelId) {
+    return (
+      <PanelErrorBoundary
+        key={id}
+        panel={id}
+        title={panelTitle(id)}
+        onHide={() => {
+          const curHidden: string[] = Array.isArray((settings as any).panels?.hidden) ? (settings as any).panels.hidden : [];
+          if (!curHidden.includes(id)) {
+            updateSettings({ ...settings, panels: { hidden: [...curHidden, id] as PanelId[] } });
+          }
+        }}
+      >
+        {renderPanel(id)}
+      </PanelErrorBoundary>
+    );
   }
 
   function zoneLabel(z: DockZone): string {
@@ -4419,7 +4445,7 @@ export default function App() {
             onDrop={(e) => onDockDrop(e, "left")}
           >
             {renderDockTabs("left")}
-            <div className="dockbody">{activeOf("left") ? renderPanel(activeOf("left")!) : null}</div>
+            <div className="dockbody">{activeOf("left") ? safePanel(activeOf("left")!) : null}</div>
             <div className="dock-resizer-v end" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "left")} />
           </div>
         ))}
@@ -4513,7 +4539,7 @@ export default function App() {
             <div className="dock-resizer-h" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "bottom")} />
             {renderDockTabs("bottom")}
             <div className="bottombody">
-              {activeOf("bottom") ? renderPanel(activeOf("bottom")!) : null}
+              {activeOf("bottom") ? safePanel(activeOf("bottom")!) : null}
             </div>
           </div>
           ))}
@@ -4535,7 +4561,7 @@ export default function App() {
         >
           {renderDockTabs("right")}
           <div className="sidebody">
-            {activeOf("right") ? renderPanel(activeOf("right")!) : null}
+            {activeOf("right") ? safePanel(activeOf("right")!) : null}
           </div>
           <div className="dock-resizer-v start" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "right")} />
         </div>

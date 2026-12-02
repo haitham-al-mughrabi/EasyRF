@@ -42,7 +42,7 @@ export type DockZone = "left" | "right" | "bottom";
 export type PanelId =
   | "explorer" | "keywords" | "ai"
   | "results" | "search" | "notes" | "kanban" | "terminal" | "git" | "stats" | "problems"
-  | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health" | "libs" | "widgets";
+  | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health" | "libs" | "widgets" | "datagen";
 
 export type DockLayout = {
   zones: Record<DockZone, PanelId[]>;
@@ -54,14 +54,14 @@ export type DockLayout = {
 export const ALL_PANELS: PanelId[] = [
   "explorer", "keywords", "ai",
   "results", "search", "notes", "kanban", "terminal", "git", "stats", "problems",
-  "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets",
+  "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen",
 ];
 
 export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   zones: {
     left: ["explorer"],
     right: ["keywords", "ai"],
-    bottom: ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets"],
+    bottom: ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen"],
   },
   active: { left: "explorer", right: "keywords", bottom: "results" },
   sizes: { left: 284, right: 348, bottom: 238 },
@@ -148,6 +148,7 @@ export type Settings = {
   git: { showTreeBadges: boolean };
   kanban: { hidden: string[] };
   panels: { hidden: PanelId[] };
+  widgets: { hidden: string[]; prayerCity: string; prayerCountry: string; prayerMethod: number };
   appearance: { theme: AppThemeId; editorTheme: EditorThemeId; accent: AccentId; customDark: CustomColors; customLight: CustomColors; iconPack: IconPackId };
   locale: { lang: Lang; numerals: Numerals; calendar: CalendarKind };
   statusbar: StatusBarSettings;
@@ -164,6 +165,7 @@ export const DEFAULT_SETTINGS: Settings = {
   git: { showTreeBadges: true },
   kanban: { hidden: [] as string[] },
   panels: { hidden: [] as PanelId[] },
+  widgets: { hidden: [] as string[], prayerCity: "Makkah", prayerCountry: "Saudi Arabia", prayerMethod: 4 },
   appearance: { theme: "midnight", editorTheme: "auto", accent: "auto", customDark: {}, customLight: {}, iconPack: "lucide" },
   locale: { lang: "en", numerals: "latn", calendar: "gregory" },
   statusbar: {
@@ -267,6 +269,14 @@ export function loadSettings(): Settings {
           ? (p as any).panels.hidden.filter((x: unknown) => typeof x === "string" && (ALL_PANELS as string[]).includes(x as string))
           : [],
       },
+      widgets: (() => {
+        const w = ((p as any).widgets ?? {}) as Record<string, unknown>;
+        const hidden = Array.isArray(w.hidden) ? w.hidden.filter((x: unknown) => typeof x === "string").slice(0, 20) : [];
+        const city = typeof w.prayerCity === "string" && w.prayerCity.trim() ? w.prayerCity.trim().slice(0, 80) : DEFAULT_SETTINGS.widgets.prayerCity;
+        const country = typeof w.prayerCountry === "string" && w.prayerCountry.trim() ? w.prayerCountry.trim().slice(0, 80) : DEFAULT_SETTINGS.widgets.prayerCountry;
+        const method = Number.isInteger(w.prayerMethod) ? (w.prayerMethod as number) : DEFAULT_SETTINGS.widgets.prayerMethod;
+        return { hidden, prayerCity: city, prayerCountry: country, prayerMethod: method };
+      })(),
       appearance: { theme, editorTheme, accent, customDark, customLight, iconPack },
       locale: { lang, numerals, calendar },
       statusbar: { ...DEFAULT_SETTINGS.statusbar, ...((p as any).statusbar ?? {}) },

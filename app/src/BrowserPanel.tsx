@@ -50,14 +50,16 @@ export default function BrowserPanel({ kws, vars, hasIndex, onAddKeyword, onAddV
 
   return (
     <>
-      <div className="row wrap">
+      <div className="panel-card panel-toolbar">
+      <div className="row wrap" style={{ width: "100%" }}>
         <button className={tab === "kw" ? "active" : ""} onClick={() => setTab("kw")}>{t("browser.kw")} ({kws.length})</button>
         <button className={tab === "vars" ? "active" : ""} onClick={() => setTab("vars")}>{t("browser.vars")} ({vars.length})</button>
         <button onClick={onReload} title={t("common.refresh")}>↻</button>
       </div>
-      <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("browser.filter")} style={{ width: "100%", margin: "4px 0" }} />
+      <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("browser.filter")} style={{ width: "100%" }} />
+      </div>
       {!hasIndex && <div className="muted">{t("browser.noIndex")}</div>}
-      <div style={{ overflow: "auto", maxHeight: 380 }}>
+      <div className="panel-card browser-list" style={{ overflow: "auto", maxHeight: 380 }}>
         {tab === "kw" && kwGroups.map(([g, list]) => (
           <details key={g} open={!!filter}>
             <summary className="tnode">{g} ({list.length})</summary>

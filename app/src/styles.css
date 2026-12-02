@@ -1912,7 +1912,13 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 .note-card:hover { border-color: var(--accent); }
 .note-card.active { border-color: var(--accent); background: var(--accent-soft); }
 .note-card b { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.note-card .note-preview { font-size: 11.5px; line-height: 1.45; overflow-wrap: anywhere; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; }
+.note-card .note-preview { font-size: 11.5px; line-height: 1.45; overflow-wrap: anywhere; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; }
+.note-card .note-meta { display: flex; gap: 8px; font-size: 10.5px; color: var(--faint); overflow: hidden; }
+.note-card .note-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-modal { height: min(86vh, 780px); display: flex; flex-direction: column; }
+.note-modal label:has(textarea) { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 140px; }
+.note-modal label:has(textarea) textarea { flex: 1 1 auto; min-height: 160px; }
+.note-modal .md-preview { flex: 1 1 auto; overflow: auto; max-height: none; }
 .note-card .muted { font-size: 11.5px; line-height: 1.45; }
 .note-card .note-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }
 .note-card .note-date { font-size: 10.5px; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
@@ -1927,7 +1933,7 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 .note-dot.on { box-shadow: 0 0 0 2px var(--accent-soft); border-color: var(--accent); }
 
 /* ---------- scrollable panel bodies (same card wrapper everywhere) ---------- */
-.docs-list, .vars-list, .bookmarks-list {
+.docs-list, .vars-list, .bookmarks-list, .notes-body, .todos-body, .browser-list {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -1935,6 +1941,7 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
   flex-direction: column;
   gap: 2px;
 }
+.notes-body .notes-grid { margin-bottom: 0; }
 
 /* ---------- AI panel: chat layout that fills the space ---------- */
 .ai-panel { min-height: 0; }
@@ -1981,7 +1988,17 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 .md-preview hr { border: none; border-top: 1px solid var(--border-strong); margin: 8px 0; }
 .note-editor { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 10px 12px; background: var(--bg-soft); }
 .md-preview { font-size: 13px; line-height: 1.65; }
-.md-preview .md-h { margin: 8px 0 4px; font-size: 14px; }
+.md-preview .md-h { margin: 8px 0 4px; }
+.md-preview .md-h1 { font-size: 19px; }
+.md-preview .md-h2 { font-size: 17px; }
+.md-preview .md-h3 { font-size: 15px; }
+.md-preview del { color: var(--muted); }
+.md-preview img { max-width: 100%; border-radius: 8px; display: block; margin: 6px 0; }
+.md-preview pre { background: var(--log-bg, #070b11); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; overflow: auto; margin: 4px 0; }
+.md-preview pre code { background: none; padding: 0; font-size: 12px; }
+.md-preview table { border-collapse: collapse; margin: 6px 0; width: 100%; font-size: 12.5px; }
+.md-preview th, .md-preview td { border: 1px solid var(--border-strong); padding: 4px 8px; text-align: start; }
+.md-preview th { background: var(--panel2); }
 .md-preview p { margin: 4px 0; overflow-wrap: anywhere; }
 .md-preview code { font-family: var(--mono); background: var(--bg-soft); padding: 0 4px; border-radius: 4px; font-size: 12px; }
 .md-preview ul { margin: 4px 0; padding-inline-start: 20px; }

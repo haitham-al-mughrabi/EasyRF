@@ -159,10 +159,24 @@ async fn spawn_detached(prog: &str, args: &[String], what: &str, path: &str) -> 
     }
 }
 
+/// http(s) URLs are opened with the OS default handler (browser). Pure guard.
+/// Only plain URLs are allowed: no whitespace, quotes, or shell metachars
+/// (notably `&`, which `cmd /C start` would interpret on Windows).
+fn is_openable_url(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    (lower.starts_with("http://") || lower.starts_with("https://"))
+        && !path.chars().any(|c| c.is_whitespace() || "\"'`&|<>^$;\\".contains(c))
+}
+
 /// Open a file or folder with the OS default handler (replaces the shell
 /// plugin's `open`, whose default scope rejects plain file paths).
+/// http(s) URLs open in the default browser (e.g. remote audio).
 #[tauri::command]
 async fn open_path(path: String) -> Result<String, String> {
+    if is_openable_url(&path) {
+        let (prog, args) = open_program_args(&path);
+        return spawn_detached(&prog, &args, "opened", &path).await;
+    }
     if !PathBuf::from(&path).exists() {
         return Err(format!("not found: {path}"));
     }
@@ -7721,6 +7735,17 @@ mod tests {
         assert_eq!(on_disk.matches("POM/A.resource").count(), 1);
         assert!(on_disk.contains("POM/B.resource"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn openable_url_guard_allows_plain_https_only() {
+        assert!(is_openable_url("https://cdn.mp3quran.net/audio/ibrahim-akhdar/r1/001.mp3"));
+        assert!(is_openable_url("http://localhost:1234/file.mp3"));
+        assert!(!is_openable_url("/tmp/x.mp3"));
+        assert!(!is_openable_url("https://x.test/a?b=1&c=2"));
+        assert!(!is_openable_url("https://x.test/a\"b"));
+        assert!(!is_openable_url("https://x.test/a b"));
+        assert!(!is_openable_url("ftp://x.test/a.mp3"));
     }
 
     #[test]

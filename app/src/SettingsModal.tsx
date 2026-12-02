@@ -1,6 +1,20 @@
 import { useState } from "react";
 import type { Settings, ToastDesign, ToastKind, ToastPosition } from "./settings";
 import { DEFAULT_SETTINGS, AI_PRESETS } from "./settings";
+import { WIDGET_DEFS } from "./WidgetsPanel";
+
+const PRAYER_METHODS = [
+  { id: 3, label: "Muslim World League" },
+  { id: 2, label: "Islamic Society of North America (ISNA)" },
+  { id: 5, label: "Egyptian General Authority of Survey" },
+  { id: 4, label: "Umm Al-Qura University, Makkah" },
+  { id: 1, label: "University of Islamic Sciences, Karachi" },
+  { id: 6, label: "Institute of Geophysics, Tehran" },
+  { id: 7, label: "Gulf Region" },
+  { id: 8, label: "Kuwait" },
+  { id: 9, label: "Qatar" },
+  { id: 12, label: "Diyanet, Turkey" },
+];
 import { useT } from "./i18n";
 import ShortcutsEditor from "./ShortcutsModal";
 import { sanitizeShortcutMap } from "./shortcuts";
@@ -28,6 +42,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
     { id: "ai", label: t("settings.tab.ai") },
     { id: "git", label: t("settings.tab.git") },
     { id: "kanban", label: t("settings.tab.kanban") },
+    { id: "widgets", label: t("settings.tab.widgets") },
     { id: "panels", label: t("settings.tab.panels") },
     { id: "statusbar", label: t("settings.tab.statusbar") },
     { id: "notifications", label: t("settings.tab.notifications") },
@@ -624,6 +639,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       case "dupes": return t("tabs.dupes");
                       case "health": return t("tabs.health");
                       case "widgets": return t("tabs.widgets");
+                      case "datagen": return t("tabs.datagen");
                       default: return id;
                     }
                   };
@@ -631,7 +647,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   const groups: { key: string; label: string; ids: string[] }[] = [
                     { key: "left", label: t("dock.left"), ids: zones?.left ?? ["explorer"] },
                     { key: "right", label: t("dock.right"), ids: zones?.right ?? ["keywords", "ai"] },
-                    { key: "bottom", label: t("dock.bottom"), ids: zones?.bottom ?? ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "widgets"] },
+                    { key: "bottom", label: t("dock.bottom"), ids: zones?.bottom ?? ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "widgets", "datagen"] },
                   ];
                   const visibleCount = groups.reduce((a, g) => a + g.ids.filter((id) => !isHidden(id)).length, 0);
                   const totalCount = groups.reduce((a, g) => a + g.ids.length, 0);
@@ -682,6 +698,53 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                         );
                       })}
                       <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 8 }}>{t("settings.panelsNote")}</div>
+                    </>
+                  );
+                })()}
+              </>
+            )}
+            {tab === "widgets" && (
+              <>
+                {(() => {
+                  const hidden: string[] = Array.isArray((settings as any).widgets?.hidden) ? (settings as any).widgets.hidden : [];
+                  const isHidden = (id: string) => hidden.includes(id);
+                  const toggle = (id: string, show: boolean) => {
+                    const next = show ? hidden.filter((w) => w !== id) : [...new Set([...hidden, id])];
+                    onChange({ ...settings, widgets: { ...settings.widgets, hidden: next } });
+                  };
+                  const visCount = WIDGET_DEFS.filter((w) => !isHidden(w.id)).length;
+                  return (
+                    <>
+                      <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
+                        {t("settings.widgetsHint")} · {visCount}/{WIDGET_DEFS.length}
+                      </div>
+                      <div className="row" style={{ marginBottom: 8 }}>
+                        <button onClick={() => onChange({ ...settings, widgets: { ...settings.widgets, hidden: [] } })}>{t("settings.widgetsShowAll")}</button>
+                      </div>
+                      <div className="panels-grid">
+                        {WIDGET_DEFS.map((w) => (
+                          <label key={w.id} className="checkline">
+                            <input type="checkbox" checked={!isHidden(w.id)} onChange={(e) => toggle(w.id, e.target.checked)} />
+                            <span>{t(w.titleKey as any)}</span>
+                          </label>
+                        ))}
+                      </div>
+                      <div className="form-section">
+                        <h4>{t("settings.prayerTitle")}</h4>
+                        <Field label={t("settings.prayerCity")}>
+                          <input value={settings.widgets.prayerCity} onChange={(e) => onChange({ ...settings, widgets: { ...settings.widgets, prayerCity: e.target.value } })} style={{ flex: 1 }} dir="auto" />
+                        </Field>
+                        <Field label={t("settings.prayerCountry")}>
+                          <input value={settings.widgets.prayerCountry} onChange={(e) => onChange({ ...settings, widgets: { ...settings.widgets, prayerCountry: e.target.value } })} style={{ flex: 1 }} dir="auto" />
+                        </Field>
+                        <Field label={t("settings.prayerMethod")}>
+                          <select value={settings.widgets.prayerMethod} onChange={(e) => onChange({ ...settings, widgets: { ...settings.widgets, prayerMethod: Number(e.target.value) } })} style={{ flex: 1 }}>
+                            {PRAYER_METHODS.map((m) => (
+                              <option key={m.id} value={m.id}>{m.label}</option>
+                            ))}
+                          </select>
+                        </Field>
+                      </div>
                     </>
                   );
                 })()}

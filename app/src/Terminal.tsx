@@ -503,7 +503,8 @@ export default function Terminal({ root, onChanged, onRequestNew }: { root: stri
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: 6 }}>
-      <div className="row" style={{ flexWrap: "nowrap", overflowX: "auto", gap: 2, paddingBottom: 2, flexShrink: 0 }}>
+      <div className="panel-card panel-toolbar">
+      <div className="row" style={{ flexWrap: "nowrap", overflowX: "auto", gap: 2, paddingBottom: 2, flexShrink: 0, width: "100%" }}>
         {terms.map((x) => {
           const busy = x.panes.some((p) => p.busy);
           return (
@@ -535,6 +536,7 @@ export default function Terminal({ root, onChanged, onRequestNew }: { root: stri
         <button onClick={() => setShowHist((v) => !v)} title="Browse, re-run or recall command history">🕘{hist.length ? ` ${hist.length}` : ""}</button>
         <button disabled={!focusPane} onClick={() => focusPane && updatePane(focusPane.id, (p) => ({ ...p, lines: [] }))}>{t("terminal.clear")}</button>
         <button disabled={!hist.length} onClick={() => { setHist([]); storeHist(root, []); histIdx.current = {}; }} title={t("terminal.clearHistHint")}>{t("terminal.clearHist")}</button>
+      </div>
       </div>
       {showHist && hist.length > 0 && (
         <div style={{ border: "1px solid var(--border)", borderRadius: 6, padding: 6, maxHeight: 240, overflowY: "auto", flexShrink: 0 }}>
