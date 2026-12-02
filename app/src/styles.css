@@ -316,6 +316,24 @@ button.danger:hover:not(:disabled) { background: var(--red-soft); border-color: 
 .easyrf-scm-added { background: var(--green); width: 3px !important; margin-left: 4px; }
 .easyrf-scm-modified { background: var(--yellow); width: 3px !important; margin-left: 4px; }
 .easyrf-scm-deleted { background: var(--red); width: 3px !important; margin-left: 4px; }
+/* Pro: ErrorLens inline messages */
+.easyrf-errorlens { color: var(--muted); font-size: 11px; font-style: italic; opacity: 0.9; margin-left: 6px; }
+/* Pro: bookmark gutter */
+.easyrf-bookmark::after { content: "◆"; color: var(--accent); opacity: 0.9; font-size: 10px; margin-left: 6px; }
+/* Pro: test gutter pass/fail + inline timing */
+.easyrf-test-pass::after { content: "✓"; color: var(--green); font-weight: 700; opacity: 0.9; font-size: 11px; cursor: pointer; margin-left: 6px; }
+.easyrf-test-fail::after { content: "✗"; color: var(--red); font-weight: 700; opacity: 0.9; font-size: 11px; cursor: pointer; margin-left: 6px; }
+.easyrf-test-inline-pass { color: var(--green); font-size: 11px; opacity: 0.85; }
+.easyrf-test-inline-fail { color: var(--red); font-size: 11px; opacity: 0.9; font-weight: 700; }
+/* Round 2: breakpoints, blame, coverage, unicode, vim */
+.easyrf-bp::after { content: "●"; color: var(--red); font-size: 11px; margin-left: 6px; cursor: pointer; }
+.easyrf-conflict { background: rgba(248,113,113,0.10); }
+.easyrf-conflict-glyph::after { content: "⚔"; font-size: 10px; margin-left: 6px; cursor: pointer; }
+.easyrf-blame { color: var(--faint); font-size: 11px; font-style: italic; opacity: 0.85; }
+.easyrf-uncovered { background: rgba(248,113,113,0.08); }
+.easyrf-unicode { background: rgba(251,191,36,0.25); border-bottom: 1px wavy var(--yellow); }
+.easyrf-kw-time { color: var(--muted); font-size: 10px; opacity: 0.8; }
+.easyrf-flaky { color: var(--yellow); font-size: 10px; font-weight: 700; }
 
 /* ---------- bottom dock ---------- */
 .bottom { height: 238px; border-top: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
@@ -2177,6 +2195,13 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 body.tab-dragging, body.tab-dragging * { user-select: none !important; cursor: grabbing !important; }
 .tab { cursor: grab; }
 .tab.drag-src { opacity: 0.45; }
+
+/* ---------- scroll containers: never let the browser's scroll-anchoring
+   fight the user's position when live content (clock, countdowns, timers)
+   mutates text every second ---------- */
+.sidebody, .bottombody, .kw-list, .ai-chat, .kanban-cards, .explorer .tree {
+  overflow-anchor: none;
+}
 
 /* ---------- icon clarity: every icon-only button gets a readable hit area ---------- */
 button.icon-btn {

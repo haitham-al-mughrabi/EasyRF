@@ -127,6 +127,127 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <input type="checkbox" checked={settings.editor.formatOnSave} onChange={(e) => set("editor", "formatOnSave", e.target.checked)} />
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.formatOnSaveHint")}</div>
+                <Field label="Font family">
+                  <input value={(settings.editor as any).fontFamily ?? ""} onChange={(e) => set("editor", "fontFamily" as any, e.target.value as any)}
+                    placeholder="JetBrains Mono, Fira Code, monospace" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+                </Field>
+                <Field label="Line height">
+                  <input type="number" min={14} max={40} value={(settings.editor as any).lineHeight ?? 20}
+                    onChange={(e) => set("editor", "lineHeight" as any, (Number(e.target.value) || 20) as any)} style={{ width: 70 }} />
+                </Field>
+                <Field label="Cursor style">
+                  <select value={(settings.editor as any).cursorStyle ?? "line"} onChange={(e) => set("editor", "cursorStyle" as any, e.target.value as any)}>
+                    {["line", "block", "underline", "line-thin", "block-outline", "underline-thin"].map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </Field>
+                <Field label="Render whitespace">
+                  <select value={(settings.editor as any).renderWhitespace ?? "selection"} onChange={(e) => set("editor", "renderWhitespace" as any, e.target.value as any)}>
+                    {["none", "boundary", "selection", "trailing", "all"].map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </Field>
+                <Field label="Line numbers">
+                  <select value={(settings.editor as any).lineNumbers ?? "on"} onChange={(e) => set("editor", "lineNumbers" as any, e.target.value as any)}>
+                    {["on", "off", "relative", "interval"].map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </Field>
+                <Field label="Tab size (RF = 4)">
+                  <input type="number" min={2} max={8} value={(settings.editor as any).tabSize ?? 4}
+                    onChange={(e) => set("editor", "tabSize" as any, (Number(e.target.value) || 4) as any)} style={{ width: 70 }} />
+                </Field>
+                <Field label="Rulers (comma, e.g. 100,120)">
+                  <input value={((settings.editor as any).rulers ?? []).join(",")} onChange={(e) => {
+                    const rulers = e.target.value.split(",").map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n > 0 && n < 300).slice(0, 5);
+                    onChange({ ...settings, editor: { ...settings.editor, rulers } as any });
+                  }} placeholder="100" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+                </Field>
+                <Field label="Mouse wheel zoom">
+                  <input type="checkbox" checked={(settings.editor as any).mouseWheelZoom !== false} onChange={(e) => set("editor", "mouseWheelZoom" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Gutter icons (▶/✓/✗)">
+                  <input type="checkbox" checked={(settings.editor as any).glyphMargin !== false} onChange={(e) => set("editor", "glyphMargin" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="CodeLens (Run/refs above tests)">
+                  <input type="checkbox" checked={(settings.editor as any).codeLens !== false} onChange={(e) => set("editor", "codeLens" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="ErrorLens (inline messages)">
+                  <input type="checkbox" checked={(settings.editor as any).errorLens !== false} onChange={(e) => set("editor", "errorLens" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Font ligatures">
+                  <input type="checkbox" checked={(settings.editor as any).fontLigatures !== false} onChange={(e) => set("editor", "fontLigatures" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Sticky scroll">
+                  <input type="checkbox" checked={(settings.editor as any).stickyScroll !== false} onChange={(e) => set("editor", "stickyScroll" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Bracket colorization">
+                  <input type="checkbox" checked={(settings.editor as any).bracketColorization !== false} onChange={(e) => set("editor", "bracketColorization" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Indent guides">
+                  <input type="checkbox" checked={(settings.editor as any).indentGuides !== false} onChange={(e) => set("editor", "indentGuides" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Ghost completions">
+                  <input type="checkbox" checked={(settings.editor as any).inlineCompletions !== false} onChange={(e) => set("editor", "inlineCompletions" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Color preview">
+                  <input type="checkbox" checked={(settings.editor as any).colorPreview !== false} onChange={(e) => set("editor", "colorPreview" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Auto-close END on Enter">
+                  <input type="checkbox" checked={(settings.editor as any).autoCloseEnd !== false} onChange={(e) => set("editor", "autoCloseEnd" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Align cells on save">
+                  <input type="checkbox" checked={!!(settings.editor as any).alignOnSave} onChange={(e) => set("editor", "alignOnSave" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Formatter">
+                  <select value={(settings.editor as any).formatter ?? "builtin"} onChange={(e) => set("editor", "formatter" as any, e.target.value as any)}>
+                    <option value="builtin">Built-in (safe)</option>
+                    <option value="robotidy">robotidy (external)</option>
+                    <option value="robocop">robocop (external)</option>
+                  </select>
+                </Field>
+                <Field label="Semantic highlight">
+                  <input type="checkbox" checked={(settings.editor as any).semanticHighlight !== false} onChange={(e) => set("editor", "semanticHighlight" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Vim mode (h/j/k/l)">
+                  <input type="checkbox" checked={!!(settings.editor as any).vimMode} onChange={(e) => set("editor", "vimMode" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Trusted workspace (AI/ghost)">
+                  <input type="checkbox" checked={(settings.editor as any).trustedWorkspace !== false} onChange={(e) => set("editor", "trustedWorkspace" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Per-language tab size (RF 4, YAML 2)">
+                  <input type="checkbox" checked={(settings.editor as any).perLangTabSize !== false} onChange={(e) => set("editor", "perLangTabSize" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="EditorConfig support">
+                  <input type="checkbox" checked={(settings.editor as any).useEditorconfig !== false} onChange={(e) => set("editor", "useEditorconfig" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Unicode highlight">
+                  <input type="checkbox" checked={(settings.editor as any).unicodeHighlight !== false} onChange={(e) => set("editor", "unicodeHighlight" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Git blame lens">
+                  <input type="checkbox" checked={!!(settings.editor as any).blameLens} onChange={(e) => set("editor", "blameLens" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Coverage lens (unused)">
+                  <input type="checkbox" checked={(settings.editor as any).coverageLens !== false} onChange={(e) => set("editor", "coverageLens" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Flaky badge in CodeLens">
+                  <input type="checkbox" checked={(settings.editor as any).flakyLens !== false} onChange={(e) => set("editor", "flakyLens" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Dry-run lint">
+                  <input type="checkbox" checked={(settings.editor as any).dryRunLint !== false} onChange={(e) => set("editor", "dryRunLint" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Drop .resource + paste TSV">
+                  <input type="checkbox" checked={(settings.editor as any).dropPaste !== false} onChange={(e) => set("editor", "dropPaste" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Per-keyword timing">
+                  <input type="checkbox" checked={(settings.editor as any).keywordTiming !== false} onChange={(e) => set("editor", "keywordTiming" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Doc preview markdown">
+                  <input type="checkbox" checked={(settings.editor as any).docPreview !== false} onChange={(e) => set("editor", "docPreview" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Tag lens">
+                  <input type="checkbox" checked={(settings.editor as any).tagLens !== false} onChange={(e) => set("editor", "tagLens" as any, e.target.checked as any)} />
+                </Field>
+                <Field label="Locator lens">
+                  <input type="checkbox" checked={(settings.editor as any).locatorLens !== false} onChange={(e) => set("editor", "locatorLens" as any, e.target.checked as any)} />
+                </Field>
               </>
             )}
             {tab === "shortcuts" && (

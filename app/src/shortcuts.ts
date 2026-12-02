@@ -8,6 +8,22 @@
 export type ShortcutId =
   | "palette"
   | "quickOpen"
+  | "gotoTest"
+  | "gotoSymbol"
+  | "incoming"
+  | "outgoing"
+  | "todoList"
+  | "mergeView"
+  | "notebook"
+  | "pasteTsv"
+  | "gridView"
+  | "diffView"
+  | "repl"
+  | "extractVar"
+  | "inlineVar"
+  | "moveKw"
+  | "toggleBp"
+  | "toggleVim"
   | "save"
   | "saveAll"
   | "newFile"
@@ -21,11 +37,14 @@ export type ShortcutId =
   | "rerunFailed"
   | "tidy"
   | "organize"
+  | "alignCells"
   | "fixImports"
   | "findUsages"
   | "rename"
   | "validate"
   | "reindex"
+  | "toggleCodeLens"
+  | "toggleErrorLens"
   | "splitRight"
   | "splitDown"
   | "toggleLeft"
@@ -91,11 +110,30 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
 
   { id: "tidy", group: "edit", titleKey: "sc.tidy", defaultTitle: "Tidy / format current file", defaultTitleAr: "تنسيق الملف الحالي", default: "alt+shift+f" },
   { id: "organize", group: "edit", titleKey: "sc.organize", defaultTitle: "Organize imports", defaultTitleAr: "تنظيم الاستيرادات", default: "alt+shift+o" },
+  { id: "alignCells", group: "edit", titleKey: "sc.alignCells", defaultTitle: "Align cells", defaultTitleAr: "محاذاة الخلايا", default: "alt+shift+a" },
   { id: "fixImports", group: "edit", titleKey: "sc.fixImports", defaultTitle: "Fix missing imports", defaultTitleAr: "إصلاح النواقص", default: "alt+shift+i" },
   { id: "findUsages", group: "edit", titleKey: "sc.findUsages", defaultTitle: "Find usages", defaultTitleAr: "إيجاد الاستخدامات", default: "shift+f12" },
   { id: "rename", group: "edit", titleKey: "sc.rename", defaultTitle: "Rename keyword / variable…", defaultTitleAr: "إعادة تسمية…", default: "f2" },
   { id: "validate", group: "edit", titleKey: "sc.validate", defaultTitle: "Validate whole project", defaultTitleAr: "تحقق من المشروع", default: "mod+shift+v" },
   { id: "reindex", group: "edit", titleKey: "sc.reindex", defaultTitle: "Re-index workspace", defaultTitleAr: "إعادة الفهرسة", default: "mod+shift+i" },
+  { id: "toggleCodeLens", group: "edit", titleKey: "sc.toggleCodeLens", defaultTitle: "Toggle CodeLens", defaultTitleAr: "تبديل CodeLens", default: "" },
+  { id: "toggleErrorLens", group: "edit", titleKey: "sc.toggleErrorLens", defaultTitle: "Toggle inline errors", defaultTitleAr: "تبديل الأخطاء", default: "" },
+  { id: "gotoTest", group: "general", titleKey: "sc.gotoTest", defaultTitle: "Go to test in file…", defaultTitleAr: "انتقال لاختبار…", default: "mod+shift+t" },
+  { id: "gotoSymbol", group: "general", titleKey: "sc.gotoSymbol", defaultTitle: "Go to symbol in file…", defaultTitleAr: "انتقال لرمز…", default: "mod+shift+o" },
+  { id: "incoming", group: "general", titleKey: "sc.incoming", defaultTitle: "Incoming calls here…", defaultTitleAr: "الوارد…", default: "" },
+  { id: "gridView", group: "general", titleKey: "sc.gridView", defaultTitle: "Grid view (table)…", defaultTitleAr: "جدول…", default: "mod+shift+g" },
+  { id: "diffView", group: "general", titleKey: "sc.diffView", defaultTitle: "Diff buffer vs disk/HEAD…", defaultTitleAr: "فرق…", default: "mod+shift+d" },
+  { id: "repl", group: "general", titleKey: "sc.repl", defaultTitle: "REPL: try a keyword…", defaultTitleAr: "تجربة…", default: "mod+shift+r" },
+  { id: "extractVar", group: "edit", titleKey: "sc.extractVar", defaultTitle: "Extract variable…", defaultTitleAr: "استخراج متغير…", default: "alt+shift+e" },
+  { id: "inlineVar", group: "edit", titleKey: "sc.inlineVar", defaultTitle: "Inline variable", defaultTitleAr: "تضمين متغير", default: "" },
+  { id: "moveKw", group: "edit", titleKey: "sc.moveKw", defaultTitle: "Move keyword to .resource…", defaultTitleAr: "نقل كلمة…", default: "" },
+  { id: "toggleBp", group: "edit", titleKey: "sc.toggleBp", defaultTitle: "Toggle breakpoint", defaultTitleAr: "نقطة توقف", default: "f9" },
+  { id: "toggleVim", group: "edit", titleKey: "sc.toggleVim", defaultTitle: "Toggle Vim mode", defaultTitleAr: "وضع Vim", default: "" },
+  { id: "pasteTsv", group: "edit", titleKey: "sc.pasteTsv", defaultTitle: "Paste TSV as RF cells", defaultTitleAr: "لصق TSV", default: "mod+shift+v" },
+  { id: "mergeView", group: "general", titleKey: "sc.mergeView", defaultTitle: "Merge 3-way…", defaultTitleAr: "دمج…", default: "" },
+  { id: "notebook", group: "general", titleKey: "sc.notebook", defaultTitle: "Notebook cells…", defaultTitleAr: "دفتر…", default: "" },
+  { id: "todoList", group: "general", titleKey: "sc.todoList", defaultTitle: "List TODOs…", defaultTitleAr: "مهام…", default: "" },
+  { id: "outgoing", group: "general", titleKey: "sc.outgoing", defaultTitle: "Outgoing calls…", defaultTitleAr: "صادر…", default: "" },
   { id: "newKw", group: "edit", titleKey: "sc.newKw", defaultTitle: "Keyword Builder…", defaultTitleAr: "منشئ الكلمات…", default: "" },
   { id: "newTest", group: "edit", titleKey: "sc.newTest", defaultTitle: "Test Case Builder…", defaultTitleAr: "منشئ الاختبارات…", default: "" },
   { id: "newLocator", group: "edit", titleKey: "sc.newLocator", defaultTitle: "Locator Builder…", defaultTitleAr: "منشئ المحددات…", default: "" },

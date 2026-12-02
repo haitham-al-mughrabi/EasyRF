@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { api } from "./api";
 import { useT } from "./i18n";
 import { formatDateTime } from "./format";
@@ -12,7 +13,8 @@ import type { PanelId, Settings } from "./settings";
 // every widget degrades independently when its source is unavailable.
 export type WidgetId =
   | "run" | "git" | "env" | "health" | "tags" | "suites"
-  | "clock" | "calc" | "prayer" | "quran";
+  | "clock" | "calc" | "prayer" | "quran" | "focus" | "todos" | "stats"
+  | "weather" | "today" | "board" | "countdown";
 
 export const WIDGET_DEFS: { id: WidgetId; titleKey: string }[] = [
   { id: "run", titleKey: "widgets.lastRun" },
@@ -25,6 +27,13 @@ export const WIDGET_DEFS: { id: WidgetId; titleKey: string }[] = [
   { id: "calc", titleKey: "widgets.calc" },
   { id: "prayer", titleKey: "widgets.prayer" },
   { id: "quran", titleKey: "widgets.quran" },
+  { id: "focus", titleKey: "widgets.focus" },
+  { id: "todos", titleKey: "widgets.todos" },
+  { id: "stats", titleKey: "widgets.stats" },
+  { id: "weather", titleKey: "widgets.weather" },
+  { id: "today", titleKey: "widgets.today" },
+  { id: "board", titleKey: "widgets.board" },
+  { id: "countdown", titleKey: "widgets.countdown" },
 ];
 
 const PRAYERS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"] as const;
@@ -101,6 +110,8 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
     health?: { violations: number; undocumented: number; dupes: number } | null;
     tags?: { total: number; top: { tag: string; count: number }[] } | null;
     suites?: { total: number; truncated: boolean } | null;
+    todos?: { total: number; top: { kind: string; count: number }[] } | null;
+    stats?: { keywords: number; vars: number; files: number } | null;
   };
   const [data, setData] = useState<WData>({});
   const [loading, setLoading] = useState(false);
@@ -108,9 +119,14 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
   const [now, setNow] = useState(() => new Date());
   const [use24, setUse24] = useState(true);
 
-  // Live clock ticks locally — no backend needed.
+  // Live clock ticks locally — no backend needed. Skips ticks while a
+  // select is focused so open native dropdowns are never disturbed.
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000);
+    const id = setInterval(() => {
+      const ae = document.activeElement;
+      if (ae && ae.tagName === "SELECT") return;
+      setNow(new Date());
+    }, 1000);
     return () => clearInterval(id);
   }, []);
 
@@ -176,6 +192,85 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
 
   const CALC_KEYS = ["C", "⌫", "%", "÷", "7", "8", "9", "×", "4", "5", "6", "−", "1", "2", "3", "+", "±", "0", ".", "="];
 
+  // Focus timer (pomodoro): work/break cycles with a soft beep. Runs on the
+  // shared 1s clock; persisted lengths, session-only progress.
+  const FOCUS_KEY = "easyrf.widgets.focus.v1";
+  const [fWork, setFWork] = useState(25);
+  const [fBreak, setFBreak] = useState(5);
+  const [fMode, setFMode] = useState<"work" | "break">("work");
+  const [fEndAt, setFEndAt] = useState<number | null>(null);
+  const [fCycles, setFCycles] = useState(0);
+  useEffect(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(FOCUS_KEY) ?? "{}");
+      if (Number.isInteger(raw?.work) && raw.work >= 1 && raw.work <= 180) setFWork(raw.work);
+      if (Number.isInteger(raw?.brk) && raw.brk >= 1 && raw.brk <= 60) setFBreak(raw.brk);
+    } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem(FOCUS_KEY, JSON.stringify({ work: fWork, brk: fBreak }));
+    } catch { /* ignore */ }
+  }, [fWork, fBreak]);
+  const fRunning = fEndAt != null;
+  const fTotal = (fMode === "work" ? fWork : fBreak) * 60;
+  const fLeft = fEndAt != null ? Math.max(0, Math.round((fEndAt - Date.now()) / 1000)) : fTotal;
+  function beep() {
+    try {
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AC) return;
+      const ctx: AudioContext = new AC();
+      const t0 = ctx.currentTime;
+      for (const dt of [0, 0.45]) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = "sine";
+        o.frequency.value = 880;
+        g.gain.setValueAtTime(0.0001, t0 + dt);
+        g.gain.exponentialRampToValueAtTime(0.25, t0 + dt + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.4);
+        o.connect(g).connect(ctx.destination);
+        o.start(t0 + dt);
+        o.stop(t0 + dt + 0.45);
+      }
+      setTimeout(() => { try { void ctx.close(); } catch { /* ignore */ } }, 1200);
+    } catch { /* ignore */ }
+  }
+  // Complete the interval when the clock passes the deadline.
+  useEffect(() => {
+    if (fEndAt == null) return;
+    if (Date.now() < fEndAt) return;
+    setFEndAt(null);
+    beep();
+    if (fMode === "work") {
+      setFCycles((c) => c + 1);
+      setFMode("break");
+    } else {
+      setFMode("work");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now]);
+  function focusToggle() {
+    if (fEndAt != null) {
+      setFEndAt(null);
+    } else {
+      setFEndAt(Date.now() + fLeft * 1000);
+    }
+  }
+  function focusReset() {
+    setFEndAt(null);
+  }
+  function focusSkip() {
+    setFEndAt(null);
+    if (fMode === "work") {
+      setFCycles((c) => c + 1);
+      setFMode("break");
+    } else {
+      setFMode("work");
+    }
+  }
+
   useEffect(() => {
     if (!root) {
       setData({});
@@ -184,7 +279,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
     setLoading(true);
     let dead = false;
     void (async () => {
-      const [runs, git, cfg, stats, docs, dupes, tags, suites] = await Promise.allSettled([
+      const [runs, git, cfg, stats, docs, dupes, tags, suites, todos] = await Promise.allSettled([
         api.listRuns(root).catch(() => []),
         api.gitStatus(root).catch(() => null),
         api.readProjectConfig(root).catch(() => null),
@@ -193,6 +288,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         api.projectDuplicates(root).catch(() => null),
         api.projectTags(root).catch(() => []),
         api.listRobotSuites(root).catch(() => null),
+        api.scanTodos(root).catch(() => []),
       ]);
       if (dead) return;
       const v = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === "fulfilled" ? r.value : null);
@@ -204,6 +300,11 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
       const dp = (v(dupes) ?? []) as unknown[];
       const tg = (v(tags) ?? []) as { tag: string; count: number }[];
       const sq = v(suites) as { files: string[]; truncated: boolean } | null;
+      const td = (v(todos) ?? []) as { kind: string }[];
+      const tdCounts = new Map<string, number>();
+      for (const x of td) tdCounts.set(x.kind, (tdCounts.get(x.kind) ?? 0) + 1);
+      const tdTop = [...tdCounts.entries()].map(([kind, count]) => ({ kind, count })).sort((a, b) => b.count - a.count).slice(0, 4);
+      const stFull = v(stats) as { keywords_by_layer?: Record<string, number>; variables?: number; files?: Record<string, number> } | null;
       let env: WData["env"] = null;
       try {
         if (c?.easyrf) {
@@ -222,6 +323,12 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         } : null,
         tags: { total: tg.length, top: [...tg].sort((a, b) => b.count - a.count).slice(0, 5) },
         suites: sq ? { total: sq.files.length, truncated: !!sq.truncated } : null,
+        todos: { total: td.length, top: tdTop },
+        stats: stFull ? {
+          keywords: Object.values(stFull.keywords_by_layer ?? {}).reduce((a, b) => a + (Number(b) || 0), 0),
+          vars: Number(stFull.variables ?? 0),
+          files: Object.values(stFull.files ?? {}).reduce((a, b) => a + (Number(b) || 0), 0),
+        } : null,
       });
       setLoading(false);
     })();
@@ -233,7 +340,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
 
   function Card({ title, action, hideId, children }: { title: string; action?: ReactNode; hideId?: WidgetId; children: ReactNode }) {
     return (
-      <div className="panel-card" style={{ minHeight: 148, minWidth: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+      <div className="panel-card" style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
         <div className="row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
           <strong style={{ fontSize: 12 }}>{title}</strong>
           <span className="row" style={{ gap: 2 }}>
@@ -463,14 +570,69 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
   const [bufUrl, setBufUrl] = useState<string | null>(null);
   const [bufFor, setBufFor] = useState<string | null>(null);
   const [bufPct, setBufPct] = useState<number | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [pos, setPos] = useState(0);
+  const [dur, setDur] = useState(0);
   const bufUrlRef = useRef<string | null>(null);
-  // Fully buffer the track before playing so slow/flaky networks play
-  // smoothly instead of start-stopping. Blob URLs are revoked on change.
-  useEffect(() => () => {
-    if (bufUrlRef.current) URL.revokeObjectURL(bufUrlRef.current);
+  // One audio pipeline for the lifetime of the panel: the element is owned
+  // imperatively (never rendered as JSX), so React can never remount it or
+  // run two streams at once. All buttons drive this same object.
+  const audioObj = useMemo(() => {
+    const a = new Audio();
+    a.preload = "none";
+    return a;
+  }, []);
+  const navRef = useRef({ list: [] as number[], cur: 1 });
+  navRef.current = { list: reciterSurahs, cur: effectiveSurah };
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+  useEffect(() => {
+    const el = audioObj;
+    const onPlay = () => {
+      setPlaying(true);
+      setAudioError("");
+      el.playbackRate = rateRef.current;
+      el.muted = mutedRef.current;
+    };
+    const onPause = () => setPlaying(false);
+    const onEnd = () => {
+      setPlaying(false);
+      const { list, cur } = navRef.current;
+      if (!list.length) return;
+      const i = list.indexOf(cur);
+      setSurahId(list[(i + 1) % list.length] ?? 1);
+    };
+    const onErr = () => {
+      setPlaying(false);
+      setAudioError(t("widgets.audioError"));
+    };
+    const onTime = () => {
+      setPos(Math.floor(el.currentTime || 0));
+      if (Number.isFinite(el.duration) && el.duration > 0) setDur(Math.floor(el.duration));
+    };
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
+    el.addEventListener("ended", onEnd);
+    el.addEventListener("error", onErr);
+    el.addEventListener("timeupdate", onTime);
+    el.addEventListener("loadedmetadata", onTime);
+    return () => {
+      el.pause();
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("pause", onPause);
+      el.removeEventListener("ended", onEnd);
+      el.removeEventListener("error", onErr);
+      el.removeEventListener("timeupdate", onTime);
+      el.removeEventListener("loadedmetadata", onTime);
+      if (bufUrlRef.current) URL.revokeObjectURL(bufUrlRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
+    audioObj.pause();
+    audioObj.removeAttribute("src");
+    audioObj.load();
     if (bufUrlRef.current) URL.revokeObjectURL(bufUrlRef.current);
     bufUrlRef.current = null;
     setBufUrl(null);
@@ -478,11 +640,33 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
     setBufPct(null);
     setPlaying(false);
     setAudioError("");
+    setPos(0);
+    setDur(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [audioSrc]);
+  function fmtTime(s: number): string {
+    const m = Math.floor(s / 60);
+    const ss = String(s % 60).padStart(2, "0");
+    return `${m}:${ss}`;
+  }
   async function ensureBuffered(src: string): Promise<string | null> {
     if (bufUrl && bufFor === src) return bufUrl;
     setBufPct(0);
+    // Primary path: backend curl with retries + resume into the temp dir,
+    // then play the local file — immune to webview streaming stalls.
+    try {
+      const local = await api.downloadAudio(src);
+      const url = convertFileSrc(local);
+      if (bufUrlRef.current) URL.revokeObjectURL(bufUrlRef.current);
+      bufUrlRef.current = null;
+      setBufUrl(url);
+      setBufFor(src);
+      setBufPct(100);
+      return url;
+    } catch (e) {
+      // Fall through to in-browser fetch below.
+    }
+    // Fallback: buffer in memory via fetch.
     try {
       const r = await fetch(src);
       if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
@@ -511,8 +695,8 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
     }
   }
   async function toggleAudio() {
-    const el = audioRef.current;
-    if (!el || !audioSrc) return;
+    const el = audioObj;
+    if (!audioSrc) return;
     if (!el.paused) {
       el.pause();
       return;
@@ -522,7 +706,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
     el.muted = muted;
     const url = await ensureBuffered(audioSrc);
     if (!url) return;
-    if (el.src !== url) el.src = url;
+    if (el.getAttribute("src") !== url) el.src = url;
     try {
       await el.play();
     } catch (e) {
@@ -530,34 +714,143 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
     }
   }
   function stopAudio() {
-    const el = audioRef.current;
-    if (!el) return;
-    el.pause();
+    audioObj.pause();
     try {
-      el.currentTime = 0;
+      audioObj.currentTime = 0;
     } catch { /* ignore */ }
     setPlaying(false);
   }
   function toggleMute() {
-    const el = audioRef.current;
     const next = !muted;
     setMuted(next);
-    if (el) el.muted = next;
+    audioObj.muted = next;
   }
   function cycleRate() {
     const speeds = [1, 1.25, 1.5, 2, 0.75];
     const next = speeds[(speeds.indexOf(rate) + 1) % speeds.length];
     setRate(next);
-    const el = audioRef.current;
-    if (el) el.playbackRate = next;
+    audioObj.playbackRate = next;
   }
   function seekBy(sec: number) {
-    const el = audioRef.current;
-    if (!el) return;
     try {
-      el.currentTime = Math.max(0, (el.currentTime || 0) + sec);
+      audioObj.currentTime = Math.max(0, (audioObj.currentTime || 0) + sec);
     } catch { /* ignore */ }
   }
+
+  // ---- Weather (Open-Meteo, free, no key; location via IP) ----
+  type Wx = { temp: number; code: number; hum: number; wind: number; city: string; country: string } | null;
+  const [wx, setWx] = useState<Wx>(null);
+  const [wxLoading, setWxLoading] = useState(false);
+  const [wxError, setWxError] = useState("");
+  function wxCond(code: number): string {
+    if (code === 0 || code === 1) return t("widgets.condClear");
+    if (code <= 3) return t("widgets.condCloudy");
+    if (code === 45 || code === 48) return t("widgets.condFog");
+    if (code >= 51 && code <= 57) return t("widgets.condDrizzle");
+    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return t("widgets.condRain");
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return t("widgets.condSnow");
+    return t("widgets.condStorm");
+  }
+  useEffect(() => {
+    if (!vis("weather")) return;
+    let dead = false;
+    const GEO_KEY = "easyrf.widgets.geo.v1";
+    const WX_KEY = "easyrf.widgets.weather.v1";
+    (async () => {
+      try {
+        const raw = localStorage.getItem(WX_KEY);
+        if (raw) {
+          const c = JSON.parse(raw);
+          if (c && Date.now() - Number(c.ts || 0) < 30 * 60e3 && c.wx) setWx(c.wx);
+          else setWxLoading(true);
+        } else setWxLoading(true);
+      } catch { setWxLoading(true); }
+      try {
+        let geo: { lat: number; lon: number; city: string; country: string } | null = null;
+        try {
+          const gr = localStorage.getItem(GEO_KEY);
+          if (gr) {
+            const c = JSON.parse(gr);
+            if (c && Date.now() - Number(c.ts || 0) < 7 * 864e5) geo = c.geo;
+          }
+        } catch { /* ignore */ }
+        if (!geo) {
+          const r = await fetch("https://ipapi.co/json/");
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const j = await r.json();
+          geo = { lat: Number(j.latitude), lon: Number(j.longitude), city: String(j.city || ""), country: String(j.country_name || "") };
+          if (!Number.isFinite(geo.lat) || !Number.isFinite(geo.lon)) throw new Error("no location");
+          try { localStorage.setItem(GEO_KEY, JSON.stringify({ ts: Date.now(), geo })); } catch { /* ignore */ }
+        }
+        const u = `https://api.open-meteo.com/v1/forecast?latitude=${geo.lat.toFixed(2)}&longitude=${geo.lon.toFixed(2)}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m`;
+        const r = await fetch(u);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const j = await r.json();
+        const cur = j?.current;
+        if (!cur) throw new Error("bad response");
+        const w: Wx = {
+          temp: Math.round(Number(cur.temperature_2m)),
+          code: Number(cur.weather_code),
+          hum: Math.round(Number(cur.relative_humidity_2m)),
+          wind: Math.round(Number(cur.wind_speed_10m)),
+          city: geo.city, country: geo.country,
+        };
+        if (dead) return;
+        setWx(w);
+        setWxLoading(false);
+        setWxError("");
+        try { localStorage.setItem(WX_KEY, JSON.stringify({ ts: Date.now(), wx: w })); } catch { /* ignore */ }
+      } catch (e) {
+        if (dead) return;
+        setWxLoading(false);
+        setWx((prev) => (prev ? prev : null));
+        setWxError(String((e as Error)?.message ?? e));
+      }
+    })();
+    return () => { dead = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root, nonce, hidden.includes("weather")]);
+
+  // ---- Board summary (local notes/kanban indexes) ----
+  const [boardSum, setBoardSum] = useState<{ open: number; overdue: number; dueToday: number } | null>(null);
+  useEffect(() => {
+    try {
+      const all = JSON.parse(localStorage.getItem("easyrf.kanban.v1") ?? "{}") as Record<string, { tasks?: { column: string; due?: string }[] }>;
+      const b = all[root];
+      const tasks = Array.isArray(b?.tasks) ? b.tasks : [];
+      const today = new Date().toISOString().slice(0, 10);
+      let open = 0, overdue = 0, dueToday = 0;
+      for (const x of tasks) {
+        if (x.column === "done" || x.column === "cancelled") continue;
+        open++;
+        if (x.due && x.due < today) overdue++;
+        else if (x.due === today) dueToday++;
+      }
+      setBoardSum({ open, overdue, dueToday });
+    } catch {
+      setBoardSum({ open: 0, overdue: 0, dueToday: 0 });
+    }
+  }, [root, nonce]);
+
+  // ---- Countdown (this machine) ----
+  const CD_KEY = "easyrf.widgets.countdown.v1";
+  const [cdLabel, setCdLabel] = useState(() => {
+    try { return String(JSON.parse(localStorage.getItem(CD_KEY) ?? "{}")?.label ?? ""); } catch { return ""; }
+  });
+  const [cdDate, setCdDate] = useState(() => {
+    try { return String(JSON.parse(localStorage.getItem(CD_KEY) ?? "{}")?.date ?? ""); } catch { return ""; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem(CD_KEY, JSON.stringify({ label: cdLabel, date: cdDate })); } catch { /* ignore */ }
+  }, [cdLabel, cdDate]);
+  const cdDays = (() => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cdDate)) return null;
+    const t = new Date();
+    const a = new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
+    const b = new Date(`${cdDate}T00:00:00`).getTime();
+    if (Number.isNaN(b)) return null;
+    return Math.round((b - a) / 864e5);
+  })();
 
   const r = data.run;
   const g = data.git;
@@ -575,7 +868,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         )}
         <button onClick={() => setNonce((n) => n + 1)} disabled={loading} title={t("common.refresh")}>{t("common.refresh")}</button>
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 12, overflowY: "auto", paddingBottom: 4, flex: 1, minHeight: 0, alignItems: "stretch" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12, overflowY: "auto", overflowAnchor: "none", paddingBottom: 4, flex: 1, minHeight: 0, alignItems: "stretch" }}>
         {vis("run") && (
         <Card title={t("widgets.lastRun")} hideId="run" action={<button onClick={() => onFocus("results")}>{t("tabs.results")}</button>}>
           {!r ? (
@@ -662,6 +955,129 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
           ) : (
             <span className="muted" style={{ fontSize: 12 }}>…</span>
           )}
+        </Card>
+        )}
+        {vis("focus") && (
+        <Card title={`⏱ ${t("widgets.focus")}`} hideId="focus">
+          <div dir="ltr" style={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+            {String(Math.floor(fLeft / 60)).padStart(2, "0")}:{String(fLeft % 60).padStart(2, "0")}
+          </div>
+          <div className="muted" style={{ fontSize: 11 }}>
+            {fMode === "work" ? t("widgets.work") : t("widgets.break")} · {t("widgets.cycle")} {fCycles + (fMode === "work" ? 1 : 0)}
+            {fRunning ? ` · ${t("widgets.running")}` : ""}
+          </div>
+          <div style={{ height: 4, borderRadius: 2, background: "var(--border)", marginTop: 4 }}>
+            <div style={{ height: "100%", borderRadius: 2, background: "var(--accent)", width: `${fTotal > 0 ? Math.round((100 * (fTotal - fLeft)) / fTotal) : 0}%` }} />
+          </div>
+          <div className="row wrap" style={{ gap: 4, marginTop: 6 }}>
+            <button className="primary" onClick={focusToggle} style={{ minHeight: 30, fontSize: 12 }}>
+              {fRunning ? t("widgets.pauseT") : t("widgets.start")}
+            </button>
+            <button onClick={focusReset} title={t("widgets.reset")} style={{ minHeight: 30, fontSize: 12 }}>↺</button>
+            <button onClick={focusSkip} title={t("widgets.skip")} style={{ minHeight: 30, fontSize: 12 }}>⏭</button>
+            <label className="muted" style={{ fontSize: 11, display: "inline-flex", gap: 4, alignItems: "center" }}>
+              {t("widgets.workLen")}
+              <input type="number" min={1} max={180} value={fWork} disabled={fRunning}
+                onChange={(e) => setFWork(Math.min(180, Math.max(1, Math.round(Number(e.target.value) || 25))))}
+                style={{ width: 52, fontSize: 12 }} />
+            </label>
+            <label className="muted" style={{ fontSize: 11, display: "inline-flex", gap: 4, alignItems: "center" }}>
+              {t("widgets.breakLen")}
+              <input type="number" min={1} max={60} value={fBreak} disabled={fRunning}
+                onChange={(e) => setFBreak(Math.min(60, Math.max(1, Math.round(Number(e.target.value) || 5))))}
+                style={{ width: 52, fontSize: 12 }} />
+            </label>
+          </div>
+        </Card>
+        )}
+        {vis("todos") && (
+        <Card title={`📝 ${t("widgets.todos")}`} hideId="todos" action={<button onClick={() => onFocus("notes")}>{t("tabs.notes")}</button>}>
+          {!data.todos ? (
+            <span className="muted" style={{ fontSize: 12 }}>…</span>
+          ) : (
+            <>
+              <div style={{ fontSize: 16, fontWeight: 700 }} dir="ltr">{data.todos.total}</div>
+              <div className="muted" dir="ltr" style={{ fontSize: 11, overflowWrap: "anywhere" }}>
+                {data.todos.top.map((x) => `${x.kind}×${x.count}`).join(" · ") || "—"}
+              </div>
+            </>
+          )}
+        </Card>
+        )}
+        {vis("stats") && (
+        <Card title={`📊 ${t("widgets.stats")}`} hideId="stats" action={<button onClick={() => onFocus("stats")}>{t("tabs.stats")}</button>}>
+          {!data.stats ? (
+            <span className="muted" style={{ fontSize: 12 }}>…</span>
+          ) : (
+            <div dir="ltr" style={{ fontSize: 13, display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <span title={t("side.keywords")}>🔧 <b>{data.stats.keywords}</b></span>
+              <span title={t("side.variables")}>📦 <b>{data.stats.vars}</b></span>
+              <span title={t("stats.files")}>📄 <b>{data.stats.files}</b></span>
+            </div>
+          )}
+        </Card>
+        )}
+        {vis("weather") && (
+        <Card title={`🌤 ${t("widgets.weather")}`} hideId="weather" action={<button onClick={() => setNonce((n) => n + 1)} disabled={wxLoading} title={t("common.refresh")}>↻</button>}>
+          {!wx ? (
+            <span className="muted" style={{ fontSize: 12 }}>{wxLoading ? "…" : wxError || t("widgets.weatherEmpty")}</span>
+          ) : (
+            <>
+              <div dir="ltr" style={{ fontSize: 22, fontWeight: 700 }}>
+                {wx.code === 0 ? "☀" : wx.code <= 3 ? "⛅" : wx.code === 45 || wx.code === 48 ? "🌫" : wx.code <= 57 ? "🌦" : wx.code <= 82 ? "🌧" : wx.code <= 86 ? "🌨" : "⛈"} {wx.temp}°
+              </div>
+              <div className="muted" style={{ fontSize: 12 }} dir="auto">
+                {wxCond(wx.code)} · 💧 {wx.hum}% · 💨 {wx.wind}
+              </div>
+              <div className="muted" style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} dir="auto">
+                {[wx.city, wx.country].filter(Boolean).join(", ")}
+              </div>
+            </>
+          )}
+        </Card>
+        )}
+        {vis("today") && (
+        <Card title={`📅 ${t("widgets.today")}`} hideId="today">
+          <div style={{ fontSize: 17, fontWeight: 700 }}>
+            {now.toLocaleDateString(lang === "ar" ? "ar" : "en", { weekday: "long" })}
+          </div>
+          <div className="muted" style={{ fontSize: 12 }}>
+            {now.toLocaleDateString(lang === "ar" ? "ar" : "en", { year: "numeric", month: "long", day: "numeric" })}
+          </div>
+          <div className="muted" dir="auto" style={{ fontSize: 12 }}>
+            {(() => {
+              try {
+                return new Intl.DateTimeFormat(`${lang}-u-ca-islamic-umalqura`, { year: "numeric", month: "long", day: "numeric" }).format(now);
+              } catch {
+                return "";
+              }
+            })()}
+          </div>
+        </Card>
+        )}
+        {vis("board") && (
+        <Card title={`🗂 ${t("widgets.board")}`} hideId="board" action={<button onClick={() => onFocus("kanban")}>{t("tabs.kanban")}</button>}>
+          {!boardSum ? (
+            <span className="muted" style={{ fontSize: 12 }}>…</span>
+          ) : (
+            <>
+              <div style={{ fontSize: 16, fontWeight: 700 }} dir="ltr">{boardSum.open}</div>
+              <div className="muted" style={{ fontSize: 12 }}>
+                {boardSum.overdue > 0 && <span style={{ color: "var(--red)" }}>⚠ {boardSum.overdue} {t("widgets.boardOverdue")} · </span>}
+                {boardSum.dueToday > 0 ? `${boardSum.dueToday} ${t("widgets.boardDueToday")}` : t("widgets.boardOpen")}
+              </div>
+            </>
+          )}
+        </Card>
+        )}
+        {vis("countdown") && (
+        <Card title={`⏳ ${t("widgets.countdown")}`} hideId="countdown">
+          <input value={cdLabel} onChange={(e) => setCdLabel(e.target.value.slice(0, 60))}
+            placeholder={t("widgets.countdownLabel")} dir="auto" style={{ width: "100%", fontSize: 12, marginBottom: 4 }} />
+          <input type="date" value={cdDate} onChange={(e) => setCdDate(e.target.value)} aria-label={t("widgets.countdownDate")} style={{ width: "100%", fontSize: 12 }} />
+          <div dir="ltr" style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>
+            {cdDays == null ? "—" : cdDays === 0 ? t("widgets.countdownToday") : cdDays > 0 ? `${cdDays} ${t("widgets.countdownDays")}` : `${-cdDays} ${t("widgets.countdownAgo")}`}
+          </div>
         </Card>
         )}
         {vis("clock") && (
@@ -806,22 +1222,30 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
                 <button onClick={cycleRate} title={t("widgets.speed")} aria-label={t("widgets.speed")} style={{ fontVariantNumeric: "tabular-nums" }}>
                   {rate}×
                 </button>
-                <span className="muted" dir="ltr" style={{ fontSize: 11, fontVariantNumeric: "tabular-nums" }}>
-                  {audioError ? "" : playing ? t("widgets.playing") : bufPct != null && bufPct < 100 ? `⏳ ${bufPct}%` : t("widgets.pausedHint")}
+                <span className="muted" dir="ltr" style={{ fontSize: 11, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                  {audioError ? "" : playing ? `${t("widgets.playing")} · ${fmtTime(pos)}${dur > 0 ? ` / ${fmtTime(dur)}` : ""}` : bufPct != null && bufPct < 100 ? `⏳ ${bufPct}%` : t("widgets.pausedHint")}
                 </span>
               </div>
-              <audio
-                key={`${reciter?.id}-${effectiveSurah}`}
-                ref={audioRef}
-                controls
-                preload="metadata"
-                src={bufUrl ?? audioSrc ?? undefined}
-                style={{ width: "100%", maxWidth: "100%", display: "block", marginTop: 4, height: 32 }}
-                onPlay={() => { setPlaying(true); setAudioError(""); const el = audioRef.current; if (el) { el.playbackRate = rate; el.muted = muted; } }}
-                onPause={() => setPlaying(false)}
-                onEnded={() => { setPlaying(false); setSurahId((s) => { const i = reciterSurahs.indexOf(effectiveSurah); return reciterSurahs[(i + 1) % reciterSurahs.length] ?? 1; }); }}
-                onError={() => { setPlaying(false); setAudioError(t("widgets.audioError")); }}
-              />
+              {dur > 0 && (
+                <div
+                  role="slider"
+                  aria-label={t("widgets.seekFwd")}
+                  aria-valuemin={0}
+                  aria-valuemax={dur}
+                  aria-valuenow={pos}
+                  onClick={(e) => {
+                    const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
+                    const ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / Math.max(1, r.width)));
+                    try {
+                      audioObj.currentTime = ratio * dur;
+                    } catch { /* ignore */ }
+                  }}
+                  title={`${fmtTime(pos)} / ${fmtTime(dur)}`}
+                  style={{ height: 8, borderRadius: 4, background: "var(--border)", cursor: "pointer", marginTop: 6, overflow: "hidden" }}
+                >
+                  <div style={{ height: "100%", width: `${Math.min(100, (pos / Math.max(1, dur)) * 100)}%`, background: "var(--accent)", borderRadius: 4 }} />
+                </div>
+              )}
               {audioError && (
                 <div className="row" style={{ marginTop: 4 }}>
                   <span style={{ flex: 1, fontSize: 11, color: "var(--red)" }}>{audioError}</span>

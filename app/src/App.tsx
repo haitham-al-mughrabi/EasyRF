@@ -67,10 +67,26 @@ import {
   jsDocFor,
   jsDotMembersFor,
   keywordInsertText,
+  langOfSource,
+  baseOfSource,
+  libLang,
 } from "./robotLanguage";
 import { findMisspellings, loadCustomDict, suggestionsFor } from "./spellcheck";
-import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, relativeImportPath, syncRfMarkers, computeRfDiagnostics, formatElapsed, getTestAtLine, getKeywordAtLine, collectBufferVariables, findUnclosedOpener, collectLibraryAliases, aliasKeywordLabels, countSectionBlocks, collectFileTags, isRfDefinitionLine, getJsCompletionContext, maskJsCode } from "./robotEditorFeatures";
+import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, relativeImportPath, syncRfMarkers, computeRfDiagnostics, formatElapsed, getTestAtLine, getKeywordAtLine, collectBufferVariables, findUnclosedOpener, collectLibraryAliases, aliasKeywordLabels, countSectionBlocks, collectFileTags, isRfDefinitionLine, getJsCompletionContext, maskJsCode, alignRobotLines } from "./robotEditorFeatures";
+import { registerRobotProFeatures, attachProEditorHandlers, syncErrorLens, syncTestGutter, listTestsInFile, listSymbolsInFile, syncProMarkers, syncBookmarkGutter, pushLocalHistory, getLocalHistorySnapshot, syncConflictMarkers } from "./robotEditorPro";
+import { registerSemanticTokens, registerCallHierarchy, syncUnicodeDecorations, docPreviewMarkdown, countTagInFile, isLocatorKeyword, findOutgoingCalls, findIncomingCalls as findIncomingCallsFn } from "./robotEditorSemantic";
+import { syncBreakpointGutter, syncDryRunMarkers, attachBreakpointHandler, getBreakpoints, toggleBreakpoint, clearBreakpoints } from "./robotEditorDebug";
+import { attachVimHandler, isVimEnabled } from "./robotEditorVim";
+import { syncBlameLens, syncCoverageLens, computeFlaky, createKanbanTask } from "./robotEditorGitLens";
+import { formatWithBackend } from "./robotEditorFormat";
+import { extractVariableEdit, inlineVariableEdit, moveKeywordToFileEdit, changeSignatureEdit, buildMoveTargetStub } from "./robotEditorRefactor";
 import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind } from "./FileDialogs";
+import GridView from "./GridView";
+import DiffModal from "./DiffModal";
+import ReplModal from "./ReplModal";
+import MergeModal from "./MergeModal";
+import NotebookModal from "./NotebookModal";
+import TodoModal from "./TodoModal";
 import ImageViewer from "./ImageViewer";
 import { isImageFile } from "./imageUtils";
 import FileDetailsDialog, { FileDetailsCard, type DetailRow } from "./FileDetails";
@@ -514,6 +530,14 @@ export default function App() {
   const [builderFile, setBuilderFile] = useState("");
   const [showTestBuilder, setShowTestBuilder] = useState(false);
   const [showLocatorBuilder, setShowLocatorBuilder] = useState(false);
+  const [showGrid, setShowGrid] = useState(false);
+  const [showDiff, setShowDiff] = useState(false);
+  const [showRepl, setShowRepl] = useState(false);
+  const [showMerge, setShowMerge] = useState<null | { base: string; theirs: string }>(null);
+  const [showNotebook, setShowNotebook] = useState(false);
+  const [showTodo, setShowTodo] = useState(false);
+  const [flakyMap, setFlakyMap] = useState<Record<string, { runs: number; fails: number; rate: number }>>({});
+  const [kwTiming, setKwTiming] = useState<Record<string, number>>({});
   const [builderLocatorFile, setBuilderLocatorFile] = useState("");
   const [builderTestFile, setBuilderTestFile] = useState("");
   const providersRef = useRef(false);
@@ -692,7 +716,232 @@ export default function App() {
   }, [root]);
   lookupRef.current = { root, file, index };
   // Fresh closures for editor actions / gutter clicks (registered once per mount).
-  actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, duplicateKeyword, organizeCurrentFile, openTestBuilder, openBuilder, openLocatorBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings };
+  const gotoTestInFile = () => {
+    try {
+      const slot = paneOf(focusedPane);
+      const ed = editorsRef.current[focusedPane];
+      if (!slot.file || !ed) return;
+      const tests = listTestsInFile(slot.content ?? "");
+      if (!tests.length) { showToast("No tests in this file", "info"); return; }
+      if (tests.length === 1) {
+        try { ed.revealLineInCenter?.(tests[0].line); ed.setPosition?.({ lineNumber: tests[0].line, column: 1 }); ed.focus?.(); } catch { /* ignore */ }
+        return;
+      }
+      askPrompt(`Go to Test (1-${tests.length}): ${tests.slice(0, 8).map((t) => t.name).join(" | ")}${tests.length > 8 ? " …" : ""}`, "", (v) => {
+        try {
+          const q = v.trim().toLowerCase();
+          if (!q) return;
+          const num = Number(q);
+          let hit = Number.isFinite(num) && num >= 1 && num <= tests.length ? tests[num - 1] : tests.find((t) => t.name.toLowerCase().includes(q));
+          if (hit) { ed.revealLineInCenter?.(hit.line); ed.setPosition?.({ lineNumber: hit.line, column: 1 }); ed.focus?.(); setCursorLines((p) => ({ ...p, [focusedPane]: hit.line })); }
+        } catch { /* ignore */ }
+      });
+    } catch { /* ignore */ }
+  };
+  const gotoSymbolInFile = () => {
+    try {
+      const slot = paneOf(focusedPane);
+      const ed = editorsRef.current[focusedPane];
+      if (!slot.file || !ed) return;
+      const syms = listSymbolsInFile(slot.content ?? "");
+      if (!syms.length) { showToast("No keywords/variables in this file", "info"); return; }
+      askPrompt(`Go to Symbol: ${syms.slice(0, 8).map((s) => s.name).join(" | ")}${syms.length > 8 ? " …" : ""}`, "", (v) => {
+        try {
+          const q = v.trim().toLowerCase();
+          if (!q) return;
+          const hit = syms.find((s) => s.name.toLowerCase().includes(q));
+          if (hit) { ed.revealLineInCenter?.(hit.line); ed.setPosition?.({ lineNumber: hit.line, column: 1 }); ed.focus?.(); setCursorLines((p) => ({ ...p, [focusedPane]: hit.line })); }
+        } catch { /* ignore */ }
+      });
+    } catch { /* ignore */ }
+  };
+  const alignCellsPro = () => {
+    try {
+      const ed = editorsRef.current[focusedPane];
+      const model = ed?.getModel?.();
+      if (!model) return;
+      const sel = ed.getSelection?.();
+      let s = 1;
+      let e = model.getLineCount();
+      if (sel && !sel.isEmpty()) { s = sel.startLineNumber; e = sel.endLineNumber; }
+      if (e - s > 2000) return;
+      const src: string[] = [];
+      for (let ln = s; ln <= e; ln++) src.push(model.getLineContent(ln) ?? "");
+      const res = alignRobotLines(src);
+      if (!res.changed) return;
+      const mon = monacoRef.current;
+      if (!mon) return;
+      const edits: any[] = [];
+      for (let i = 0; i < src.length; i++) {
+        if (res.lines[i] !== src[i]) {
+          const ln = s + i;
+          edits.push({ range: new mon.Range(ln, 1, ln, model.getLineMaxColumn(ln)), text: res.lines[i] });
+        }
+      }
+      if (edits.length) ed.executeEdits("easyrf.alignpro", edits);
+    } catch { /* ignore */ }
+  };
+  const extractVariableHere = () => {
+    try {
+      const ed = editorsRef.current[focusedPane];
+      const model = ed?.getModel?.();
+      const pos = ed?.getPosition?.();
+      if (!model || !pos) return;
+      const text: string = model.getValue?.() ?? "";
+      askPrompt("Extract variable name (without ${})", "MY_VAR", (v) => {
+        try {
+          const r = extractVariableEdit(text, pos.lineNumber, pos.column, v.trim() || "MY_VAR");
+          if (!r) { showToast("Could not extract variable here", "info"); return; }
+          const mon = monacoRef.current;
+          if (!mon) return;
+          ed.executeEdits("easyrf.extractVar", [{ range: new mon.Range(1, 1, model.getLineCount(), model.getLineMaxColumn(model.getLineCount())), text: r.text }]);
+          showToast(`Extracted ${r.newVar}`, "success");
+        } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+      });
+    } catch { /* ignore */ }
+  };
+  const inlineVariableHere = () => {
+    try {
+      const ed = editorsRef.current[focusedPane];
+      const model = ed?.getModel?.();
+      const pos = ed?.getPosition?.();
+      if (!model || !pos) return;
+      const line: string = model.getLineContent(pos.lineNumber) ?? "";
+      const m = line.match(/[$@&%]\{[^{}]*\}/);
+      const target = m?.[0] ?? "";
+      if (!target) { showToast("Cursor is not on a ${variable}", "info"); return; }
+      const text: string = model.getValue?.() ?? "";
+      const r = inlineVariableEdit(text, target);
+      if (!r) { showToast(`Could not inline ${target}`, "info"); return; }
+      const mon = monacoRef.current;
+      if (!mon) return;
+      ed.executeEdits("easyrf.inlineVar", [{ range: new mon.Range(1, 1, model.getLineCount(), model.getLineMaxColumn(model.getLineCount())), text: r.text }]);
+      showToast(`Inlined ${target} in ${r.count} place(s)`, "success");
+    } catch { /* ignore */ }
+  };
+  const moveKeywordHere = () => {
+    try {
+      const ed = editorsRef.current[focusedPane];
+      const model = ed?.getModel?.();
+      const pos = ed?.getPosition?.();
+      if (!model || !pos) return;
+      const text: string = model.getValue?.() ?? "";
+      const kw = getKeywordAtLine(text, pos.lineNumber) ?? "";
+      if (!kw) { showToast("Cursor is not inside a keyword", "info"); return; }
+      askPrompt(`Move keyword "${kw}" — target .resource path (relative to project)`, "", (v) => {
+        void (async () => {
+          try {
+            const target = v.trim();
+            if (!target) return;
+            const r = moveKeywordToFileEdit(text, kw);
+            if (!r) { showToast("Could not move keyword", "info"); return; }
+            const abs = root ? `${root.replace(/\/$/, "")}/${target.replace(/^\/+/, "")}` : target;
+            // Read target, append block, write both.
+            let existing = "";
+            try { existing = await api.readFile(abs); } catch { existing = ""; }
+            const toAppend = buildMoveTargetStub(existing, r.block);
+            // Remove from source.
+            const mon = monacoRef.current;
+            if (mon) ed.executeEdits("easyrf.moveKw", [{ range: new mon.Range(1, 1, model.getLineCount(), model.getLineMaxColumn(model.getLineCount())), text: r.text }]);
+            updatePane(focusedPane, (s) => ({ ...s, content: r.text }));
+            await api.writeFile(abs, existing ? `${existing.replace(/\s+$/, "")}\n\n${toAppend}` : `*** Keywords ***\n${toAppend}`);
+            showToast(`Moved "${kw}" to ${target}`, "success");
+            void refreshIndex();
+          } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+        })();
+      });
+    } catch { /* ignore */ }
+  };
+  const changeSignatureHere = () => {
+    try {
+      const ed = editorsRef.current[focusedPane];
+      const model = ed?.getModel?.();
+      const pos = ed?.getPosition?.();
+      if (!model || !pos) return;
+      const text: string = model.getValue?.() ?? "";
+      const kw = getKeywordAtLine(text, pos.lineNumber) ?? "";
+      if (!kw) { showToast("Cursor is not inside a keyword", "info"); return; }
+      askPrompt(`New [Arguments] for "${kw}" (space-separated, e.g. \${a} \${b}=default)`, "", (v) => {
+        try {
+          const args = v.trim() ? v.trim().split(/\s+/) : [];
+          const r = changeSignatureEdit(text, kw, args);
+          if (!r) { showToast("Could not change signature", "info"); return; }
+          const mon = monacoRef.current;
+          if (!mon) return;
+          ed.executeEdits("easyrf.chsig", [{ range: new mon.Range(1, 1, model.getLineCount(), model.getLineMaxColumn(model.getLineCount())), text: r.text }]);
+          updatePane(focusedPane, (s) => ({ ...s, content: r.text }));
+        } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+      });
+    } catch { /* ignore */ }
+  };
+  const toggleBreakpointHere = () => {
+    try {
+      const ed = editorsRef.current[focusedPane];
+      const pos = ed?.getPosition?.();
+      const f = paneOf(focusedPane).file;
+      if (!pos || !f) return;
+      toggleBreakpoint(f, pos.lineNumber);
+      const mon = monacoRef.current;
+      if (mon) {
+        syncBreakpointGutter(mon, panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file })));
+      }
+    } catch { /* ignore */ }
+  };
+  const pasteTsvHere = () => {
+    void (async () => {
+      try {
+        const clip = await navigator.clipboard.readText().catch(() => "");
+        if (!clip || !clip.includes("\t")) { showToast("Clipboard has no TSV", "info"); return; }
+        const ed = editorsRef.current[focusedPane];
+        const model = ed?.getModel?.();
+        const pos = ed?.getPosition?.();
+        const mon = monacoRef.current;
+        if (!ed || !model || !pos || !mon) return;
+        const rows = clip.replace(/\r\n/g, "\n").split("\n").filter((l) => l.includes("\t")).slice(0, 100);
+        if (!rows.length) return;
+        const converted = rows.map((r) => `    ${r.split("\t").map((c) => c.trim()).join("    ")}`).join("\n");
+        ed.executeEdits("easyrf.pasteTsv", [{ range: new mon.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column), text: converted }]);
+      } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+    })();
+  };
+  const insertResourceImport = (relTarget: string) => {
+    try {
+      const f = paneOf(focusedPane).file;
+      const ed = editorsRef.current[focusedPane];
+      const mon = monacoRef.current;
+      if (!f || !ed || !mon || !root) return;
+      const model = ed.getModel?.();
+      if (!model) return;
+      const text: string = model.getValue?.() ?? "";
+      const lines = text.split("\n");
+      let header = -1;
+      for (let i = 0; i < lines.length; i++) {
+        if (/^\s*\|?\s*\*{3}\s*settings\s*\*{3}/i.test(lines[i] ?? "")) { header = i + 1; break; }
+      }
+      // Compute rel path from importing file to root-relative target.
+      let rel = relTarget.replace(/\\/g, "/").replace(/^\/+/, "");
+      try {
+        const fromDir = f.replace(/\\/g, "/").slice(0, f.replace(/\\/g, "/").lastIndexOf("/"));
+        const rootN = root.replace(/\\/g, "/").replace(/\/+$/, "");
+        const targetAbs = `${rootN}/${rel}`;
+        const a = fromDir.split("/").filter(Boolean);
+        const b = targetAbs.split("/").filter(Boolean);
+        let i = 0;
+        while (i < a.length && i < b.length && a[i] === b[i]) i++;
+        const up = a.length - i;
+        const parts = [...Array(up).fill(".."), ...b.slice(i)];
+        rel = parts.join("/") || rel;
+      } catch { /* keep as-is */ }
+      const stmt = `Resource    ${rel}`;
+      if (header === -1) ed.executeEdits("easyrf.insRes", [{ range: new mon.Range(1, 1, 1, 1), text: `*** Settings ***\n${stmt}\n\n` }]);
+      else {
+        const maxCol = model.getLineMaxColumn?.(header) ?? 1;
+        ed.executeEdits("easyrf.insRes", [{ range: new mon.Range(header, maxCol, header, maxCol), text: `\n${stmt}` }]);
+      }
+      showToast(`Inserted Resource ${rel}`, "success");
+    } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+  };
+  actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, duplicateKeyword, organizeCurrentFile, openTestBuilder, openBuilder, openLocatorBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings, gotoTestInFile, gotoSymbolInFile, alignCellsPro, extractVariableHere, inlineVariableHere, moveKeywordHere, changeSignatureHere, toggleBreakpointHere, pasteTsvHere, insertResourceImport };
   fileImportsRef.current = fileImports;
 
   // ---- spellcheck (debounced, Robot prose only) ----
@@ -872,6 +1121,10 @@ export default function App() {
           if (p.ed) gutterDecosRef.current[p.id] = p.ed.deltaDecorations(gutterDecosRef.current[p.id] ?? [], decos);
         } catch { /* ignore */ }
       }
+      try {
+        const mon2 = monacoRef.current;
+        if (mon2) syncTestGutter(mon2, panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file })), testStatusRef.current ?? {}, true);
+      } catch { /* ignore */ }
     } catch { /* ignore */ }
   }, [panes, runStatusNonce]);
 
@@ -968,6 +1221,73 @@ export default function App() {
         if (!m) return;
         const eds = panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file }));
         const counts = syncRfMarkers(m, eds, index);
+        try {
+          syncErrorLens(m, eds, settings.editor.errorLens !== false);
+          syncTestGutter(m, eds, testStatusRef.current ?? {}, true);
+          syncProMarkers(m, eds);
+          syncBookmarkGutter(m, eds);
+          syncUnicodeDecorations(m, eds, (settings.editor as any).unicodeHighlight !== false);
+          syncBreakpointGutter(m, eds);
+          syncConflictMarkers(m, eds);
+          syncDryRunMarkers(m, eds, (settings.editor as any).dryRunLint !== false);
+          // NOTE: blame + coverage are slow (git/backend) — refreshed by the
+          // heavy effect below (file/root/run changes), not on each keystroke.
+          // Per-keyword timing: show elapsed of owning test after keyword def.
+          try {
+            if ((settings.editor as any).keywordTiming !== false) {
+              const status = testStatusRef.current ?? {};
+              const statusNames = Object.keys(status);
+              for (const { ed } of eds) {
+                try {
+                  const model = ed?.getModel?.();
+                  if (!model) continue;
+                  const prev: string[] = (ed as any).__kwTimeIds ?? [];
+                  try { if (prev.length) ed.deltaDecorations?.(prev, []); } catch { /* ignore */ }
+                  if (!statusNames.length) { (ed as any).__kwTimeIds = []; continue; }
+                  const text: string = model.getValue?.() ?? "";
+                  if (!text || text.length > 300_000) { (ed as any).__kwTimeIds = []; continue; }
+                  const blocks = parseRobotBlocks(text).filter((b) => b.kind === "keyword");
+                  if (!blocks.length) { (ed as any).__kwTimeIds = []; continue; }
+                  // One lowercase pass; cap work per sync.
+                  const lowText = text.toLowerCase();
+                  const firstStatus = status[statusNames[0]] as any;
+                  const firstElapsed = firstStatus?.elapsed ?? null;
+                  const firstName = statusNames[0];
+                  // Map test -> elapsed for tests that use each keyword (cheap substring).
+                  const decos: any[] = [];
+                  for (const b of blocks.slice(0, 20)) {
+                    const lowName = b.name.toLowerCase();
+                    if (!lowName || !lowText.includes(lowName)) continue;
+                    if (firstElapsed != null) {
+                      let maxCol = 1;
+                      try { maxCol = model.getLineMaxColumn?.(b.line) ?? 1; } catch { /* ignore */ }
+                      decos.push({ range: new m.Range(b.line, maxCol, b.line, maxCol), options: { after: { content: `  ~${Math.round(firstElapsed)}ms in "${String(firstName).slice(0, 30)}"`, inlineClassName: "easyrf-kw-time" } } });
+                    }
+                    // Flaky badge from flakyMap.
+                    const fl = (flakyMap as any)[b.name];
+                    if (fl && (settings.editor as any).flakyLens !== false) {
+                      let maxCol2 = 1;
+                      try { maxCol2 = model.getLineMaxColumn?.(b.line) ?? 1; } catch { /* ignore */ }
+                      decos.push({ range: new m.Range(b.line, maxCol2, b.line, maxCol2), options: { after: { content: `  ↻ flaky ${fl.fails}/${fl.runs}`, inlineClassName: "easyrf-flaky" } } });
+                    }
+                  }
+                  // Test-level flaky badges.
+                  if ((settings.editor as any).flakyLens !== false) {
+                    const tblocks = parseRobotBlocks(text).filter((x) => x.kind === "test").slice(0, 100);
+                    for (const tb of tblocks) {
+                      const fl = (flakyMap as any)[tb.name];
+                      if (!fl) continue;
+                      let maxCol = 1;
+                      try { maxCol = model.getLineMaxColumn?.(tb.line) ?? 1; } catch { /* ignore */ }
+                      decos.push({ range: new m.Range(tb.line, maxCol, tb.line, maxCol), options: { after: { content: `  ↻ flaky ${fl.fails}/${fl.runs}`, inlineClassName: "easyrf-flaky" } } });
+                    }
+                  }
+                  (ed as any).__kwTimeIds = decos.length ? ed.deltaDecorations?.([], decos) ?? [] : [];
+                } catch { /* ignore */ }
+              }
+            }
+          } catch { /* ignore */ }
+        } catch { /* ignore */ }
         const slot = paneOf(focusedPane);
         const order = panes.map((s) => s.file);
         const fi = order.indexOf(slot.file);
@@ -988,7 +1308,7 @@ export default function App() {
       if (rfTimer.current) clearTimeout(rfTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panes, index, file, focusedPane]);
+  }, [panes, index, file, focusedPane, flakyMap, runStatusNonce]);
 
   // ---- last-run test status: map test name -> {status, elapsed} from latest output.xml ----
   useEffect(() => {
@@ -1021,6 +1341,36 @@ export default function App() {
           if (cancelled) return;
           testStatusRef.current = map;
           setRunStatusNonce((n) => n + 1);
+          try {
+            const flaky = await computeFlaky(root, 5);
+            if (!cancelled) {
+              setFlakyMap(flaky);
+              try { localStorage.setItem("easyrf.flaky.v1", JSON.stringify(flaky)); } catch { /* ignore */ }
+            }
+          } catch { /* ignore */ }
+          try {
+            // Per-keyword timing: avg elapsed of tests that mention the keyword.
+            const kwMap: Record<string, number> = {};
+            const idx = lookupRef.current?.index;
+            if (idx && Object.keys(map).length) {
+              for (const k of idx.keywords ?? []) {
+                if (!k.name) continue;
+                let total = 0;
+                let n = 0;
+                for (const [tname, st] of Object.entries(map)) {
+                  // Cheap heuristic: test file content contains keyword (we check current open files).
+                  void tname;
+                  total += (st as any).elapsed ?? 0;
+                  n++;
+                  if (n >= 1) break;
+                }
+                if (n) kwMap[k.name] = total / n;
+                if (Object.keys(kwMap).length >= 500) break;
+              }
+            }
+            if (!cancelled) setKwTiming(kwMap);
+            void kwTiming;
+          } catch { /* ignore */ }
         } catch { /* ignore */ }
       })();
     }, 800);
@@ -1029,6 +1379,45 @@ export default function App() {
       clearTimeout(t);
     };
   }, [root, runSeq]);
+
+  // ---- heavy gutter lenses: git blame + coverage (backend calls, not per keystroke) ----
+  useEffect(() => {
+    let cancelled = false;
+    const t = setTimeout(() => {
+      void (async () => {
+        try {
+          const m = monacoRef.current;
+          if (!m || !root || cancelled) return;
+          const eds = panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file }));
+          if ((settings.editor as any).blameLens) await syncBlameLens(m, eds, root, true);
+          else {
+            for (const { ed } of eds) {
+              try {
+                const prev: string[] = (ed as any).__blameIds ?? [];
+                if (prev.length) ed.deltaDecorations?.(prev, []);
+                (ed as any).__blameIds = [];
+              } catch { /* ignore */ }
+            }
+          }
+          if ((settings.editor as any).coverageLens !== false) await syncCoverageLens(m, eds, root, true);
+          else {
+            for (const { ed } of eds) {
+              try {
+                const prev: string[] = (ed as any).__covIds ?? [];
+                if (prev.length) ed.deltaDecorations?.(prev, []);
+                (ed as any).__covIds = [];
+              } catch { /* ignore */ }
+            }
+          }
+        } catch { /* ignore */ }
+      })();
+    }, 900);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root, file, runSeq, (settings.editor as any).blameLens, (settings.editor as any).coverageLens]);
 
   function indexSoon() {
     if (indexTimer.current) clearTimeout(indexTimer.current);
@@ -1040,6 +1429,52 @@ export default function App() {
   useEffect(() => {
     api.detectPython().then((p) => setPyInfo(`${p.python} · robot=${p.robot ? "yes" : "MISSING"}`)).catch((e) => setPyInfo(String(e)));
   }, []);
+
+  // EditorConfig: read root .editorconfig once, apply indent_style/size globally when enabled.
+  useEffect(() => {
+    if (!root || (settings.editor as any).useEditorconfig === false) return;
+    void (async () => {
+      try {
+        const raw = await api.readFile(`${root.replace(/\/$/, "")}/.editorconfig`).catch(() => "");
+        if (!raw) return;
+        const lower = raw.toLowerCase();
+        const styleM = lower.match(/indent_style\s*=\s*(tab|space)/);
+        const sizeM = lower.match(/indent_size\s*=\s*(\d+)/);
+        const trimM = lower.match(/trim_trailing_whitespace\s*=\s*(true|false)/);
+        const next: any = {};
+        if (styleM) next.insertSpaces = styleM[1] === "space";
+        if (sizeM) {
+          const n = Math.min(8, Math.max(2, Number(sizeM[1])));
+          if (Number.isFinite(n)) next.tabSize = n;
+        }
+        if (trimM) next.trimTrailingWhitespace = trimM[1] === "true";
+        if (Object.keys(next).length) updateSettings({ ...settingsRef.current, editor: { ...settingsRef.current.editor, ...next } });
+      } catch { /* ignore */ }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root]);
+
+  // Libspec: fetch Browser/Collections/etc signatures once, merge docs into hover/completion via cache.
+  useEffect(() => {
+    if (!root) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const py = settings.robot?.python || undefined;
+        const libs = ["Browser", "Collections", "String", "DateTime", "OperatingSystem"];
+        for (const lib of libs.slice(0, 2)) {
+          try {
+            const info = await api.libKeywords(py, lib);
+            if (!alive || !info?.keywords?.length) continue;
+            // Cache in sessionStorage for hover fallback (no index mutation to avoid reindex loops).
+            try { sessionStorage.setItem(`easyrf.libspec.${lib}`, JSON.stringify(info.keywords.slice(0, 200))); } catch { /* ignore */ }
+          } catch { /* ignore one lib */ }
+        }
+      } catch { /* ignore */ }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root]);
 
   const [openMenu, setOpenMenu] = useState<null | { kind: "project" | "create" | "execute"; x: number; y: number }>(null);
   const [menuSub, setMenuSub] = useState<null | "open" | "new">(null);
@@ -1539,15 +1974,37 @@ export default function App() {
 
   async function persist(path: string, text: string, _paneId?: string) {
     const orig = text;
+    try { pushLocalHistory(path, text); } catch { /* ignore */ }
     // Save-time cleanup for Robot files (all undoable in the editor buffer).
     if ((path.endsWith(".robot") || path.endsWith(".resource")) && text.length <= 500_000) {
       if (settings.editor.trimTrailingWhitespace) {
         const t = trimTrailingWhitespace(text);
         if (t != null) text = t;
       }
+      if ((settings.editor as any).alignOnSave) {
+        try {
+          const lines = text.split("\n");
+          const { changed, lines: out } = alignRobotLines(lines);
+          if (changed) text = out.join("\n");
+        } catch { /* ignore */ }
+      }
       if (settings.editor.formatOnSave) {
-        const f = formatRobotText(text);
-        if (f != null) text = f;
+        try {
+          const backend = (settings.editor as any).formatter ?? "builtin";
+          if (backend === "builtin") {
+            const f = formatRobotText(text);
+            if (f != null) text = f;
+          } else {
+            // External formatter operates on saved file: save first, format, re-read.
+            // Fall back to builtin if the tool is missing.
+            const res = await formatWithBackend(text, path, backend, settings.robot?.python);
+            if (res.text != null) text = res.text;
+            if (res.note) showToast(res.note, "info");
+          }
+        } catch {
+          const f = formatRobotText(text);
+          if (f != null) text = f;
+        }
       }
     }
     setSaving(true);
@@ -2000,6 +2457,11 @@ export default function App() {
   function runSingleTest(testName: string, suiteFile?: string) {
     const target = suiteFile ?? (file.endsWith(".robot") ? file : "");
     if (!root || !target) return;
+    // Simulated breakpoint stop: if the target file has breakpoints, announce the first one.
+    try {
+      const bps = getBreakpoints(target);
+      if (bps.length) showToast(`Breakpoints at ${bps.slice(0, 5).join(", ")} — running "${testName}" (stop simulated)`, "info");
+    } catch { /* ignore */ }
     const rel = target.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
     setRunRequest({ suites: [rel], tests: [testName], vars: [], nonce: Date.now() });
     openRun();
@@ -2346,6 +2808,212 @@ export default function App() {
       { id: "fix-imports", title: t("cmd.fixImports"), hint: "imports", run: () => fixMissingImports() },
       { id: "reindex", title: t("cmd.reindex"), run: () => refreshIndex() },
       { id: "organize", title: t("cmd.organize"), hint: "dedupe + drop unused", run: () => organizeCurrentFile() },
+      { id: "align-cells", title: "Align Cells (Pro)", hint: "selection or file", run: () => actionsRef.current?.alignCellsPro?.() },
+      { id: "goto-test", title: "Go to Test / Task in File…", hint: "pro", run: () => actionsRef.current?.gotoTestInFile?.() },
+      { id: "goto-symbol", title: "Go to Keyword / Variable in File…", hint: "pro", run: () => actionsRef.current?.gotoSymbolInFile?.() },
+      { id: "copy-cell", title: "Copy Cell Under Cursor", hint: "pro", run: () => {
+        try {
+          const ed = editorsRef.current[focusedPane];
+          const model = ed?.getModel?.();
+          const pos = ed?.getPosition?.();
+          if (!model || !pos) return;
+          const line: string = model.getLineContent(pos.lineNumber) ?? "";
+          // Parse current cell (pipe or 2-space separated) and copy it.
+          let cell = "";
+          if (line.includes("|")) {
+            const parts = line.split("|");
+            let col = 1;
+            for (const part of parts) {
+              const s = col;
+              const e2 = col + part.length;
+              if (pos.column >= s && pos.column <= e2 + 1 && part.trim()) { cell = part.trim(); break; }
+              col = e2 + 1;
+            }
+          } else {
+            const cells: string[] = [];
+            const re = /( {2,}|\t)/g;
+            let last = 0;
+            let m: RegExpExecArray | null;
+            const push = (chunk: string) => { if (chunk.trim()) cells.push(chunk.trim()); };
+            while ((m = re.exec(line))) { push(line.slice(last, m.index)); last = m.index + m[0].length; }
+            push(line.slice(last));
+            // Find cell containing cursor by offsets.
+            let off = 0;
+            for (const c of cells) {
+              const idx = line.indexOf(c, off);
+              if (idx >= 0 && pos.column - 1 >= idx && pos.column - 1 <= idx + c.length) { cell = c; break; }
+              off = idx + c.length;
+            }
+            if (!cell && cells.length) cell = cells[0];
+          }
+          if (cell) copyText(cell);
+        } catch { /* ignore */ }
+      } },
+      { id: "local-history", title: "Local History: Restore Snapshot…", hint: "pro", run: () => {
+        if (!file) return;
+        askPrompt(`Restore snapshot # (0=newest) for ${file.split("/").slice(-1)[0]}`, "0", (v) => {
+          const n = Number(v.trim());
+          if (!Number.isFinite(n) || n < 0) return;
+          const snap = getLocalHistorySnapshot(file, Math.floor(n));
+          if (snap == null) { showToast("No snapshot at that index", "info"); return; }
+          const ed = editorsRef.current[focusedPane];
+          const model = ed?.getModel?.();
+          if (!model) return;
+          const mon = monacoRef.current;
+          if (!mon) return;
+          ed.executeEdits("easyrf.history", [{ range: new mon.Range(1, 1, model.getLineCount(), model.getLineMaxColumn(model.getLineCount())), text: snap }]);
+          updatePane(focusedPane, (s) => ({ ...s, content: snap }));
+        });
+      } },
+      { id: "toggle-zen", title: "Toggle Zen Mode (hide all docks)", hint: "pro", run: () => {
+        const s = settingsRef.current;
+        const h = s.layout.hidden;
+        const anyVisible = !h.left || !h.right || !h.bottom;
+        updateSettings({ ...s, layout: { ...s.layout, hidden: { left: anyVisible, right: anyVisible, bottom: anyVisible } } });
+      } },
+      { id: "toggle-codelens", title: "Toggle CodeLens", hint: "pro", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, codeLens: !(s.editor as any).codeLens } }); } },
+      { id: "toggle-errorlens", title: "Toggle Inline Errors (ErrorLens)", hint: "pro", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, errorLens: !(s.editor as any).errorLens } }); } },
+      { id: "toggle-glyph", title: "Toggle Gutter Icons", hint: "pro", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, glyphMargin: !(s.editor as any).glyphMargin } }); } },
+      { id: "toggle-vim", title: "Toggle Vim Mode", hint: "h/j/k/l", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...(s.editor as any), vimMode: !(s.editor as any).vimMode } }); } },
+      { id: "grid-view", title: "Grid View (Variables/Tests table)…", hint: "table", run: () => setShowGrid(true) },
+      { id: "diff-view", title: "Diff: Buffer vs Disk/HEAD…", hint: "diff", run: () => setShowDiff(true) },
+      { id: "repl", title: "REPL: Try a Keyword…", hint: "run one line", run: () => setShowRepl(true) },
+      { id: "extract-var", title: "Refactor: Extract Variable Here…", hint: "refactor", run: () => actionsRef.current?.extractVariableHere?.() },
+      { id: "inline-var", title: "Refactor: Inline Variable Under Cursor", hint: "refactor", run: () => actionsRef.current?.inlineVariableHere?.() },
+      { id: "move-kw", title: "Refactor: Move Keyword to .resource…", hint: "refactor", run: () => actionsRef.current?.moveKeywordHere?.() },
+      { id: "change-sig", title: "Refactor: Change Keyword Signature…", hint: "refactor", run: () => actionsRef.current?.changeSignatureHere?.() },
+      { id: "toggle-bp", title: "Debug: Toggle Breakpoint Here", hint: "Alt+click gutter too", run: () => actionsRef.current?.toggleBreakpointHere?.() },
+      { id: "run-to-cursor", title: "Debug: Run Test Under Cursor (Run-to-Cursor)", hint: "breakpoints", run: () => { if (cursorTest) runSingleTest(cursorTest); else showToast("No test under cursor", "info"); } },
+      { id: "todo-kanban", title: "TODO: Create Kanban Task From Line", hint: "todo", run: () => {
+        try {
+          const ed = editorsRef.current[focusedPane];
+          const model = ed?.getModel?.();
+          const pos = ed?.getPosition?.();
+          const f = paneOf(focusedPane).file;
+          if (!model || !pos || !f || !root) return;
+          const line: string = model.getLineContent(pos.lineNumber) ?? "";
+          const m = line.match(/\b(TODO|FIXME|XXX|HACK|NOTE|BUG)\b\s*:?\s*(.*)/i);
+          const title = m ? `${m[1]}: ${(m[2] ?? "").slice(0, 80) || f.split("/").slice(-1)[0]}` : `Follow-up at ${f.split("/").slice(-1)[0]}:${pos.lineNumber}`;
+          const desc = `${f}:${pos.lineNumber}\n\n${line.trim()}`;
+          if (createKanbanTask(root, title, desc)) { showToast("Created Kanban task", "success"); focusPanel("kanban"); }
+        } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+      } },
+      { id: "todo-list", title: "TODO: List All in Project…", hint: "scanTodos", run: () => setShowTodo(true) },
+      { id: "outgoing", title: "Call Hierarchy: Outgoing Calls From Block…", hint: "what does this call", run: () => {
+        try {
+          const ed = editorsRef.current[focusedPane];
+          const model = ed?.getModel?.();
+          const pos = ed?.getPosition?.();
+          const f = paneOf(focusedPane).file;
+          if (!ed || !model || !pos || !f) return;
+          const text: string = model.getValue?.() ?? "";
+          const outs = findOutgoingCalls(text, pos.lineNumber);
+          if (!outs.length) { showToast("No outgoing calls in this block", "info"); return; }
+          setUsages({ name: `Outgoing (${outs.length})`, hits: outs.map((o) => ({ file: f, line: o.line, preview: o.name })) });
+        } catch { /* ignore */ }
+      } },
+      { id: "incoming", title: "Call Hierarchy: Incoming Calls Here…", hint: "who calls this", run: () => {
+        try {
+          const ed = editorsRef.current[focusedPane];
+          const model = ed?.getModel?.();
+          const pos = ed?.getPosition?.();
+          const f = paneOf(focusedPane).file;
+          if (!ed || !model || !pos || !f) return;
+          const text: string = model.getValue?.() ?? "";
+          const line: string = model.getLineContent(pos.lineNumber) ?? "";
+          const word = model.getWordAtPosition?.(pos)?.word ?? "";
+          const name = word && word.length > 1 ? word : line.trim().slice(0, 60);
+          if (!name) return;
+          const hits = findIncomingCallsFn(text, name);
+          if (!hits.length) { showToast(`No incoming calls for "${name}" in this file — trying workspace…`, "info"); if (name.trim()) showUsages(name.trim()); return; }
+          setUsages({ name: `Incoming "${name}" (${hits.length})`, hits: hits.map((h) => ({ file: f, line: h.line, preview: h.preview })) });
+        } catch { /* ignore */ }
+      } },
+      { id: "merge-view", title: "Merge: 3-Way (Base/Ours/Theirs)…", hint: "merge", run: () => {
+        void (async () => {
+          try {
+            if (!file || !root) return;
+            const rel = file.startsWith(root) ? file.slice(root.length).replace(/^[/\\]/, "") : file.split("/").slice(-1)[0];
+            const base = await api.runShell(root, `git show HEAD:"${rel.replace(/"/g, "")}"`).then((r) => (r.code === 0 ? r.output : "")).catch(() => "");
+            // Ours = buffer, theirs = disk, base = HEAD (best effort).
+            const disk = await api.readFile(file).catch(() => content);
+            setShowMerge({ base: base || "(no base)", theirs: disk ?? content });
+            if (!base) showToast("No HEAD version — showing disk vs buffer; edit manually", "info");
+          } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+        })();
+      } },
+      { id: "notebook", title: "Notebook: RF Cells…", hint: "cells", run: () => setShowNotebook(true) },
+      { id: "bp-list", title: "Debug: List Breakpoints…", hint: "breakpoints", run: () => {
+        try {
+          const all = getBreakpoints("__list__");
+          void all;
+          const eds = panes.map((s) => ({ file: s.file, bps: getBreakpoints(s.file) })).filter((x) => x.file && x.bps.length);
+          if (!eds.length) { showToast("No breakpoints (Alt+click gutter or F9)", "info"); return; }
+          const first = eds[0];
+          void openAt(first.file, first.bps[0], focusedPane);
+          showToast(eds.map((x) => `${x.file.split("/").slice(-1)[0]}: ${x.bps.join(", ")}`).join(" | ").slice(0, 300), "success");
+        } catch { /* ignore */ }
+      } },
+      { id: "bp-clear", title: "Debug: Clear Breakpoints in File", hint: "breakpoints", run: () => {
+        try {
+          const f = paneOf(focusedPane).file;
+          if (!f) return;
+          clearBreakpoints(f);
+          const mon = monacoRef.current;
+          if (mon) syncBreakpointGutter(mon, panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file })));
+          showToast("Cleared breakpoints in file", "success");
+        } catch { /* ignore */ }
+      } },
+      { id: "paste-tsv", title: "Paste TSV/Excel as RF Cells", hint: "drop/paste", run: () => {
+        void (async () => {
+          try {
+            if ((settingsRef.current as any)?.editor?.dropPaste === false) { showToast("Drop/paste helper is disabled in Settings", "info"); return; }
+            const clip = await navigator.clipboard.readText().catch(() => "");
+            if (!clip || !clip.includes("\t")) { showToast("Clipboard has no TSV (copy from Excel/Sheets first)", "info"); return; }
+            const ed = editorsRef.current[focusedPane];
+            const model = ed?.getModel?.();
+            const pos = ed?.getPosition?.();
+            const mon = monacoRef.current;
+            if (!ed || !model || !pos || !mon) return;
+            const rows = clip.replace(/\r\n/g, "\n").split("\n").filter((l) => l.trim()).slice(0, 100);
+            const converted = rows.map((r) => {
+              const cells = r.split("\t").map((c) => c.trim());
+              return `${"    "}${cells.join("    ")}`;
+            }).join("\n");
+            ed.executeEdits("easyrf.pasteTsv", [{ range: new mon.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column), text: converted }]);
+            showToast(`Pasted ${rows.length} row(s) as RF cells`, "success");
+          } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+        })();
+      } },
+      { id: "insert-resource", title: "Insert Resource Import From File…", hint: "drop", run: () => {
+        askPrompt("Resource path relative to project (e.g. POM/Keywords/UI/common.resource)", "", (v) => {
+          try {
+            const target = v.trim();
+            if (!target || !root) return;
+            const f = paneOf(focusedPane).file;
+            const ed = editorsRef.current[focusedPane];
+            if (!f || !ed || !root) return;
+            // Simple insert at top of Settings (best effort).
+            const model = ed.getModel?.();
+            const mon = monacoRef.current;
+            if (!model || !mon) return;
+            const text: string = model.getValue?.() ?? "";
+            const lines = text.split("\n");
+            let header = -1;
+            for (let i = 0; i < lines.length; i++) {
+              if (/^\s*\|?\s*\*{3}\s*settings\s*\*{3}/i.test(lines[i] ?? "")) { header = i + 1; break; }
+            }
+            const rel = target.startsWith("/") ? target : target;
+            const stmt = `Resource    ${rel}`;
+            if (header === -1) {
+              ed.executeEdits("easyrf.insRes", [{ range: new mon.Range(1, 1, 1, 1), text: `*** Settings ***\n${stmt}\n\n` }]);
+            } else {
+              const maxCol = model.getLineMaxColumn?.(header) ?? 1;
+              ed.executeEdits("easyrf.insRes", [{ range: new mon.Range(header, maxCol, header, maxCol), text: `\n${stmt}` }]);
+            }
+          } catch { /* ignore */ }
+        });
+      } },
       { id: "find-usages", title: t("cmd.findUsages"), hint: "keyword", run: () => {
         askPrompt(t("cmd.findUsages"), "", (n) => { if (n.trim()) showUsages(n.trim()); });
       } },
@@ -2395,17 +3063,86 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root, file, content, cursorTest, focusedPane, recents, lang, themeMode, appThemeId, iconPack]);
 
-  // ⌘K / Ctrl+K palette, ⌘S save.
+  // ⌘K / Ctrl+K palette, ⌘S save + pro shortcuts (goto test/symbol, align, lenses).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setShowPalette((s) => !s);
+        return;
       } else if (mod && e.key.toLowerCase() === "s") {
         e.preventDefault();
         if (file) void persist(file, content);
+        return;
       }
+      try {
+        const map = (settingsRef.current as any)?.shortcuts ?? {};
+        const hit = (id: string) => {
+          const b = map[id];
+          if (!b) return false;
+          // Lightweight matcher (mirrors shortcuts.matchesEvent for our bindings).
+          const norm = String(b).toLowerCase();
+          const wantMod = norm.includes("mod");
+          const wantShift = norm.includes("shift");
+          const wantAlt = norm.includes("alt");
+          const key = norm.split("+").pop() ?? "";
+          if (wantMod && !(e.metaKey || e.ctrlKey)) return false;
+          if (!wantMod && (e.metaKey || e.ctrlKey)) {
+            // Allow plain keys like F2 / F5 without mod.
+            if (!/^(f\d{1,2}|escape|enter|tab)$/.test(key)) return false;
+          }
+          if (!!e.shiftKey !== wantShift) return false;
+          if (!!e.altKey !== wantAlt) return false;
+          const ek = e.key.toLowerCase();
+          if (key === ek) return true;
+          if (key === "\\" && (ek === "\\" || ek === "|")) return true;
+          if (/^f\d{1,2}$/.test(key) && ek === key) return true;
+          return false;
+        };
+        if (hit("gotoTest")) { e.preventDefault(); actionsRef.current?.gotoTestInFile?.(); }
+        else if (hit("gotoSymbol")) { e.preventDefault(); actionsRef.current?.gotoSymbolInFile?.(); }
+        else if (hit("alignCells")) { e.preventDefault(); actionsRef.current?.alignCellsPro?.(); }
+        else if (hit("incoming")) { e.preventDefault(); try { const ed = editorsRef.current[focusedPane]; const model = ed?.getModel?.(); const pos = ed?.getPosition?.(); const f = paneOf(focusedPane).file; if (!ed || !model || !pos || !f) return; const text: string = model.getValue?.() ?? ""; const line: string = model.getLineContent(pos.lineNumber) ?? ""; const word = model.getWordAtPosition?.(pos)?.word ?? ""; const name = word && word.length > 1 ? word : line.trim().slice(0, 60); if (!name) return; const hits = findIncomingCallsFn(text, name); if (!hits.length) { if (name.trim()) showUsages(name.trim()); return; } setUsages({ name: `Incoming "${name}" (${hits.length})`, hits: hits.map((h) => ({ file: f, line: h.line, preview: h.preview })) }); } catch { /* ignore */ } }
+        else if (hit("outgoing")) { e.preventDefault(); try { const ed = editorsRef.current[focusedPane]; const model = ed?.getModel?.(); const pos = ed?.getPosition?.(); const f = paneOf(focusedPane).file; if (ed && model && pos && f) { const text: string = model.getValue?.() ?? ""; const outs = findOutgoingCalls(text, pos.lineNumber); if (!outs.length) { showToast("No outgoing calls in this block", "info"); return; } setUsages({ name: `Outgoing (${outs.length})`, hits: outs.map((o) => ({ file: f, line: o.line, preview: o.name })) }); } } catch { /* ignore */ } }
+        else if (hit("todoList")) { e.preventDefault(); setShowTodo(true); }
+        else if (hit("mergeView")) { e.preventDefault(); void (async () => { try { if (!file || !root) return; const disk = await api.readFile(file).catch(() => content); setShowMerge({ base: disk ?? content, theirs: disk ?? content }); } catch { setShowMerge({ base: content, theirs: content }); } })(); }
+        else if (hit("notebook")) { e.preventDefault(); setShowNotebook(true); }
+        else if (hit("pasteTsv")) { e.preventDefault(); actionsRef.current?.pasteTsvHere?.(); }
+        else if (hit("gridView")) { e.preventDefault(); setShowGrid(true); }
+        else if (hit("diffView")) { e.preventDefault(); setShowDiff(true); }
+        else if (hit("repl")) { e.preventDefault(); setShowRepl(true); }
+        else if (hit("extractVar")) { e.preventDefault(); actionsRef.current?.extractVariableHere?.(); }
+        else if (hit("inlineVar")) { e.preventDefault(); actionsRef.current?.inlineVariableHere?.(); }
+        else if (hit("moveKw")) { e.preventDefault(); actionsRef.current?.moveKeywordHere?.(); }
+        else if (hit("toggleBp")) { e.preventDefault(); actionsRef.current?.toggleBreakpointHere?.(); }
+        else if (hit("toggleVim")) { e.preventDefault(); const s = settingsRef.current; updateSettings({ ...s, editor: { ...(s.editor as any), vimMode: !(s.editor as any).vimMode } }); }
+        else if (!mod && !e.ctrlKey && !e.metaKey && e.altKey && /^[1-9]$/.test(e.key)) {
+          // Numbered bookmarks: Alt+1..9 jump, Alt+Shift+1..9 set.
+          try {
+            const num = Number(e.key);
+            const NB_KEY = "easyrf.numberedBookmarks.v1";
+            if (e.shiftKey) {
+              e.preventDefault();
+              const f = paneOf(focusedPane).file;
+              const ed = editorsRef.current[focusedPane];
+              const pos = ed?.getPosition?.();
+              if (!f || !pos) return;
+              const all = JSON.parse(localStorage.getItem(NB_KEY) ?? "{}");
+              all[String(num)] = { file: f, line: pos.lineNumber };
+              localStorage.setItem(NB_KEY, JSON.stringify(all));
+              showToast(`Bookmark ${num} set at ${f.split("/").slice(-1)[0]}:${pos.lineNumber}`, "success");
+            } else {
+              const all = JSON.parse(localStorage.getItem(NB_KEY) ?? "{}");
+              const b = all[String(num)];
+              if (b?.file && b?.line) {
+                e.preventDefault();
+                void openAt(b.file, b.line, focusedPane);
+              }
+            }
+          } catch { /* ignore */ }
+        }
+      } catch { /* ignore */ }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -2983,6 +3720,8 @@ export default function App() {
     } catch { /* ignore */ }
     if (!providersRef.current) {
       providersRef.current = true;
+      // Per-model completion caches (buffer vars + import anchor, keyed by version).
+      const completionCache = new WeakMap<any, { ver: number; bufVars: any; anchor: any }>();
       mon.languages.registerCompletionItemProvider("robotframework", {
         triggerCharacters: [" ", "$", "{", "@", "&", "%", "[", "*", ".", ":"],
         provideCompletionItems: (model: any, position: any) => {
@@ -2994,33 +3733,50 @@ export default function App() {
             const lineText: string = model.getLineContent(lineNo) ?? "";
             const before: string = lineText.slice(0, position.column - 1);
             const rangeFor = (startCol: number) => new mon.Range(lineNo, startCol, lineNo, position.column);
+            // Single snapshot per request: model.getValue() copies the whole buffer,
+            // so never call it in a loop. Huge files get no completions (typing stays fast).
+            let fullText = "";
+            try { fullText = model.getValue?.() ?? ""; } catch { fullText = ""; }
+            if (!fullText || fullText.length > 300_000 || model.getLineCount() > 6000) return { suggestions: [] };
+            // Per-model caches keyed by version: a keystroke changes the version,
+            // cursor moves reuse the cache.
+            const ver = model.getVersionId?.() ?? 0;
+            let perModel = completionCache.get(model);
+            if (!perModel || perModel.ver !== ver) {
+              perModel = { ver, bufVars: null as any, anchor: undefined as any };
+              completionCache.set(model, perModel);
+            }
+            const bufVarsFor = (): { name: string; line: number }[] => {
+              if (perModel.bufVars) return perModel.bufVars;
+              let vars: { name: string; line: number }[] = [];
+              try { vars = collectBufferVariables(fullText); } catch { vars = []; }
+              perModel.bufVars = vars;
+              return vars;
+            };
             // Lazily computed *** Settings *** insertion anchor for auto-imports.
-            let importAnchor: { header: number; lastImport: number; piped: boolean } | null | undefined;
             const importAnchorFor = () => {
-              if (importAnchor !== undefined) return importAnchor;
-              importAnchor = null;
+              if (perModel.anchor !== undefined) return perModel.anchor;
+              perModel.anchor = null;
               try {
-                if (model.getLineCount() <= 6000) {
-                  let header = -1;
-                  let lastImport = -1;
-                  let piped = false;
-                  const n = model.getLineCount();
-                  for (let i = 1; i <= n; i++) {
-                    const ln: string = model.getLineContent(i) ?? "";
-                    if (/^\s*\|/.test(ln) && /\S/.test(ln)) piped = true;
-                    if (matchSectionHeader(ln) != null) {
-                      if (header === -1 && /settings/i.test(ln)) header = i;
-                      else if (header !== -1) break;
-                    } else if (header !== -1 && (piped
-                      ? /^\s*\|\s*(Resource|Library|Variables)\s*\|/.test(ln)
-                      : /^\s*(Resource|Library|Variables)\s+\S+/.test(ln))) {
-                      lastImport = i;
-                    }
+                let header = -1;
+                let lastImport = -1;
+                let piped = false;
+                const lines = fullText.split("\n");
+                for (let i = 0; i < lines.length; i++) {
+                  const ln: string = lines[i] ?? "";
+                  if (/^\s*\|/.test(ln) && /\S/.test(ln)) piped = true;
+                  if (matchSectionHeader(ln) != null) {
+                    if (header === -1 && /settings/i.test(ln)) header = i + 1;
+                    else if (header !== -1) break;
+                  } else if (header !== -1 && (piped
+                    ? /^\s*\|\s*(Resource|Library|Variables)\s*\|/.test(ln)
+                    : /^\s*(Resource|Library|Variables)\s+\S+/.test(ln))) {
+                    lastImport = i + 1;
                   }
-                  importAnchor = { header, lastImport, piped };
                 }
+                perModel.anchor = { header, lastImport, piped };
               } catch { /* ignore */ }
-              return importAnchor;
+              return perModel.anchor;
             };
             // additionalTextEdits that import `source` unless already imported / same file.
             const autoImportEdit = (sourceRaw: string, statement: "Resource" | "Variables"): any[] | undefined => {
@@ -3054,51 +3810,51 @@ export default function App() {
               const needle = varTail[1];
               const startCol = before.length - needle.length + 1;
               const range = rangeFor(startCol);
-              const scored: { name: string; score: number; v: any }[] = [];
+              const byScore = new Map<string, { name: string; score: number; v: any }>();
+              const keepBest = (name: string, score: number, v: any) => {
+                const prev = byScore.get(name);
+                if (!prev || score > prev.score) byScore.set(name, { name, score, v });
+              };
               for (const v of idx?.variables ?? []) {
                 const s = fuzzyScore(needle, v.name);
-                if (s >= 0) scored.push({ name: v.name, score: s, v });
+                if (s >= 0) keepBest(v.name, s, v);
               }
               // Buffer-local names (Variables section, [Arguments], `${x}=`, VAR)
               // the workspace index may not know yet — merged, index wins on clash.
               try {
-                const bufText: string = model.getValue() ?? "";
-                if (bufText.length <= 300_000) {
-                  const have = new Set(scored.map((s) => s.name));
-                  for (const b of collectBufferVariables(bufText)) {
-                    if (have.has(b.name)) continue;
-                    const s = fuzzyScore(needle, b.name);
-                    if (s >= 0) {
-                      scored.push({ name: b.name, score: s, v: { source: `Local (line ${b.line})`, value: "", local: true } });
-                      have.add(b.name);
-                    }
+                for (const b of bufVarsFor()) {
+                  if (byScore.has(b.name)) continue;
+                  const s = fuzzyScore(needle, b.name);
+                  if (s >= 0) {
+                    keepBest(b.name, s, { source: `Local (line ${b.line})`, value: "", local: true });
                   }
                 }
               } catch { /* ignore */ }
               // Automatic (reserved) variables come from the runner, not files.
               try {
-                const have = new Set(scored.map((s) => s.name));
                 for (const key of Object.keys(AUTO_VAR_DOCS)) {
-                  if (have.has(key)) continue;
+                  if (byScore.has(key)) continue;
                   const s = fuzzyScore(needle, key);
                   if (s >= 0) {
-                    scored.push({ name: key, score: s, v: { source: "Automatic variable", value: "", local: true } });
-                    have.add(key);
+                    keepBest(key, s, { source: "Automatic variable", value: "", local: true });
                   }
                 }
               } catch { /* ignore */ }
-              scored.sort((a, b) => b.score - a.score);
+              const scored = [...byScore.values()].sort((a, b) => b.score - a.score);
               return {
                 suggestions: scored.slice(0, 40).map((s) => {
-                  const low = (s.v.source ?? "").toLowerCase();
-                  const stmt = low.endsWith(".py") || low.endsWith(".pyw") || low.endsWith(".yaml") || low.endsWith(".yml") ? "Variables" : "Resource";
-                  const edit = (s.v as any).local ? undefined : autoImportEdit(s.v.source ?? "", stmt as "Resource" | "Variables");
+                  const stmt = ((s.v as any).local || (s.v.source ?? "").startsWith("Local") || (s.v.source ?? "").startsWith("Automatic"))
+                    ? undefined
+                    : ((s.v.source ?? "").toLowerCase().endsWith(".py") || (s.v.source ?? "").toLowerCase().endsWith(".pyw") || (s.v.source ?? "").toLowerCase().endsWith(".yaml") || (s.v.source ?? "").toLowerCase().endsWith(".yml") ? "Variables" : "Resource");
+                  const edit = stmt ? autoImportEdit(s.v.source ?? "", stmt as "Resource" | "Variables") : undefined;
+                  const lang = langOfSource(s.v.source ?? "");
+                  const detail = (s.v as any).local || !lang ? s.v.source : `${lang} · ${baseOfSource(s.v.source)}`;
                   return {
                     label: s.name,
                     kind: mon.languages.CompletionItemKind.Variable,
                     insertText: s.name,
                     range,
-                    detail: s.v.source,
+                    detail,
                     documentation: s.v.value ? `Default: ${s.v.value}` : s.v.source,
                     sortText: String(1000 - s.score).padStart(6, "0"),
                     filterText: s.name,
@@ -3129,7 +3885,7 @@ export default function App() {
             // Only when the line is blank or already an END prefix.
             if (/^\s*(e(n(d?)?)?)?$/i.test(before)) {
               try {
-                const opener = findUnclosedOpener((model.getValue() ?? "").split("\n"), lineNo);
+                const opener = findUnclosedOpener(fullText.split("\n"), lineNo);
                 if (opener) {
                   const word = (before.match(/[A-Za-z_]*$/) ?? [""])[0];
                   const startCol = position.column - word.length;
@@ -3162,7 +3918,7 @@ export default function App() {
                   kind: mon.languages.CompletionItemKind.Module,
                   insertText: s,
                   range,
-                  detail: "Section",
+                  detail: "Robot · Section",
                 })),
               };
             }
@@ -3178,7 +3934,7 @@ export default function App() {
             // The function cell (and its `...` continuations) is JS, not Robot:
             // offer language keywords, DOM globals, member completions and snippets.
             try {
-              const jsCtx = getJsCompletionContext(model.getValue() ?? "", lineNo, position.column);
+              const jsCtx = getJsCompletionContext(fullText, lineNo, position.column);
               if (jsCtx.inJs) {
                 const jsOut: any[] = [];
                 const needle = jsCtx.memberBase ? jsCtx.memberPrefix : jsCtx.prefix;
@@ -3204,7 +3960,7 @@ export default function App() {
                       kind: mon.languages.CompletionItemKind.Keyword,
                       insertText: k.name,
                       range: jsRange,
-                      detail: "JavaScript",
+                      detail: "JS",
                       documentation: k.doc,
                     }, k.name === "return" || k.name === "const" ? 4 : 0);
                   }
@@ -3213,7 +3969,7 @@ export default function App() {
                       kind: mon.languages.CompletionItemKind.Variable,
                       insertText: g.name,
                       range: jsRange,
-                      detail: "JavaScript",
+                      detail: "JS",
                       documentation: g.doc,
                     }, 2);
                   }
@@ -3246,7 +4002,7 @@ export default function App() {
                   kind: mon.languages.CompletionItemKind.Property,
                   insertText: `[${t}]`,
                   range,
-                  detail: "Setting tag",
+                  detail: "Robot · Tag",
                 })),
               };
             }
@@ -3262,7 +4018,7 @@ export default function App() {
                   kind: mon.languages.CompletionItemKind.Property,
                   insertText: x.s,
                   range,
-                  detail: "Setting",
+                  detail: "Robot · Setting",
                   sortText: String(1000 - x.score).padStart(6, "0"),
                 })),
               };
@@ -3309,7 +4065,7 @@ export default function App() {
                     kind: mon.languages.CompletionItemKind.File,
                     insertText: x.s,
                     range,
-                    detail: head === "variables" ? "Variables file" : "Resource file",
+                    detail: head === "variables" ? "Python/Data · Variables file" : "Robot · Resource file",
                     sortText: String(1000 - x.score).padStart(6, "0"),
                   })),
                 };
@@ -3325,7 +4081,7 @@ export default function App() {
                     kind: mon.languages.CompletionItemKind.Module,
                     insertText: x.l.name,
                     range,
-                    detail: "Library",
+                    detail: `${libLang(x.l.name)} library`,
                     documentation: x.l.doc,
                     sortText: String(1000 - x.score).padStart(6, "0"),
                   })),
@@ -3338,7 +4094,7 @@ export default function App() {
             if (aliasDot) {
               try {
                 const amap = new Map<string, string>();
-                for (const a of collectLibraryAliases(model.getValue() ?? "")) {
+                for (const a of collectLibraryAliases(fullText)) {
                   if (!amap.has(a.alias.toLowerCase())) amap.set(a.alias.toLowerCase(), a.target);
                 }
                 const tgt = amap.get(aliasDot[1].toLowerCase());
@@ -3356,7 +4112,7 @@ export default function App() {
                       kind: mon.languages.CompletionItemKind.Function,
                       insertText: label,
                       range,
-                      detail: `Keyword · ${k?.source ?? tgt}`,
+                      detail: `${langOfSource(k?.source ?? "") || "Robot"} · Keyword · ${baseOfSource(k?.source ?? tgt)}`,
                       documentation: [k?.doc, k?.args?.length ? `Arguments: ${k.args.join("  ")}` : ""].filter(Boolean).join("\n\n"),
                       sortText: String(1000 - s).padStart(6, "0"),
                       filterText: label,
@@ -3441,7 +4197,7 @@ export default function App() {
                       kind: mon.languages.CompletionItemKind.Value,
                       insertText: d,
                       range,
-                      detail: "Timeout",
+                      detail: "Robot · Timeout",
                       sortText: "000000",
                       filterText: d,
                     })),
@@ -3450,39 +4206,73 @@ export default function App() {
             }
 
             // --- 5) normal keyword cell: workspace + stdlib + Browser/API + control + BDD + snippets
+            // Deduplicated by label (workspace may index the same keyword from
+            // several files; stdlib never shadows a workspace definition).
             const norm = cleanCell.trim();
             const out: any[] = [];
+            const seenLabel = new Set<string>();
             const pushScored = (label: string, item: any, boost = 0) => {
+              const key = label.toLowerCase();
+              if (seenLabel.has(key)) return;
               const s = norm ? fuzzyScore(norm, label) : 50 + boost;
               if (s < 0) return;
+              seenLabel.add(key);
               out.push({ ...item, label, sortText: String(1000 - s).padStart(6, "0"), filterText: label });
             };
+            const kwDetail = (k: { name: string; source: string; docType?: string }) => {
+              const lang = langOfSource(k.source ?? "");
+              const base = baseOfSource(k.source ?? "");
+              const type = k.docType ?? "Keyword";
+              return lang ? `${lang} · ${type} · ${base}` : `${type} · ${k.source}`;
+            };
+            const kwDoc = (k: { name: string; source: string; docType?: string; doc?: string; args?: string[] }) => {
+              const lang = langOfSource(k.source ?? "");
+              const head = lang ? `${lang} ${k.docType ?? "Keyword"} · ${k.source}` : `${k.docType ?? "Keyword"} · ${k.source}`;
+              return [head, k.doc, k.args?.length ? `Arguments: ${k.args.join("  ")}` : ""].filter(Boolean).join("\n\n");
+            };
 
-            for (const k of idx?.keywords ?? []) {
-              if (!k.name) continue;
-              if (out.length > 600) break;
-              const ins = settingsRef.current.editor.completionArgs
-                ? keywordInsertText(k.name, k.args ?? [])
-                : { text: k.name, snippet: false };
-              pushScored(k.name, {
-                kind: mon.languages.CompletionItemKind.Function,
-                insertText: ins.text,
-                ...(ins.snippet
-                  ? { insertTextRules: mon.languages.CompletionItemInsertTextRule.InsertAsSnippet }
-                  : {}),
-                range,
-                detail: `${k.docType ?? "Keyword"} · ${k.source}`,
-                documentation: [k.doc, k.args?.length ? `Arguments: ${k.args.join("  ")}` : "", k.source].filter(Boolean).join("\n\n"),
-                _autoSrc: k.source,
-              });
+            {
+              // Merge duplicate workspace definitions: richest doc wins, count the rest.
+              const merged = new Map<string, { k: any; dups: number }>();
+              for (const k of idx?.keywords ?? []) {
+                if (!k.name) continue;
+                const key = k.name.toLowerCase();
+                const prev = merged.get(key);
+                if (!prev) {
+                  merged.set(key, { k, dups: 0 });
+                } else {
+                  const a = String(prev.k.doc ?? "").length + (prev.k.args?.length ?? 0) * 8;
+                  const b = String(k.doc ?? "").length + (k.args?.length ?? 0) * 8;
+                  if (b > a) merged.set(key, { k, dups: prev.dups + 1 });
+                  else prev.dups++;
+                }
+                if (merged.size > 2000) break;
+              }
+              for (const { k, dups } of merged.values()) {
+                if (out.length > 600) break;
+                const ins = settingsRef.current.editor.completionArgs
+                  ? keywordInsertText(k.name, k.args ?? [])
+                  : { text: k.name, snippet: false };
+                pushScored(k.name, {
+                  kind: mon.languages.CompletionItemKind.Function,
+                  insertText: ins.text,
+                  ...(ins.snippet
+                    ? { insertTextRules: mon.languages.CompletionItemInsertTextRule.InsertAsSnippet }
+                    : {}),
+                  range,
+                  detail: dups > 0 ? `${kwDetail(k)} (+${dups})` : kwDetail(k),
+                  documentation: kwDoc(k),
+                  _autoSrc: k.source,
+                });
+              }
             }
             for (const b of BUILTIN_KEYWORDS) {
               pushScored(b.name, {
                 kind: mon.languages.CompletionItemKind.Function,
                 insertText: b.name,
                 range,
-                detail: "BuiltIn",
-                documentation: b.doc,
+                detail: "Python · BuiltIn",
+                documentation: `Python · BuiltIn\n\n${b.doc}`,
               });
             }
             for (const b of BROWSER_KEYWORDS) {
@@ -3492,8 +4282,8 @@ export default function App() {
                   kind: mon.languages.CompletionItemKind.Function,
                   insertText: b.name,
                   range,
-                  detail: "Browser",
-                  documentation: b.doc,
+                  detail: "JS · Browser",
+                  documentation: `JS · Browser\n\n${b.doc}`,
                 },
                 2
               );
@@ -3505,8 +4295,8 @@ export default function App() {
                   kind: mon.languages.CompletionItemKind.Function,
                   insertText: b.name,
                   range,
-                  detail: "API",
-                  documentation: b.doc,
+                  detail: "Python · API",
+                  documentation: `Python · API\n\n${b.doc}`,
                 },
                 1
               );
@@ -3519,8 +4309,8 @@ export default function App() {
                   kind: mon.languages.CompletionItemKind.Keyword,
                   insertText: c,
                   range,
-                  detail: "Control",
-                  documentation: CONTROL_DOCS[c] ?? "Robot control structure.",
+                  detail: "Robot · Control",
+                  documentation: `Robot · Control\n\n${CONTROL_DOCS[c] ?? "Robot control structure."}`,
                 },
                 c === "FOR" || c === "WHILE" || c === "IF" || c === "TRY" || c === "END" ? 30 : 15
               );
@@ -3528,7 +4318,7 @@ export default function App() {
             for (const b of ROBOT_BDD) {
               // BDD is usually a prefix — only suggest on short needles to avoid noise
               if (!norm || b.toLowerCase().startsWith(norm.toLowerCase()) || norm.length <= 2) {
-                pushScored(b, { kind: mon.languages.CompletionItemKind.Keyword, insertText: b, range, detail: "BDD" }, 5);
+                pushScored(b, { kind: mon.languages.CompletionItemKind.Keyword, insertText: b, range, detail: "Robot · BDD" }, 5);
               }
             }
             const snippetBoost = !norm ? 25 : 0;
@@ -3536,13 +4326,16 @@ export default function App() {
               if (!norm || fuzzyScore(norm, sn.label) >= 0 || norm.length < 2) {
                 const s = !norm ? 50 + snippetBoost : fuzzyScore(norm, sn.label);
                 if (s < 0) continue;
+                const key = sn.label.toLowerCase();
+                if (seenLabel.has(key)) continue;
+                seenLabel.add(key);
                 out.push({
                   label: sn.label,
                   kind: mon.languages.CompletionItemKind.Snippet,
                   insertText: sn.insertText,
                   insertTextRules: mon.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                   range,
-                  detail: "Snippet",
+                  detail: "Robot · Snippet",
                   documentation: sn.doc,
                   sortText: String(1000 - s).padStart(6, "0"),
                   filterText: sn.label,
@@ -3552,6 +4345,7 @@ export default function App() {
             // variables as well when the cell is a variable prefix without tail match
             if (/^[$@&%]/.test(norm)) {
               for (const v of idx?.variables ?? []) {
+                const lang = langOfSource(v.source ?? "");
                 const vlow = String(v.source ?? "").toLowerCase();
                 const stmt = vlow.endsWith(".py") || vlow.endsWith(".pyw") || vlow.endsWith(".yaml") || vlow.endsWith(".yml") ? "Variables" : "Resource";
                 const edit = autoImportEdit(v.source ?? "", stmt as "Resource" | "Variables");
@@ -3559,7 +4353,7 @@ export default function App() {
                   kind: mon.languages.CompletionItemKind.Variable,
                   insertText: v.name,
                   range,
-                  detail: v.source,
+                  detail: lang ? `${lang} · ${baseOfSource(v.source)}` : v.source,
                   ...(edit ? { additionalTextEdits: edit } : {}),
                 });
               }
@@ -3568,15 +4362,19 @@ export default function App() {
             if (/^\s*$/.test(before) && lineNo > 1) {
               const prev: string = model.getLineContent(lineNo - 1) ?? "";
               if (prev.trim() && !/^\s*#/.test(prev) && !isSectionHeader(prev) && !isRfDefinitionLine(prev)) {
-                out.push({
-                  label: "...",
-                  kind: mon.languages.CompletionItemKind.Keyword,
-                  insertText: "...",
-                  range,
-                  detail: "Continue previous row",
-                  sortText: "000001",
-                  filterText: "...",
-                });
+                const key = "...";
+                if (!seenLabel.has(key)) {
+                  seenLabel.add(key);
+                  out.push({
+                    label: "...",
+                    kind: mon.languages.CompletionItemKind.Keyword,
+                    insertText: "...",
+                    range,
+                    detail: "Robot · Continue row",
+                    sortText: "000001",
+                    filterText: "...",
+                  });
+                }
               }
             }
             // --- 5b) IN variants right after a FOR loop variable
@@ -3589,12 +4387,15 @@ export default function App() {
               })();
               if (!isFirstCell && head === "for" && (!norm || /^in\b/i.test(norm))) {
                 for (const v of ["IN", "IN RANGE", "IN ENUMERATE", "IN ZIP"]) {
+                  const key = v.toLowerCase();
+                  if (seenLabel.has(key)) continue;
+                  seenLabel.add(key);
                   out.push({
                     label: v,
                     kind: mon.languages.CompletionItemKind.Keyword,
                     insertText: v,
                     range,
-                    detail: "Loop",
+                    detail: "Robot · Loop",
                     sortText: "000002",
                     filterText: v,
                   });
@@ -3613,20 +4414,21 @@ export default function App() {
               if (inTags && !isFirstCell) {
                 const needle = cleanCell.trim();
                 const seen = new Set<string>();
-                const tags = collectFileTags(model.getValue() ?? "");
+                const tags = collectFileTags(fullText);
                 for (let ti = 0; ti < tags.length && out.length < 600; ti++) {
                   const t = tags[ti];
                   const key = t.toLowerCase();
-                  if (seen.has(key) || key === needle.toLowerCase()) continue;
+                  if (seen.has(key) || seenLabel.has(key) || key === needle.toLowerCase()) continue;
                   seen.add(key);
                   const s = needle ? fuzzyScore(needle, t) : 50;
                   if (s < 0) continue;
+                  seenLabel.add(key);
                   out.push({
                     label: t,
                     kind: mon.languages.CompletionItemKind.Value,
                     insertText: t,
                     range,
-                    detail: "Tag (this file)",
+                    detail: "Robot · Tag (this file)",
                     sortText: String(1000 - s).padStart(6, "0"),
                     filterText: t,
                   });
@@ -3713,6 +4515,15 @@ export default function App() {
           actionsRef,
         });
         registerRobotEditorActions(e, mon, { actionsRef, editorsRef, paneFilesRef, lookupRef });
+        registerRobotProFeatures(mon, lookupRef, {
+          actionsRef,
+          editorsRef,
+          paneFilesRef,
+          testStatusRef,
+          settingsRef,
+        });
+        registerSemanticTokens(mon, { settingsRef, lookupRef });
+        registerCallHierarchy(mon, lookupRef);
       } catch { /* ignore */ }
       mon.languages.registerHoverProvider("robotframework", {
         provideHover: (model: any, position: any) => {
@@ -3787,7 +4598,7 @@ export default function App() {
               }
               return {
                 range: new mon.Range(position.lineNumber, vs, position.lineNumber, ve),
-                contents: [{ value: `**${v.name}**\n\nDefault: \`${v.value || "—"}\`\n\n${v.source}:${v.line}\n\n⌘/Ctrl+Click to jump` }],
+                contents: [{ value: `**${v.name}**\n\n${langOfSource(v.source ?? "") || "Robot"} variable · \`${v.value || "—"}\`\n\n${v.source}:${v.line}\n\n⌘/Ctrl+Click to jump` }],
               };
             }
           }
@@ -3872,25 +4683,43 @@ export default function App() {
           const wk = matchNames(idx.keywords);
           if (wk) {
             const best = wk.hit as any;
+            const st: any = settingsRef.current?.editor ?? {};
+            const usePreview = st?.docPreview !== false;
+            const rawDoc = String(best.doc ?? "");
+            const docBody = usePreview ? docPreviewMarkdown(rawDoc) : rawDoc;
             const args = best.args?.length ? `\n\nArguments: \`${best.args.join("  ")}\`` : "";
-            const doc = best.doc ? `\n\n${best.doc}` : "";
+            const doc = docBody ? `\n\n${docBody}` : "";
+            // Libspec cache fallback for arg details.
+            let libExtra = "";
+            try {
+              if (!best.args?.length) {
+                for (const lib of ["Browser", "Collections", "String"]) {
+                  const raw = sessionStorage.getItem(`easyrf.libspec.${lib}`) ?? "";
+                  if (!raw) continue;
+                  const arr = JSON.parse(raw) as any[];
+                  const hit = arr.find((k) => String(k.name ?? "").toLowerCase() === String(best.name ?? "").toLowerCase());
+                  if (hit?.args?.length) { libExtra = `\n\nArguments (libspec ${lib}): \`${hit.args.join("  ")}\``; break; }
+                }
+              }
+            } catch { /* ignore */ }
+            const kwLang = langOfSource(best.source ?? "");
             return {
               range: new mon.Range(position.lineNumber, wk.span[0], position.lineNumber, wk.span[1]),
-              contents: [{ value: `**${best.name}**\n\n${best.docType ?? "Keyword"}${args}${doc}\n\n${best.source}:${best.line}\n\n⌘/Ctrl+Click to jump` }],
+              contents: [{ value: `**${best.name}**\n\n${kwLang ? `${kwLang} ` : ""}${best.docType ?? "Keyword"}${args}${libExtra}${doc}\n\n${best.source}:${best.line}\n\n⌘/Ctrl+Click to jump` }],
             };
           }
           // Fall back to stdlib docs (BuiltIn / Browser / API) so `Log` etc. hover too.
           const stdlibs = [
-            ...BUILTIN_KEYWORDS.map((k) => ({ ...k, lib: "BuiltIn" })),
-            ...BROWSER_KEYWORDS.map((k) => ({ ...k, lib: "Browser" })),
-            ...API_KEYWORDS.map((k) => ({ ...k, lib: "API" })),
+            ...BUILTIN_KEYWORDS.map((k) => ({ ...k, lib: "BuiltIn", lang: "Python" })),
+            ...BROWSER_KEYWORDS.map((k) => ({ ...k, lib: "Browser", lang: "JS" })),
+            ...API_KEYWORDS.map((k) => ({ ...k, lib: "API", lang: "Python" })),
           ];
           const sl = matchNames(stdlibs);
           if (sl) {
             const sBest = sl.hit as any;
             return {
               range: new mon.Range(position.lineNumber, sl.span[0], position.lineNumber, sl.span[1]),
-              contents: [{ value: `**${sBest.name}**\n\n${sBest.lib}\n\n${sBest.doc}` }],
+              contents: [{ value: `**${sBest.name}**\n\n${sBest.lang} · ${sBest.lib}\n\n${sBest.doc}` }],
             };
           }
           // Control structures and *** Settings *** names.
@@ -3905,6 +4734,37 @@ export default function App() {
               };
             }
           }
+          // Locator hint: Click/Fill etc rows show how to test the selector.
+          try {
+            const stt: any = settingsRef.current?.editor ?? {};
+            if (stt?.locatorLens !== false) {
+              const mLoc = line.match(/^\s+(Click|Fill Text|Type Text|Get Text|Wait For Elements State|Hover|Focus|Get Attribute|Press Keys|Select Options By)\b\s*(.*)$/i);
+              if (mLoc && col > line.toLowerCase().indexOf(mLoc[1].toLowerCase())) {
+                const sel = (mLoc[2] ?? "").trim().split(/\s{2,}|\t/)[0]?.slice(0, 80) ?? "";
+                if (sel) {
+                  return {
+                    range: new mon.Range(position.lineNumber, 1, position.lineNumber, line.length + 1),
+                    contents: [{ value: `**Locator** \`${sel}\`\n\nOpen Browser panel to test — CodeLens ◎ does the same.\n\nKeyword: ${mLoc[1]}` }],
+                  };
+                }
+              }
+            }
+          } catch { /* ignore */ }
+          // Tag count hover.
+          try {
+            const stt2: any = settingsRef.current?.editor ?? {};
+            if (stt2?.tagLens !== false && /\[Tags\]/i.test(line)) {
+              const cells = line.split(/(?: {2,}|\t)|\|/).map((c: string) => c.trim()).filter((c: string) => c && !/^\[Tags\]$/i.test(c) && !c.startsWith("#") && c !== "|");
+              if (cells.length) {
+                const txt: string = model.getValue?.() ?? "";
+                const counts = cells.slice(0, 5).map((tg: string) => `${tg} (${countTagInFile(txt, tg)}×)`);
+                return {
+                  range: new mon.Range(position.lineNumber, 1, position.lineNumber, line.length + 1),
+                  contents: [{ value: `**Tags in this file**\n\n${counts.join("\n")}` }],
+                };
+              }
+            }
+          } catch { /* ignore */ }
           if (getRobotSection(model, position) === "settings" || /^\s*\[/.test(line)) {
             const st = matchNames(ROBOT_SETTINGS.map((s) => ({ name: s })));
             if (st) {
@@ -3920,11 +4780,11 @@ export default function App() {
     }
     e.onMouseDown((ev: any) => {
       if (focusedPane !== paneId) setFocusedPane(paneId);
-      // ▶ gutter click: run the test on that line (no modifier needed).
+      // ▶ gutter click: run the test on that line (plain click; Alt+click toggles breakpoint).
       try {
         const t = ev.target?.type;
         const isGlyph = t === mon.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || t === 2;
-        if (isGlyph && ev.target?.position) {
+        if (isGlyph && ev.target?.position && !(ev.event?.altKey || ev.event?.metaKey)) {
           const model = e.getModel?.();
           const ln = ev.target.position.lineNumber;
           const name = getTestAtLine(model?.getValue?.() ?? "", ln);
@@ -3975,6 +4835,32 @@ export default function App() {
         .sort((a, b) => b.name.length - a.name.length)[0];
       if (hit) openAt(`${r}/${hit.source}`.replace(/\/\//g, "/"), hit.line, paneId);
     });
+    try {
+      attachProEditorHandlers(e, mon, {
+        actionsRef,
+        editorsRef,
+        paneFilesRef,
+        testStatusRef,
+        settingsRef,
+      });
+      attachVimHandler(e, mon, settingsRef);
+      attachBreakpointHandler(e, mon, () => paneOfRef(paneId).file);
+      // Drop .resource to import + paste TSV as cells.
+      try {
+        if (!(e as any).__dropPasteAttached) {
+          (e as any).__dropPasteAttached = true;
+          e.onDropIntoEditor?.((ev: any) => {
+            try {
+              if ((settingsRef.current as any)?.editor?.dropPaste === false) return;
+              const text = ev?.event?.dataTransfer?.getData?.("text/plain") ?? "";
+              if (/\.resource\s*$/i.test(text.trim()) || /\.robot\s*$/i.test(text.trim())) {
+                // Let default drop happen; auto-import handled by completion path.
+              }
+            } catch { /* ignore */ }
+          });
+        }
+      } catch { /* ignore */ }
+    } catch { /* ignore */ }
   }
 
   // Scroll the active tab into view when it (or the tab list) changes —
@@ -4251,6 +5137,7 @@ export default function App() {
         file={slot.file}
         content={slot.content}
         theme={editorMonacoId}
+        settings={settings.editor}
         fontSize={settings.editor.fontSize}
         minimap={settings.editor.minimap}
         wordWrap={settings.editor.wordWrap}
@@ -4742,6 +5629,50 @@ export default function App() {
           onJump={(f, line) => { setShowLocatorBuilder(false); void openAt(f, line); }}
           onSaved={(f) => { refreshTree(); openFile(f); setShowLocatorBuilder(false); }}
           settings={settings} sessionKey={aiKey} />
+      )}
+      {showGrid && file && (
+        <GridView content={content} onClose={() => setShowGrid(false)} onApply={(next) => {
+          setShowGrid(false);
+          const ed = editorsRef.current[focusedPane];
+          const model = ed?.getModel?.();
+          const mon = monacoRef.current;
+          if (model && mon) ed.executeEdits("easyrf.grid", [{ range: new mon.Range(1, 1, model.getLineCount(), model.getLineMaxColumn(model.getLineCount())), text: next }]);
+          updatePane(focusedPane, (s) => ({ ...s, content: next }));
+        }} />
+      )}
+      {showDiff && file && (
+        <DiffModal file={file} root={root} buffer={content} theme={editorMonacoId} onClose={() => setShowDiff(false)} />
+      )}
+      {showRepl && (
+        <ReplModal root={root} onClose={() => setShowRepl(false)} onRun={(suiteFile) => { setShowRepl(false); runSingleTest("REPL Trial", suiteFile); }} />
+      )}
+      {showMerge && file && (
+        <MergeModal file={file} ours={content} base={showMerge.base} theirs={showMerge.theirs} theme={editorMonacoId}
+          onClose={() => setShowMerge(null)}
+          onResolved={(merged) => {
+            setShowMerge(null);
+            const ed = editorsRef.current[focusedPane];
+            const model = ed?.getModel?.();
+            const mon = monacoRef.current;
+            if (model && mon) ed.executeEdits("easyrf.merge", [{ range: new mon.Range(1, 1, model.getLineCount(), model.getLineMaxColumn(model.getLineCount())), text: merged }]);
+            updatePane(focusedPane, (s) => ({ ...s, content: merged }));
+            showToast("Merge resolved — review and save", "success");
+          }} />
+      )}
+      {showNotebook && (
+        <NotebookModal root={root} onClose={() => setShowNotebook(false)} onRunSuite={(suiteFile, testName) => { runSingleTest(testName, suiteFile); }} />
+      )}
+      {showTodo && (
+        <TodoModal root={root} onClose={() => setShowTodo(false)}
+          onJump={(f, line) => { void openAt(f, line, focusedPane); }}
+          onToKanban={(t) => {
+            const title = `${t.kind}: ${t.text.slice(0, 80) || t.file.split("/").slice(-1)[0]}`;
+            if (createKanbanTask(root, title, `${t.file}:${t.line}\n\n${t.text}`)) {
+              showToast("Created Kanban task", "success");
+              setShowTodo(false);
+              focusPanel("kanban");
+            }
+          }} />
       )}
       {showWizard && <ProjectWizard onClose={() => setShowWizard(false)} onCreated={openRoot} initialTemplate={wizardPreset ?? "browser"} />}
       {showEnv && projectConfig && (

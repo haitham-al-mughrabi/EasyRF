@@ -168,6 +168,50 @@ fn is_openable_url(path: &str) -> bool {
         && !path.chars().any(|c| c.is_whitespace() || "\"'`&|<>^$;\\".contains(c))
 }
 
+/// Download a remote audio file (Quran recitation) into the temp dir with
+/// curl retries + resume, returning the local path for stall-free local
+/// playback. Stable filename per URL, so replays hit the cache instead of
+/// re-downloading. Same URL guard as open_path (no shell metachars).
+#[tauri::command]
+async fn download_audio(url: String) -> Result<String, String> {
+    if !is_openable_url(&url) {
+        return Err("refused url".to_string());
+    }
+    // FNV-1a 64-bit hash for a stable, filesystem-safe cache name.
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in url.bytes() {
+        h = h.wrapping_mul(0x100000001b3) ^ b as u64;
+    }
+    let dest = std::env::temp_dir().join(format!("easyrf-quran-{h:016x}.mp3"));
+    if let Ok(m) = dest.metadata() {
+        if m.len() > 1024 {
+            return Ok(dest.to_string_lossy().to_string());
+        }
+    }
+    let status = tokio::process::Command::new("curl")
+        .arg("-sS")
+        .arg("-L")
+        .arg("--retry")
+        .arg("4")
+        .arg("--retry-all-errors")
+        .arg("--retry-delay")
+        .arg("2")
+        .arg("-C")
+        .arg("-")
+        .arg("-m")
+        .arg("300")
+        .arg("-o")
+        .arg(&dest)
+        .arg(&url)
+        .status()
+        .await
+        .map_err(|e| format!("could not start curl (is it installed?): {e}"))?;
+    if !status.success() {
+        return Err(format!("download failed (exit {})", status.code().unwrap_or(-1)));
+    }
+    Ok(dest.to_string_lossy().to_string())
+}
+
 /// Open a file or folder with the OS default handler (replaces the shell
 /// plugin's `open`, whose default scope rejects plain file paths).
 /// http(s) URLs open in the default browser (e.g. remote audio).
@@ -6439,7 +6483,7 @@ fn main() {
             create_dir, create_file, generate_sized_file, rename_path, move_path, delete_path,
             list_pythons, create_venv, pip_install, robot_version, rfbrowser_init,
             read_project_config, write_easyrf_config, run_shell, run_shell_tracked, stop_shell,
-            read_file_base64, open_path, reveal_in_manager, file_info,
+            read_file_base64, open_path, download_audio, reveal_in_manager, file_info,
             keyword_block, get_keyword_block, upsert_keyword_in_file,
             imports_for_body, apply_import_statements,
             find_usages, project_stats, project_tags, project_imports, project_docs, project_duplicates, tidy_robot, lib_keywords, report_tree, list_runs,

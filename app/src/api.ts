@@ -183,6 +183,7 @@ export const api = {
   runShellTracked: (projectRoot: string, command: string, runId: string) => invoke<{ code: number; output: string }>("run_shell_tracked", { projectRoot, command, runId }),
   stopShell: (runId: string) => invoke<string>("stop_shell", { runId }),
   openPath: (path: string) => invoke<string>("open_path", { path }),
+  downloadAudio: (url: string) => invoke<string>("download_audio", { url }),
   revealInManager: (path: string) => invoke<string>("reveal_in_manager", { path }),
   keywordBlock: (layer: string, name: string, doc: string, args: string, steps: { keyword: string; args: string }[], returns: string) =>
     invoke<string>("keyword_block", { layer, name, doc, args, steps, returns }),

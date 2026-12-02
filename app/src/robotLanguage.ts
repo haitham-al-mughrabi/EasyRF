@@ -1,7 +1,7 @@
 // Central Robot Framework language definition: file mapping, Monarch grammar,
 // completion data (sections / settings / tags / control / built-ins / snippets)
 // and small helpers shared by EditorPane + App providers.
-import { APP_THEMES, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, monacoThemeId } from "./themes";
+import { APP_THEMES, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, monacoThemeId, withSuggestWidgetColors } from "./themes";
 
 export function languageForFile(filename: string): string {
   const lower = filename.toLowerCase().replace(/\\/g, "/");
@@ -34,6 +34,29 @@ export function languageForFile(filename: string): string {
 
 export function isRobotFile(filename: string): boolean {
   return languageForFile(filename) === "robotframework";
+}
+
+/** Human language of a keyword/variable source file: Python, Robot, JS or Data. */
+export function langOfSource(source: string): string {
+  const lower = String(source ?? "").toLowerCase().replace(/\\/g, "/");
+  if (!lower || lower.startsWith("automatic") || lower.startsWith("local")) return "";
+  if (lower.endsWith(".py") || lower.endsWith(".pyw")) return "Python";
+  if (lower.endsWith(".js") || lower.endsWith(".cjs") || lower.endsWith(".mjs") || lower.endsWith(".ts")) return "JS";
+  if (lower.endsWith(".robot") || lower.endsWith(".resource")) return "Robot";
+  if (lower.endsWith(".yaml") || lower.endsWith(".yml") || lower.endsWith(".json") || lower.endsWith(".csv")) return "Data";
+  return "";
+}
+
+/** Short file name for narrow completion detail columns. */
+export function baseOfSource(source: string): string {
+  const s = String(source ?? "").replace(/\\/g, "/");
+  const b = s.split("/").pop() ?? s;
+  return b || s;
+}
+
+/** Implementation language of a well-known RF library (Browser is Node-based). */
+export function libLang(name: string): string {
+  return /^browser$/i.test(String(name ?? "").trim()) ? "JS" : "Python";
 }
 
 // ---- completion data -------------------------------------------------------
@@ -1224,6 +1247,46 @@ export const ROBOT_SNIPPETS: RobotSnippet[] = [
     insertText: "GROUP    ${1:Group name}\n    ${2:Log    step}\nEND",
     doc: "Group steps in the log: GROUP … END",
   },
+  {
+    label: "Test with Setup/Teardown",
+    insertText: "${1:Test Name}\n    [Documentation]    ${2:What does it prove?}\n    [Tags]    ${3:smoke}\n    [Setup]    ${4:Log    setup}\n    ${5:Log    hello}\n    [Teardown]    ${6:Log    teardown}",
+    doc: "Test skeleton with Setup and Teardown rows.",
+  },
+  {
+    label: "Test with Template",
+    insertText: "${1:Test Name}\n    [Template]    ${2:Keyword Name}\n    ${3:arg1}    ${4:expected}",
+    doc: "Data-driven test: every body row is arguments to the template.",
+  },
+  {
+    label: "Suite Setup/Teardown",
+    insertText: "Suite Setup    ${1:Log    suite setup}\nSuite Teardown    ${2:Log    suite teardown}",
+    doc: "Settings rows: run once before/after the whole suite.",
+  },
+  {
+    label: "VAR with scope",
+    insertText: "VAR    ${${1:var}}    ${2:value}    scope=${3:LOCAL}",
+    doc: "Define a variable with an explicit scope (LOCAL/TEST/SUITE/GLOBAL).",
+  },
+  {
+    label: "Browser: New Page + Go To",
+    insertText: "New Browser    chromium    headless=True\nNew Context\nNew Page    ${1:https://example.com}",
+    doc: "Minimal Browser setup: launch, context, open a page.",
+  },
+  {
+    label: "API: GET + check",
+    insertText: "Create Session    api    ${1:https://example.com}\n${2:resp}=    GET On Session    api    ${3:/path}\nShould Be Equal As Integers    ${2:resp.status_code}    200",
+    doc: "HTTP GET via a session, then assert the status code.",
+  },
+  {
+    label: "Evaluate JavaScript",
+    insertText: "Evaluate JavaScript    ${1:selector}    (el) => ${2:el.textContent}",
+    doc: "Run JS in the page and return the value.",
+  },
+  {
+    label: "[Arguments] + [Return]",
+    insertText: "[Arguments]    ${${1:arg}}\n[Return]    ${${1:arg}}",
+    doc: "Keyword signature: declare inputs and the return value.",
+  },
 ];
 
 // ---- fuzzy matching --------------------------------------------------------
@@ -1316,7 +1379,7 @@ function defineThemes(mon: any) {
           base: t.monacoBase,
           inherit: true,
           rules: t.monacoRules,
-          colors: t.monacoColors,
+          colors: withSuggestWidgetColors(t.monacoColors, (t.vars as any)?.["--accent"] ?? ""),
         });
       } catch {
         /* ignore one bad theme */
@@ -1329,14 +1392,14 @@ function defineThemes(mon: any) {
         base: dark.monacoBase,
         inherit: true,
         rules: dark.monacoRules,
-        colors: dark.monacoColors,
+        colors: withSuggestWidgetColors(dark.monacoColors, (dark.vars as any)?.["--accent"] ?? ""),
       });
       const light = APP_THEMES.find((t) => t.id === DEFAULT_LIGHT_THEME)!;
       mon.editor.defineTheme("easyrf-light", {
         base: light.monacoBase,
         inherit: true,
         rules: light.monacoRules,
-        colors: light.monacoColors,
+        colors: withSuggestWidgetColors(light.monacoColors, (light.vars as any)?.["--accent"] ?? ""),
       });
     } catch {
       /* ignore */

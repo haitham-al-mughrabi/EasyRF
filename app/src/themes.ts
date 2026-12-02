@@ -3709,6 +3709,49 @@ export function buildCustomVars(themeId: string, custom: Record<string, string>)
   };
 }
 
+/** Readable suggest-widget/list colors derived from a theme's own palette.
+ *  Theme files only set `editorSuggestWidget.selectedBackground`; without the
+ *  matching foreground keys Monaco falls back to the base theme's text color,
+ *  which makes the focused row unreadable (e.g. white-on-light-blue in light
+ *  themes). Applied at defineTheme time so every theme — built-in and custom —
+ *  gets a contrasting selection. `accent` should be a #rrggbb string. */
+export function withSuggestWidgetColors(
+  colors: Record<string, string>,
+  accent: string,
+): Record<string, string> {
+  try {
+    const fg = colors["editor.foreground"];
+    const widgetBg = colors["editorWidget.background"] ?? colors["editor.background"];
+    const widgetBorder = colors["editorWidget.border"];
+    const selBg = colors["editorSuggestWidget.selectedBackground"];
+    const hoverBg = colors["editor.lineHighlightBackground"] ?? widgetBg;
+    const acc = /^#[0-9a-fA-F]{6}$/.test((accent ?? "").trim()) ? accent.trim() : fg;
+    if (!fg || !selBg || !widgetBg) return colors;
+    const extra: Record<string, string> = {
+      "editorSuggestWidget.background": widgetBg,
+      "editorSuggestWidget.foreground": fg,
+      "editorSuggestWidget.selectedForeground": fg,
+      "editorSuggestWidget.highlightForeground": acc,
+      "editorSuggestWidget.focusHighlightForeground": acc,
+      "list.activeSelectionBackground": selBg,
+      "list.activeSelectionForeground": fg,
+      "list.focusBackground": selBg,
+      "list.focusForeground": fg,
+      "list.hoverBackground": hoverBg,
+      "list.hoverForeground": fg,
+      "list.highlightForeground": acc,
+      "list.focusHighlightForeground": acc,
+      "list.inactiveSelectionBackground": selBg,
+      "list.inactiveSelectionForeground": fg,
+      "editorHoverWidget.foreground": fg,
+    };
+    if (widgetBorder) extra["editorSuggestWidget.border"] = widgetBorder;
+    return { ...colors, ...extra };
+  } catch {
+    return colors;
+  }
+}
+
 /** Monaco colors that follow the custom UI colors (base light/dark kept). */
 export function buildCustomMonaco(themeId: string, custom: Record<string, string>): { rules: MonacoRule[]; colors: MonacoColors; base: "vs-dark" | "vs" } {
   const mode: ThemeMode = themeId === "custom-light" ? "light" : "dark";
@@ -3736,7 +3779,7 @@ export function buildCustomMonaco(themeId: string, custom: Record<string, string
       { token: "delimiter", foreground: noHash(text) },
       { token: "identifier", foreground: noHash(text) },
     ],
-    colors: {
+    colors: withSuggestWidgetColors({
       "editor.background": bg.toUpperCase(),
       "editor.foreground": text.toUpperCase(),
       "editor.lineHighlightBackground": panel.toUpperCase(),
@@ -3755,7 +3798,7 @@ export function buildCustomMonaco(themeId: string, custom: Record<string, string
       "editorGutter.background": bg.toUpperCase(),
       "minimap.background": bg.toUpperCase(),
       "editor.lineHighlightBorder": "#00000000",
-    },
+    }, accent),
   };
 }
 

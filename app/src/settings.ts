@@ -140,8 +140,61 @@ export type IconPackId = string;
 import type { ShortcutMap } from "./shortcuts";
 import { DEFAULT_SHORTCUTS, sanitizeShortcutMap } from "./shortcuts";
 
+export type EditorSettings = {
+  fontSize: number;
+  fontFamily: string;
+  lineHeight: number;
+  cursorStyle: "line" | "block" | "underline" | "line-thin" | "block-outline" | "underline-thin";
+  cursorBlinking: "blink" | "smooth" | "phase" | "expand" | "solid";
+  wordWrap: boolean;
+  minimap: boolean;
+  spellcheck: boolean;
+  completion: boolean;
+  completionArgs: boolean;
+  autoImport: boolean;
+  inlayHints: boolean;
+  customWords: string[];
+  formatOnSave: boolean;
+  trimTrailingWhitespace: boolean;
+  mouseWheelZoom: boolean;
+  renderWhitespace: "none" | "boundary" | "selection" | "trailing" | "all";
+  rulers: number[];
+  glyphMargin: boolean;
+  codeLens: boolean;
+  errorLens: boolean;
+  fontLigatures: boolean;
+  stickyScroll: boolean;
+  bracketColorization: boolean;
+  indentGuides: boolean;
+  tabSize: number;
+  insertSpaces: boolean;
+  trimAutoWhitespace: boolean;
+  smoothScrolling: boolean;
+  lineNumbers: "on" | "off" | "relative" | "interval";
+  inlineCompletions: boolean;
+  colorPreview: boolean;
+  autoCloseEnd: boolean;
+  alignOnSave: boolean;
+  semanticHighlight: boolean;
+  vimMode: boolean;
+  trustedWorkspace: boolean;
+  formatter: "builtin" | "robotidy" | "robocop";
+  perLangTabSize: boolean;
+  useEditorconfig: boolean;
+  unicodeHighlight: boolean;
+  blameLens: boolean;
+  coverageLens: boolean;
+  flakyLens: boolean;
+  dryRunLint: boolean;
+  dropPaste: boolean;
+  keywordTiming: boolean;
+  docPreview: boolean;
+  tagLens: boolean;
+  locatorLens: boolean;
+};
+
 export type Settings = {
-  editor: { fontSize: number; wordWrap: boolean; minimap: boolean; spellcheck: boolean; completion: boolean; completionArgs: boolean; autoImport: boolean; inlayHints: boolean; customWords: string[]; formatOnSave: boolean; trimTrailingWhitespace: boolean };
+  editor: EditorSettings;
   autosave: { enabled: boolean; delayMs: number };
   robot: { python: string; logLevel: string; defaultVars: string };
   ai: { provider: AiProvider; model: string; endpoint: string };
@@ -158,7 +211,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  editor: { fontSize: 13, wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true },
+  editor: { fontSize: 13, fontFamily: "", lineHeight: 20, cursorStyle: "line", cursorBlinking: "smooth", wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true, mouseWheelZoom: true, renderWhitespace: "selection", rulers: [], glyphMargin: true, codeLens: true, errorLens: true, fontLigatures: true, stickyScroll: true, bracketColorization: true, indentGuides: true, tabSize: 4, insertSpaces: true, trimAutoWhitespace: true, smoothScrolling: true, lineNumbers: "on", inlineCompletions: true, colorPreview: true, autoCloseEnd: true, alignOnSave: false, semanticHighlight: true, vimMode: false, trustedWorkspace: true, formatter: "builtin", perLangTabSize: true, useEditorconfig: true, unicodeHighlight: true, blameLens: false, coverageLens: true, flakyLens: true, dryRunLint: true, dropPaste: true, keywordTiming: true, docPreview: true, tagLens: true, locatorLens: true },
   autosave: { enabled: true, delayMs: 1500 },
   robot: { python: "", logLevel: "INFO", defaultVars: "DEVELOPMENT_ENVIRONMENT:uat" },
   ai: { provider: "ollama", model: "llama3.1", endpoint: "http://localhost:11434" },
@@ -246,11 +299,24 @@ export function loadSettings(): Settings {
       ? editorRaw.customWords.filter((x: unknown) => typeof x === "string").slice(0, 2000)
       : [];
     const bool = (v: unknown, fb: boolean) => (typeof v === "boolean" ? v : fb);
+    const num = (v: unknown, fb: number, lo: number, hi: number) =>
+      typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fb;
+    const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+    void strList;
     return {
       editor: {
         ...DEFAULT_SETTINGS.editor,
         ...editorRaw,
         customWords,
+        fontSize: num(editorRaw.fontSize, DEFAULT_SETTINGS.editor.fontSize, 10, 28),
+        fontFamily: typeof editorRaw.fontFamily === "string" ? String(editorRaw.fontFamily).slice(0, 200) : DEFAULT_SETTINGS.editor.fontFamily,
+        lineHeight: num(editorRaw.lineHeight, DEFAULT_SETTINGS.editor.lineHeight, 14, 40),
+        cursorStyle: ["line", "block", "underline", "line-thin", "block-outline", "underline-thin"].includes(editorRaw.cursorStyle) ? editorRaw.cursorStyle : DEFAULT_SETTINGS.editor.cursorStyle,
+        cursorBlinking: ["blink", "smooth", "phase", "expand", "solid"].includes(editorRaw.cursorBlinking) ? editorRaw.cursorBlinking : DEFAULT_SETTINGS.editor.cursorBlinking,
+        renderWhitespace: ["none", "boundary", "selection", "trailing", "all"].includes(editorRaw.renderWhitespace) ? editorRaw.renderWhitespace : DEFAULT_SETTINGS.editor.renderWhitespace,
+        rulers: Array.isArray(editorRaw.rulers) ? editorRaw.rulers.filter((x: unknown) => typeof x === "number" && x > 0 && x < 300).slice(0, 5) : DEFAULT_SETTINGS.editor.rulers,
+        lineNumbers: ["on", "off", "relative", "interval"].includes(editorRaw.lineNumbers) ? editorRaw.lineNumbers : DEFAULT_SETTINGS.editor.lineNumbers,
+        tabSize: num(editorRaw.tabSize, DEFAULT_SETTINGS.editor.tabSize, 2, 8),
         formatOnSave: bool(editorRaw.formatOnSave, DEFAULT_SETTINGS.editor.formatOnSave),
         trimTrailingWhitespace: bool(editorRaw.trimTrailingWhitespace, DEFAULT_SETTINGS.editor.trimTrailingWhitespace),
         spellcheck: bool(editorRaw.spellcheck, DEFAULT_SETTINGS.editor.spellcheck),
@@ -258,6 +324,37 @@ export function loadSettings(): Settings {
         completionArgs: bool(editorRaw.completionArgs, DEFAULT_SETTINGS.editor.completionArgs),
         autoImport: bool(editorRaw.autoImport, DEFAULT_SETTINGS.editor.autoImport),
         inlayHints: bool(editorRaw.inlayHints, DEFAULT_SETTINGS.editor.inlayHints),
+        mouseWheelZoom: bool(editorRaw.mouseWheelZoom, DEFAULT_SETTINGS.editor.mouseWheelZoom),
+        glyphMargin: bool(editorRaw.glyphMargin, DEFAULT_SETTINGS.editor.glyphMargin),
+        codeLens: bool(editorRaw.codeLens, DEFAULT_SETTINGS.editor.codeLens),
+        errorLens: bool(editorRaw.errorLens, DEFAULT_SETTINGS.editor.errorLens),
+        fontLigatures: bool(editorRaw.fontLigatures, DEFAULT_SETTINGS.editor.fontLigatures),
+        stickyScroll: bool(editorRaw.stickyScroll, DEFAULT_SETTINGS.editor.stickyScroll),
+        bracketColorization: bool(editorRaw.bracketColorization, DEFAULT_SETTINGS.editor.bracketColorization),
+        indentGuides: bool(editorRaw.indentGuides, DEFAULT_SETTINGS.editor.indentGuides),
+        insertSpaces: bool(editorRaw.insertSpaces, DEFAULT_SETTINGS.editor.insertSpaces),
+        trimAutoWhitespace: bool(editorRaw.trimAutoWhitespace, DEFAULT_SETTINGS.editor.trimAutoWhitespace),
+        smoothScrolling: bool(editorRaw.smoothScrolling, DEFAULT_SETTINGS.editor.smoothScrolling),
+        inlineCompletions: bool(editorRaw.inlineCompletions, DEFAULT_SETTINGS.editor.inlineCompletions),
+        colorPreview: bool(editorRaw.colorPreview, DEFAULT_SETTINGS.editor.colorPreview),
+        autoCloseEnd: bool(editorRaw.autoCloseEnd, DEFAULT_SETTINGS.editor.autoCloseEnd),
+        alignOnSave: bool(editorRaw.alignOnSave, DEFAULT_SETTINGS.editor.alignOnSave),
+        semanticHighlight: bool((editorRaw as any).semanticHighlight, DEFAULT_SETTINGS.editor.semanticHighlight),
+        vimMode: bool((editorRaw as any).vimMode, DEFAULT_SETTINGS.editor.vimMode),
+        trustedWorkspace: bool((editorRaw as any).trustedWorkspace, DEFAULT_SETTINGS.editor.trustedWorkspace),
+        formatter: (["builtin", "robotidy", "robocop"] as string[]).includes(String((editorRaw as any).formatter)) ? (editorRaw as any).formatter : DEFAULT_SETTINGS.editor.formatter,
+        perLangTabSize: bool((editorRaw as any).perLangTabSize, DEFAULT_SETTINGS.editor.perLangTabSize),
+        useEditorconfig: bool((editorRaw as any).useEditorconfig, DEFAULT_SETTINGS.editor.useEditorconfig),
+        unicodeHighlight: bool((editorRaw as any).unicodeHighlight, DEFAULT_SETTINGS.editor.unicodeHighlight),
+        blameLens: bool((editorRaw as any).blameLens, DEFAULT_SETTINGS.editor.blameLens),
+        coverageLens: bool((editorRaw as any).coverageLens, DEFAULT_SETTINGS.editor.coverageLens),
+        flakyLens: bool((editorRaw as any).flakyLens, DEFAULT_SETTINGS.editor.flakyLens),
+        dryRunLint: bool((editorRaw as any).dryRunLint, DEFAULT_SETTINGS.editor.dryRunLint),
+        dropPaste: bool((editorRaw as any).dropPaste, DEFAULT_SETTINGS.editor.dropPaste),
+        keywordTiming: bool((editorRaw as any).keywordTiming, DEFAULT_SETTINGS.editor.keywordTiming),
+        docPreview: bool((editorRaw as any).docPreview, DEFAULT_SETTINGS.editor.docPreview),
+        tagLens: bool((editorRaw as any).tagLens, DEFAULT_SETTINGS.editor.tagLens),
+        locatorLens: bool((editorRaw as any).locatorLens, DEFAULT_SETTINGS.editor.locatorLens),
       },
       autosave: { ...DEFAULT_SETTINGS.autosave, ...(p.autosave ?? {}) },
       robot: { ...DEFAULT_SETTINGS.robot, ...(p.robot ?? {}) },

@@ -583,7 +583,8 @@ export function toWesternDigits(s: string): string {
   return s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)));
 }
 
-function arabicCurrency(code: string): string {
+/** Arabic currency symbol for display (ر.س, ج.م, …). */
+export function arabicCurrency(code: string): string {
   const m: Record<string, string> = {
     SAR: "ر.س", EGP: "ج.م", AED: "د.إ", JOD: "د.أ", MAD: "د.م.",
     KWD: "د.ك", QAR: "ر.ق", BHD: "د.ب", OMR: "ر.ع.", TND: "د.ت", DZD: "د.ج", LBP: "ل.ل",
@@ -936,11 +937,7 @@ export function generateDrivingLicense(countryCode?: string): string {
   return `${code}-${String(int(10000000, 99999999))}`;
 }
 
-/** 17-char VIN (no I, O, Q per ISO 3779). */
-export function generateVin(): string {
-  const chars = "ABCDEFGHJKLMNPRSTUVWXYZ0123456789";
-  return Array.from({ length: 17 }, () => chars[int(0, chars.length - 1)]).join("");
-}
+/** 17-char VIN — see the ISO 3779 check-digit version below. */
 
 function eanCheckDigit(d12: string): string {
   let sum = 0;
@@ -2264,4 +2261,1860 @@ const LOYALTY_TIERS: Paired[] = [
 ];
 export function generateLoyaltyTier(): Paired {
   return pick(LOYALTY_TIERS);
+}
+
+// ============================================================ wave 6: more
+// Middle names, signatures, DMS coords, short codes, emergency numbers,
+// ratios, base conversions, temps, license keys, masked cards, Emirates ID,
+// fiscal years, business days, stars, payslips, payment links, refunds.
+
+// ------------------------------------------------- person extras 4
+
+export function generateMiddleName(gender: Gender): PersonName {
+  const pool = gender === "m" ? MALE_FIRST : gender === "f" ? FEMALE_FIRST : [...MALE_FIRST, ...FEMALE_FIRST];
+  return pick(pool);
+}
+
+export function generateLastFirst(first: Paired, last: Paired): Paired {
+  return { en: `${last.en}, ${first.en}`, ar: `${last.ar}، ${first.ar}` };
+}
+
+export function generateUsernameAlt(firstEn: string, lastEn: string): string {
+  return `${(firstEn[0] ?? "x").toLowerCase()}${latin(lastEn)}${R() < 0.4 ? int(1, 99) : ""}`;
+}
+
+export interface EmailSignature {
+  en: string;
+  ar: string;
+}
+export function generateEmailSignature(person: Person, title: Title, job: JobTitle, company: Company, phone: string, email: string): EmailSignature {
+  return {
+    en: `${person.fullEn}\n${title.en} ${job.en} | ${company.en}\n${phone} | ${email}`,
+    ar: `${person.fullAr}\n${title.ar} ${job.ar} | ${company.ar}\n${toArabicDigits(phone)} | ${email}`,
+  };
+}
+
+// ------------------------------------------------ location extras 4
+
+export function generateCoordsDms(lat: string, lng: string): Paired {
+  const f = (v: string, pos: string, neg: string) => {
+    const n = Math.abs(Number(v));
+    const d = Math.floor(n);
+    const m = Math.floor((n - d) * 60);
+    const s = Math.round(((n - d) * 60 - m) * 60);
+    return `${d}°${m}'${s}"${Number(v) >= 0 ? pos : neg}`;
+  };
+  return { en: `${f(lat, "N", "S")} ${f(lng, "E", "W")}`, ar: `${f(lat, "N", "S")} ${f(lng, "E", "W")}` };
+}
+
+// ------------------------------------------------- contact extras 4
+
+export function generateShortCode(): string {
+  const len = pick([4, 4, 4, 5]);
+  let s = String(int(1, 9));
+  while (s.length < len) s += int(0, 9);
+  return s;
+}
+
+const EMERGENCY_NUMBERS: Record<string, string[]> = {
+  SA: ["997", "998", "999", "911"],
+  EG: ["122", "123", "180"],
+  AE: ["997", "998", "999"],
+  JO: ["911", "911", "911"],
+  MA: ["15", "19", "177"],
+  KW: ["112", "112", "112"],
+  QA: ["999", "999", "999"],
+  BH: ["999", "999", "999"],
+  OM: ["9999", "9999", "9999"],
+  TN: ["198", "197", "193"],
+  DZ: ["14", "17", "1548"],
+  LB: ["140", "125", "112"],
+};
+export function generateEmergencyNo(country?: Country): string {
+  const list = (country && EMERGENCY_NUMBERS[country.code]) || ["911", "999", "112"];
+  return pick(list);
+}
+
+export function generateTwitter(username: string): string {
+  return `@${username.toLowerCase()}${R() < 0.3 ? int(1, 99) : ""}`;
+}
+
+// -------------------------------------------------- numbers extras 4
+
+const COMMON_RATIOS = ["1:1", "4:3", "16:9", "21:9", "3:2"];
+export function generateRatio(): string {
+  return R() < 0.7 ? pick(COMMON_RATIOS) : `${int(1, 21)}:${int(1, 21)}`;
+}
+
+export interface NumberBases {
+  dec: string;
+  hex: string;
+  bin: string;
+}
+export function generateNumberBases(max = 65535): NumberBases {
+  const n = int(0, Math.max(1, max));
+  return { dec: String(n), hex: n.toString(16).toUpperCase(), bin: n.toString(2) };
+}
+
+export function generateTemperature(): { en: string; ar: string } {
+  const c = int(-10, 50);
+  const f = Math.round((c * 9) / 5 + 32);
+  return { en: `${c}°C / ${f}°F`, ar: `${toArabicDigits(String(c))}°م / ${toArabicDigits(String(f))}°ف` };
+}
+
+export function generateDistanceKmMiles(maxKm = 100): { en: string; ar: string } {
+  const km = Math.round(R() * maxKm * 10) / 10;
+  const mi = Math.round(km * 0.621371 * 10) / 10;
+  return { en: `${km} km (${mi} mi)`, ar: `${toArabicDigits(String(km))} كم (${toArabicDigits(String(mi))} ميل)` };
+}
+
+// ---------------------------------------------------- strings extras 4
+
+export function generateLicenseKey(): string {
+  const g = () => generateAlphaNumeric(4).toUpperCase();
+  return `${g()}-${g()}-${g()}-${g()}`;
+}
+
+export function generateMaskedCard(spaced: string): string {
+  const digits = spaced.replace(/\D/g, "");
+  return `**** **** **** ${digits.slice(-4)}`;
+}
+
+/** UAE Emirates ID: 784-YYYY-XXXXXXX-C. */
+export function generateEmiratesId(): string {
+  const year = int(1960, 2008);
+  return `784-${year}-${String(int(1000000, 9999999))}-${int(0, 9)}`;
+}
+
+// ------------------------------------------------------ dates extras 4
+
+export function generateFiscalYear(): Paired {
+  const y = new Date().getFullYear() + (R() < 0.3 ? 1 : 0);
+  return { en: `FY${String(y).slice(-2)}`, ar: `السنة المالية ${toArabicDigits(String(y))}` };
+}
+
+export function generateDaysUntil(maxDays = 180): { date: string; text: Paired } {
+  const target = todayISO(int(1, Math.max(1, maxDays)));
+  const days = Math.round((new Date(`${target}T00:00:00`).getTime() - new Date(todayISO(0)).getTime()) / 864e5);
+  return {
+    date: target,
+    text: {
+      en: `in ${days} day${days === 1 ? "" : "s"} (${target})`,
+      ar: `بعد ${arCount(days, "يوم", "يومان", "أيام", "يوماً")} (${toArabicDigits(target)})`,
+    },
+  };
+}
+
+function isWeekday(d: Date): boolean {
+  const g = d.getDay();
+  return g !== 5 && g !== 6; // Sun–Thu work week
+}
+
+/** Inclusive start/end with the count of Sun–Thu working days. */
+export function generateBusinessDays(maxSpan = 30): { start: string; end: string; count: number } {
+  const start = randomDateBetween(new Date(Date.now() - 60 * 864e5), new Date());
+  const end = new Date(start.getTime() + int(0, Math.max(0, maxSpan)) * 864e5);
+  let count = 0;
+  for (let t = new Date(start.getTime()); t <= end; t.setDate(t.getDate() + 1)) {
+    if (isWeekday(t)) count++;
+  }
+  return { start: toISO(start), end: toISO(end), count };
+}
+
+export function generateMonthBounds(): { first: string; last: string } {
+  const d = randomDateBetween(new Date(2023, 0, 1), new Date());
+  const first = new Date(d.getFullYear(), d.getMonth(), 1);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+  return { first: toISO(first), last: toISO(last) };
+}
+
+// -------------------------------------------------------- text extras 4
+
+export function generatePasswordRules(): Paired {
+  return {
+    en: "Password must be 8+ characters with a number and a symbol.",
+    ar: "يجب أن تتكون كلمة المرور من ٨ أحرف على الأقل وتتضمن رقمًا ورمزًا.",
+  };
+}
+
+export function generateStars(): { rating: number; stars: string } {
+  const r = int(1, 5);
+  return { rating: r, stars: "★".repeat(r) + "☆".repeat(5 - r) };
+}
+
+export function generateStepOf(total = 5): Paired {
+  const s = int(1, Math.max(1, total));
+  return { en: `Step ${s} of ${total}`, ar: `الخطوة ${toArabicDigits(String(s))} من ${toArabicDigits(String(total))}` };
+}
+
+const SEARCH_PLACEHOLDERS: Paired[] = [
+  { en: "Search products…", ar: "ابحث عن المنتجات…" },
+  { en: "Search orders…", ar: "ابحث عن الطلبات…" },
+  { en: "Type to search…", ar: "اكتب للبحث…" },
+];
+export function generateSearchPlaceholder(): Paired {
+  return pick(SEARCH_PLACEHOLDERS);
+}
+
+const CONFIRM_ACTIONS: Paired[] = [
+  { en: "log out", ar: "تسجيل الخروج" },
+  { en: "delete your account", ar: "حذف حسابك" },
+  { en: "cancel this order", ar: "إلغاء هذا الطلب" },
+  { en: "reset your password", ar: "إعادة تعيين كلمة المرور" },
+];
+export function generateConfirm(): Paired {
+  const a = pick(CONFIRM_ACTIONS);
+  return {
+    en: `Are you sure you want to ${a.en}?`,
+    ar: `هل أنت متأكد أنك تريد ${a.ar}؟`,
+  };
+}
+
+// ---------------------------------------------------- business extras 4
+
+export interface Payslip {
+  basicEn: string; basicAr: string;
+  allowancesEn: string; allowancesAr: string;
+  deductionsEn: string; deductionsAr: string;
+  netEn: string; netAr: string;
+}
+export function generatePayslip(country?: Country): Payslip {
+  const c = country ?? pick(COUNTRIES);
+  const basic = int(5000, 30000);
+  const housing = Math.round(basic * 0.25);
+  const transport = Math.round(basic * 0.1);
+  const gosi = Math.round(basic * 0.09);
+  const net = basic + housing + transport - gosi;
+  return {
+    basicEn: `${moneyFmt(basic)} ${c.currency}`, basicAr: moneyAr(basic, c.currency),
+    allowancesEn: `${moneyFmt(housing + transport)} ${c.currency}`, allowancesAr: moneyAr(housing + transport, c.currency),
+    deductionsEn: `${moneyFmt(gosi)} ${c.currency}`, deductionsAr: moneyAr(gosi, c.currency),
+    netEn: `${moneyFmt(net)} ${c.currency}`, netAr: moneyAr(net, c.currency),
+  };
+}
+
+export interface DeliveryEta {
+  order: string;
+  eta: string;
+  etaAr: string;
+}
+export function generateDeliveryEta(): DeliveryEta {
+  const order = todayISO(-int(0, 10));
+  const eta = todayISO(int(2, 7));
+  return { order, eta, etaAr: toArabicDigits(eta) };
+}
+
+export function generatePaymentLink(invoiceNo: string, companyEn?: string): string {
+  const domain = generateDomain(companyEn).split("/")[0];
+  return `https://pay.${domain}/${invoiceNo}`;
+}
+
+export interface Refund {
+  id: string;
+  order: string;
+  amountEn: string;
+  amountAr: string;
+}
+export function generateRefund(orderNo: string, totalEn: string, totalAr: string): Refund {
+  return { id: generateRefundId(), order: orderNo, amountEn: totalEn, amountAr: totalAr };
+}
+
+// ============================================================ wave 7: more
+// ULIDs, check-digit VINs, secondary numbers, day-of-year, week/quarter
+// bounds, time-ago, form hints, pagination, file sizes, bank statements,
+// amortized loans, vCards.
+
+// --------------------------------------------------- numbers extras 4
+
+function isPrime(n: number): boolean {
+  if (n < 2) return false;
+  if (n % 2 === 0) return n === 2;
+  for (let i = 3; i * i <= n; i += 2) if (n % i === 0) return false;
+  return true;
+}
+export function generatePrime(min = 2, max = 1000): string {
+  const lo = Math.max(2, Math.min(min, max));
+  const hi = Math.max(lo, Math.max(min, max));
+  for (let tries = 0; tries < 200; tries++) {
+    const n = int(lo, hi);
+    if (isPrime(n)) return String(n);
+  }
+  return "2";
+}
+
+// --------------------------------------------------- strings extras 4
+
+const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+let _ulidLastMs = -1;
+let _ulidLastRand: number[] | null = null;
+/** 26-char time-ordered ULID (monotonic within the same millisecond). */
+export function generateUlid(): string {
+  let ms = Date.now();
+  let rand: number[];
+  if (ms === _ulidLastMs && _ulidLastRand) {
+    rand = [..._ulidLastRand];
+    for (let i = rand.length - 1; i >= 0; i--) {
+      rand[i] = (rand[i] + 1) % 32;
+      if (rand[i] !== 0) break;
+    }
+  } else {
+    rand = Array.from({ length: 16 }, () => int(0, 31));
+  }
+  _ulidLastMs = ms;
+  _ulidLastRand = [...rand];
+  let t = BigInt(ms);
+  let time = "";
+  for (let i = 0; i < 10; i++) { time = CROCKFORD[Number(t % 32n)] + time; t = t / 32n; }
+  return time + rand.map((n) => CROCKFORD[n]).join("");
+}
+export function ulidValid(u: string): boolean {
+  return /^[0-9A-HJKMNP-TV-Z]{26}$/.test(u);
+}
+
+export function generateFilePath(): string {
+  const y = new Date().getFullYear();
+  const m = String(int(1, 12)).padStart(2, "0");
+  return `uploads/${y}/${m}/${generateFileName()}`;
+}
+
+const MIME_BY_EXT: Record<string, string> = {
+  pdf: "application/pdf", png: "image/png", jpg: "image/jpeg",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  csv: "text/csv", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  zip: "application/zip", txt: "text/plain",
+};
+export function generateMimeType(fileName: string): string {
+  return MIME_BY_EXT[fileName.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
+}
+
+const VIN_MAP: Record<string, number> = {
+  A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8, J: 1, K: 2, L: 3, M: 4,
+  N: 5, P: 7, R: 9, S: 2, T: 3, U: 4, V: 5, W: 6, X: 7, Y: 8, Z: 9,
+};
+const VIN_WEIGHTS = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2];
+function vinCheckDigit(body17: string): string {
+  let sum = 0;
+  for (let i = 0; i < 17; i++) {
+    const ch = body17[i];
+    const v = ch >= "0" && ch <= "9" ? Number(ch) : (VIN_MAP[ch] ?? 0);
+    sum += v * VIN_WEIGHTS[i];
+  }
+  const r = sum % 11;
+  return r === 10 ? "X" : String(r);
+}
+/** 17-char VIN with a valid ISO 3779 check digit (no I/O/Q). */
+export function generateVin(): string {
+  const chars = "ABCDEFGHJKLMNPRSTUVWXYZ0123456789";
+  const arr = Array.from({ length: 17 }, () => chars[int(0, chars.length - 1)]);
+  arr[8] = "0";
+  arr[8] = vinCheckDigit(arr.join(""));
+  return arr.join("");
+}
+export function vinValid(vin: string): boolean {
+  return /^[A-HJ-NPR-Z0-9]{17}$/.test(vin) && vinCheckDigit(vin) === vin[8];
+}
+
+// ------------------------------------------------ location extras 4
+
+/** Saudi national-address secondary number (4 digits). */
+export function generateSecondaryNo(): string {
+  return String(int(0, 9999)).padStart(4, "0");
+}
+
+// ---------------------------------------------------- dates extras 4
+
+export function generateDayOfYear(): { date: string; day: string } {
+  const d = randomDateBetween(new Date(2023, 0, 1), new Date());
+  const start = new Date(d.getFullYear(), 0, 1);
+  const doy = Math.floor((d.getTime() - start.getTime()) / 864e5) + 1;
+  return { date: toISO(d), day: String(doy) };
+}
+
+/** Sunday–Saturday week containing a random date. */
+export function generateWeekBounds(): { start: string; end: string } {
+  const d = randomDateBetween(new Date(2023, 0, 1), new Date());
+  const start = new Date(d.getTime());
+  start.setDate(start.getDate() - start.getDay());
+  const end = new Date(start.getTime());
+  end.setDate(end.getDate() + 6);
+  return { start: toISO(start), end: toISO(end) };
+}
+
+export function generateQuarterBounds(year?: number): { quarter: Paired; start: string; end: string } {
+  const y = year ?? int(2023, new Date().getFullYear());
+  const qi = int(0, 3);
+  const m1 = qi * 3;
+  const lastDay = new Date(y, m1 + 3, 0).getDate();
+  const f = (m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  return { quarter: QUARTERS[qi], start: f(m1 + 1, 1), end: f(m1 + 3, lastDay) };
+}
+
+export function generateTimeAgo(maxHours = 72): Paired {
+  const mins = int(0, Math.max(1, maxHours) * 60);
+  if (mins < 1) return { en: "just now", ar: "الآن" };
+  if (mins < 60) return { en: `${mins} minute${mins === 1 ? "" : "s"} ago`, ar: `منذ ${arCount(mins, "دقيقة", "دقيقتان", "دقائق", "دقيقة")}` };
+  const h = Math.floor(mins / 60);
+  if (h < 24) return { en: `${h} hour${h === 1 ? "" : "s"} ago`, ar: `منذ ${arCount(h, "ساعة", "ساعتان", "ساعات", "ساعة")}` };
+  const d = Math.floor(h / 24);
+  if (d < 7) return { en: `${d} day${d === 1 ? "" : "s"} ago`, ar: `منذ ${arCount(d, "يوم", "يومان", "أيام", "يوماً")}` };
+  const w = Math.floor(d / 7);
+  if (w < 5) return { en: `${w} week${w === 1 ? "" : "s"} ago`, ar: `منذ ${arCount(w, "أسبوع", "أسبوعان", "أسابيع", "أسبوعاً")}` };
+  const mo = Math.floor(d / 30);
+  return { en: `${mo} month${mo === 1 ? "" : "s"} ago`, ar: `منذ ${arCount(mo, "شهر", "شهران", "شهور", "شهراً")}` };
+}
+
+// ------------------------------------------------------ text extras 4
+
+const FIELD_HINTS: Paired[] = [
+  { en: "e.g. Ahmad", ar: "مثال: أحمد" },
+  { en: "name@example.com", ar: "name@example.com" },
+  { en: "+966 5X XXX XXXX", ar: "+٩٦٦ ٥X XXX XXXX" },
+  { en: "Min. 8 characters", ar: "٨ أحرف على الأقل" },
+];
+export function generateFieldHint(): Paired {
+  return pick(FIELD_HINTS);
+}
+
+export function generatePagination(total = 10): Paired {
+  const p = int(1, Math.max(1, total));
+  return { en: `Page ${p} of ${total}`, ar: `صفحة ${toArabicDigits(String(p))} من ${toArabicDigits(String(total))}` };
+}
+
+export function generateResultsCount(): Paired {
+  const shown = int(5, 20);
+  const total = shown + int(0, 5000);
+  return {
+    en: `1–${shown} of ${total.toLocaleString("en-US")} results`,
+    ar: `١–${toArabicDigits(String(shown))} من ${toArabicDigits(total.toLocaleString("en-US"))} نتيجة`,
+  };
+}
+
+const STRENGTHS: Paired[] = [
+  { en: "Weak", ar: "ضعيفة" },
+  { en: "Medium", ar: "متوسطة" },
+  { en: "Strong", ar: "قوية" },
+];
+export function generatePasswordStrength(): Paired {
+  return pick(STRENGTHS);
+}
+
+export function generateFileSize(maxBytes = 5_000_000_000): Paired {
+  const b = int(100, Math.max(101, maxBytes));
+  const units: [number, string, string][] = [
+    [1e9, "GB", "ج.ب"], [1e6, "MB", "م.ب"], [1e3, "KB", "ك.ب"], [1, "B", "ب"],
+  ];
+  const [div, enU, arU] = units.find(([d]) => b >= d) ?? units[3];
+  const v = div === 1 ? String(b) : (b / div).toFixed(1);
+  return { en: `${v} ${enU}`, ar: `${toArabicDigits(v).replace(".", "٫")} ${arU}` };
+}
+
+// -------------------------------------------------- business extras 4
+
+export interface StatementLine {
+  date: string;
+  descEn: string;
+  descAr: string;
+  amountEn: string;
+  amountAr: string;
+}
+const STMT_DESCS: { en: string; ar: string; lo: number; hi: number }[] = [
+  { en: "Salary deposit", ar: "إيداع راتب", lo: 5000, hi: 20000 },
+  { en: "ATM withdrawal", ar: "سحب صراف", lo: -2000, hi: -200 },
+  { en: "Bank transfer", ar: "تحويل بنكي", lo: -5000, hi: -100 },
+  { en: "Card purchase", ar: "مشتريات بطاقة", lo: -800, hi: -20 },
+  { en: "Refund", ar: "استرداد", lo: 50, hi: 500 },
+];
+export interface BankStatement {
+  lines: StatementLine[];
+  balanceEn: string;
+  balanceAr: string;
+}
+export function generateBankStatement(country?: Country): BankStatement {
+  const c = country ?? pick(COUNTRIES);
+  let bal = int(1000, 20000);
+  const lines: StatementLine[] = [];
+  for (let i = 0; i < 3; i++) {
+    const t = pick(STMT_DESCS);
+    const amt = int(Math.min(t.lo, t.hi), Math.max(t.lo, t.hi));
+    bal = Math.round((bal + amt) * 100) / 100;
+    const d = todayISO(-int(0, 30));
+    lines.push({
+      date: d,
+      descEn: t.en, descAr: t.ar,
+      amountEn: `${moneyFmt(amt)} ${c.currency}`,
+      amountAr: `${moneyAr(amt, c.currency)}`,
+    });
+  }
+  return {
+    lines,
+    balanceEn: `${moneyFmt(bal)} ${c.currency}`,
+    balanceAr: moneyAr(bal, c.currency),
+  };
+}
+
+export interface Loan {
+  amountEn: string; amountAr: string;
+  months: string;
+  rate: string;
+  monthlyEn: string; monthlyAr: string;
+}
+export function generateLoan(country?: Country): Loan {
+  const c = country ?? pick(COUNTRIES);
+  const amount = Math.round(int(10000, 500000) / 100) * 100;
+  const months = pick([12, 24, 36, 48, 60]);
+  const annual = pick([3.5, 4, 4.5, 5, 6]);
+  const r = annual / 12 / 100;
+  const pmt = Math.round((amount * r) / (1 - Math.pow(1 + r, -months)) * 100) / 100;
+  return {
+    amountEn: `${moneyFmt(amount)} ${c.currency}`, amountAr: moneyAr(amount, c.currency),
+    months: String(months),
+    rate: `${annual}%`,
+    monthlyEn: `${moneyFmt(pmt)} ${c.currency}/mo`, monthlyAr: `${moneyAr(pmt, c.currency)}/شهرياً`,
+  };
+}
+
+export function generateVCard(person: Person, title: Title, job: JobTitle, company: Company, phone: string, email: string): string {
+  const clean = (s: string) => s.replace(/[\n;]/g, " ").trim();
+  return [
+    "BEGIN:VCARD", "VERSION:3.0",
+    `FN:${clean(person.fullEn)}`,
+    `TITLE:${clean(title.en)} ${clean(job.en)}`,
+    `ORG:${clean(company.en)}`,
+    `TEL;TYPE=CELL:${phone.replace(/\s/g, "")}`,
+    `EMAIL:${email}`,
+    "END:VCARD",
+  ].join("\n");
+}
+
+// ============================================================ wave 8: more
+// Flag emoji, locale tags, SIP/social handles, role inboxes, BMI, apparel
+// sizes, BIC containers, bills of lading, Arabic slugs, paydays, holidays,
+// pluralized counts, discounted bundles, budgets, KPIs, leave, overtime.
+
+// ------------------------------------------------- person extras 5
+
+const APPAREL_SIZES: Paired[] = [
+  { en: "S", ar: "صغير" }, { en: "M", ar: "متوسط" }, { en: "L", ar: "كبير" },
+  { en: "XL", ar: "كبير جدًا" }, { en: "XXL", ar: "كبير جدًا جدًا" },
+];
+export function generateClothingSize(): Paired {
+  return pick(APPAREL_SIZES);
+}
+
+/** BMI from metric height/weight + WHO category, paired. */
+export function generateBmi(heightCm: string, weightKg: string): { bmi: Paired; category: Paired } {
+  const bmi = Number(weightKg) / Math.pow(Number(heightCm) / 100, 2);
+  const v = (Math.round(bmi * 10) / 10).toFixed(1);
+  const cat: Paired =
+    bmi < 18.5 ? { en: "Underweight", ar: "نقص الوزن" } :
+    bmi < 25 ? { en: "Normal", ar: "طبيعي" } :
+    bmi < 30 ? { en: "Overweight", ar: "زيادة الوزن" } :
+    { en: "Obese", ar: "سمنة" };
+  return { bmi: { en: v, ar: toArabicDigits(v) }, category: cat };
+}
+
+// ------------------------------------------------ location extras 5
+
+export function generateFlagEmoji(countryCode: string): string {
+  return String.fromCodePoint(...countryCode.toUpperCase().split("").map((c) => 127462 + c.charCodeAt(0) - 65));
+}
+
+export function generateLocaleTag(countryCode: string): string {
+  return `${R() < 0.8 ? "ar" : "en"}-${countryCode.toUpperCase()}`;
+}
+
+// ------------------------------------------------- contact extras 4
+
+export function generateSipUri(username: string, domain: string): string {
+  return `sip:${username.toLowerCase()}@${domain}`;
+}
+
+export function generateInstagram(firstEn: string, lastEn: string): string {
+  return `https://instagram.com/${latin(firstEn)}.${latin(lastEn)}`.toLowerCase();
+}
+
+export function generateFacebook(firstEn: string, lastEn: string): string {
+  return `https://facebook.com/${latin(firstEn)}${latin(lastEn)}`.toLowerCase();
+}
+
+export function generateRoleEmail(role: "support" | "info" | "sales", domain: string): string {
+  return `${role}@${domain}`.toLowerCase();
+}
+
+// -------------------------------------------------- strings extras 5
+
+const BIC_VALUES: Record<string, number> = {
+  A: 10, B: 12, C: 13, D: 14, E: 15, F: 16, G: 17, H: 18, I: 19, J: 20, K: 21,
+  L: 23, M: 24, N: 25, O: 26, P: 27, Q: 28, R: 29, S: 30, T: 31, U: 32, V: 34,
+  W: 35, X: 36, Y: 37, Z: 38,
+};
+function bicCheckDigit(code10: string): string {
+  let sum = 0;
+  for (let i = 0; i < 10; i++) {
+    const ch = code10[i];
+    const v = ch >= "0" && ch <= "9" ? Number(ch) : (BIC_VALUES[ch] ?? 0);
+    sum += v * Math.pow(2, i);
+  }
+  return String((sum % 11) % 10);
+}
+/** ISO 6346 container number: owner(3) + category + serial(6) + check. */
+export function generateContainerNo(): string {
+  const L = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I/O/Q (ambiguous in print)
+  const pick3 = () => `${L[int(0, L.length - 1)]}${L[int(0, L.length - 1)]}${L[int(0, L.length - 1)]}`;
+  const body = `${pick3()}${pick(["U", "J", "Z"])}${Array.from({ length: 6 }, () => int(0, 9)).join("")}`;
+  return body + bicCheckDigit(body);
+}
+export function containerValid(no: string): boolean {
+  const d = no.replace(/[^A-Z0-9]/gi, "").toUpperCase();
+  return d.length === 11 && bicCheckDigit(d.slice(0, 10)) === d.slice(-1);
+}
+
+/** Bill of lading number: 3-letter carrier prefix + 7 digits (no I/O/Q). */
+export function generateBlNumber(): string {
+  const L = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  return `${L[int(0, L.length - 1)]}${L[int(0, L.length - 1)]}${L[int(0, L.length - 1)]}${String(int(1000000, 9999999))}`;
+}
+
+/** URL-friendly slug that keeps Arabic script: "أحمد العتيبي" → "أحمد-العتيبي". */
+export function generateArabicSlug(textAr: string): string {
+  return textAr.trim().replace(/\s+/g, "-").replace(/[^؀-ۿ0-9A-Za-z\-_]+/g, "").replace(/-+/g, "-").replace(/^-|-$/g, "") || "رابط";
+}
+
+// ---------------------------------------------------- dates extras 5
+
+/** Monthly salary-transfer day (27th): this month if still ahead, else next. */
+export function generatePayday(): string {
+  const now = new Date();
+  const thisMonth = new Date(now.getFullYear(), now.getMonth(), 27);
+  const d = now.getDate() <= 27 ? thisMonth : new Date(now.getFullYear(), now.getMonth() + 1, 27);
+  return toISO(d);
+}
+
+/** Next Friday or Saturday (weekend in SA/Gulf). */
+export function generateWeekendDay(): { date: string; day: Paired } {
+  const fri = R() < 0.6;
+  const d = new Date();
+  const delta = (fri ? 5 : 6) - d.getDay();
+  d.setDate(d.getDate() + (delta <= 0 ? delta + 7 : delta));
+  return {
+    date: toISO(d),
+    day: fri ? { en: "Friday", ar: "الجمعة" } : { en: "Saturday", ar: "السبت" },
+  };
+}
+
+// ------------------------------------------------------ text extras 5
+
+export function generateCookieNotice(): Paired {
+  return {
+    en: "We use cookies to improve your experience.",
+    ar: "نستخدم ملفات تعريف الارتباط لتحسين تجربتك.",
+  };
+}
+
+export function generateNotFound(): Paired {
+  return { en: "404 — Page not found.", ar: "٤٠٤ — الصفحة غير موجودة." };
+}
+
+export function generateLoadingText(): Paired {
+  return { en: "Loading…", ar: "جارٍ التحميل…" };
+}
+
+export function generateCartCount(max = 50): Paired {
+  const n = int(0, Math.max(0, max));
+  const en = n === 1 ? "1 item in cart" : `${n} items in cart`;
+  return { en, ar: `${arCount(n, "عنصر", "عنصران", "عناصر", "عنصرًا")} في السلة` };
+}
+
+export function generateNotifCount(max = 20): Paired {
+  const n = int(1, Math.max(1, max));
+  const en = `You have ${n} new message${n === 1 ? "" : "s"}`;
+  const ar = n === 1 ? "لديك رسالة جديدة" : n === 2 ? "لديك رسالتان جديدتان" : `لديك ${toArabicDigits(String(n))} رسائل جديدة`;
+  return { en, ar };
+}
+
+// -------------------------------------------------- business extras 5
+
+export interface DiscountedPrice {
+  originalEn: string; originalAr: string;
+  pct: string;
+  finalEn: string; finalAr: string;
+  saveEn: string; saveAr: string;
+}
+export function generateDiscountedPrice(country?: Country): DiscountedPrice {
+  const c = country ?? pick(COUNTRIES);
+  const original = Math.round(R() * 900 * 100) / 100 + 100;
+  const pct = pick([10, 15, 20, 25, 30, 50]);
+  const fin = Math.round(original * (1 - pct / 100) * 100) / 100;
+  const save = Math.round((original - fin) * 100) / 100;
+  return {
+    originalEn: `${moneyFmt(original)} ${c.currency}`, originalAr: moneyAr(original, c.currency),
+    pct: `${pct}%`,
+    finalEn: `${moneyFmt(fin)} ${c.currency}`, finalAr: moneyAr(fin, c.currency),
+    saveEn: `${moneyFmt(save)} ${c.currency}`, saveAr: moneyAr(save, c.currency),
+  };
+}
+
+export interface Budget {
+  allocatedEn: string; allocatedAr: string;
+  spentEn: string; spentAr: string;
+  remainingEn: string; remainingAr: string;
+}
+export function generateBudget(country?: Country): Budget {
+  const c = country ?? pick(COUNTRIES);
+  const allocated = Math.round(int(50, 500) * 1000);
+  const spent = Math.round(allocated * (0.3 + R() * 0.65));
+  const remaining = allocated - spent;
+  return {
+    allocatedEn: `${moneyFmt(allocated)} ${c.currency}`, allocatedAr: moneyAr(allocated, c.currency),
+    spentEn: `${moneyFmt(spent)} ${c.currency}`, spentAr: moneyAr(spent, c.currency),
+    remainingEn: `${moneyFmt(remaining)} ${c.currency}`, remainingAr: moneyAr(remaining, c.currency),
+  };
+}
+
+export interface SalesTarget {
+  targetEn: string; targetAr: string;
+  actualEn: string; actualAr: string;
+  pctEn: string; pctAr: string;
+}
+export function generateSalesTarget(country?: Country): SalesTarget {
+  const c = country ?? pick(COUNTRIES);
+  const target = Math.round(int(100, 1000) * 1000);
+  const actual = Math.round(target * (0.4 + R() * 0.8));
+  const pct = (actual / target * 100).toFixed(1);
+  return {
+    targetEn: `${moneyFmt(target)} ${c.currency}`, targetAr: moneyAr(target, c.currency),
+    actualEn: `${moneyFmt(actual)} ${c.currency}`, actualAr: moneyAr(actual, c.currency),
+    pctEn: `${pct}% achieved`, pctAr: `تم تحقيق ${toArabicDigits(pct)}٪`,
+  };
+}
+
+export interface LeaveBalance {
+  total: string;
+  used: string;
+  remaining: string;
+}
+export function generateLeaveBalance(totalDays = 30): LeaveBalance {
+  const total = Math.max(1, totalDays);
+  const used = int(0, Math.min(20, total));
+  return {
+    total: `${total} days`,
+    used: `${used} days`,
+    remaining: `${total - used} days`,
+  };
+}
+export function localizeDays(en: string): string {
+  const n = Number(en.split(" ")[0]);
+  if (!Number.isFinite(n)) return toArabicDigits(en);
+  return `${toArabicDigits(String(n))} ${n === 1 ? "يوم" : n === 2 ? "يومان" : n <= 10 ? "أيام" : "يوماً"}`;
+}
+
+export interface Overtime {
+  hours: string;
+  rateEn: string; rateAr: string;
+  totalEn: string; totalAr: string;
+}
+export function generateOvertime(country?: Country): Overtime {
+  const c = country ?? pick(COUNTRIES);
+  const hours = int(1, 40);
+  const rate = pick([50, 75, 100, 125, 150]);
+  const total = hours * rate;
+  return {
+    hours: `${hours}h`,
+    rateEn: `${moneyFmt(rate)} ${c.currency}/h`, rateAr: `${moneyAr(rate, c.currency)}/ساعة`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+  };
+}
+
+// ============================================================ wave 9: more
+// Spoken languages, landmarks, bounding boxes, cron, FNV hashes, deep and
+// promo links, anniversaries, pluralized notifications, breadcrumbs, chat
+// messages, commissions.
+
+// ------------------------------------------------- person extras 6
+
+const SPOKEN_LANGS: Paired[] = [
+  { en: "Arabic", ar: "العربية" },
+  { en: "English", ar: "الإنجليزية" },
+  { en: "Urdu", ar: "الأردية" },
+  { en: "Hindi", ar: "الهندية" },
+  { en: "Tagalog", ar: "التاغالوغية" },
+  { en: "French", ar: "الفرنسية" },
+];
+export function generateSpokenLanguages(): Paired {
+  const langs = pickMany(SPOKEN_LANGS, int(1, 3));
+  return {
+    en: langs.map((l) => l.en).join(", "),
+    ar: langs.map((l) => l.ar).join("، "),
+  };
+}
+
+// ------------------------------------------------ location extras 6
+
+const LANDMARKS: Paired[] = [
+  { en: "Kingdom Centre", ar: "برج المملكة" },
+  { en: "Al Faisaliah Tower", ar: "برج الفيصلية" },
+  { en: "Pyramids of Giza", ar: "أهرامات الجيزة" },
+  { en: "Cairo Tower", ar: "برج القاهرة" },
+  { en: "Burj Khalifa", ar: "برج خليفة" },
+  { en: "Dubai Mall", ar: "دبي مول" },
+  { en: "Amman Citadel", ar: "قلعة عمّان" },
+  { en: "King Fahd Causeway", ar: "جسر الملك فهد" },
+];
+export function generateLandmark(): { name: Paired; distanceEn: string; distanceAr: string } {
+  const name = pick(LANDMARKS);
+  const km = (Math.round(R() * 200) / 10 + 0.2).toFixed(1);
+  return {
+    name,
+    distanceEn: `${km} km away`,
+    distanceAr: `على بعد ${toArabicDigits(km)} كم`,
+  };
+}
+
+export interface BBox {
+  swLat: string; swLng: string;
+  neLat: string; neLng: string;
+}
+export function generateBbox(city: City, halfSpan = 0.05): BBox {
+  const f = (v: number) => v.toFixed(6);
+  return {
+    swLat: f(city.lat - halfSpan), swLng: f(city.lng - halfSpan),
+    neLat: f(city.lat + halfSpan), neLng: f(city.lng + halfSpan),
+  };
+}
+
+export function generateDeliveryRadius(): Paired {
+  const km = int(1, 15);
+  return { en: `${km} km`, ar: `${toArabicDigits(String(km))} كم` };
+}
+
+// ------------------------------------------------- contact extras 6
+
+export function generateAltPhone(country: Country): string {
+  return generatePhone(country);
+}
+
+const CONTACT_TIMES: Paired[] = [
+  { en: "Morning", ar: "صباحًا" },
+  { en: "Afternoon", ar: "ظهرًا" },
+  { en: "Evening", ar: "مساءً" },
+];
+export function generatePreferredContactTime(): Paired {
+  return pick(CONTACT_TIMES);
+}
+
+export function generateSnapchat(username: string): string {
+  return `https://snapchat.com/add/${username.toLowerCase()}`;
+}
+
+export function generateTiktok(username: string): string {
+  return `https://tiktok.com/@${username.toLowerCase()}`;
+}
+
+// -------------------------------------------------- numbers extras 6
+
+export function generateQueueTicket(): string {
+  return `${"ABCDE"[int(0, 4)]}-${int(100, 999)}`;
+}
+
+export function generateBatchNo(): string {
+  return `LOT-${new Date().getFullYear()}-${String(int(100, 999))}`;
+}
+
+export function generateSpeed(): { en: string; ar: string } {
+  const kmh = int(10, 220);
+  const mph = Math.round(kmh * 0.621371);
+  return { en: `${kmh} km/h (${mph} mph)`, ar: `${toArabicDigits(String(kmh))} كم/س (${toArabicDigits(String(mph))} ميل/س)` };
+}
+
+// ---------------------------------------------------- strings extras 6
+
+/** 32-bit FNV-1a hash (sync) — cache keys, partitions, smoke checks. */
+export function fnv1a(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+export function generateFnv(input?: string): { input: string; hash: string } {
+  const text = input ?? generateSlug(R() < 0.5 ? 2 : 3);
+  return { input: text, hash: fnv1a(text) };
+}
+
+const CRONS: { expr: string; desc: Paired }[] = [
+  { expr: "0 9 * * 1-5", desc: { en: "Weekdays at 09:00", ar: "أيام العمل الساعة ٩ صباحًا" } },
+  { expr: "*/15 * * * *", desc: { en: "Every 15 minutes", ar: "كل ١٥ دقيقة" } },
+  { expr: "0 0 1 * *", desc: { en: "Monthly on the 1st", ar: "شهريًا في الأول" } },
+  { expr: "30 2 * * 0", desc: { en: "Sundays at 02:30", ar: "الأحد الساعة ٢:٣٠ صباحًا" } },
+  { expr: "0 */6 * * *", desc: { en: "Every 6 hours", ar: "كل ٦ ساعات" } },
+];
+export function generateCron(): { expr: string; desc: Paired } {
+  return pick(CRONS);
+}
+
+export function generatePromoLink(couponCode: string, domain: string): string {
+  return `https://${domain}/sale?code=${couponCode}`;
+}
+
+export function generateDeepLink(sku: string): string {
+  return `app://product/${sku}`;
+}
+
+// ------------------------------------------------------ dates extras 6
+
+export interface Anniversary {
+  hireDate: string;
+  years: string;
+  probationEnd: string;
+}
+export function generateAnniversary(maxYears = 20): Anniversary {
+  const hire = randomDateBetween(new Date(Date.now() - Math.max(1, maxYears) * 365.25 * 864e5), new Date(Date.now() - 100 * 864e5));
+  const now = new Date();
+  let years = now.getFullYear() - hire.getFullYear();
+  if (now.getMonth() < hire.getMonth() || (now.getMonth() === hire.getMonth() && now.getDate() < hire.getDate())) years--;
+  const prob = new Date(hire.getTime());
+  prob.setDate(prob.getDate() + 90);
+  return { hireDate: toISO(hire), years: String(Math.max(0, years)), probationEnd: toISO(prob) };
+}
+
+// -------------------------------------------------------- text extras 6
+
+export function generateNoResults(queryEn: string, queryAr: string): Paired {
+  return {
+    en: `No results for "${queryEn}"`,
+    ar: `لا توجد نتائج عن "${queryAr}"`,
+  };
+}
+
+const SORT_OPTIONS: Paired[] = [
+  { en: "Newest", ar: "الأحدث" },
+  { en: "Price: Low to High", ar: "السعر: من الأقل للأعلى" },
+  { en: "Price: High to Low", ar: "السعر: من الأعلى للأقل" },
+  { en: "Most popular", ar: "الأكثر شعبية" },
+  { en: "Top rated", ar: "الأعلى تقييمًا" },
+];
+export function generateSortOption(): Paired {
+  return pick(SORT_OPTIONS);
+}
+
+const CRUMB_SEGMENTS: Paired[] = [
+  { en: "Home", ar: "الرئيسية" },
+  { en: "Products", ar: "المنتجات" },
+  { en: "Cart", ar: "السلة" },
+  { en: "Checkout", ar: "إتمام الطلب" },
+  { en: "Profile", ar: "الملف الشخصي" },
+  { en: "Settings", ar: "الإعدادات" },
+  { en: "Orders", ar: "الطلبات" },
+  { en: "Support", ar: "الدعم" },
+];
+export function generateBreadcrumb(): Paired {
+  const segs = pickMany(CRUMB_SEGMENTS, int(2, 4));
+  return { en: segs.map((s) => s.en).join(" / "), ar: segs.map((s) => s.ar).join(" / ") };
+}
+
+export function generateNotifItem(): { title: Paired; time: Paired } {
+  return { title: generateToast(), time: generateTimeAgo(72) };
+}
+
+export interface ChatMessage {
+  fromEn: string; fromAr: string;
+  textEn: string; textAr: string;
+  time: string;
+}
+export function generateChatMessage(person: Person): ChatMessage {
+  const s = generateSentence();
+  return {
+    fromEn: person.fullEn, fromAr: person.fullAr,
+    textEn: s.en, textAr: s.ar,
+    time: generateTime24(),
+  };
+}
+
+// ---------------------------------------------------- business extras 6
+
+export interface Commission {
+  dealEn: string; dealAr: string;
+  rate: string;
+  commissionEn: string; commissionAr: string;
+}
+export function generateCommission(country?: Country): Commission {
+  const c = country ?? pick(COUNTRIES);
+  const deal = Math.round(int(10000, 500000) / 100) * 100;
+  const rate = pick([2, 3, 5, 10]);
+  const amount = Math.round(deal * rate / 100);
+  return {
+    dealEn: `${moneyFmt(deal)} ${c.currency}`, dealAr: moneyAr(deal, c.currency),
+    rate: `${rate}%`,
+    commissionEn: `${moneyFmt(amount)} ${c.currency}`, commissionAr: moneyAr(amount, c.currency),
+  };
+}
+
+// ============================================================ wave 10: more
+// Appearance, elevations, haversine, GPA, tips, device specs, referrals,
+// webhooks, leap days, warranties, trials, shipment bundles, thresholds.
+
+// ------------------------------------------------- person extras 7
+
+const HAIR_COLORS: Paired[] = [
+  { en: "Black", ar: "أسود" }, { en: "Dark brown", ar: "بني داكن" },
+  { en: "Brown", ar: "بني" }, { en: "Auburn", ar: "كستنائي" },
+];
+export function generateHairColor(): Paired {
+  return pick(HAIR_COLORS);
+}
+
+const EYE_COLORS: Paired[] = [
+  { en: "Brown", ar: "بني" }, { en: "Dark brown", ar: "بني داكن" },
+  { en: "Black", ar: "أسود" }, { en: "Hazel", ar: "عسلي" },
+];
+export function generateEyeColor(): Paired {
+  return pick(EYE_COLORS);
+}
+
+/** EU size + US equivalent (EU − 33, rounded). */
+export function generateShoeSize(): { eu: string; us: string } {
+  const eu = int(36, 48);
+  return { eu: `EU ${eu}`, us: `US ${eu - 33}` };
+}
+
+// ------------------------------------------------ location extras 7
+
+export function generateElevation(): Paired {
+  const m = int(0, 3000);
+  return { en: `${m.toLocaleString("en-US")} m`, ar: `${toArabicDigits(m.toLocaleString("en-US"))} م` };
+}
+
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const r = (d: number) => (d * Math.PI) / 180;
+  const h = Math.sin(r((lat2 - lat1) / 2)) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r((lng2 - lng1) / 2)) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+export interface CityDistance {
+  fromEn: string; fromAr: string;
+  toEn: string; toAr: string;
+  kmEn: string; kmAr: string;
+}
+export function generateCityDistance(country?: Country): CityDistance {
+  const c = country ?? pick(COUNTRIES);
+  const a = pick(c.cities);
+  let b = pick(c.cities);
+  for (let i = 0; i < 6 && b.en === a.en; i++) b = pick(c.cities);
+  const km = Math.round(haversineKm(a.lat, a.lng, b.lat, b.lng) * 10) / 10;
+  return {
+    fromEn: a.en, fromAr: a.ar, toEn: b.en, toAr: b.ar,
+    kmEn: `${moneyFmt(km)} km`, kmAr: `${toArabicDigits(moneyFmt(km))} كم`,
+  };
+}
+
+const TZ_ABBR: Record<string, string> = {
+  "Asia/Riyadh": "AST", "Africa/Cairo": "EET", "Asia/Dubai": "GST",
+  "Asia/Amman": "EET", "Africa/Casablanca": "+01", "Asia/Kuwait": "AST",
+  "Asia/Qatar": "AST", "Asia/Bahrain": "AST", "Asia/Muscat": "GST",
+  "Africa/Tunis": "CET", "Africa/Algiers": "CET", "Asia/Beirut": "EET",
+};
+export function generateTzAbbr(timezone: string): string {
+  return TZ_ABBR[timezone] ?? "UTC+3";
+}
+
+const CONTINENTS: Record<string, Paired> = {
+  SA: { en: "Asia", ar: "آسيا" }, EG: { en: "Africa", ar: "أفريقيا" },
+  AE: { en: "Asia", ar: "آسيا" }, JO: { en: "Asia", ar: "آسيا" },
+  MA: { en: "Africa", ar: "أفريقيا" }, KW: { en: "Asia", ar: "آسيا" },
+  QA: { en: "Asia", ar: "آسيا" }, BH: { en: "Asia", ar: "آسيا" },
+  OM: { en: "Asia", ar: "آسيا" }, TN: { en: "Africa", ar: "أفريقيا" },
+  DZ: { en: "Africa", ar: "أفريقيا" }, LB: { en: "Asia", ar: "آسيا" },
+};
+export function generateContinent(countryCode: string): Paired {
+  return CONTINENTS[countryCode] ?? { en: "Asia", ar: "آسيا" };
+}
+
+// ------------------------------------------------- contact extras 7
+
+export function generateSmsSender(): string {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  const len = int(3, 11);
+  let s = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[int(0, 25)];
+  while (s.length < len) s += chars[int(0, chars.length - 1)];
+  return s;
+}
+
+/** MMI/USSD service code, e.g. *144# (balance inquiry style). */
+export function generateUssd(): string {
+  return `*${int(100, 199)}#`;
+}
+
+// -------------------------------------------------- numbers extras 7
+
+const GRADES: { min: number; en: string; ar: string }[] = [
+  { min: 4.5, en: "A+", ar: "ممتاز مرتفع" },
+  { min: 4.0, en: "A", ar: "ممتاز" },
+  { min: 3.5, en: "B+", ar: "جيد جدًا مرتفع" },
+  { min: 3.0, en: "B", ar: "جيد جدًا" },
+  { min: 2.5, en: "C+", ar: "جيد مرتفع" },
+  { min: 2.0, en: "C", ar: "جيد" },
+  { min: 0, en: "F", ar: "راسب" },
+];
+export interface Gpa {
+  valueEn: string; valueAr: string;
+  gradeEn: string; gradeAr: string;
+}
+/** Saudi 5.0-scale GPA + letter grade. */
+export function generateGpa(): Gpa {
+  const v = Math.round(R() * 500) / 100;
+  const g = GRADES.find((x) => v >= x.min) ?? GRADES[GRADES.length - 1];
+  return {
+    valueEn: `${v.toFixed(2)} / 5.00`, valueAr: `${toArabicDigits(v.toFixed(2))} / ٥٫٠٠`,
+    gradeEn: g.en, gradeAr: g.ar,
+  };
+}
+
+export interface TipCalc {
+  billEn: string; billAr: string;
+  pct: string;
+  tipEn: string; tipAr: string;
+  totalEn: string; totalAr: string;
+  splitEn: string; splitAr: string;
+}
+export function generateTip(peopleMax = 4): TipCalc {
+  const bill = Math.round((R() * 490 + 10) * 100) / 100;
+  const pct = pick([0, 10, 12, 15]);
+  const tip = Math.round(bill * (pct / 100) * 100) / 100;
+  const total = Math.round((bill + tip) * 100) / 100;
+  const n = int(1, Math.max(1, peopleMax));
+  const per = Math.round((total / n) * 100) / 100;
+  return {
+    billEn: `${moneyFmt(bill)} SAR`, billAr: moneyAr(bill, "SAR"),
+    pct: `${pct}%`,
+    tipEn: `${moneyFmt(tip)} SAR`, tipAr: moneyAr(tip, "SAR"),
+    totalEn: `${moneyFmt(total)} SAR`, totalAr: moneyAr(total, "SAR"),
+    splitEn: n === 1 ? "1 person" : `${moneyFmt(per)} each × ${n}`,
+    splitAr: n === 1 ? "شخص واحد" : `${moneyAr(per, "SAR")} لكل شخص × ${toArabicDigits(String(n))}`,
+  };
+}
+
+export function generateMileage(maxKm = 300000): Paired {
+  const v = int(0, Math.max(0, maxKm));
+  return { en: `${v.toLocaleString("en-US")} km`, ar: `${toArabicDigits(v.toLocaleString("en-US"))} كم` };
+}
+
+export function generateStorage(): Paired {
+  return pick([
+    { en: "128 GB", ar: "١٢٨ جيجابايت" }, { en: "256 GB", ar: "٢٥٦ جيجابايت" },
+    { en: "512 GB", ar: "٥١٢ جيجابايت" }, { en: "1 TB", ar: "١ تيرابايت" },
+  ]);
+}
+
+export function generateRam(): Paired {
+  return pick([
+    { en: "4 GB", ar: "٤ جيجابايت" }, { en: "6 GB", ar: "٦ جيجابايت" },
+    { en: "8 GB", ar: "٨ جيجابايت" }, { en: "12 GB", ar: "١٢ جيجابايت" },
+    { en: "16 GB", ar: "١٦ جيجابايت" },
+  ]);
+}
+
+export function generateScreenSize(): Paired {
+  const v = pick(["5.4", "6.1", "6.7", "6.9", "10.9", "11.0", "13.0"]);
+  return { en: `${v}"`, ar: `${toArabicDigits(v)} بوصة` };
+}
+
+// -------------------------------------------------- strings extras 7
+
+export function generateReferralCode(): string {
+  return `REF-${generateAlphaNumeric(6).toUpperCase()}`;
+}
+
+export function generateReferralLink(code: string, domain: string): string {
+  return `https://${domain}/r/${code}`;
+}
+
+export function generateShortUrl(): string {
+  return `https://sho.rt/${generateAlphaNumeric(6)}`;
+}
+
+export interface Utm {
+  full: string;
+  source: string;
+}
+const UTM_SOURCES = ["google", "twitter", "snapchat", "tiktok", "instagram", "email", "sms"];
+export function generateUtm(campaign?: string): Utm {
+  const source = pick(UTM_SOURCES);
+  const medium = source === "email" ? "email" : source === "sms" ? "sms" : pick(["cpc", "social"]);
+  const camp = campaign ?? generateSlug(2);
+  return { full: `?utm_source=${source}&utm_medium=${medium}&utm_campaign=${camp}`, source };
+}
+
+const WEBHOOKS: { en: string; ar: string }[] = [
+  { en: "order.created", ar: "تم إنشاء الطلب" },
+  { en: "order.shipped", ar: "تم شحن الطلب" },
+  { en: "payment.succeeded", ar: "نجح الدفع" },
+  { en: "payment.failed", ar: "فشل الدفع" },
+  { en: "refund.issued", ar: "تم إصدار الاسترداد" },
+];
+export function generateWebhook(): { event: string; desc: Paired } {
+  const w = pick(WEBHOOKS);
+  return { event: w.en, desc: { en: w.en, ar: w.ar } };
+}
+
+const API_RESOURCES = ["users", "orders", "products", "payments", "sessions", "reports"];
+export interface ApiEndpoint {
+  method: string;
+  path: string;
+  status: number;
+}
+export function generateApiEndpoint(versionMax = 3): ApiEndpoint {
+  const v = int(1, Math.max(1, versionMax));
+  const r = pick(API_RESOURCES);
+  const read = R() < 0.6;
+  if (read) return { method: pick(["GET", "GET", "GET", "DELETE"]), path: `/api/v${v}/${r}/{id}`, status: 200 };
+  return { method: "POST", path: `/api/v${v}/${r}`, status: 201 };
+}
+
+// ------------------------------------------------------ dates extras 7
+
+export function generateLeapDay(): string {
+  const years = [2000, 2004, 2008, 2012, 2016, 2020, 2024, 2028];
+  return `${pick(years)}-02-29`;
+}
+
+export interface Warranty {
+  purchase: string;
+  years: string;
+  expiry: string;
+}
+export function generateWarranty(yearsMax = 5): Warranty {
+  const purchase = todayISO(-int(0, 730));
+  const d = new Date(`${purchase}T00:00:00`);
+  const years = int(1, Math.max(1, yearsMax));
+  d.setFullYear(d.getFullYear() + years);
+  return { purchase, years: `${years}`, expiry: toISO(d) };
+}
+
+// -------------------------------------------------------- text extras 7
+
+export function generateShareText(productEn: string, productAr: string, url: string): Paired {
+  return {
+    en: `Check out ${productEn}! ${url}`,
+    ar: `شاهد ${productAr}! ${url}`,
+  };
+}
+
+export function generateOfflineNotice(): Paired {
+  return { en: "You're offline. Reconnect to continue.", ar: "أنت غير متصل. أعد الاتصال للمتابعة." };
+}
+
+export function generateUpdateNotice(version: string): Paired {
+  return {
+    en: `Version ${version} is available. Update now?`,
+    ar: `يتوفر الإصدار ${toArabicDigits(version)} الآن. هل تريد التحديث؟`,
+  };
+}
+
+export function generateLoginGreeting(firstEn: string, firstAr: string, lastLoginISO: string): Paired {
+  return {
+    en: `Welcome back, ${firstEn}! Last login: ${lastLoginISO}`,
+    ar: `مرحبًا بعودتك، ${firstAr}! آخر تسجيل دخول: ${toArabicDigits(lastLoginISO)}`,
+  };
+}
+
+export function generateTrialDays(maxDays = 14): Paired {
+  const n = int(1, Math.max(1, maxDays));
+  return {
+    en: n === 1 ? "1 day left in your trial" : `${n} days left in your trial`,
+    ar: n === 1 ? "بقي يوم واحد على تجربتك" : n === 2 ? "بقي يومان على تجربتك" : `بقي ${toArabicDigits(String(n))} أيام على تجربتك`,
+  };
+}
+
+export function generateShipmentStatus(tracking: string, pastISO: string): Paired {
+  const st = pick([
+    { en: "Shipped", ar: "تم الشحن" },
+    { en: "Out for delivery", ar: "خارج للتوصيل" },
+    { en: "Delivered", ar: "تم التوصيل" },
+  ]);
+  return {
+    en: `${tracking}: ${st.en} (updated ${pastISO})`,
+    ar: `${tracking}: ${st.ar} (آخر تحديث ${toArabicDigits(pastISO)})`,
+  };
+}
+
+// ---------------------------------------------------- business extras 7
+
+export interface DeliveryFee {
+  cartEn: string; cartAr: string;
+  thresholdEn: string; thresholdAr: string;
+  feeEn: string; feeAr: string;
+  free: boolean;
+}
+/** Delivery fee rule: free at/above threshold, flat fee below. */
+export function generateDeliveryFee(threshold = 100, fee = 25): DeliveryFee {
+  const cart = Math.round((R() * 300 + 10) * 100) / 100;
+  const cur = "SAR";
+  const free = cart >= threshold;
+  return {
+    cartEn: `${moneyFmt(cart)} ${cur}`, cartAr: moneyAr(cart, cur),
+    thresholdEn: `${moneyFmt(threshold)} ${cur}`, thresholdAr: moneyAr(threshold, cur),
+    feeEn: free ? "Free" : `${moneyFmt(fee)} ${cur}`,
+    feeAr: free ? "مجاني" : moneyAr(fee, cur),
+    free,
+  };
+}
+
+// ============================================================ wave 10: more
+// Vehicle/property/job/hotel/flight bundles, training domain (courses,
+// exams, certificates), meetings, birthdays, anniversaries, alerts.
+
+// ------------------------------------------------- person extras 7
+
+export function generateMaidenName(gender: Gender, currentLastEn: string, currentLastAr: string): Paired {
+  if (gender !== "f") return { en: currentLastEn, ar: currentLastAr };
+  let alt = pick(LAST_NAMES);
+  for (let i = 0; i < 6 && (alt.en === currentLastEn || alt.ar === currentLastAr); i++) alt = pick(LAST_NAMES);
+  return alt;
+}
+
+// ------------------------------------------------ location extras 7
+
+const AIRPORTS: { code: string; city: Paired }[] = [
+  { code: "RUH", city: { en: "Riyadh", ar: "الرياض" } },
+  { code: "JED", city: { en: "Jeddah", ar: "جدة" } },
+  { code: "DMM", city: { en: "Dammam", ar: "الدمام" } },
+  { code: "CAI", city: { en: "Cairo", ar: "القاهرة" } },
+  { code: "HBE", city: { en: "Alexandria", ar: "الإسكندرية" } },
+  { code: "DXB", city: { en: "Dubai", ar: "دبي" } },
+  { code: "AUH", city: { en: "Abu Dhabi", ar: "أبوظبي" } },
+  { code: "AMM", city: { en: "Amman", ar: "عمّان" } },
+  { code: "CMN", city: { en: "Casablanca", ar: "الدار البيضاء" } },
+  { code: "KWI", city: { en: "Kuwait City", ar: "مدينة الكويت" } },
+  { code: "DOH", city: { en: "Doha", ar: "الدوحة" } },
+  { code: "BAH", city: { en: "Manama", ar: "المنامة" } },
+  { code: "MCT", city: { en: "Muscat", ar: "مسقط" } },
+  { code: "TUN", city: { en: "Tunis", ar: "تونس" } },
+  { code: "ALG", city: { en: "Algiers", ar: "الجزائر" } },
+  { code: "BEY", city: { en: "Beirut", ar: "بيروت" } },
+];
+export function generateAirport(): { code: string; city: Paired } {
+  return pick(AIRPORTS);
+}
+
+// -------------------------------------------------- business extras 6
+
+const CAR_MAKES: { en: string; ar: string; models: string[] }[] = [
+  { en: "Toyota", ar: "تويوتا", models: ["Camry", "Corolla", "Land Cruiser", "Hilux"] },
+  { en: "Hyundai", ar: "هيونداي", models: ["Elantra", "Sonata", "Tucson", "Accent"] },
+  { en: "Kia", ar: "كيا", models: ["K5", "Cerato", "Sportage", "Rio"] },
+  { en: "Nissan", ar: "نيسان", models: ["Altima", "Patrol", "Sunny", "Maxima"] },
+  { en: "Ford", ar: "فورد", models: ["Explorer", "F-150", "Mustang", "Taurus"] },
+  { en: "Chevrolet", ar: "شفروليه", models: ["Tahoe", "Malibu", "Cruze", "Suburban"] },
+];
+export interface Vehicle {
+  makeEn: string; makeAr: string;
+  model: string;
+  year: string;
+  colorEn: string; colorAr: string;
+  plate: string;
+}
+export function generateVehicle(country?: Country): Vehicle {
+  const m = pick(CAR_MAKES);
+  const col = generateColor();
+  return {
+    makeEn: m.en, makeAr: m.ar,
+    model: pick(m.models),
+    year: String(int(2015, new Date().getFullYear())),
+    colorEn: col.name.en, colorAr: col.name.ar,
+    plate: generateLicensePlate(country?.code),
+  };
+}
+
+const PROPERTY_KINDS: Paired[] = [
+  { en: "Apartment", ar: "شقة" },
+  { en: "Villa", ar: "فيلا" },
+  { en: "Duplex", ar: "دوبلكس" },
+  { en: "Studio", ar: "استوديو" },
+];
+export interface Property {
+  kindEn: string; kindAr: string;
+  bedrooms: string; bathrooms: string;
+  areaEn: string; areaAr: string;
+  rentEn: string; rentAr: string;
+}
+export function generateProperty(country?: Country): Property {
+  const c = country ?? pick(COUNTRIES);
+  const kind = pick(PROPERTY_KINDS);
+  const bed = kind.en === "Studio" ? 1 : int(1, 5);
+  const bath = Math.max(1, Math.min(bed, int(1, 4)));
+  const area = int(60, 500);
+  const rent = Math.round((area * int(90, 220)) / 100) * 100;
+  return {
+    kindEn: kind.en, kindAr: kind.ar,
+    bedrooms: String(bed), bathrooms: String(bath),
+    areaEn: `${area} m²`, areaAr: `${toArabicDigits(String(area))} م²`,
+    rentEn: `${moneyFmt(rent)} ${c.currency}/yr`, rentAr: `${moneyAr(rent, c.currency)}/سنة`,
+  };
+}
+
+const JOB_TYPES: Paired[] = [
+  { en: "Full-time", ar: "دوام كامل" },
+  { en: "Part-time", ar: "دوام جزئي" },
+  { en: "Contract", ar: "عقد" },
+  { en: "Remote", ar: "عن بُعد" },
+];
+export interface JobAd {
+  titleEn: string; titleAr: string;
+  companyEn: string; companyAr: string;
+  typeEn: string; typeAr: string;
+  cityEn: string; cityAr: string;
+  salaryEn: string; salaryAr: string;
+}
+export function generateJobAd(country?: Country): JobAd {
+  const c = country ?? pick(COUNTRIES);
+  const job = pick(JOBS);
+  const company = pick(COMPANIES);
+  const type = pick(JOB_TYPES);
+  const city = pick(c.cities);
+  const sal = generateSalary(c);
+  return {
+    titleEn: job.en, titleAr: job.ar,
+    companyEn: company.en, companyAr: company.ar,
+    typeEn: type.en, typeAr: type.ar,
+    cityEn: city.en, cityAr: city.ar,
+    salaryEn: sal.en, salaryAr: sal.ar,
+  };
+}
+
+const CABINS: Paired[] = [
+  { en: "Economy", ar: "الاقتصادية" },
+  { en: "Business", ar: "الأعمال" },
+];
+export interface FlightSearch {
+  fromCode: string; fromEn: string; fromAr: string;
+  toCode: string; toEn: string; toAr: string;
+  date: string;
+  passengers: string;
+  cabinEn: string; cabinAr: string;
+}
+export function generateFlightSearch(): FlightSearch {
+  const a = pick(AIRPORTS);
+  let b = pick(AIRPORTS);
+  for (let i = 0; i < 8 && b.code === a.code; i++) b = pick(AIRPORTS);
+  const cabin = pick(CABINS);
+  return {
+    fromCode: a.code, fromEn: a.city.en, fromAr: a.city.ar,
+    toCode: b.code, toEn: b.city.en, toAr: b.city.ar,
+    date: randomFutureISO(180),
+    passengers: String(int(1, 6)),
+    cabinEn: cabin.en, cabinAr: cabin.ar,
+  };
+}
+
+export interface HotelSearch {
+  cityEn: string; cityAr: string;
+  checkin: string; nights: string; checkout: string;
+  guests: string; rooms: string;
+}
+export function generateHotelSearch(country?: Country): HotelSearch {
+  const c = country ?? pick(COUNTRIES);
+  const city = pick(c.cities);
+  const checkin = randomFutureISO(180);
+  const nights = int(1, 14);
+  const out = new Date(`${checkin}T00:00:00`);
+  out.setDate(out.getDate() + nights);
+  const guests = int(1, 4);
+  return {
+    cityEn: city.en, cityAr: city.ar,
+    checkin, nights: String(nights), checkout: toISO(out),
+    guests: String(guests), rooms: String(Math.min(guests, int(1, 2))),
+  };
+}
+
+// ---------------------------------------------------- training domain
+
+const COURSE_TITLES: Paired[] = [
+  { en: "ISTQB Foundation", ar: "أساسيات ISTQB" },
+  { en: "Robot Framework Basics", ar: "أساسيات Robot Framework" },
+  { en: "API Testing with Postman", ar: "اختبار الواجهات مع Postman" },
+  { en: "Playwright Automation", ar: "الأتمتة مع Playwright" },
+  { en: "Agile Essentials", ar: "أساسيات أجايل" },
+  { en: "SQL for Testers", ar: "SQL للمختبرين" },
+];
+const TRAINING_PROVIDERS: Paired[] = [
+  { en: "New Horizons", ar: "نيو هورايزن" },
+  { en: "Al Khaleej Training", ar: "الخليج للتدريب" },
+  { en: "SCTAE Academy", ar: "أكاديمية SCTAE" },
+  { en: "Knowledge Hub", ar: "مركز المعرفة" },
+];
+export interface Course {
+  titleEn: string; titleAr: string;
+  providerEn: string; providerAr: string;
+  hours: string;
+  priceEn: string; priceAr: string;
+}
+export function generateCourse(country?: Country): Course {
+  const c = country ?? pick(COUNTRIES);
+  const t = pick(COURSE_TITLES);
+  const p = pick(TRAINING_PROVIDERS);
+  const hours = pick([8, 12, 20, 30, 40]);
+  const price = hours * int(40, 70);
+  return {
+    titleEn: t.en, titleAr: t.ar,
+    providerEn: p.en, providerAr: p.ar,
+    hours: `${hours}h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export interface ExamResult {
+  courseEn: string; courseAr: string;
+  score: string;
+  gradeEn: string; gradeAr: string;
+  resultEn: string; resultAr: string;
+}
+export function generateExamResult(): ExamResult {
+  const t = pick(COURSE_TITLES);
+  const score = int(0, 100);
+  const passed = score >= 60;
+  const grade = score >= 90 ? { en: "A", ar: "ممتاز" } : score >= 80 ? { en: "B", ar: "جيد جدًا" } : score >= 70 ? { en: "C", ar: "جيد" } : score >= 60 ? { en: "D", ar: "مقبول" } : { en: "F", ar: "راسب" };
+  return {
+    courseEn: t.en, courseAr: t.ar,
+    score: `${score}/100`,
+    gradeEn: grade.en, gradeAr: grade.ar,
+    resultEn: passed ? "Pass" : "Fail", resultAr: passed ? "ناجح" : "راسب",
+  };
+}
+
+export interface Certificate {
+  titleEn: string; titleAr: string;
+  no: string;
+  date: string;
+}
+export function generateCertificate(): Certificate {
+  const t = pick(COURSE_TITLES);
+  const d = randomPastISO(730);
+  return {
+    titleEn: t.en, titleAr: t.ar,
+    no: `CRT-${d.slice(0, 4)}-${String(int(1000, 9999))}`,
+    date: d,
+  };
+}
+
+// ------------------------------------------------------ dates extras 7
+
+export interface Meeting {
+  titleEn: string; titleAr: string;
+  start: string;
+  durationMin: string;
+  end: string;
+  link: string;
+}
+const MEETING_TITLES: Paired[] = [
+  { en: "Sprint Planning", ar: "اجتماع تخطيط السبرنت" },
+  { en: "Daily Standup", ar: "الاجتماع اليومي" },
+  { en: "Sprint Review", ar: "استعراض السبرنت" },
+  { en: "Test Strategy Sync", ar: "مزامنة استراتيجية الاختبار" },
+];
+export function generateMeeting(): Meeting {
+  const t = pick(MEETING_TITLES);
+  const start = new Date(randomFutureISO(30) + "T00:00:00");
+  start.setHours(int(8, 16), pick([0, 15, 30, 45]), 0, 0);
+  const dur = pick([15, 30, 45, 60, 90]);
+  const end = new Date(start.getTime() + dur * 60000);
+  const f = (d: Date) => `${toISO(d)}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const id = `${generateAlphaNumeric(3).toLowerCase()}-${generateAlphaNumeric(4).toLowerCase()}-${generateAlphaNumeric(3).toLowerCase()}`;
+  return {
+    titleEn: t.en, titleAr: t.ar,
+    start: f(start), durationMin: `${dur}`,
+    end: f(end), link: `https://meet.example.com/${id}`,
+  };
+}
+
+const HOLIDAYS: { en: string; ar: string; m: number; d: number; cc: string[] }[] = [
+  { en: "Founding Day", ar: "يوم التأسيس", m: 2, d: 22, cc: ["SA"] },
+  { en: "National Day", ar: "اليوم الوطني", m: 9, d: 23, cc: ["SA"] },
+  { en: "Revolution Day", ar: "عيد الثورة", m: 7, d: 23, cc: ["EG"] },
+  { en: "National Day", ar: "اليوم الوطني", m: 12, d: 2, cc: ["AE", "QA"] },
+  { en: "Independence Day", ar: "عيد الاستقلال", m: 5, d: 25, cc: ["JO"] },
+  { en: "National Day", ar: "العيد الوطني", m: 2, d: 25, cc: ["KW"] },
+  { en: "National Day", ar: "اليوم الوطني", m: 11, d: 18, cc: ["OM"] },
+];
+export function generateHoliday(country?: Country): { name: Paired; date: string } {
+  const pool = country ? HOLIDAYS.filter((h) => h.cc.includes(country.code)) : HOLIDAYS;
+  const h = pick(pool.length ? pool : HOLIDAYS);
+  const now = new Date();
+  let y = now.getFullYear();
+  const thisYear = new Date(y, h.m - 1, h.d);
+  if (thisYear.getTime() < now.getTime() - 864e5) y++;
+  const mm = String(h.m).padStart(2, "0");
+  const dd = String(h.d).padStart(2, "0");
+  return { name: { en: h.en, ar: h.ar }, date: `${y}-${mm}-${dd}` };
+}
+
+export function generateBirthdayGreeting(firstEn: string, firstAr: string, turningAge: number): Paired {
+  return {
+    en: `Happy birthday, ${firstEn}! Turning ${turningAge} today!`,
+    ar: `عيد ميلاد سعيد، ${firstAr}! تبلغ ${toArabicDigits(String(turningAge))} اليوم!`,
+  };
+}
+
+export function generateUpcomingBirthday(birthISO: string): { date: string; turning: string } {
+  const b = new Date(`${birthISO}T00:00:00`);
+  const now = new Date();
+  let y = now.getFullYear();
+  let next = new Date(y, b.getMonth(), Math.min(b.getDate(), 28));
+  if (next.getTime() < now.getTime() - 864e5) next = new Date(y + 1, b.getMonth(), Math.min(b.getDate(), 28));
+  return { date: toISO(next), turning: String(next.getFullYear() - b.getFullYear()) };
+}
+
+export function generateWorkAnniversary(hireISO: string, companyEn: string, companyAr: string): Paired {
+  const h = new Date(`${hireISO}T00:00:00`);
+  const now = new Date();
+  let years = now.getFullYear() - h.getFullYear();
+  if (now.getMonth() < h.getMonth() || (now.getMonth() === h.getMonth() && now.getDate() < h.getDate())) years--;
+  years = Math.max(1, years);
+  return {
+    en: `${years} year${years === 1 ? "" : "s"} at ${companyEn}! Congratulations!`,
+    ar: `${toArabicDigits(String(years))} ${years === 1 ? "سنة" : years === 2 ? "سنتان" : "سنوات"} في ${companyAr}! تهانينا!`,
+  };
+}
+
+// -------------------------------------------------------- text extras 7
+
+export function generatePriceAlert(productEn: string, productAr: string, pct: number): Paired {
+  return {
+    en: `Price drop: ${productEn} is ${pct}% off today!`,
+    ar: `انخفاض السعر: ${productAr} بخصم ${toArabicDigits(String(pct))}% اليوم!`,
+  };
+}
+
+export function generateBackInStock(productEn: string, productAr: string): Paired {
+  return { en: `${productEn} is back in stock!`, ar: `${productAr} عاد إلى المخزون!` };
+}
+
+export function generateDeliveryInstructions(): Paired {
+  return pick([
+    { en: "Leave at the door.", ar: "اتركه عند الباب." },
+    { en: "Call on arrival.", ar: "اتصل عند الوصول." },
+    { en: "Hand to security.", ar: "سلّمه للأمن." },
+  ]);
+}
+
+export function generateGiftMessage(): Paired {
+  return pick([
+    { en: "Happy birthday! Enjoy!", ar: "عيد ميلاد سعيد! استمتع!" },
+    { en: "Congratulations!", ar: "مبارك!" },
+    { en: "With love.", ar: "مع الحب." },
+  ]);
+}
+
+// ============================================================ wave 11: more
+// Hobbies, children, plus-codes, next working day, tips, FX conversion,
+// zakat, savings goals, beneficiaries, event tickets, error codes,
+// validation summaries, price filters, holiday greetings, traffic fines.
+
+const HOBBIES: Paired[] = [
+  { en: "Reading", ar: "القراءة" },
+  { en: "Traveling", ar: "السفر" },
+  { en: "Football", ar: "كرة القدم" },
+  { en: "Gaming", ar: "الألعاب" },
+  { en: "Cooking", ar: "الطهي" },
+  { en: "Photography", ar: "التصوير" },
+  { en: "Swimming", ar: "السباحة" },
+  { en: "Calligraphy", ar: "الخط العربي" },
+];
+export function generateHobbies(count = 3): Paired {
+  const hs = pickMany(HOBBIES, Math.max(1, Math.min(HOBBIES.length, count)));
+  return { en: hs.map((h) => h.en).join(", "), ar: hs.map((h) => h.ar).join("، ") };
+}
+
+export function generateChildren(max = 6): { count: string; labelEn: string; labelAr: string } {
+  const n = int(0, Math.max(0, max));
+  return {
+    count: String(n),
+    labelEn: n === 1 ? "1 child" : `${n} children`,
+    labelAr: n === 1 ? "طفل واحد" : n === 2 ? "طفلان" : `‏${toArabicDigits(String(n))} أطفال`,
+  };
+}
+
+const OLC_ABC = "23456789CFGHJMPQRVWX";
+/** Open Location Code (plus code), precision 10. */
+export function generatePlusCode(lat: number, lng: number, len = 10): string {
+  let la = Math.max(-90, Math.min(90, lat));
+  let lo = lng;
+  while (lo < -180) lo += 360;
+  while (lo >= 180) lo -= 360;
+  if (la >= 90) la = 90 - 1e-9;
+  let latN = (la + 90) / 180;
+  let lngN = (lo + 180) / 360;
+  let code = "";
+  const pairs = Math.ceil(Math.max(2, Math.min(10, len)) / 2);
+  for (let i = 0; i < pairs; i++) {
+    latN *= 20; lngN *= 20;
+    const laD = Math.min(19, Math.floor(latN));
+    const lnD = Math.min(19, Math.floor(lngN));
+    code += OLC_ABC[laD] + OLC_ABC[lnD];
+    latN -= laD; lngN -= lnD;
+  }
+  return code.slice(0, 8) + "+" + code.slice(8, 10);
+}
+export function plusCodeValid(code: string): boolean {
+  return /^[23456789CFGHJMPQRVWX]{8}\+[23456789CFGHJMPQRVWX]{2}$/.test(code);
+}
+
+const SUN_THU = [0, 1, 2, 3, 4];
+/** Next working day (Sun–Thu) strictly after the given date. */
+export function generateNextWorkingDay(fromISO?: string): string {
+  const d = fromISO ? new Date(`${fromISO}T00:00:00`) : new Date();
+  if (isNaN(d.getTime())) return toISO(new Date());
+  do { d.setDate(d.getDate() + 1); } while (!SUN_THU.includes(d.getDay()));
+  return toISO(d);
+}
+
+
+export interface Conversion {
+  pairEn: string; pairAr: string;
+  amountEn: string; amountAr: string;
+  rate: string;
+  resultEn: string; resultAr: string;
+}
+export function generateConversion(): Conversion {
+  const fx = pick(FX_RATES);
+  const [fromC, toC] = fx.pairEn.split("/");
+  const amount = Math.round(R() * 9900 * 100) / 100 + 100;
+  const converted = Math.round(amount * Number(fx.rate) * 100) / 100;
+  return {
+    pairEn: fx.pairEn, pairAr: fx.pairAr,
+    amountEn: `${moneyFmt(amount)} ${fromC}`, amountAr: `${moneyAr(amount, fromC)}`,
+    rate: fx.rate,
+    resultEn: `${moneyFmt(converted)} ${toC}`, resultAr: `${moneyAr(converted, toC)}`,
+  };
+}
+
+export interface Zakat {
+  savingsEn: string; savingsAr: string;
+  dueEn: string; dueAr: string;
+}
+export function generateZakat(country?: Country): Zakat {
+  const c = country ?? pick(COUNTRIES);
+  const savings = Math.round(int(10000, 500000) / 100) * 100;
+  const due = Math.round(savings * 0.025 * 100) / 100;
+  return {
+    savingsEn: `${moneyFmt(savings)} ${c.currency}`, savingsAr: moneyAr(savings, c.currency),
+    dueEn: `${moneyFmt(due)} ${c.currency}`, dueAr: moneyAr(due, c.currency),
+  };
+}
+
+export interface SavingsGoal {
+  targetEn: string; targetAr: string;
+  currentEn: string; currentAr: string;
+  pct: string;
+}
+export function generateSavingsGoal(country?: Country): SavingsGoal {
+  const c = country ?? pick(COUNTRIES);
+  const target = Math.round(int(50, 500) * 1000);
+  const current = Math.round(target * (0.1 + R() * 0.85));
+  const pct = ((current / target) * 100).toFixed(1);
+  return {
+    targetEn: `${moneyFmt(target)} ${c.currency}`, targetAr: moneyAr(target, c.currency),
+    currentEn: `${moneyFmt(current)} ${c.currency}`, currentAr: moneyAr(current, c.currency),
+    pct: `${pct}%`,
+  };
+}
+
+const BENEFICIARIES: Paired[] = [
+  { en: "My Savings", ar: "مدخراتي" },
+  { en: "Emergency Fund", ar: "صندوق الطوارئ" },
+  { en: "Mom", ar: "ماما" },
+  { en: "Dad", ar: "بابا" },
+  { en: "Brother", ar: "الأخ" },
+];
+export interface Beneficiary {
+  nicknameEn: string; nicknameAr: string;
+  account: string;
+}
+export function generateBeneficiary(): Beneficiary {
+  const b = pick(BENEFICIARIES);
+  return {
+    nicknameEn: b.en, nicknameAr: b.ar,
+    account: Array.from({ length: 14 }, () => int(0, 9)).join(""),
+  };
+}
+
+const EVENTS: Paired[] = [
+  { en: "Concert", ar: "حفل موسيقي" },
+  { en: "Football Match", ar: "مباراة كرة قدم" },
+  { en: "Conference", ar: "مؤتمر" },
+  { en: "Theater Play", ar: "مسرحية" },
+  { en: "Comedy Night", ar: "ليلة كوميدية" },
+];
+export interface EventTicket {
+  code: string;
+  eventEn: string; eventAr: string;
+}
+export function generateEventTicket(): EventTicket {
+  const e = pick(EVENTS);
+  return {
+    code: `EVT-${generateAlphaNumeric(6).toUpperCase()}`,
+    eventEn: e.en, eventAr: e.ar,
+  };
+}
+
+export function generateErrorCode(): { code: string; messageEn: string; messageAr: string } {
+  const list: { code: string; en: string; ar: string }[] = [
+    { code: "AUTH-401", en: "Invalid credentials.", ar: "بيانات الدخول غير صحيحة." },
+    { code: "SESS-440", en: "Session expired, please log in again.", ar: "انتهت الجلسة، يرجى تسجيل الدخول مجددًا." },
+    { code: "PAY-502", en: "Payment failed, try another card.", ar: "فشلت عملية الدفع، جرّب بطاقة أخرى." },
+    { code: "NOT-404", en: "Resource not found.", ar: "المورد غير موجود." },
+    { code: "RATE-429", en: "Too many requests, slow down.", ar: "طلبات كثيرة جدًا، تمهّل قليلًا." },
+    { code: "SRV-500", en: "Something went wrong, try again later.", ar: "حدث خطأ ما، يرجى المحاولة لاحقًا." },
+  ];
+  const e = pick(list);
+  return { code: e.code, messageEn: e.en, messageAr: e.ar };
+}
+
+export function generateValidationSummary(maxIssues = 5): { count: string; textEn: string; textAr: string } {
+  const n = int(1, Math.max(1, maxIssues));
+  return {
+    count: String(n),
+    textEn: `${n} field${n === 1 ? "" : "s"} need${n === 1 ? "s" : ""} attention`,
+    textAr: n === 1 ? "حقل واحد يحتاج إلى مراجعة" : n === 2 ? "حقلان يحتاجان إلى مراجعة" : `${toArabicDigits(String(n))} حقول تحتاج إلى مراجعة`,
+  };
+}
+
+export function generatePriceFilter(): { max: string; textEn: string; textAr: string } {
+  const max = pick([50, 100, 200, 500, 1000]);
+  return {
+    max: String(max),
+    textEn: `Under SAR ${max}`,
+    textAr: `أقل من ${toArabicDigits(String(max))} ر.س`,
+  };
+}
+
+const HOLIDAY_GREETINGS: Paired[] = [
+  { en: "Eid Mubarak!", ar: "عيد مبارك!" },
+  { en: "Ramadan Kareem!", ar: "رمضان كريم!" },
+  { en: "Happy National Day!", ar: "يوم وطني سعيد!" },
+];
+export function generateHolidayGreeting(): Paired {
+  return pick(HOLIDAY_GREETINGS);
+}
+
+const TRAFFIC_FINES: { en: string; ar: string; fine: number }[] = [
+  { en: "Speeding", ar: "تجاوز السرعة", fine: 150 },
+  { en: "Running a red light", ar: "قطع الإشارة", fine: 3000 },
+  { en: "No seatbelt", ar: "عدم ربط حزام الأمان", fine: 150 },
+  { en: "Illegal parking", ar: "الوقوف الخاطئ", fine: 100 },
+  { en: "Using phone while driving", ar: "استخدام الجوال أثناء القيادة", fine: 500 },
+];
+export interface TrafficFine {
+  typeEn: string; typeAr: string;
+  amountEn: string; amountAr: string;
+  ticket: string;
+}
+export function generateTrafficFine(country?: Country): TrafficFine {
+  const c = country ?? pick(COUNTRIES);
+  const t = pick(TRAFFIC_FINES);
+  return {
+    typeEn: t.en, typeAr: t.ar,
+    amountEn: `${moneyFmt(t.fine)} ${c.currency}`, amountAr: moneyAr(t.fine, c.currency),
+    ticket: String(int(1000000000, 1999999999)),
+  };
 }

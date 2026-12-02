@@ -623,6 +623,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
           const hints: any[] = [];
           const start = Math.max(1, range.startLineNumber);
           const end = Math.min(model.getLineCount(), range.endLineNumber, start + 200);
+          const seenPos = new Set<string>();
           const splitCells = (line: string): { text: string; startCol: number; endCol: number }[] => {
             const out: { text: string; startCol: number; endCol: number }[] = [];
             if (line.includes("|")) {
@@ -652,17 +653,51 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
             push(line.slice(last), last);
             return out;
           };
+          // Section per line (headers above `start` matter, so scan from 0).
+          const sectionFor: string[] = [];
+          try {
+            const all = (model.getValue?.() ?? "").split("\n");
+            let sec = "";
+            const upto = Math.min(all.length, end);
+            for (let i = 0; i < upto; i++) {
+              const sn = matchSectionHeader(all[i] ?? "");
+              if (sn != null) {
+                const n = sn.toLowerCase();
+                sec = n.includes("setting") ? "settings" : n.includes("variable") ? "variables" : n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : n.includes("keyword") ? "keywords" : "";
+              }
+              sectionFor[i + 1] = sec;
+            }
+          } catch { /* ignore — section stays "" */ }
           for (let ln = start; ln <= end; ln++) {
             const text: string = model.getLineContent(ln) ?? "";
             if (!text || text.length > 500) continue;
-            // 1) variable values
+            let perLine = 0;
+            // 1) variable values (skip the name being defined: first cell of a
+            // *** Variables *** row already shows its value on the same line,
+            // so `= value` there only echoes and stacks up).
             if (text.includes("{")) {
               let m: RegExpExecArray | null;
               VAR_RE.lastIndex = 0;
+              let firstCell: { text: string; startCol: number } | null = null;
+              if (sectionFor[ln] === "variables") {
+                try {
+                  const cells = splitRfCells(text);
+                  firstCell = cells.find((c) => c.text && !c.text.startsWith("#")) ?? null;
+                } catch { firstCell = null; }
+              }
               while ((m = VAR_RE.exec(text))) {
                 if (hints.length >= 80) break;
+                if (perLine >= 3) break;
+                const posKey = `${ln}:${m.index + 1 + m[0].length}`;
+                if (seenPos.has(posKey)) continue;
+                // Definition name itself → skip (its value is visible on this row).
+                if (firstCell && m[0] === firstCell.text && m.index + 1 === firstCell.startCol) continue;
                 const v = byName.get(m[0]);
                 if (!v || !v.value || v.value.length > 48) continue;
+                // Circular/self value (e.g. ${X} → ${X}) → skip.
+                if (v.value === m[0]) continue;
+                seenPos.add(posKey);
+                perLine++;
                 hints.push({
                   position: { lineNumber: ln, column: m.index + 1 + m[0].length },
                   label: `= ${v.value}`,
@@ -689,6 +724,9 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
                 for (let ci = ki + 1; ci < cells.length && ai < kw.args.length; ci++) {
                   if (!cells[ci].text || cells[ci].text.startsWith("#")) break;
                   if (hints.length >= 80) break;
+                  const posKey = `${ln}:${cells[ci].endCol}`;
+                  if (seenPos.has(posKey)) { ai++; continue; }
+                  seenPos.add(posKey);
                   hints.push({
                     position: { lineNumber: ln, column: cells[ci].endCol },
                     label: ` ${kw.args[ai]}`,
