@@ -383,3 +383,32 @@ class SaudiAddressGenerator:
         }
 
         return details
+
+    @keyword('Generate National Address')
+    def generate_national_address(self, city = None, area = None):
+        """
+        Generate a Saudi National Address (Wasl) style dictionary:
+        full address plus secondary (4-digit) and unit numbers.
+
+        Args:
+            city (str, optional): City in Arabic, or random if None
+            area (str, optional): Administrative area in Arabic, or random if None
+
+        Returns:
+            dict: National address with building_number, street_name,
+            neighborhood_name, city, postal_code, secondary_number,
+            unit_number and short_address
+        """
+        address = self.generate_complete_address(city, area)
+        return {
+            "building_number": address["building_number"],
+            "street_name": address["street_name"],
+            "neighborhood_name": address["neighborhood_name"],
+            "city": address["city"],
+            "area": address["area"],
+            "postal_code": address["postal_code"],
+            "secondary_number": str(random.randint(1000, 9999)),
+            "unit_number": str(random.randint(1, 50)),
+            "short_address": address["short_address"],
+            "country": "المملكة العربية السعودية",
+        }

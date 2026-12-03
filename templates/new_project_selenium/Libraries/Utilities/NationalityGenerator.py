@@ -32,3 +32,18 @@ class NationalityGenerator:
         idx = int(index) % len(self.nationalities)
         nationality = self.nationalities[idx]
         return {"english": nationality["en"], "arabic": nationality["ar"]}
+
+    @keyword("Generate Dual Nationality")
+    def generate_dual_nationality(self) -> list:
+        """
+        Generates two distinct nationalities (dual-citizen form testing).
+
+        Returns:
+            List of two nationality dictionaries.
+
+        Example:
+        | @{nats}= | Generate Dual Nationality |
+        """
+        first, second = random.sample(self.nationalities, 2)
+        return [{"english": first["en"], "arabic": first["ar"]},
+                {"english": second["en"], "arabic": second["ar"]}]

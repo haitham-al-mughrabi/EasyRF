@@ -283,3 +283,41 @@ class StringOperations:
             return str(float_value)
         except ValueError:
             raise ValueError(f"Could not convert '{digit_string}' to int then float")
+
+    @keyword("Convert To Snake Case")
+    def to_snake_case(self, string):
+        """
+        Converts a string to snake_case (words split on case changes,
+        spaces, dashes and dots, joined by underscores).
+
+        Args:
+            string (str): The string to convert.
+
+        Returns:
+            str: The snake_case string.
+        """
+        words = re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])", str(string))
+        result = "_".join(w.lower() for w in words)
+        logger.info(f"Converted '{string}' to snake_case: {result}")
+        return result
+
+    @keyword("Convert To Camel Case")
+    def to_camel_case(self, string, upper_first: bool = False):
+        """
+        Converts a string to camelCase (or PascalCase with upper_first).
+
+        Args:
+            string (str): The string to convert.
+            upper_first (bool): Capitalize the first word as well.
+
+        Returns:
+            str: The camelCase string.
+        """
+        words = re.findall(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])", str(string))
+        if not words:
+            return ""
+        lowered = [words[0].lower() if not upper_first else words[0].capitalize()]
+        lowered += [w.capitalize() for w in words[1:]]
+        result = "".join(lowered)
+        logger.info(f"Converted '{string}' to camelCase: {result}")
+        return result

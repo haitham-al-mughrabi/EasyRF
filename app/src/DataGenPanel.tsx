@@ -321,6 +321,132 @@ import {
   type LocaleMode,
 } from "./testData";
 
+// Wave-ported generators (ported from the Python template data-generator
+// waves; each is pinned by app/scripts/testdata-vectors.test.mjs).
+// Generators get panel rows; pure validators live in testData for reuse.
+import {
+  addBusinessDays,
+  addMonths,
+  addYears,
+  amountInWords,
+  calculateApgar,
+  calculateBearing,
+  calculateBmr,
+  calculateBondPrice,
+  calculateBreakEven,
+  calculateBsa,
+  calculateBurnArea,
+  calculateCif,
+  calculateCreatinineClearance,
+  calculateDepreciation,
+  calculateDestinationPoint,
+  calculateDistanceKm,
+  calculateDividendYield,
+  calculateDrugRemaining,
+  calculateFuelCost,
+  calculateGcs,
+  calculateHeartRateZones,
+  calculateIdealWeight,
+  calculateMacroCalories,
+  calculateMap,
+  calculateNpv,
+  calculateOptionPayoff,
+  calculateOvertimePay,
+  calculateQibla,
+  calculateQsofa,
+  calculateSharpeRatio,
+  calculateShockIndex,
+  calculateVat,
+  calculateVolumetricWeight,
+  calculateZakatOnGold,
+  categorizeBloodPressure,
+  categorizeFastingGlucose,
+  categorizeLdl,
+  classifySaudiGrade,
+  compressIpv6,
+  compoundInterest,
+  convertGpa,
+  convertSpeed,
+  convertTimeBetweenZones,
+  countBusinessDays,
+  creditBand,
+  decodeGeohash,
+  decodeUlid,
+  degreesToCompass,
+  detectCryptoNetwork,
+  detectTextLanguage,
+  detectTextScript,
+  diffInMonths,
+  diffInYears,
+  encodeGeohash,
+  estimateReadingTime,
+  expandIpv6,
+  expandUpce,
+  extractEmails,
+  extractUrls,
+  generateBtcP2sh,
+  generateBtcTestnet,
+  generateCreditScore,
+  generateCusip,
+  generateDoge,
+  generateDnsRecord,
+  generateEpcQr,
+  generateGravatarUrl,
+  generateIfsc,
+  generateIssn,
+  generateKuwaitIban,
+  generateLei,
+  generateLinkLocalIpv6,
+  generateLtc,
+  generateNat64,
+  generateNmeaGpgga,
+  generateNmeaRmc,
+  generateOmanIban,
+  generatePainScore,
+  generatePtrRecord,
+  generateQatarIban,
+  generateReference,
+  generateSegwit,
+  generateSedol,
+  generateSolicitedNode,
+  generateTotpUri,
+  generateUlaPrefix,
+  generateUpce,
+  generateUuidV5,
+  generateWifiQr,
+  generateWif,
+  generateXrp,
+  generate6to4,
+  geohashNeighbors,
+  getBloodCompatibility,
+  getCurrencyDecimals,
+  getCurrencyNumeric,
+  getEasterDate,
+  getLastBusinessDay,
+  getNextBusinessDay,
+  getNthWeekday,
+  getPregnancyTrimester,
+  getWeekendDays,
+  hijriMonthLength,
+  isHijriLeapYear,
+  maskEmail,
+  maskName,
+  mixHexColors,
+  normalizeUrl,
+  parseDms,
+  parseDuration,
+  parseEpcQr,
+  parseNmeaGpgga,
+  parseNmeaRmc,
+  parseUrl,
+  parseWifiQr,
+  pick,
+  stripArabicDiacritics,
+  toCamelCase,
+  toSnakeCase,
+  validateSlug,
+} from "./testData";
+
 // Dock panel UI. Every row is built from a single paired record so the
 // Arabic column can never drift from the English one (Ahmad ↔ أحمد,
 // Riyadh ↔ الرياض, … — never Ahmad ↔ مايكل).
@@ -459,6 +585,44 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         out.push({ key: `chd-${i}-${p.id}`, labelKey: "datagen.f.children", en: chd.labelEn, ar: chd.labelAr });
         out.push({ key: `pl2-${i}-${p.id}`, labelKey: "datagen.f.preferredLang", en: plng.en, ar: plng.ar });
         out.push({ key: `ch-${i}-${p.id}`, labelKey: "datagen.f.channel", en: chn.en, ar: chn.ar });
+        const sysP = int(100, 165), diaP = int(60, 105);
+        const pain = generatePainScore();
+        const qsofa = calculateQsofa(int(12, 30), int(3, 15), sysP);
+        const bpCat = categorizeBloodPressure(sysP, diaP);
+        const bsa = calculateBsa(Number(h), Number(w));
+        const ibw = calculateIdealWeight(Number(h), p.gender === "f" ? "female" : "male");
+        const bmr = calculateBmr(Number(w), Number(h), int(18, 65), p.gender === "f" ? "female" : "male");
+        const mapV = calculateMap(sysP, diaP);
+        const shock = calculateShockIndex(int(60, 120), sysP);
+        const glu = categorizeFastingGlucose(int(70, 220));
+        const ldl = categorizeLdl(int(80, 250));
+        const crcl = calculateCreatinineClearance(int(20, 85), Number(w), 1);
+        const apg = calculateApgar(int(0, 2), int(0, 2), int(0, 2), int(0, 2), int(0, 2));
+        const gcSV = calculateGcs(int(1, 4), int(1, 5), int(1, 6));
+        const dose = calculateDrugRemaining(100, 6, int(0, 24));
+        const tri = getPregnancyTrimester(int(1, 42));
+        const bcompat = getBloodCompatibility(bl);
+        const hrz = calculateHeartRateZones(30, 60);
+        const macros = calculateMacroCalories(int(0, 150), int(0, 300), int(0, 120));
+        out.push({ key: `wpain-${i}-${p.id}`, labelKey: "datagen.f.painScore", en: String(pain.score), ar: toArabicDigits(pain.score) });
+        out.push({ key: `wpainc-${i}-${p.id}`, labelKey: "datagen.f.painBand", en: pain.category, ar: pain.category });
+        out.push({ key: `wqsofa-${i}-${p.id}`, labelKey: "datagen.f.qsofaScore", en: `${qsofa.score} (${qsofa.risk})`, ar: `${toArabicDigits(qsofa.score)} (${qsofa.risk})` });
+        out.push({ key: `wbp-${i}-${p.id}`, labelKey: "datagen.f.bpCategory", en: bpCat.category, ar: bpCat.category });
+        out.push({ key: `wbsa-${i}-${p.id}`, labelKey: "datagen.f.bsaValue", en: String(bsa.bsaM2), ar: String(bsa.bsaM2) });
+        out.push({ key: `wibw-${i}-${p.id}`, labelKey: "datagen.f.idealWeight", en: String(ibw.idealWeightKg), ar: toArabicDigits(ibw.idealWeightKg) });
+        out.push({ key: `wbmr-${i}-${p.id}`, labelKey: "datagen.f.bmrValue", en: String(bmr.bmrKcalPerDay), ar: toArabicDigits(bmr.bmrKcalPerDay) });
+        out.push({ key: `wmap-${i}-${p.id}`, labelKey: "datagen.f.mapValue", en: `${mapV.map} (${mapV.category})`, ar: `${toArabicDigits(mapV.map)} (${mapV.category})` });
+        out.push({ key: `wshock-${i}-${p.id}`, labelKey: "datagen.f.shockIndex", en: `${shock.shockIndex} (${shock.flag})`, ar: `${toArabicDigits(shock.shockIndex)} (${shock.flag})` });
+        out.push({ key: `wglu-${i}-${p.id}`, labelKey: "datagen.f.glucoseLevel", en: glu.category, ar: glu.category });
+        out.push({ key: `wldl-${i}-${p.id}`, labelKey: "datagen.f.ldlLevel", en: ldl.category, ar: ldl.category });
+        out.push({ key: `wcrcl-${i}-${p.id}`, labelKey: "datagen.f.creatinine", en: String(crcl.clearanceMlMin), ar: toArabicDigits(crcl.clearanceMlMin) });
+        out.push({ key: `wapgar-${i}-${p.id}`, labelKey: "datagen.f.apgarScore", en: `${apg.score} (${apg.category})`, ar: `${toArabicDigits(apg.score)} (${apg.category})` });
+        out.push({ key: `wgcs-${i}-${p.id}`, labelKey: "datagen.f.gcsTotal", en: `${gcSV.total} (${gcSV.severity})`, ar: `${toArabicDigits(gcSV.total)} (${gcSV.severity})` });
+        out.push({ key: `wdose-${i}-${p.id}`, labelKey: "datagen.f.drugRemaining", en: String(dose.remainingMg), ar: toArabicDigits(dose.remainingMg) });
+        out.push({ key: `wtri-${i}-${p.id}`, labelKey: "datagen.f.trimester", en: tri.trimester, ar: tri.trimester });
+        out.push({ key: `wbc-${i}-${p.id}`, labelKey: "datagen.f.bloodCompat", en: bcompat.canDonateTo.join(","), ar: bcompat.canDonateTo.join(",") });
+        out.push({ key: `whrt-${i}-${p.id}`, labelKey: "datagen.f.hrTarget", en: String(hrz.target), ar: toArabicDigits(hrz.target) });
+        out.push({ key: `wmacro-${i}-${p.id}`, labelKey: "datagen.f.macroKcal", en: String(macros.totalKcal), ar: toArabicDigits(macros.totalKcal) });
       }
     } else if (cat === "location") {
       for (let i = 0; i < n; i++) {
@@ -514,6 +678,24 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         out.push({ key: `fe-${pl.id}`, labelKey: "datagen.f.flagEmoji", en: generateFlagEmoji(pl.country.code), ar: generateFlagEmoji(pl.country.code) });
         out.push({ key: `lt-${pl.id}`, labelKey: "datagen.f.localeTag", en: ltag, ar: ltag });
         out.push({ key: `cs-${pl.id}`, labelKey: "datagen.f.currencySymbol", en: pl.country.currency, ar: arabicCurrency(pl.country.currency) });
+        const gh = encodeGeohash(Number(co.lat), Number(co.lng));
+        const ghc = decodeGeohash(gh);
+        const hav = calculateDistanceKm(24.7136, 46.6753, 21.4858, 39.1925);
+        const dest = calculateDestinationPoint(0, 0, 90, (Math.PI * 6371) / 2);
+        const brg = calculateBearing(24.7136, 46.6753, 21.4225, 39.8262);
+        const comp = degreesToCompass(96);
+        const qibla = calculateQibla(24.7136, 46.6753);
+        const ghn = geohashNeighbors(gh);
+        const pdms = parseDms("24°42'49.0\"N");
+        out.push({ key: `ghh-${pl.id}`, labelKey: "datagen.f.geohash", en: gh, ar: gh });
+        out.push({ key: `ghc-${pl.id}`, labelKey: "datagen.f.geohashCenter", en: `${ghc.latitude},${ghc.longitude}`, ar: `${ghc.latitude},${ghc.longitude}` });
+        out.push({ key: `hav-${pl.id}`, labelKey: "datagen.f.haversine", en: `Riyadh→Jeddah: ${hav} km`, ar: `الرياض←جدة: ${toArabicDigits(hav)} كم` });
+        out.push({ key: `dest-${pl.id}`, labelKey: "datagen.f.destPoint", en: `${dest.latitude},${dest.longitude}`, ar: `${dest.latitude},${dest.longitude}` });
+        out.push({ key: `bear-${pl.id}`, labelKey: "datagen.f.bearing", en: `${brg.bearingDegrees}° ${brg.compass}`, ar: `${toArabicDigits(brg.bearingDegrees)}° ${brg.compass}` });
+        out.push({ key: `comp-${pl.id}`, labelKey: "datagen.f.compass", en: comp.compass, ar: comp.compass });
+        out.push({ key: `qib-${pl.id}`, labelKey: "datagen.f.qibla", en: `${qibla.bearingDegrees}° ${qibla.compass}`, ar: `${toArabicDigits(qibla.bearingDegrees)}° ${qibla.compass}` });
+        out.push({ key: `dms-${pl.id}`, labelKey: "datagen.f.dmsParse", en: String(pdms.decimal), ar: toArabicDigits(pdms.decimal) });
+        out.push({ key: `ghn-${pl.id}`, labelKey: "datagen.f.geohashNeighbors", en: `N:${ghn.n} E:${ghn.e} S:${ghn.s} W:${ghn.w}`, ar: `N:${ghn.n} E:${ghn.e} S:${ghn.s} W:${ghn.w}` });
       }
     } else if (cat === "contact") {
       for (let i = 0; i < n; i++) {
@@ -656,6 +838,17 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         out.push({ key: `port-${i}`, labelKey: "datagen.f.port", en: port, ar: toArabicDigits(port) });
         out.push({ key: `ord-${i}`, labelKey: "datagen.f.ordinal", en: ord.en, ar: ord.ar });
         out.push({ key: `rate-${i}`, labelKey: "datagen.f.rating", en: rate.en, ar: rate.ar });
+        const cs = generateCreditScore();
+        const gv = parseFloat(gpa.valueEn);
+        const gpac = convertGpa(Number.isFinite(gv) ? gv : 4.5);
+        const spd2 = convertSpeed(100, "knots", "kmh");
+        const curCode = pick(["SAR", "KWD", "JPY", "USD"] as const);
+        out.push({ key: `cscore-${i}`, labelKey: "datagen.f.creditScore", en: String(cs.score), ar: toArabicDigits(cs.score) });
+        out.push({ key: `csband-${i}`, labelKey: "datagen.f.creditBand", en: cs.band, ar: cs.band });
+        out.push({ key: `gpac-${i}`, labelKey: "datagen.f.gpaConverted", en: String(gpac.converted), ar: toArabicDigits(gpac.converted) });
+        out.push({ key: `spd2-${i}`, labelKey: "datagen.f.speedConvert", en: `100 kn = ${spd2.converted} km/h`, ar: `100 عقدة = ${toArabicDigits(spd2.converted)} كم/س` });
+        out.push({ key: `curd-${i}`, labelKey: "datagen.f.currencyDecimals", en: `${curCode}: ${getCurrencyDecimals(curCode)}`, ar: `${curCode}: ${toArabicDigits(getCurrencyDecimals(curCode))}` });
+        out.push({ key: `curn-${i}`, labelKey: "datagen.f.currencyNumeric", en: `${curCode}: ${getCurrencyNumeric(curCode)}`, ar: `${curCode}: ${toArabicDigits(getCurrencyNumeric(curCode))}` });
       }
     } else if (cat === "strings") {
       const brandFilter = cardBrand === "ALL" ? undefined : cardBrand;
@@ -784,6 +977,72 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         out.push({ key: `pl-${i}`, labelKey: "datagen.f.plate", en: plate, ar: plate });
         out.push({ key: `em-${i}`, labelKey: "datagen.f.email", en: em, ar: em });
         out.push({ key: `un-${i}`, labelKey: "datagen.f.username", en: un, ar: un });
+        const csip = generateCusip();
+        const sedl = generateSedol();
+        const leiV = generateLei();
+        const issnV = generateIssn();
+        const upce = generateUpce();
+        const uuid5 = generateUuidV5(`${p.first.en} ${p.last.en}`);
+        const totp = generateTotpUri(em);
+        const grav = generateGravatarUrl(em);
+        const ifsc = generateIfsc();
+        const qiban = generateQatarIban();
+        const kiban = generateKuwaitIban();
+        const oiban = generateOmanIban();
+        const wif = generateWif();
+        const ltc = generateLtc();
+        const doge = generateDoge();
+        const xrp = generateXrp();
+        const tbtc = generateBtcTestnet();
+        const p2sh = generateBtcP2sh();
+        const segw = generateSegwit();
+        const glat = int(-8900, 8900) / 100, glon = int(-17900, 17900) / 100;
+        const nmea = generateNmeaGpgga(glat, glon);
+        const nmeaP = parseNmeaGpgga(nmea);
+        const nmer = generateNmeaRmc(glat, glon);
+        const wifi = generateWifiQr(un, "secret123");
+        const wifiP = parseWifiQr(wifi);
+        const epc = generateEpcQr("ACME Ltd", qiban.replace(/\s+/g, ""), int(1, 9999));
+        const epcP = parseEpcQr(epc);
+        const llip = generateLinkLocalIpv6();
+        const ula = generateUlaPrefix();
+        const ptrR = generatePtrRecord(generateIpv4());
+        const soln = generateSolicitedNode(llip);
+        const dns = generateDnsRecord();
+        out.push({ key: `csip-${i}`, labelKey: "datagen.f.cusip", en: csip, ar: csip });
+        out.push({ key: `sedl-${i}`, labelKey: "datagen.f.sedol", en: sedl, ar: sedl });
+        out.push({ key: `lei2-${i}`, labelKey: "datagen.f.lei", en: leiV, ar: leiV });
+        out.push({ key: `issn-${i}`, labelKey: "datagen.f.issn", en: issnV, ar: issnV });
+        out.push({ key: `upce-${i}`, labelKey: "datagen.f.upce", en: upce, ar: upce });
+        out.push({ key: `upcx-${i}`, labelKey: "datagen.f.upceExpand", en: expandUpce(upce), ar: expandUpce(upce) });
+        out.push({ key: `uu5-${i}`, labelKey: "datagen.f.uuid5", en: uuid5, ar: uuid5 });
+        out.push({ key: `totp-${i}`, labelKey: "datagen.f.totpUri", en: totp, ar: totp });
+        out.push({ key: `grav-${i}`, labelKey: "datagen.f.gravatar", en: grav, ar: grav });
+        out.push({ key: `ifsc-${i}`, labelKey: "datagen.f.ifsc", en: ifsc, ar: ifsc });
+        out.push({ key: `qiban-${i}`, labelKey: "datagen.f.qaIban", en: qiban, ar: qiban });
+        out.push({ key: `kiban-${i}`, labelKey: "datagen.f.kwIban", en: kiban, ar: kiban });
+        out.push({ key: `oiban-${i}`, labelKey: "datagen.f.omIban", en: oiban, ar: oiban });
+        out.push({ key: `wif-${i}`, labelKey: "datagen.f.wif", en: wif, ar: wif });
+        out.push({ key: `ltc-${i}`, labelKey: "datagen.f.ltc", en: ltc, ar: ltc });
+        out.push({ key: `doge-${i}`, labelKey: "datagen.f.doge", en: doge, ar: doge });
+        out.push({ key: `xrp-${i}`, labelKey: "datagen.f.xrp", en: xrp, ar: xrp });
+        out.push({ key: `tbtc-${i}`, labelKey: "datagen.f.btcTestnet", en: tbtc, ar: tbtc });
+        out.push({ key: `p2sh-${i}`, labelKey: "datagen.f.btcP2sh", en: p2sh, ar: p2sh });
+        out.push({ key: `segw-${i}`, labelKey: "datagen.f.segwit", en: segw, ar: segw });
+        out.push({ key: `segd-${i}`, labelKey: "datagen.f.segwitNet", en: detectCryptoNetwork(segw), ar: detectCryptoNetwork(segw) });
+        out.push({ key: `nmea-${i}`, labelKey: "datagen.f.nmeaGpgga", en: nmea, ar: `${nmeaP.latitude},${nmeaP.longitude}` });
+        out.push({ key: `nmer-${i}`, labelKey: "datagen.f.nmeaRmc", en: nmer, ar: nmer });
+        out.push({ key: `wifi-${i}`, labelKey: "datagen.f.wifiQr", en: wifi, ar: wifiP.ssid });
+        out.push({ key: `epc-${i}`, labelKey: "datagen.f.epcQr", en: epc.split("\n").join(" | "), ar: String(epcP.amount) });
+        out.push({ key: `llip-${i}`, labelKey: "datagen.f.linkLocal", en: llip, ar: llip });
+        out.push({ key: `ula-${i}`, labelKey: "datagen.f.ulaPrefix", en: ula, ar: ula });
+        out.push({ key: `ptr-${i}`, labelKey: "datagen.f.ptrRecord", en: ptrR, ar: ptrR });
+        out.push({ key: `soln-${i}`, labelKey: "datagen.f.solicitedNode", en: soln, ar: soln });
+        out.push({ key: `mskem-${i}`, labelKey: "datagen.f.maskEmail", en: maskEmail(em), ar: maskEmail(em) });
+        out.push({ key: `msknm-${i}`, labelKey: "datagen.f.maskName", en: maskName(`${p.first.en} ${p.last.en}`), ar: maskName(`${p.first.en} ${p.last.en}`) });
+        out.push({ key: `dns-${i}`, labelKey: "datagen.f.dnsRecord", en: `${dns.type} ${dns.name} → ${dns.value}`, ar: `${dns.type} ${dns.name} → ${dns.value}` });
+        out.push({ key: `norm-${i}`, labelKey: "datagen.f.normUrl", en: normalizeUrl("HTTPS://Example.COM:443/a/"), ar: parseUrl("HTTPS://Example.COM:443/a/").host });
+        out.push({ key: `slugv-${i}`, labelKey: "datagen.f.slugValid", en: validateSlug(sl) ? "valid" : "invalid", ar: validateSlug(sl) ? "valid" : "invalid" });
       }
     } else if (cat === "dates") {
       const aLo = Math.min(ageMin, ageMax);
@@ -884,6 +1143,21 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         out.push({ key: `tm-${i}`, labelKey: "datagen.f.tomorrow", en: todayISO(1), ar: toArabicDigits(todayISO(1)) });
         out.push({ key: `yd-${i}`, labelKey: "datagen.f.yesterday", en: todayISO(-1), ar: toArabicDigits(todayISO(-1)) });
         out.push({ key: `hj-${i}`, labelKey: "datagen.f.hijri", en: hij, ar: hijAr });
+        out.push({ key: `east-${i}`, labelKey: "datagen.f.easter", en: getEasterDate(2026), ar: toArabicDigits(getEasterDate(2026)) });
+        out.push({ key: `nthw-${i}`, labelKey: "datagen.f.nthWeekday", en: getNthWeekday(2026, 11, 4, 3).date ?? "", ar: toArabicDigits(getNthWeekday(2026, 11, 4, 3).date ?? "") });
+        out.push({ key: `dura-${i}`, labelKey: "datagen.f.durationParsed", en: `${parseDuration("PT2H15M30S")}s`, ar: `${toArabicDigits(parseDuration("PT2H15M30S"))} ث` });
+        out.push({ key: `cbd-${i}`, labelKey: "datagen.f.countBizDays", en: String(countBusinessDays("2026-01-04", "2026-01-08")), ar: toArabicDigits(countBusinessDays("2026-01-04", "2026-01-08")) });
+        out.push({ key: `abd-${i}`, labelKey: "datagen.f.addBizDays", en: addBusinessDays("2026-01-04", 3), ar: toArabicDigits(addBusinessDays("2026-01-04", 3)) });
+        out.push({ key: `nbd-${i}`, labelKey: "datagen.f.nextBizDay", en: getNextBusinessDay("2026-01-01"), ar: toArabicDigits(getNextBusinessDay("2026-01-01")) });
+        out.push({ key: `lbd-${i}`, labelKey: "datagen.f.lastBizDay", en: getLastBusinessDay(2026, 1), ar: toArabicDigits(getLastBusinessDay(2026, 1)) });
+        out.push({ key: `addm-${i}`, labelKey: "datagen.f.addMonths", en: addMonths("2026-01-31", 1), ar: toArabicDigits(addMonths("2026-01-31", 1)) });
+        out.push({ key: `diffm-${i}`, labelKey: "datagen.f.diffMonths", en: String(diffInMonths("2026-01-15", "2026-04-14")), ar: toArabicDigits(diffInMonths("2026-01-15", "2026-04-14")) });
+        out.push({ key: `addy-${i}`, labelKey: "datagen.f.addYears", en: addYears("2024-02-29", 1), ar: toArabicDigits(addYears("2024-02-29", 1)) });
+        out.push({ key: `diffy-${i}`, labelKey: "datagen.f.diffYears", en: String(diffInYears("2020-06-15", "2026-06-14")), ar: toArabicDigits(diffInYears("2020-06-15", "2026-06-14")) });
+        out.push({ key: `tzc-${i}`, labelKey: "datagen.f.tzConvert", en: convertTimeBetweenZones("2026-01-01 12:00", "Asia/Riyadh", "UTC").target, ar: toArabicDigits(convertTimeBetweenZones("2026-01-01 12:00", "Asia/Riyadh", "UTC").target) });
+        out.push({ key: `wknd-${i}`, labelKey: "datagen.f.weekendDays", en: getWeekendDays("SA").join(","), ar: getWeekendDays("SA").join("،") });
+        out.push({ key: `himl-${i}`, labelKey: "datagen.f.hijriMonthLen", en: `Ramadan 1447: ${hijriMonthLength(1447, 9)}`, ar: `رمضان 1447: ${toArabicDigits(hijriMonthLength(1447, 9))}` });
+        out.push({ key: `hleap-${i}`, labelKey: "datagen.f.hijriLeap", en: isHijriLeapYear(1447) ? "leap" : "common", ar: isHijriLeapYear(1447) ? "كبيسة" : "بسيطة" });
       }
     } else if (cat === "text") {
       for (let i = 0; i < n; i++) {
@@ -985,6 +1259,17 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         out.push({ key: `upd-${i}`, labelKey: "datagen.f.updateNotice", en: upd.en, ar: upd.ar });
         out.push({ key: `lli-${i}`, labelKey: "datagen.f.loginGreeting", en: lli.en, ar: lli.ar });
         out.push({ key: `tdy-${i}`, labelKey: "datagen.f.trialDays", en: td.en, ar: td.ar });
+        const rt = estimateReadingTime(w.en);
+        const lang = detectTextLanguage(`${w.en} ${w.ar}`);
+        const xurls = extractUrls(`See https://example.com/a and http://x.co for ${w.en.split(" ")[0]}`);
+        out.push({ key: `rtime-${i}`, labelKey: "datagen.f.readingTime", en: `${rt.words} words / ${rt.minutes} min`, ar: `${toArabicDigits(rt.words)} كلمة / ${toArabicDigits(rt.minutes)} دقيقة` });
+        out.push({ key: `diac-${i}`, labelKey: "datagen.f.diacritics", en: stripArabicDiacritics("مَرْحَبًا"), ar: stripArabicDiacritics("مَرْحَبًا") });
+        out.push({ key: `scr-${i}`, labelKey: "datagen.f.scriptDetect", en: detectTextScript(w.ar), ar: detectTextScript(w.ar) });
+        out.push({ key: `lng-${i}`, labelKey: "datagen.f.langDetect", en: `${lang.script} → ${lang.likelyLanguage ?? "?"}`, ar: `${lang.script} → ${lang.likelyLanguage ?? "؟"}` });
+        out.push({ key: `xurl-${i}`, labelKey: "datagen.f.extractUrls", en: xurls.join(" "), ar: xurls.join(" ") });
+        out.push({ key: `snk-${i}`, labelKey: "datagen.f.snakeCase", en: toSnakeCase("helloWorld Test"), ar: toSnakeCase("helloWorld Test") });
+        out.push({ key: `cml-${i}`, labelKey: "datagen.f.camelCase", en: toCamelCase("hello_world_test"), ar: toCamelCase("hello_world_test") });
+        out.push({ key: `aiw-${i}`, labelKey: "datagen.f.amountWords", en: amountInWords(int(1, 5000)), ar: amountInWords(int(1, 5000)) });
       }
     } else {
       for (let i = 0; i < n; i++) {
@@ -1128,6 +1413,37 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         out.push({ key: `pl-${p.id}`, labelKey: "datagen.f.plate", en: plate, ar: plate });
         out.push({ key: `em-${p.id}`, labelKey: "datagen.f.email", en: p.email, ar: p.email });
         out.push({ key: `or2-${p.id}`, labelKey: "datagen.f.ordinal", en: or.en, ar: or.ar });
+        const vatC = calculateVat(1000, vatRate);
+        const comp = compoundInterest(1000, 5, 1);
+        const npv = calculateNpv(200, [100, 100, 100], 10);
+        const be = calculateBreakEven(10000, 50, 30);
+        const depA = calculateDepreciation(10000, 1000, 9);
+        const div = calculateDividendYield(2.5, 50);
+        const shr = calculateSharpeRatio(12, 4, 10);
+        const bond = calculateBondPrice(1000, 5, 10, 5);
+        const opt = calculateOptionPayoff("call", 100, 120, 5);
+        const cif = calculateCif(10000, 800, 200);
+        const fuel = calculateFuelCost(500, 8, 2.18);
+        const vol = calculateVolumetricWeight(50, 40, 30);
+        const ovtm = calculateOvertimePay(100, 2);
+        const zak = calculateZakatOnGold(100, 300);
+        const refe = generateReference();
+        out.push({ key: `vatc-${p.id}`, labelKey: "datagen.f.vatCalc", en: String(vatC.gross), ar: toArabicDigits(vatC.gross) });
+        out.push({ key: `comp-${p.id}`, labelKey: "datagen.f.compound", en: String(comp.amount), ar: toArabicDigits(comp.amount) });
+        out.push({ key: `npvc-${p.id}`, labelKey: "datagen.f.npvCalc", en: String(npv.npv), ar: toArabicDigits(npv.npv) });
+        out.push({ key: `bev-${p.id}`, labelKey: "datagen.f.breakEven", en: String(be.breakEvenUnits), ar: toArabicDigits(be.breakEvenUnits) });
+        out.push({ key: `depr-${p.id}`, labelKey: "datagen.f.depreciation", en: String(depA.annual), ar: toArabicDigits(String(depA.annual)) });
+        out.push({ key: `divy-${p.id}`, labelKey: "datagen.f.dividendYield", en: String(div), ar: toArabicDigits(div) });
+        out.push({ key: `shrp-${p.id}`, labelKey: "datagen.f.sharpeRatio", en: String(shr.sharpe), ar: toArabicDigits(shr.sharpe) });
+        out.push({ key: `bond-${p.id}`, labelKey: "datagen.f.bondPrice", en: String(bond.price), ar: toArabicDigits(String(bond.price)) });
+        out.push({ key: `optc-${p.id}`, labelKey: "datagen.f.optionPayoff", en: String(opt.net), ar: toArabicDigits(opt.net) });
+        out.push({ key: `cifv-${p.id}`, labelKey: "datagen.f.cifValue", en: String(cif), ar: toArabicDigits(cif) });
+        out.push({ key: `fuel-${p.id}`, labelKey: "datagen.f.fuelCost", en: String(fuel.totalCost), ar: toArabicDigits(fuel.totalCost) });
+        out.push({ key: `volw-${p.id}`, labelKey: "datagen.f.volumetric", en: String(vol), ar: toArabicDigits(vol) });
+        out.push({ key: `ovtm-${p.id}`, labelKey: "datagen.f.overtimeCalc", en: String(ovtm), ar: toArabicDigits(ovtm) });
+        out.push({ key: `zakg-${p.id}`, labelKey: "datagen.f.zakatGold", en: String(zak.zakat), ar: toArabicDigits(zak.zakat) });
+        out.push({ key: `refc-${p.id}`, labelKey: "datagen.f.jobReference", en: refe.name, ar: refe.name });
+        out.push({ key: `refco-${p.id}`, labelKey: "datagen.f.jobRefCompany", en: `${refe.title} @ ${refe.company}`, ar: `${refe.title} @ ${refe.company}` });
       }
     }
     return out;

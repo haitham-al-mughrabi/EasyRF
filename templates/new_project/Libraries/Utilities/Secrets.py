@@ -3,6 +3,7 @@ import string
 from robot.api.deco import keyword, library
 from robot.libraries.BuiltIn import BuiltIn
 from Libraries.Variables.Names import *
+from Libraries.Variables.Cities import CITIES
 
 
 @library(doc_format='ROBOT')
@@ -336,3 +337,75 @@ class Secrets:
     @keyword("Pick Arabic First Names")
     def pick_arabic_first_names(self, indexed=False):
         return self._pick(self.arabic_first_names, indexed)
+
+    @keyword("Generate Title")
+    def generate_title(self, language: str = "en"):
+        """
+        Generates a random personal title for form dropdown testing.
+
+        Args:
+            language: ``en`` (Mr/Mrs/Ms/Dr) or ``ar``
+                (السيد/السيدة/الآنسة/الدكتور).
+
+        Returns:
+            Title string.
+
+        Example:
+        | ${title}= | Generate Title | language=ar |
+        """
+        normalized = str(language).strip().lower()
+        if normalized == "ar":
+            return random.choice(["السيد", "السيدة", "الآنسة", "الدكتور"])
+        if normalized == "en":
+            return random.choice(["Mr", "Mrs", "Ms", "Dr"])
+        raise ValueError(f"Unsupported language '{language}'. Use 'en' or 'ar'.")
+
+    @keyword("Generate Security Question")
+    def generate_security_question(self) -> dict:
+        """
+        Generates a security question with a matching answer
+        (password-reset flow testing).
+
+        Returns:
+            Dictionary with question and answer keys.
+
+        Example:
+        | ${qa}= | Generate Security Question |
+        """
+        options = [
+            ("What is your mother's maiden name?",
+             lambda: random.choice(self.english_last_names)),
+            ("In which city were you born?",
+             lambda: random.choice(CITIES)),
+            ("What was your first car?",
+             lambda: random.choice(["Toyota", "Hyundai", "Nissan", "Ford", "Honda"])),
+            ("What is your favorite color?",
+             lambda: random.choice(["Blue", "Green", "Red", "Black", "White"])),
+        ]
+        question, answer_fn = random.choice(options)
+        return {"question": question, "answer": answer_fn()}
+
+    @keyword("Check Password Strength")
+    def check_password_strength(self, password: str) -> dict:
+        """
+        Scores a password 0-5 (length >= 8/12, upper, lower, digit, special).
+
+        Args:
+            password: Password to score.
+
+        Returns:
+            Dictionary with score (0-5) and label
+            (Very Weak/Weak/Fair/Strong/Very Strong).
+
+        Example:
+        | ${strength}= | Check Password Strength | ${password} |
+        """
+        text = str(password)
+        length_points = 2 if len(text) >= 12 else (1 if len(text) >= 8 else 0)
+        classes = [any(c.isupper() for c in text), any(c.islower() for c in text),
+                   any(c.isdigit() for c in text),
+                   any(c in "!@#$%^&*()_+-=[]{}|;:,.<>/?" for c in text)]
+        score = min(length_points + sum(classes), 5)
+        labels = {0: "Very Weak", 1: "Very Weak", 2: "Weak", 3: "Fair",
+                  4: "Strong", 5: "Very Strong"}
+        return {"score": score, "label": labels[score]}

@@ -107,7 +107,10 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
           lineNumbers: (settings?.lineNumbers as any) || "on",
           suggestOnTriggerCharacters: !tooLarge,
           quickSuggestions: !tooLarge,
-          wordBasedSuggestions: "off",
+          // Robot has a semantic provider (deduped); word-based echo would
+          // reintroduce the duplicates. Other languages (e.g. Python, which
+          // has no semantic provider) still need word-based completions.
+          wordBasedSuggestions: language === "robotframework" ? "off" : "matchingDocuments",
           suggest: { preview: !tooLarge, showStatusBar: true, showInlineDetails: true },
           inlayHints: { enabled: effInlay && !tooLarge ? "on" : "off" },
           // Pro editing defaults.

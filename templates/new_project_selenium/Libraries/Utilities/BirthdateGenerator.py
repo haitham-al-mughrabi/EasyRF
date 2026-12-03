@@ -86,6 +86,32 @@ class BirthdateGenerator:
         logger.info(f"Generated birthdate: {formatted_date} (age: {self._calculate_age(random_date)} years)")
         return formatted_date
 
+    @keyword("Calculate Age")
+    def calculate_age(self, birthdate: str) -> int:
+        """
+        Calculates age in years for a birthdate in any supported format.
+
+        Args:
+            birthdate: Birthdate string (e.g. 2003-05-15 or 15/05/2003).
+
+        Returns:
+            Age integer.
+
+        Example:
+        | ${age} = | Calculate Age | 1990-05-15 |
+        """
+        text = str(birthdate).strip()
+        parsed = None
+        for fmt in self.date_formats.values():
+            try:
+                parsed = datetime.strptime(text, fmt)
+                break
+            except ValueError:
+                continue
+        if parsed is None:
+            raise ValueError(f"Unsupported birthdate '{birthdate}'.")
+        return self._calculate_age(parsed)
+
     def get_available_date_formats(self):
         """
         Returns a list of all available date formats supported by the BirthdateGenerator.
@@ -116,3 +142,25 @@ class BirthdateGenerator:
             age -= 1
 
         return age
+
+    @keyword("Generate Birth Year")
+    def generate_birth_year(self, min_year: int = 1960, max_year: int = None) -> int:
+        """
+        Generates a birth year for dropdown testing.
+
+        Args:
+            min_year: Lower bound.
+            max_year: Upper bound (defaults to current year minus 18).
+
+        Returns:
+            Year integer.
+
+        Example:
+        | ${year}= | Generate Birth Year |
+        """
+        from datetime import datetime as _dt
+        upper = int(max_year) if max_year is not None else _dt.now().year - 18
+        lower = int(min_year)
+        if lower > upper:
+            lower, upper = upper, lower
+        return random.randint(lower, upper)

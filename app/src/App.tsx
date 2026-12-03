@@ -66,7 +66,6 @@ import {
   isSectionHeader,
   jsDocFor,
   jsDotMembersFor,
-  keywordInsertText,
   langOfSource,
   baseOfSource,
   libLang,
@@ -80,6 +79,7 @@ import { attachVimHandler, isVimEnabled } from "./robotEditorVim";
 import { syncBlameLens, syncCoverageLens, computeFlaky, createKanbanTask } from "./robotEditorGitLens";
 import { formatWithBackend } from "./robotEditorFormat";
 import { extractVariableEdit, inlineVariableEdit, moveKeywordToFileEdit, changeSignatureEdit, buildMoveTargetStub } from "./robotEditorRefactor";
+import { buildKeywordCellSuggestions, buildVariableTailSuggestions, buildJsFallbackEntries, looksLikeJsCodeCell } from "./robotComplete";
 import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind } from "./FileDialogs";
 import GridView from "./GridView";
 import DiffModal from "./DiffModal";
@@ -635,6 +635,8 @@ export default function App() {
   const pendingLine = useRef<number | null>(null);
   const pendingFile = useRef<string | null>(null);
   const pendingPane = useRef<string | null>(null);
+  const pendingAt = useRef<number>(0);
+  const PENDING_JUMP_TTL_MS = 2000;
   const dirty = content !== savedContent;
   function isDirtyPath(p: string): boolean {
     return panes.some((s) => s.file === p && s.content !== s.saved);
@@ -659,19 +661,23 @@ export default function App() {
   }
 
   // Reveal a pending line once the new file content is in the editor.
-  // Guarded by file: a jump followed by quick navigation/typing must never
-  // scroll an unrelated file (which also kills the suggest widget mid-typing).
+  // Guarded by file AND age: a jump followed by quick navigation/typing must
+  // never scroll an unrelated file (which also kills the suggest widget
+  // mid-typing), and a stale request (>2s, e.g. user clicked elsewhere and
+  // kept working) is dropped instead of yanking the cursor later.
   useEffect(() => {
     if (pendingLine.current != null && pendingFile.current != null) {
+      const fresh = Date.now() - pendingAt.current < PENDING_JUMP_TTL_MS;
       const paneId = pendingPane.current ?? "";
       const ed = editorsRef.current[paneId];
-      if (ed && paneOfRef(paneId)?.file === pendingFile.current) {
+      if (ed && fresh && paneOfRef(paneId)?.file === pendingFile.current) {
         const l = pendingLine.current;
         pendingLine.current = null;
         pendingFile.current = null;
         reveal(l, paneId || undefined);
       } else if (!ed) {
-        return; // editor not mounted yet — keep waiting for it
+        if (!fresh) { pendingLine.current = null; pendingFile.current = null; }
+        // else: editor not mounted yet — keep waiting for it (briefly)
       } else {
         pendingLine.current = null; // pane moved on — drop the stale jump
         pendingFile.current = null;
@@ -3117,6 +3123,7 @@ export default function App() {
         else if (hit("moveKw")) { e.preventDefault(); actionsRef.current?.moveKeywordHere?.(); }
         else if (hit("toggleBp")) { e.preventDefault(); actionsRef.current?.toggleBreakpointHere?.(); }
         else if (hit("toggleVim")) { e.preventDefault(); const s = settingsRef.current; updateSettings({ ...s, editor: { ...(s.editor as any), vimMode: !(s.editor as any).vimMode } }); }
+        else if (hit("closeTab")) { e.preventDefault(); if (file) closeTab(file); }
         else if (!mod && !e.ctrlKey && !e.metaKey && e.altKey && /^[1-9]$/.test(e.key)) {
           // Numbered bookmarks: Alt+1..9 jump, Alt+Shift+1..9 set.
           try {
@@ -3263,6 +3270,7 @@ export default function App() {
     setFocusedPane(target);
     pendingLine.current = line;
     pendingFile.current = path;
+    pendingAt.current = Date.now();
     // If the file was already open (content unchanged), reveal immediately —
     // but only if the pane still shows the jump target (the user may have
     // navigated elsewhere within these 50ms).
@@ -3270,6 +3278,11 @@ export default function App() {
     if (ed) {
       setTimeout(() => {
         if (pendingLine.current != null && pendingFile.current === path && paneOfRef(target)?.file === path) {
+          if (Date.now() - pendingAt.current >= PENDING_JUMP_TTL_MS) {
+            pendingLine.current = null;
+            pendingFile.current = null;
+            return; // stale — user moved on; never yank the cursor late
+          }
           pendingLine.current = null;
           pendingFile.current = null;
           reveal(line, target);
@@ -3737,7 +3750,7 @@ export default function App() {
             // so never call it in a loop. Huge files get no completions (typing stays fast).
             let fullText = "";
             try { fullText = model.getValue?.() ?? ""; } catch { fullText = ""; }
-            if (!fullText || fullText.length > 300_000 || model.getLineCount() > 6000) return { suggestions: [] };
+            if (fullText.length > 300_000 || model.getLineCount() > 6000) return { suggestions: [] };
             // Per-model caches keyed by version: a keystroke changes the version,
             // cursor moves reuse the cache.
             const ver = model.getVersionId?.() ?? 0;
@@ -3810,54 +3823,19 @@ export default function App() {
               const needle = varTail[1];
               const startCol = before.length - needle.length + 1;
               const range = rangeFor(startCol);
-              const byScore = new Map<string, { name: string; score: number; v: any }>();
-              const keepBest = (name: string, score: number, v: any) => {
-                const prev = byScore.get(name);
-                if (!prev || score > prev.score) byScore.set(name, { name, score, v });
-              };
-              for (const v of idx?.variables ?? []) {
-                const s = fuzzyScore(needle, v.name);
-                if (s >= 0) keepBest(v.name, s, v);
-              }
-              // Buffer-local names (Variables section, [Arguments], `${x}=`, VAR)
-              // the workspace index may not know yet — merged, index wins on clash.
-              try {
-                for (const b of bufVarsFor()) {
-                  if (byScore.has(b.name)) continue;
-                  const s = fuzzyScore(needle, b.name);
-                  if (s >= 0) {
-                    keepBest(b.name, s, { source: `Local (line ${b.line})`, value: "", local: true });
-                  }
-                }
-              } catch { /* ignore */ }
-              // Automatic (reserved) variables come from the runner, not files.
-              try {
-                for (const key of Object.keys(AUTO_VAR_DOCS)) {
-                  if (byScore.has(key)) continue;
-                  const s = fuzzyScore(needle, key);
-                  if (s >= 0) {
-                    keepBest(key, s, { source: "Automatic variable", value: "", local: true });
-                  }
-                }
-              } catch { /* ignore */ }
-              const scored = [...byScore.values()].sort((a, b) => b.score - a.score);
+              const entries = buildVariableTailSuggestions(needle, idx?.variables, bufVarsFor());
               return {
-                suggestions: scored.slice(0, 40).map((s) => {
-                  const stmt = ((s.v as any).local || (s.v.source ?? "").startsWith("Local") || (s.v.source ?? "").startsWith("Automatic"))
-                    ? undefined
-                    : ((s.v.source ?? "").toLowerCase().endsWith(".py") || (s.v.source ?? "").toLowerCase().endsWith(".pyw") || (s.v.source ?? "").toLowerCase().endsWith(".yaml") || (s.v.source ?? "").toLowerCase().endsWith(".yml") ? "Variables" : "Resource");
-                  const edit = stmt ? autoImportEdit(s.v.source ?? "", stmt as "Resource" | "Variables") : undefined;
-                  const lang = langOfSource(s.v.source ?? "");
-                  const detail = (s.v as any).local || !lang ? s.v.source : `${lang} · ${baseOfSource(s.v.source)}`;
+                suggestions: entries.map((e) => {
+                  const edit = !e.local && e.autoSrc && e.autoStatement ? autoImportEdit(e.autoSrc, e.autoStatement) : undefined;
                   return {
-                    label: s.name,
+                    label: e.label,
                     kind: mon.languages.CompletionItemKind.Variable,
-                    insertText: s.name,
+                    insertText: e.insertText,
                     range,
-                    detail,
-                    documentation: s.v.value ? `Default: ${s.v.value}` : s.v.source,
-                    sortText: String(1000 - s.score).padStart(6, "0"),
-                    filterText: s.name,
+                    detail: e.detail,
+                    documentation: e.documentation,
+                    sortText: e.sortText,
+                    filterText: e.filterText,
                     ...(edit ? { additionalTextEdits: edit } : {}),
                   };
                 }),
@@ -4112,7 +4090,7 @@ export default function App() {
                       kind: mon.languages.CompletionItemKind.Function,
                       insertText: label,
                       range,
-                      detail: `${langOfSource(k?.source ?? "") || "Robot"} · Keyword · ${baseOfSource(k?.source ?? tgt)}`,
+                      detail: `${langOfSource(k?.source ?? "", (k as any)?.docType) || "Robot"} · Keyword · ${baseOfSource(k?.source ?? tgt)}`,
                       documentation: [k?.doc, k?.args?.length ? `Arguments: ${k.args.join("  ")}` : ""].filter(Boolean).join("\n\n"),
                       sortText: String(1000 - s).padStart(6, "0"),
                       filterText: label,
@@ -4205,254 +4183,97 @@ export default function App() {
               }
             }
 
-            // --- 5) normal keyword cell: workspace + stdlib + Browser/API + control + BDD + snippets
-            // Deduplicated by label (workspace may index the same keyword from
-            // several files; stdlib never shadows a workspace definition).
+            // --- 5) normal keyword cell: workspace + stdlib + control + BDD +
+            // snippets + variables + tags. List built by the tested pure
+            // builder (robotComplete.ts): deduped, language-first details.
             const norm = cleanCell.trim();
-            const out: any[] = [];
-            const seenLabel = new Set<string>();
-            const pushScored = (label: string, item: any, boost = 0) => {
-              const key = label.toLowerCase();
-              if (seenLabel.has(key)) return;
-              const s = norm ? fuzzyScore(norm, label) : 50 + boost;
-              if (s < 0) return;
-              seenLabel.add(key);
-              out.push({ ...item, label, sortText: String(1000 - s).padStart(6, "0"), filterText: label });
+            const headCellOf = (): string => {
+              if (/^\s*\|/.test(lineText)) {
+                return (lineText.split("|").map((s) => s.trim()).filter(Boolean)[0] ?? "").toLowerCase();
+              }
+              return lineText.split(/(?: {2,}|\t)/)[0].trim().toLowerCase();
             };
-            const kwDetail = (k: { name: string; source: string; docType?: string }) => {
-              const lang = langOfSource(k.source ?? "");
-              const base = baseOfSource(k.source ?? "");
-              const type = k.docType ?? "Keyword";
-              return lang ? `${lang} · ${type} · ${base}` : `${type} · ${k.source}`;
-            };
-            const kwDoc = (k: { name: string; source: string; docType?: string; doc?: string; args?: string[] }) => {
-              const lang = langOfSource(k.source ?? "");
-              const head = lang ? `${lang} ${k.docType ?? "Keyword"} · ${k.source}` : `${k.docType ?? "Keyword"} · ${k.source}`;
-              return [head, k.doc, k.args?.length ? `Arguments: ${k.args.join("  ")}` : ""].filter(Boolean).join("\n\n");
-            };
-
-            {
-              // Merge duplicate workspace definitions: richest doc wins, count the rest.
-              const merged = new Map<string, { k: any; dups: number }>();
-              for (const k of idx?.keywords ?? []) {
-                if (!k.name) continue;
-                const key = k.name.toLowerCase();
-                const prev = merged.get(key);
-                if (!prev) {
-                  merged.set(key, { k, dups: 0 });
-                } else {
-                  const a = String(prev.k.doc ?? "").length + (prev.k.args?.length ?? 0) * 8;
-                  const b = String(k.doc ?? "").length + (k.args?.length ?? 0) * 8;
-                  if (b > a) merged.set(key, { k, dups: prev.dups + 1 });
-                  else prev.dups++;
-                }
-                if (merged.size > 2000) break;
-              }
-              for (const { k, dups } of merged.values()) {
-                if (out.length > 600) break;
-                const ins = settingsRef.current.editor.completionArgs
-                  ? keywordInsertText(k.name, k.args ?? [])
-                  : { text: k.name, snippet: false };
-                pushScored(k.name, {
-                  kind: mon.languages.CompletionItemKind.Function,
-                  insertText: ins.text,
-                  ...(ins.snippet
-                    ? { insertTextRules: mon.languages.CompletionItemInsertTextRule.InsertAsSnippet }
-                    : {}),
-                  range,
-                  detail: dups > 0 ? `${kwDetail(k)} (+${dups})` : kwDetail(k),
-                  documentation: kwDoc(k),
-                  _autoSrc: k.source,
-                });
-              }
-            }
-            for (const b of BUILTIN_KEYWORDS) {
-              pushScored(b.name, {
-                kind: mon.languages.CompletionItemKind.Function,
-                insertText: b.name,
-                range,
-                detail: "Python · BuiltIn",
-                documentation: `Python · BuiltIn\n\n${b.doc}`,
-              });
-            }
-            for (const b of BROWSER_KEYWORDS) {
-              pushScored(
-                b.name,
-                {
-                  kind: mon.languages.CompletionItemKind.Function,
-                  insertText: b.name,
-                  range,
-                  detail: "JS · Browser",
-                  documentation: `JS · Browser\n\n${b.doc}`,
-                },
-                2
-              );
-            }
-            for (const b of API_KEYWORDS) {
-              pushScored(
-                b.name,
-                {
-                  kind: mon.languages.CompletionItemKind.Function,
-                  insertText: b.name,
-                  range,
-                  detail: "Python · API",
-                  documentation: `Python · API\n\n${b.doc}`,
-                },
-                1
-              );
-            }
-            for (const c of ROBOT_CONTROL) {
-              // Loops / branches must surface first on empty cells — boost them.
-              pushScored(
-                c,
-                {
-                  kind: mon.languages.CompletionItemKind.Keyword,
-                  insertText: c,
-                  range,
-                  detail: "Robot · Control",
-                  documentation: `Robot · Control\n\n${CONTROL_DOCS[c] ?? "Robot control structure."}`,
-                },
-                c === "FOR" || c === "WHILE" || c === "IF" || c === "TRY" || c === "END" ? 30 : 15
-              );
-            }
-            for (const b of ROBOT_BDD) {
-              // BDD is usually a prefix — only suggest on short needles to avoid noise
-              if (!norm || b.toLowerCase().startsWith(norm.toLowerCase()) || norm.length <= 2) {
-                pushScored(b, { kind: mon.languages.CompletionItemKind.Keyword, insertText: b, range, detail: "Robot · BDD" }, 5);
-              }
-            }
-            const snippetBoost = !norm ? 25 : 0;
-            for (const sn of ROBOT_SNIPPETS) {
-              if (!norm || fuzzyScore(norm, sn.label) >= 0 || norm.length < 2) {
-                const s = !norm ? 50 + snippetBoost : fuzzyScore(norm, sn.label);
-                if (s < 0) continue;
-                const key = sn.label.toLowerCase();
-                if (seenLabel.has(key)) continue;
-                seenLabel.add(key);
-                out.push({
-                  label: sn.label,
-                  kind: mon.languages.CompletionItemKind.Snippet,
-                  insertText: sn.insertText,
-                  insertTextRules: mon.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                  range,
-                  detail: "Robot · Snippet",
-                  documentation: sn.doc,
-                  sortText: String(1000 - s).padStart(6, "0"),
-                  filterText: sn.label,
-                });
-              }
-            }
-            // variables as well when the cell is a variable prefix without tail match
-            if (/^[$@&%]/.test(norm)) {
-              for (const v of idx?.variables ?? []) {
-                const lang = langOfSource(v.source ?? "");
-                const vlow = String(v.source ?? "").toLowerCase();
-                const stmt = vlow.endsWith(".py") || vlow.endsWith(".pyw") || vlow.endsWith(".yaml") || vlow.endsWith(".yml") ? "Variables" : "Resource";
-                const edit = autoImportEdit(v.source ?? "", stmt as "Resource" | "Variables");
-                pushScored(v.name, {
-                  kind: mon.languages.CompletionItemKind.Variable,
-                  insertText: v.name,
-                  range,
-                  detail: lang ? `${lang} · ${baseOfSource(v.source)}` : v.source,
-                  ...(edit ? { additionalTextEdits: edit } : {}),
-                });
-              }
-            }
-            // --- 5a) `...` continuation (previous row is continuable) — merged, not exclusive
+            const inTagsHead = headCellOf();
+            const inTagsCtx = /^\[tags\]$/.test(inTagsHead) || /^(test|force|default) tags$/.test(inTagsHead);
+            let showContinuation = false;
             if (/^\s*$/.test(before) && lineNo > 1) {
               const prev: string = model.getLineContent(lineNo - 1) ?? "";
               if (prev.trim() && !/^\s*#/.test(prev) && !isSectionHeader(prev) && !isRfDefinitionLine(prev)) {
-                const key = "...";
-                if (!seenLabel.has(key)) {
-                  seenLabel.add(key);
-                  out.push({
-                    label: "...",
-                    kind: mon.languages.CompletionItemKind.Keyword,
-                    insertText: "...",
-                    range,
-                    detail: "Robot · Continue row",
-                    sortText: "000001",
-                    filterText: "...",
-                  });
-                }
+                showContinuation = true;
               }
             }
-            // --- 5b) IN variants right after a FOR loop variable
-            {
-              const head = (() => {
-                if (/^\s*\|/.test(lineText)) {
-                  return (lineText.split("|").map((s) => s.trim()).filter(Boolean)[0] ?? "").toLowerCase();
-                }
-                return lineText.split(/(?: {2,}|\t)/)[0].trim().toLowerCase();
-              })();
-              if (!isFirstCell && head === "for" && (!norm || /^in\b/i.test(norm))) {
-                for (const v of ["IN", "IN RANGE", "IN ENUMERATE", "IN ZIP"]) {
-                  const key = v.toLowerCase();
-                  if (seenLabel.has(key)) continue;
-                  seenLabel.add(key);
-                  out.push({
-                    label: v,
-                    kind: mon.languages.CompletionItemKind.Keyword,
-                    insertText: v,
-                    range,
-                    detail: "Robot · Loop",
-                    sortText: "000002",
-                    filterText: v,
-                  });
-                }
-              }
-            }
-            // --- 5c) tag values already used in this file (consistency)
-            {
-              const head = (() => {
-                if (/^\s*\|/.test(lineText)) {
-                  return (lineText.split("|").map((s) => s.trim()).filter(Boolean)[0] ?? "").toLowerCase();
-                }
-                return lineText.split(/(?: {2,}|\t)/)[0].trim().toLowerCase();
-              })();
-              const inTags = /^\[tags\]$/.test(head) || /^(test|force|default) tags$/.test(head);
-              if (inTags && !isFirstCell) {
-                const needle = cleanCell.trim();
-                const seen = new Set<string>();
-                const tags = collectFileTags(fullText);
-                for (let ti = 0; ti < tags.length && out.length < 600; ti++) {
-                  const t = tags[ti];
-                  const key = t.toLowerCase();
-                  if (seen.has(key) || seenLabel.has(key) || key === needle.toLowerCase()) continue;
-                  seen.add(key);
-                  const s = needle ? fuzzyScore(needle, t) : 50;
-                  if (s < 0) continue;
-                  seenLabel.add(key);
-                  out.push({
-                    label: t,
-                    kind: mon.languages.CompletionItemKind.Value,
-                    insertText: t,
-                    range,
-                    detail: "Robot · Tag (this file)",
-                    sortText: String(1000 - s).padStart(6, "0"),
-                    filterText: t,
-                  });
-                }
-              }
-            }
-            out.sort((a, b) => (a.sortText < b.sortText ? -1 : 1));
-            const sliced = out.slice(0, 150);
-            // Auto-import: accepting a workspace keyword also inserts its Resource import.
+            const showInVariants = !isFirstCell && headCellOf() === "for" && (!norm || /^in\b/i.test(norm));
+            let entries = buildKeywordCellSuggestions(norm, {
+              keywords: idx?.keywords,
+              variables: idx?.variables,
+              completionArgs: settingsRef.current.editor.completionArgs,
+              fileTags:
+                inTagsCtx && !isFirstCell
+                  ? collectFileTags(fullText).filter((t) => t.toLowerCase() !== norm.toLowerCase())
+                  : [],
+              inTags: inTagsCtx && !isFirstCell,
+              showContinuation,
+              showInVariants,
+            });
+            // JS fallback: JS-looking code with no Evaluate-call context
+            // (missing parent row or `...` markers) still gets JS completions
+            // merged below the Robot ones.
             try {
-              for (const s of sliced) {
-                const src = (s as any)._autoSrc;
-                if (typeof src !== "string" || !src.toLowerCase().endsWith(".resource")) {
-                  delete (s as any)._autoSrc;
-                  continue;
+              const inCodeSection = section === "test cases" || section === "tasks" || section === "keywords";
+              const bodyPos = /^\s/.test(lineText) || /^\s*\.\.\./.test(lineText);
+              const headCell = headCellOf();
+              const fbCell = cleanCell.replace(/^\.\.\.\s*/, "");
+              if (inCodeSection && bodyPos && !/^\[/.test(headCell) && looksLikeJsCodeCell(fbCell)) {
+                const cleanStartCol = startCol + (cell.length - cleanCell.length);
+                const cellBefore = lineText.slice(Math.max(0, cleanStartCol - 1), Math.max(0, position.column - 1));
+                const jsEntries = buildJsFallbackEntries(cellBefore);
+                if (jsEntries.length) {
+                  const seenFb = new Set(entries.map((e) => e.label.toLowerCase()));
+                  const fresh = jsEntries.filter((e) => !seenFb.has(e.label.toLowerCase()));
+                  if (fresh.length) {
+                    entries = [...entries, ...fresh]
+                      .sort((a, b) => (a.sortText < b.sortText ? -1 : 1))
+                      .slice(0, 150);
+                  }
                 }
-                const edit = autoImportEdit(src, "Resource");
-                if (edit) s.additionalTextEdits = edit;
-                delete (s as any)._autoSrc;
               }
-            } catch {
-              for (const s of sliced) delete (s as any)._autoSrc;
-            }
-            return { suggestions: sliced };
+            } catch { /* ignore */ }
+            const monKind = (k: string) =>
+              k === "function" ? mon.languages.CompletionItemKind.Function
+              : k === "keyword" ? mon.languages.CompletionItemKind.Keyword
+              : k === "snippet" ? mon.languages.CompletionItemKind.Snippet
+              : k === "variable" ? mon.languages.CompletionItemKind.Variable
+              : k === "method" ? mon.languages.CompletionItemKind.Method
+              : mon.languages.CompletionItemKind.Value;
+            return {
+              suggestions: entries.flatMap((e) => {
+                // Never emit blank rows: an empty label renders as a blank
+                // suggestion line that accepts to nothing.
+                if (!e.label || !String(e.label).trim() || !e.insertText) return [];
+                let additionalTextEdits: any[] | undefined;
+                try {
+                  if (!e.local && e.autoSrc && e.autoStatement) {
+                    if (e.kind === "function" && e.autoStatement === "Resource") {
+                      if (e.autoSrc.toLowerCase().endsWith(".resource")) additionalTextEdits = autoImportEdit(e.autoSrc, "Resource");
+                    } else if (e.kind === "variable") {
+                      additionalTextEdits = autoImportEdit(e.autoSrc, e.autoStatement);
+                    }
+                  }
+                } catch { /* ignore */ }
+                return [{
+                  label: e.label,
+                  kind: monKind(e.kind),
+                  insertText: e.insertText,
+                  ...(e.snippetRules ? { insertTextRules: mon.languages.CompletionItemInsertTextRule.InsertAsSnippet } : {}),
+                  range,
+                  detail: e.detail,
+                  documentation: e.documentation,
+                  sortText: e.sortText,
+                  filterText: e.filterText,
+                  ...(additionalTextEdits ? { additionalTextEdits } : {}),
+                }];
+              }),
+            };
           } catch {
             return { suggestions: [] };
           }
@@ -4702,7 +4523,7 @@ export default function App() {
                 }
               }
             } catch { /* ignore */ }
-            const kwLang = langOfSource(best.source ?? "");
+            const kwLang = langOfSource(best.source ?? "", (best as any).docType);
             return {
               range: new mon.Range(position.lineNumber, wk.span[0], position.lineNumber, wk.span[1]),
               contents: [{ value: `**${best.name}**\n\n${kwLang ? `${kwLang} ` : ""}${best.docType ?? "Keyword"}${args}${libExtra}${doc}\n\n${best.source}:${best.line}\n\n⌘/Ctrl+Click to jump` }],

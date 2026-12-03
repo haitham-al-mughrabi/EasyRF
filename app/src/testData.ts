@@ -576,8 +576,8 @@ export function moneyAr(v: number, currency: string): string {
 }
 
 const AR_DIGITS = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
-export function toArabicDigits(s: string): string {
-  return s.replace(/[0-9]/g, (d) => AR_DIGITS[Number(d)]);
+export function toArabicDigits(s: string | number): string {
+  return String(s).replace(/[0-9]/g, (d) => AR_DIGITS[Number(d)]);
 }
 export function toWesternDigits(s: string): string {
   return s.replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)));
@@ -4117,4 +4117,1866 @@ export function generateTrafficFine(country?: Country): TrafficFine {
     amountEn: `${moneyFmt(t.fine)} ${c.currency}`, amountAr: moneyAr(t.fine, c.currency),
     ticket: String(int(1000000000, 1999999999)),
   };
+}
+
+// --------------------------------------- wave ports: verified check-digit identifiers
+// TypeScript ports of the Python template generators (EasyRF data-generator
+// waves). Every check-digit algorithm is pinned by the same canonical vectors
+// as the Python suite (see app/scripts/testdata-vectors.test.mjs).
+// Random parts always use int()/pick() so the panel seed contract holds.
+
+/** mod-97 over a digit string (piecewise 7-digit chunks; identical to big-int mod). */
+export function mod97(digits: string): number {
+  let r = 0;
+  for (let i = 0; i < digits.length; i += 7) {
+    r = Number(String(r) + digits.slice(i, i + 7)) % 97;
+  }
+  return r;
+}
+
+/** Expand letters to numbers (A=10 .. Z=35) for mod-97 schemes. */
+function expandAlpha(s: string): string {
+  return s.toUpperCase().split("").map((c) =>
+    c >= "A" && c <= "Z" ? String(c.charCodeAt(0) - 55) : c).join("");
+}
+
+const CUSIP_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+function cusipValue(ch: string): number {
+  if (ch >= "0" && ch <= "9") return Number(ch);
+  const i = CUSIP_CHARS.indexOf(ch);
+  if (i >= 0) return i;
+  if (ch === "*") return 36;
+  if (ch === "@") return 37;
+  if (ch === "#") return 38;
+  return -1;
+}
+/** CUSIP mod-10 check digit (double every second value from the left). Apple 037833100. */
+export function cusipCheckDigit(base8: string): string {
+  const b = base8.toUpperCase();
+  let total = 0;
+  for (let i = 0; i < 8; i++) {
+    let v = cusipValue(b[i]);
+    if (i % 2 === 1) v *= 2;
+    total += Math.floor(v / 10) + (v % 10);
+  }
+  return String((10 - (total % 10)) % 10);
+}
+/** 9-char CUSIP (format-valid test value, not a registered issue). */
+export function generateCusip(): string {
+  const body = Array.from({ length: 8 }, () => pick(CUSIP_CHARS.split(""))).join("");
+  return body + cusipCheckDigit(body);
+}
+export function validateCusip(cusip: string): boolean {
+  const t = cusip.trim().toUpperCase();
+  return t.length === 9 && /^[0-9A-Z*@#]+$/.test(t) && cusipCheckDigit(t.slice(0, 8)) === t[8];
+}
+
+const SEDOL_WEIGHTS = [1, 3, 1, 7, 3, 9];
+/** SEDOL mod-10 check digit (weights 1-3-1-7-3-9). BAE Systems 0263494. */
+export function sedolCheckDigit(base6: string): string {
+  let total = 0;
+  for (let i = 0; i < 6; i++) total += Number(base6[i]) * SEDOL_WEIGHTS[i];
+  return String((10 - (total % 10)) % 10);
+}
+/** 7-digit SEDOL (format-valid test value, not a registered issue). */
+export function generateSedol(): string {
+  const body = Array.from({ length: 6 }, () => int(0, 9)).join("");
+  return body + sedolCheckDigit(body);
+}
+export function validateSedol(sedol: string): boolean {
+  const t = sedol.trim();
+  return /^\d{7}$/.test(t) && sedolCheckDigit(t.slice(0, 6)) === t[6];
+}
+
+/** ISO 17442 check digits (98 minus mod-97 of expanded base + "00"). */
+export function leiCheckDigits(base18: string): string {
+  return String(98 - mod97(expandAlpha(base18) + "00")).padStart(2, "0");
+}
+/** 20-char LEI (format-valid test value, not a registered entity). */
+export function generateLei(): string {
+  const body = Array.from({ length: 18 }, () => pick("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split(""))).join("");
+  return body + leiCheckDigits(body);
+}
+export function validateLei(lei: string): boolean {
+  const t = lei.trim().toUpperCase();
+  return t.length === 20 && /^[0-9A-Z]+$/.test(t) && mod97(expandAlpha(t)) === 1;
+}
+
+/** ISSN (ISO 3297) mod-11 check digit, weights 8-2, X for 10. */
+export function issnCheckDigit(base7: string): string {
+  let total = 0;
+  for (let i = 0; i < 7; i++) total += (8 - i) * Number(base7[i]);
+  const c = (11 - (total % 11)) % 11;
+  return c === 10 ? "X" : String(c);
+}
+/** Hyphenated ISSN (format-valid test value, not a registered serial). */
+export function generateIssn(): string {
+  const body = Array.from({ length: 7 }, () => int(0, 9)).join("");
+  return `${body.slice(0, 4)}-${body.slice(4)}${issnCheckDigit(body)}`;
+}
+export function validateIssn(issn: string): boolean {
+  const t = issn.trim().replace(/[-\s]/g, "").toUpperCase();
+  return t.length === 8 && /^\d{7}[0-9X]$/.test(t) && issnCheckDigit(t.slice(0, 7)) === t[7];
+}
+
+/** Expand a 6-digit UPC-E body to its 11-digit UPC-A base (GS1 table). */
+export function upceExpand(ns: string, code6: string): string {
+  const last = code6[5];
+  let body: string;
+  if (last === "0" || last === "1" || last === "2") body = code6.slice(0, 2) + last + "0000" + code6.slice(2, 5);
+  else if (last === "3") body = code6.slice(0, 3) + "00000" + code6.slice(3, 5);
+  else if (last === "4") body = code6.slice(0, 4) + "00000" + code6[4];
+  else body = code6.slice(0, 5) + "0000" + last;
+  return ns + body;
+}
+/** GS1 mod-10 check digit over the check-less body (rightmost weight 3). */
+export function gs1CheckDigit(body: string): string {
+  const r = body.split("").reverse();
+  let total = 0;
+  for (let i = 0; i < r.length; i++) total += Number(r[i]) * (i % 2 === 0 ? 3 : 1);
+  return String((10 - (total % 10)) % 10);
+}
+/** 8-digit UPC-E (06543217 expands to 065100004327). */
+export function generateUpce(ns: 0 | 1 = 0): string {
+  const n = String(ns);
+  const last = String(int(0, 9));
+  const d = (k: number) => Array.from({ length: k }, () => int(0, 9)).join("");
+  const code6 = last < "3" ? d(2) + d(3) + last
+    : last === "3" ? d(3) + d(2) + last
+    : last === "4" ? d(4) + d(1) + last : d(5) + last;
+  return n + code6 + gs1CheckDigit("0" + upceExpand(n, code6));
+}
+export function validateUpce(upce: string): boolean {
+  const t = upce.trim();
+  return /^[01]\d{7}$/.test(t) && gs1CheckDigit("0" + upceExpand(t[0], t.slice(1, 7))) === t[7];
+}
+/** Expand an 8-digit UPC-E to its 12-digit UPC-A (throws when invalid). */
+export function expandUpce(upce: string): string {
+  const t = upce.trim();
+  if (!validateUpce(t)) throw new Error(`Invalid UPC-E '${upce}'.`);
+  return upceExpand(t[0], t.slice(1, 7)) + t[7];
+}
+
+// ------------------------------------------------- wave ports: hash primitives
+/** Synchronous SHA-1 over bytes, hex output. Vector: sha1("abc"). */
+function sha1hex(bytes: Uint8Array): string {
+  const ml = bytes.length;
+  const total = Math.ceil((ml + 9) / 64) * 64;
+  const msg = new Uint8Array(total);
+  msg.set(bytes);
+  msg[ml] = 0x80;
+  const view = new DataView(msg.buffer);
+  view.setUint32(total - 8, Math.floor((ml * 8) / 4294967296));
+  view.setUint32(total - 4, (ml * 8) >>> 0);
+  let h0 = 0x67452301, h1 = 0xefcdab89, h2 = 0x98badcfe, h3 = 0x10325476, h4 = 0xc3d2e1f0;
+  const w = new Uint32Array(80);
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4);
+    for (let i = 16; i < 80; i++) {
+      const x = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]) >>> 0;
+      w[i] = (((x << 1) | (x >>> 31)) >>> 0);
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4;
+    for (let i = 0; i < 80; i++) {
+      let f: number, k: number;
+      if (i < 20) { f = ((b & c) | ((~b) & d)) >>> 0; k = 0x5a827999; }
+      else if (i < 40) { f = (b ^ c ^ d) >>> 0; k = 0x6ed9eba1; }
+      else if (i < 60) { f = ((b & c) | (b & d) | (c & d)) >>> 0; k = 0x8f1bbcdc; }
+      else { f = (b ^ c ^ d) >>> 0; k = 0xca62c1d6; }
+      const tmp = ((((a << 5) | (a >>> 27)) >>> 0) + f + e + k + w[i]) >>> 0;
+      e = d; d = c; c = (((b << 30) | (b >>> 2)) >>> 0); b = a; a = tmp;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+  }
+  return [h0, h1, h2, h3, h4].map((h) => h.toString(16).padStart(8, "0")).join("");
+}
+
+/** Synchronous MD5 over a string, hex output. Vector: md5("abc"). */
+function md5hex(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  const ml = bytes.length;
+  const total = Math.ceil((ml + 9) / 64) * 64;
+  const msg = new Uint8Array(total);
+  msg.set(bytes);
+  msg[ml] = 0x80;
+  const view = new DataView(msg.buffer);
+  view.setUint32(total - 8, (ml * 8) >>> 0, true);
+  view.setUint32(total - 4, Math.floor((ml * 8) / 4294967296), true);
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  const S = [7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+             5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+             4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+             6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21];
+  const K = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0);
+  const M = new Uint32Array(16);
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) M[i] = view.getUint32(off + i * 4, true);
+    let a = a0, b = b0, c = c0, d = d0;
+    for (let i = 0; i < 64; i++) {
+      let f: number, g: number;
+      if (i < 16) { f = ((b & c) | ((~b) & d)) >>> 0; g = i; }
+      else if (i < 32) { f = ((d & b) | ((~d) & c)) >>> 0; g = (5 * i + 1) % 16; }
+      else if (i < 48) { f = (b ^ c ^ d) >>> 0; g = (3 * i + 5) % 16; }
+      else { f = (c ^ (b | (~d))) >>> 0; g = (7 * i) % 16; }
+      f = (f + a + K[i] + M[g]) >>> 0;
+      a = d; d = c; c = b;
+      b = (b + ((((f << S[i]) | (f >>> (32 - S[i]))) >>> 0))) >>> 0;
+    }
+    a0 = (a0 + a) >>> 0; b0 = (b0 + b) >>> 0; c0 = (c0 + c) >>> 0; d0 = (d0 + d) >>> 0;
+  }
+  const word = (h: number) => [h & 0xff, (h >> 8) & 0xff, (h >> 16) & 0xff, (h >> 24) & 0xff]
+    .map((x) => x.toString(16).padStart(2, "0")).join("");
+  return word(a0) + word(b0) + word(c0) + word(d0);
+}
+
+const UUID_NS: Record<string, string> = {
+  dns: "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+  url: "6ba7b811-9dad-11d1-80b4-00c04fd430c8",
+  oid: "6ba7b812-9dad-11d1-80b4-00c04fd430c8",
+  x500: "6ba7b814-9dad-11d1-80b4-00c04fd430c8",
+};
+function hexToBytes(hex: string): Uint8Array {
+  const clean = hex.replace(/-/g, "");
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+/**
+ * Deterministic RFC 4122 version-5 UUID (SHA-1 of namespace + name).
+ * python.org on dns gives 886313e1-3b8a-5372-9b90-0c9aee199e5d.
+ */
+export function generateUuidV5(name: string, namespace = "dns"): string {
+  const key = namespace.trim().toLowerCase();
+  if (!(key in UUID_NS)) throw new Error("namespace must be dns, url, oid or x500.");
+  const ns = hexToBytes(UUID_NS[key]);
+  const nb = new TextEncoder().encode(name);
+  const data = new Uint8Array(ns.length + nb.length);
+  data.set(ns);
+  data.set(nb, ns.length);
+  const h = sha1hex(data);
+  const timeHi = ((parseInt(h.slice(12, 16), 16) & 0x0fff) | 0x5000).toString(16).padStart(4, "0");
+  const clockSeq = ((parseInt(h.slice(16, 20), 16) & 0x3fff) | 0x8000).toString(16).padStart(4, "0");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${timeHi}-${clockSeq}-${h.slice(20, 32)}`;
+}
+
+export interface DecodedUlid { ulid: string; timestampMs: number; randomnessHex: string }
+/** Decode a ULID to its millisecond timestamp and randomness hex. */
+export function decodeUlid(u: string): DecodedUlid {
+  const t = u.trim().toUpperCase();
+  if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(t)) throw new Error(`Invalid ULID '${u}'.`);
+  let ms = 0;
+  for (const ch of t.slice(0, 10)) ms = ms * 32 + CROCKFORD.indexOf(ch);
+  let rand = 0n;
+  for (const ch of t.slice(10)) rand = rand * 32n + BigInt(CROCKFORD.indexOf(ch));
+  return { ulid: t, timestampMs: ms, randomnessHex: rand.toString(16).padStart(20, "0") };
+}
+export function validateUlidValue(u: string): boolean {
+  try {
+    decodeUlid(u);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const B32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+/** otpauth:// TOTP URI for authenticator apps (docs: label issuer:account). */
+export function generateTotpUri(account: string, issuer = "EasyRF", secret?: string, digits: 6 | 8 = 6, period = 30): string {
+  const name = account.trim();
+  const provider = issuer.trim();
+  if (!name || !provider) throw new Error("account and issuer must not be empty.");
+  const code = (secret ?? Array.from({ length: 32 }, () => pick(B32_ALPHABET.split(""))).join("")).toUpperCase();
+  if (!/^[A-Z2-7]+=*$/.test(code)) throw new Error("secret must be Base32.");
+  if (digits !== 6 && digits !== 8) throw new Error("digits must be 6 or 8.");
+  if (!Number.isInteger(period) || period < 1) throw new Error("period must be >= 1.");
+  return `otpauth://totp/${encodeURIComponent(provider)}:${encodeURIComponent(name)}?secret=${code}&issuer=${encodeURIComponent(provider)}&digits=${digits}&period=${period}`;
+}
+
+/** Gravatar avatar URL (MD5 of the trimmed lowercased address). */
+export function generateGravatarUrl(email: string, size = 80, def = "identicon"): string {
+  const addr = email.trim().toLowerCase();
+  if (!/^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$/.test(addr)) throw new Error(`Invalid email '${email}'.`);
+  const px = Math.floor(size);
+  if (!(px >= 1 && px <= 2048)) throw new Error("size must be 1-2048.");
+  const kind = def.trim().toLowerCase();
+  if (!["mp", "identicon", "monsterid", "wavatar", "retro", "robohash", "blank", "404"].includes(kind)) {
+    throw new Error(`Unknown default image '${def}'.`);
+  }
+  return `https://www.gravatar.com/avatar/${md5hex(addr)}?s=${px}&d=${kind}`;
+}
+
+// ------------------------------------------------- wave ports: bank identifiers
+/** Indian IFSC: 4 letters + 0 + 6 alphanumerics (RBI format). */
+export function generateIfsc(bankCode?: string): string {
+  const bank = (bankCode ?? Array.from({ length: 4 }, () => pick("ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""))).join("")).toUpperCase();
+  if (!/^[A-Z]{4}$/.test(bank)) throw new Error("bank_code must be 4 letters.");
+  return bank + "0" + Array.from({ length: 6 }, () => pick("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split(""))).join("");
+}
+export function validateIfsc(ifsc: string): boolean {
+  return /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc.trim().toUpperCase());
+}
+
+/** ISO 13616 check digits over country + BBAN (mod-97, same as IBAN/RF). */
+export function ibanCheckDigits(country: string, bban: string): string {
+  return String(98 - mod97(expandAlpha(bban + country.toUpperCase() + "00"))).padStart(2, "0");
+}
+/** Qatar IBAN: QA + check + 4-letter bank + 21-digit account (29 chars). */
+export function generateQatarIban(bankCode?: string): string {
+  const bank = (bankCode ?? Array.from({ length: 4 }, () => pick("ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""))).join("")).toUpperCase();
+  if (!/^[A-Z]{4}$/.test(bank)) throw new Error("bank_code must be 4 letters.");
+  const acct = Array.from({ length: 21 }, () => int(0, 9)).join("");
+  return `QA${ibanCheckDigits("QA", bank + acct)}${bank}${acct}`;
+}
+/** Kuwait IBAN: KW + check + 4-letter bank + 22-digit account (30 chars). */
+export function generateKuwaitIban(bankCode?: string): string {
+  const bank = (bankCode ?? Array.from({ length: 4 }, () => pick("ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""))).join("")).toUpperCase();
+  if (!/^[A-Z]{4}$/.test(bank)) throw new Error("bank_code must be 4 letters.");
+  const acct = Array.from({ length: 22 }, () => int(0, 9)).join("");
+  return `KW${ibanCheckDigits("KW", bank + acct)}${bank}${acct}`;
+}
+/** Oman IBAN: OM + check + 3-digit bank + 16-digit account (23 chars). */
+export function generateOmanIban(bankCode?: string): string {
+  const bank = bankCode ?? Array.from({ length: 3 }, () => int(0, 9)).join("");
+  if (!/^\d{3}$/.test(bank)) throw new Error("bank_code must be 3 digits.");
+  const acct = Array.from({ length: 16 }, () => int(0, 9)).join("");
+  return `OM${ibanCheckDigits("OM", bank + acct)}${bank}${acct}`;
+}
+const IBAN_SPECS: Record<string, { length: number; bankLen: number; bankAlpha: boolean; acctAlpha: boolean }> = {
+  SA: { length: 24, bankLen: 2, bankAlpha: false, acctAlpha: false },
+  AE: { length: 23, bankLen: 3, bankAlpha: false, acctAlpha: false },
+  BH: { length: 22, bankLen: 4, bankAlpha: true, acctAlpha: false },
+  QA: { length: 29, bankLen: 4, bankAlpha: true, acctAlpha: true },
+  KW: { length: 30, bankLen: 4, bankAlpha: true, acctAlpha: true },
+  OM: { length: 23, bankLen: 3, bankAlpha: false, acctAlpha: true },
+};
+/** Validate a Gulf IBAN (structure + mod-97; any = detect from prefix). */
+export function validateIban(iban: string, country = "any"): boolean {
+  const text = iban.trim().replace(/\s+/g, "").toUpperCase();
+  const detected = text.slice(0, 2);
+  const wanted = country.trim().toUpperCase() === "ANY" ? detected : country.trim().toUpperCase();
+  if (wanted !== detected || !(wanted in IBAN_SPECS)) return false;
+  const spec = IBAN_SPECS[wanted];
+  if (text.length !== spec.length) return false;
+  const bank = text.slice(4, 4 + spec.bankLen);
+  const account = text.slice(4 + spec.bankLen);
+  if (spec.bankAlpha ? !/^[0-9A-Z]+$/.test(bank) : !/^\d+$/.test(bank)) return false;
+  if (spec.acctAlpha ? !/^[0-9A-Z]+$/.test(account) : !/^\d+$/.test(account)) return false;
+  const expected = ibanCheckDigits(wanted, bank + account);
+  if (text.slice(2, 4) !== expected) return false;
+  return mod97(expandAlpha(text.slice(4) + text.slice(0, 4))) === 1;
+}
+
+// ------------------------------------------------- wave ports: text helpers
+/** Lowercase alphanumerics joined by single dashes. */
+export function validateSlug(slug: string): boolean {
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);
+}
+const EMAIL_RE = /^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$/;
+/** Extract email addresses (deduplicated, order-preserving, validated). */
+export function extractEmails(text: string): string[] {
+  const found = text.match(/[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/g) ?? [];
+  return [...new Set(found)].filter((e) => EMAIL_RE.test(e));
+}
+/** Mask an email local part (user@example.com -> u***@example.com). */
+export function maskEmail(email: string): string {
+  const addr = email.trim();
+  if (!EMAIL_RE.test(addr)) throw new Error(`Invalid email '${email}'.`);
+  const [local, domain] = addr.split("@");
+  return `${local.length > 1 ? local[0] + "***" : "***"}@${domain}`;
+}
+/** Mask a personal name, part by part (Mohammed Ali -> M******d A*i). */
+export function maskName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) throw new Error("full_name must not be empty.");
+  return parts.map((p) => (p.length <= 2 ? "*".repeat(p.length) : p[0] + "*".repeat(p.length - 2) + p[p.length - 1])).join(" ");
+}
+/** Remove Arabic diacritics (tashkeel, superscript alef) and tatweel. */
+export function stripArabicDiacritics(text: string): string {
+  return text.replace(/[ً-ٰٟـ]/g, "");
+}
+/** Reading time at words-per-minute pace (rounded up, minimum 1). */
+export function estimateReadingTime(text: string, wpm = 200): { words: number; wpm: number; minutes: number } {
+  const words = text.split(/\s+/).filter(Boolean).length;
+  if (!Number.isInteger(wpm) || wpm < 1) throw new Error("wpm must be >= 1.");
+  return { words, wpm, minutes: Math.max(Math.ceil(words / wpm), 1) };
+}
+
+// ------------------------------------------------- wave ports: calendar math (Fri/Sat weekend)
+// Note: isWeekday() (defined above) already encodes the Fri/Sat weekend.
+function parseISODate(s: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
+  if (!m) throw new Error(`Use 'YYYY-MM-DD' dates (got '${s}').`);
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (d.getFullYear() !== Number(m[1]) || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[3])) {
+    throw new Error(`Invalid date '${s}'.`);
+  }
+  return d;
+}
+/** Nth weekday of a month (weekday Mon=0..Sun=6; missing dates give found:false). */
+export function getNthWeekday(year: number, month: number, weekday: number, occurrence: number): { date: string | null; found: boolean; weekday: number; occurrence: number } {
+  const y = Math.floor(year), m = Math.floor(month), wd = Math.floor(weekday), n = Math.floor(occurrence);
+  if (!(m >= 1 && m <= 12) || !(wd >= 0 && wd <= 6) || n < 1) throw new Error("month 1-12, weekday 0-6, occurrence >= 1.");
+  const firstDowMon0 = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  const day = 1 + ((wd - firstDowMon0 + 7) % 7) + (n - 1) * 7;
+  const last = new Date(y, m, 0).getDate();
+  if (day > last) return { date: null, found: false, weekday: wd, occurrence: n };
+  return { date: `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`, found: true, weekday: wd, occurrence: n };
+}
+/** ISO-8601 duration (PT#H#M#S) to seconds. */
+export function parseDuration(duration: string): number {
+  const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(duration.trim().toUpperCase());
+  if (!m || (!m[1] && !m[2] && !m[3])) throw new Error(`Invalid duration '${duration}'. Use PT#H#M#S form.`);
+  return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
+}
+/** Business days in [start, end], skipping Friday/Saturday. */
+export function countBusinessDays(startISO: string, endISO: string): number {
+  const start = parseISODate(startISO), end = parseISODate(endISO);
+  if (end < start) throw new Error("end_date must not precede start_date.");
+  let count = 0;
+  for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    if (isWeekday(d)) count++;
+  }
+  return count;
+}
+/** Add N business days, skipping Friday/Saturday (N >= 0). */
+export function addBusinessDays(startISO: string, days: number): string {
+  const day = parseISODate(startISO);
+  let remaining = Math.floor(days);
+  if (remaining < 0) throw new Error("days must not be negative.");
+  while (remaining > 0) {
+    day.setDate(day.getDate() + 1);
+    if (isWeekday(day)) remaining--;
+  }
+  return toISO(day);
+}
+/** Next business day after a date. */
+export function getNextBusinessDay(dateISO: string): string {
+  const day = parseISODate(dateISO);
+  do {
+    day.setDate(day.getDate() + 1);
+  } while (!isWeekday(day));
+  return toISO(day);
+}
+/** Last business day of a month. */
+export function getLastBusinessDay(year: number, month: number): string {
+  const y = Math.floor(year), m = Math.floor(month);
+  if (!(m >= 1 && m <= 12)) throw new Error("month must be 1-12.");
+  const day = new Date(y, m, 0);
+  while (!isWeekday(day)) day.setDate(day.getDate() - 1);
+  return toISO(day);
+}
+/** Add calendar months, clamping to the target month (Jan 31 + 1 -> Feb 28/29). */
+export function addMonths(dateISO: string, months: number): string {
+  const day = parseISODate(dateISO);
+  const total = day.getFullYear() * 12 + day.getMonth() + Math.floor(months);
+  const y = Math.floor(total / 12), m = total % 12;
+  const last = new Date(y, m + 1, 0).getDate();
+  return toISO(new Date(y, m, Math.min(day.getDate(), last)));
+}
+/** Whole calendar months from start to end (partial months excluded; signed). */
+export function diffInMonths(startISO: string, endISO: string): number {
+  let start = parseISODate(startISO), end = parseISODate(endISO);
+  let sign = 1;
+  if (end < start) { const t = start; start = end; end = t; sign = -1; }
+  let months = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth());
+  if (end.getDate() < start.getDate()) months--;
+  return sign * months;
+}
+/** Add calendar years, clamping Feb 29 outside leap years. */
+export function addYears(dateISO: string, years: number): string {
+  const day = parseISODate(dateISO);
+  const y = day.getFullYear() + Math.floor(years);
+  const last = new Date(y, day.getMonth() + 1, 0).getDate();
+  return toISO(new Date(y, day.getMonth(), Math.min(day.getDate(), last)));
+}
+/** Whole calendar years from start to end (signed). */
+export function diffInYears(startISO: string, endISO: string): number {
+  let start = parseISODate(startISO), end = parseISODate(endISO);
+  let sign = 1;
+  if (end < start) { const t = start; start = end; end = t; sign = -1; }
+  let years = end.getFullYear() - start.getFullYear();
+  if (end.getMonth() < start.getMonth() || (end.getMonth() === start.getMonth() && end.getDate() < start.getDate())) years--;
+  return sign * years;
+}
+/** Western Easter Sunday (Anonymous Gregorian computus). */
+export function getEasterDate(year: number): string {
+  const y = Math.floor(year);
+  if (y < 1583) throw new Error("year must be a Gregorian year (>= 1583).");
+  const a = y % 19;
+  const b = Math.floor(y / 100), c = y % 100;
+  const d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return toISO(new Date(y, month - 1, day));
+}
+/** Deterministic relative time (just now / N minutes / hours / days / weeks / months / years). */
+export function formatTimeAgo(past: string, now?: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(past.trim());
+  if (!m) throw new Error("Use 'YYYY-MM-DD HH:MM' datetimes.");
+  const before = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+  let ref: Date;
+  if (now === undefined) ref = new Date();
+  else {
+    const n = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(now.trim());
+    if (!n) throw new Error("Use 'YYYY-MM-DD HH:MM' datetimes.");
+    ref = new Date(Number(n[1]), Number(n[2]) - 1, Number(n[3]), Number(n[4]), Number(n[5]));
+  }
+  const seconds = Math.floor((ref.getTime() - before.getTime()) / 1000);
+  if (seconds < 0) throw new Error("past must not be after now.");
+  if (seconds < 60) return "just now";
+  const plural = (v: number, w: string) => `${v} ${w}${v === 1 ? "" : "s"} ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return plural(minutes, "minute");
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return plural(hours, "hour");
+  const days = Math.floor(hours / 24);
+  if (days < 7) return plural(days, "day");
+  if (days < 30) return plural(Math.floor(days / 7), "week");
+  if (days < 365) return plural(Math.floor(days / 30), "month");
+  return plural(Math.floor(days / 365), "year");
+}
+/** Weekend days (Saudi/Gulf: Friday-Saturday, most others: Saturday-Sunday). */
+export function getWeekendDays(country = "SA"): string[] {
+  const gulf = new Set(["SA", "AE", "KW", "BH", "QA", "OM", "JO", "EG", "SD", "YE"]);
+  return gulf.has(country.trim().toUpperCase()) ? ["Friday", "Saturday"] : ["Saturday", "Sunday"];
+}
+/** Validate a 5-field cron expression (steps, ranges, lists, month/day names). */
+export function validateCron(expr: string): boolean {
+  const MONTHS: Record<string, number> = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
+  const DOW: Record<string, number> = { SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6 };
+  const valueOk = (tok: string, min: number, max: number, names: Record<string, number>): boolean => {
+    const t = tok.trim().toUpperCase();
+    if (t in names) return true;
+    return /^\d+$/.test(t) && Number(t) >= min && Number(t) <= max;
+  };
+  const numeric = (tok: string, names: Record<string, number>): number => {
+    const t = tok.trim().toUpperCase();
+    return t in names ? names[t] : Number(t);
+  };
+  const rangeOk = (tok: string, min: number, max: number, names: Record<string, number>): boolean => {
+    if (!tok.includes("-")) return valueOk(tok, min, max, names);
+    const [s, e] = tok.split("-", 2);
+    return valueOk(s, min, max, names) && valueOk(e, min, max, names) && numeric(s, names) <= numeric(e, names);
+  };
+  const fieldOk = (field: string, min: number, max: number, names: Record<string, number>): boolean => {
+    const text = field.trim();
+    if (!text) return false;
+    for (const raw of text.split(",")) {
+      const part = raw.trim();
+      if (!part) return false;
+      if (part.includes("/")) {
+        const [base, step] = part.split("/", 2);
+        if (!/^\d+$/.test((step ?? "").trim())) return false;
+        const n = Number(step.trim());
+        if (!(n >= 1 && n <= max - min + 1)) return false;
+        if (base.trim() !== "*" && !rangeOk(base.trim(), min, max, names)) return false;
+      } else if (part !== "*" && !rangeOk(part, min, max, names)) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const fields = expr.trim().split(/\s+/);
+  if (fields.length !== 5) return false;
+  const bounds: [number, number, Record<string, number>][] = [[0, 59, {}], [0, 23, {}], [1, 31, {}], [1, 12, MONTHS], [0, 7, DOW]];
+  return fields.every((f, i) => fieldOk(f, bounds[i][0], bounds[i][1], bounds[i][2]));
+}
+/** Convert YYYY-MM-DD HH:MM between IANA timezones (Intl-based, no DST tables needed). */
+export function convertTimeBetweenZones(datetimeStr: string, fromZone: string, toZone: string): { source: string; sourceZone: string; target: string; targetZone: string; utcOffsetHours: number } {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(datetimeStr.trim());
+  if (!m) throw new Error("Use 'YYYY-MM-DD HH:MM' for datetime_str.");
+  const asUtcGuess = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00Z`);
+  const offsetAt = (tz: string, ms: number): number => {
+    let fmt: Intl.DateTimeFormat;
+    try {
+      fmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+    } catch {
+      throw new Error(`Unknown timezone '${tz}'.`);
+    }
+    const parts = fmt.formatToParts(new Date(ms));
+    const get = (k: string) => parts.find((p) => p.type === k)?.value ?? "";
+    return Date.parse(`${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}:00Z`) - ms;
+  };
+  // Two-pass refinement for offsets that shift near the instant.
+  let utc = asUtcGuess - offsetAt(fromZone, asUtcGuess);
+  utc = asUtcGuess - offsetAt(fromZone, utc);
+  const toOff = offsetAt(toZone, utc);
+  const target = new Date(utc + toOff);
+  const pad = (x: number) => String(x).padStart(2, "0");
+  const fmtUtc = (ms: number) => {
+    const d = new Date(ms);
+    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  };
+  return { source: fmtUtc(asUtcGuess), sourceZone: fromZone, target: fmtUtc(target.getTime()), targetZone: toZone, utcOffsetHours: toOff / 3600000 };
+}
+/** Tabular Islamic month length (odd months 30; even 29; Dhu al-Hijjah 30 in leap years). */
+export function isHijriLeapYear(year: number): boolean {
+  const y = Math.floor(year);
+  return ((11 * y + 14) % 30) < 11;
+}
+export function hijriMonthLength(year: number, month: number): number {
+  const m = Math.floor(month);
+  if (!(m >= 1 && m <= 12) || !Number.isInteger(month)) throw new Error("month must be 1-12.");
+  if (m % 2 === 1) return 30;
+  if (m !== 12) return 29;
+  return isHijriLeapYear(year) ? 30 : 29;
+}
+
+// ------------------------------------------------- wave ports: money math
+const CURRENCY_DECIMALS: Record<string, number> = {
+  SAR: 2, USD: 2, EUR: 2, GBP: 2, AED: 2, QAR: 2, EGP: 2, PKR: 2, INR: 2, PHP: 2, TRY: 2,
+  KWD: 3, BHD: 3, OMR: 3, JOD: 3, JPY: 0,
+};
+const CURRENCY_NUMERIC: Record<string, number> = {
+  SAR: 682, AED: 784, KWD: 414, BHD: 48, QAR: 634, OMR: 512, JOD: 400, EGP: 818,
+  USD: 840, EUR: 978, GBP: 826, JPY: 392, INR: 356, PKR: 586, PHP: 608,
+};
+/** ISO 4217 minor-unit digits. */
+export function getCurrencyDecimals(currency: string): number {
+  const code = currency.trim().toUpperCase();
+  if (!(code in CURRENCY_DECIMALS)) throw new Error(`Unsupported currency '${currency}'.`);
+  return CURRENCY_DECIMALS[code];
+}
+/** ISO 4217 numeric code. */
+export function getCurrencyNumeric(currency: string): number {
+  const code = currency.trim().toUpperCase();
+  if (!(code in CURRENCY_NUMERIC)) throw new Error(`Unsupported currency '${currency}'.`);
+  return CURRENCY_NUMERIC[code];
+}
+const ONES_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+  "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+const TENS_WORDS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+function wordsUnderThousand(n: number): string {
+  const parts: string[] = [];
+  const hundreds = Math.floor(n / 100), rest = n % 100;
+  if (hundreds) parts.push(`${ONES_WORDS[hundreds]} Hundred`);
+  if (rest) {
+    if (rest < 20) parts.push(ONES_WORDS[rest]);
+    else parts.push(TENS_WORDS[Math.floor(rest / 10)] + (rest % 10 ? `-${ONES_WORDS[rest % 10]}` : ""));
+  }
+  return parts.join(" ");
+}
+function wordsInteger(n: number): string {
+  if (n === 0) return "Zero";
+  const scales: [number, string][] = [[1e9, "Billion"], [1e6, "Million"], [1e3, "Thousand"]];
+  const parts: string[] = [];
+  let rest = n;
+  for (const [value, name] of scales) {
+    if (rest >= value) {
+      parts.push(`${wordsUnderThousand(Math.floor(rest / value))} ${name}`);
+      rest %= value;
+    }
+  }
+  if (rest) parts.push(wordsUnderThousand(rest));
+  return parts.join(" ");
+}
+/** Amount spelled check-style (One Hundred Fifteen and 00/100 SAR). */
+export function amountInWords(amount: number, currency = "SAR"): string {
+  const value = Math.round(Number(amount) * 100) / 100;
+  if (!(value >= 0)) throw new Error("amount must not be negative.");
+  const whole = Math.floor(value);
+  const cents = Math.round((value - whole) * 100);
+  const suffix = currency.trim().toUpperCase();
+  const text = `${wordsInteger(whole)} and ${String(cents).padStart(2, "0")}/100`;
+  return suffix ? `${text} ${suffix}` : text;
+}
+/** Add VAT to a net amount (pairs with extractVat). */
+export function calculateVat(net: number, rate = 15): { net: number; ratePercent: number; vat: number; gross: number } {
+  const base = Math.round(Number(net) * 100) / 100;
+  const pct = Number(rate);
+  if (!(base >= 0) || !(pct >= 0)) throw new Error("net and rate must not be negative.");
+  const tax = Math.round(base * pct / 100 * 100) / 100;
+  return { net: base, ratePercent: pct, vat: tax, gross: Math.round((base + tax) * 100) / 100 };
+}
+/** Back VAT out of a VAT-inclusive total. */
+export function extractVat(gross: number, rate = 15): { gross: number; ratePercent: number; net: number; vat: number } {
+  const total = Math.round(Number(gross) * 100) / 100;
+  const pct = Number(rate);
+  if (!(total >= 0) || !(pct >= 0)) throw new Error("gross and rate must not be negative.");
+  const net = Math.round((total / (1 + pct / 100)) * 100) / 100;
+  return { gross: total, ratePercent: pct, net, vat: Math.round((total - net) * 100) / 100 };
+}
+/** Compound growth A = P(1 + r/n)^(nt). */
+export function compoundInterest(principal: number, annualRatePct: number, years: number, compoundsPerYear = 12): { principal: number; amount: number; interest: number } {
+  const p = Math.round(Number(principal) * 100) / 100;
+  const r = Number(annualRatePct) / 100, t = Number(years), n = Math.floor(compoundsPerYear);
+  if (!(p >= 0) || !(r >= 0) || !(t >= 0) || !(n >= 1)) throw new Error("principal/rate/years must be >= 0 and compounds >= 1.");
+  const amount = Math.round(p * (1 + r / n) ** (n * t) * 100) / 100;
+  return { principal: p, amount, interest: Math.round((amount - p) * 100) / 100 };
+}
+/** Net present value (discounted cash flows minus upfront cost). */
+export function calculateNpv(initialCost: number, cashFlows: number[] | string, discountRatePct: number): { presentValue: number; npv: number; profitable: boolean } {
+  const cost = Math.round(Number(initialCost) * 100) / 100;
+  const rate = Number(discountRatePct) / 100;
+  const flows = typeof cashFlows === "string" ? cashFlows.split(",").map(Number) : [...cashFlows].map(Number);
+  if (!(cost >= 0) || !(rate >= 0) || !flows.length || flows.some((v) => !(v >= 0))) {
+    throw new Error("Require cost/rate >= 0 and at least one non-negative cash flow.");
+  }
+  const present = Math.round(flows.reduce((acc, v, i) => acc + v / (1 + rate) ** (i + 1), 0) * 100) / 100;
+  const npv = Math.round((present - cost) * 100) / 100;
+  return { presentValue: present, npv, profitable: npv > 0 };
+}
+/** Break-even units (fixed / unit margin, rounded up). */
+export function calculateBreakEven(fixedCosts: number, pricePerUnit: number, variableCostPerUnit: number): { breakEvenUnits: number; breakEvenRevenue: number; unitMargin: number } {
+  const fixed = Math.round(Number(fixedCosts) * 100) / 100;
+  const price = Math.round(Number(pricePerUnit) * 100) / 100;
+  const variable = Math.round(Number(variableCostPerUnit) * 100) / 100;
+  if (fixed < 0 || price < 0 || variable < 0) throw new Error("costs and price must not be negative.");
+  const margin = Math.round((price - variable) * 100) / 100;
+  if (margin <= 0) throw new Error("price must exceed variable cost per unit.");
+  const units = Math.ceil(fixed / margin);
+  return { breakEvenUnits: units, breakEvenRevenue: Math.round(units * price * 100) / 100, unitMargin: margin };
+}
+/** Depreciation (straight-line annual charge or double-declining schedule). */
+export function calculateDepreciation(cost: number, salvage: number, lifeYears: number, method: "straight-line" | "double-declining" = "straight-line"): { method: string; annual?: number; schedule?: { year: number; depreciation: number; bookValue: number }[] } {
+  const asset = Math.round(Number(cost) * 100) / 100;
+  const residual = Math.round(Number(salvage) * 100) / 100;
+  const life = Math.floor(lifeYears);
+  if (!(asset >= 0) || !(residual >= 0) || residual > asset || !(life >= 1)) {
+    throw new Error("Require 0 <= salvage <= cost and lifeYears >= 1.");
+  }
+  if (method === "straight-line") {
+    return { method, annual: Math.round(((asset - residual) / life) * 100) / 100 };
+  }
+  if (method === "double-declining") {
+    const rate = 2 / life;
+    let book = asset;
+    const schedule: { year: number; depreciation: number; bookValue: number }[] = [];
+    for (let year = 1; year <= life; year++) {
+      let charge = year < life ? book * rate : book - residual;
+      charge = Math.round(Math.min(charge, book - residual) * 100) / 100;
+      book = Math.round((book - charge) * 100) / 100;
+      schedule.push({ year, depreciation: charge, bookValue: book });
+    }
+    return { method, schedule };
+  }
+  throw new Error("method must be 'straight-line' or 'double-declining'.");
+}
+/** Random FICO-range credit score with its band. */
+export function generateCreditScore(min = 300, max = 850): { score: number; band: string } {
+  const lo = Math.floor(min), hi = Math.floor(max);
+  if (!(lo >= 300 && lo <= hi && hi <= 850)) throw new Error("scores must satisfy 300 <= min <= max <= 850.");
+  const score = int(lo, hi);
+  return { score, band: creditBand(score).band };
+}
+/** FICO band (Poor <580, Fair 580-669, Good 670-739, Very Good 740-799, Exceptional 800+). */
+export function creditBand(score: number): { score: number; band: string } {
+  const v = Math.floor(score);
+  if (!(v >= 300 && v <= 850)) throw new Error("score must be 300-850.");
+  const band = v < 580 ? "Poor" : v < 670 ? "Fair" : v < 740 ? "Good" : v < 800 ? "Very Good" : "Exceptional";
+  return { score: v, band };
+}
+/** Dividend yield ((DPS / price) x 100). */
+export function calculateDividendYield(annualDps: number, price: number): number {
+  const dividend = Number(annualDps), share = Number(price);
+  if (!(dividend >= 0) || !(share > 0)) throw new Error("dividend must be >= 0 and price must be positive.");
+  return Math.round((dividend / share) * 10000) / 100;
+}
+/** Sharpe ratio ((return - risk-free) / volatility). */
+export function calculateSharpeRatio(returnPct: number, riskFreePct: number, volatilityPct: number): { excess: number; sharpe: number } {
+  const vol = Number(volatilityPct);
+  if (!(vol > 0)) throw new Error("volatility must be positive.");
+  const excess = Math.round((Number(returnPct) - Number(riskFreePct)) * 10000) / 10000;
+  return { excess, sharpe: Math.round((excess / vol) * 10000) / 10000 };
+}
+/** Bond price (PV of coupons plus redemption; par bond prices at face). */
+export function calculateBondPrice(faceValue: number, couponRatePct: number, years: number, yieldPct: number, paymentsPerYear = 1): { price: number; couponPayment: number } {
+  const face = Number(faceValue), couponRate = Number(couponRatePct) / 100;
+  const term = Math.floor(years), freq = Math.floor(paymentsPerYear);
+  const ytm = Number(yieldPct) / 100;
+  if (!(face > 0) || !(couponRate >= 0) || !(term >= 1) || !(freq >= 1) || !(ytm >= 0)) {
+    throw new Error("Require face > 0, term/frequency >= 1, rates >= 0.");
+  }
+  const periods = term * freq;
+  const payment = Math.round(((face * couponRate) / freq) * 100) / 100;
+  const rate = ytm / freq;
+  const price = rate === 0
+    ? payment * periods + face
+    : (payment * (1 - (1 + rate) ** -periods)) / rate + face / (1 + rate) ** periods;
+  return { price: Math.round(price * 100) / 100, couponPayment: payment };
+}
+/** European option payoff at expiry (call max(S-K,0), put max(K-S,0); net of premium). */
+export function calculateOptionPayoff(optionType: "call" | "put", strike: number, spot: number, premium: number): { intrinsic: number; net: number } {
+  const kind = String(optionType).toLowerCase();
+  const k = Number(strike), s = Number(spot), paid = Number(premium);
+  if (kind !== "call" && kind !== "put") throw new Error("option_type must be 'call' or 'put'.");
+  if (!(k >= 0) || !(s >= 0) || !(paid >= 0)) throw new Error("strike/spot/premium must not be negative.");
+  const intrinsic = Math.round((kind === "call" ? Math.max(s - k, 0) : Math.max(k - s, 0)) * 100) / 100;
+  return { intrinsic, net: Math.round((intrinsic - paid) * 100) / 100 };
+}
+/** CIF import value (cost + insurance + freight). */
+export function calculateCif(fob: number, freight: number, insurance: number): number {
+  const f = Number(fob), fr = Number(freight), ins = Number(insurance);
+  if (!(f >= 0) || !(fr >= 0) || !(ins >= 0)) throw new Error("fob/freight/insurance must not be negative.");
+  return Math.round((f + fr + ins) * 100) / 100;
+}
+/** Trip fuel cost (litres = distance/100 x consumption). */
+export function calculateFuelCost(distanceKm: number, consumptionPer100km: number, pricePerLiter: number): { litres: number; totalCost: number } {
+  const d = Number(distanceKm), c = Number(consumptionPer100km), p = Number(pricePerLiter);
+  if (!(d >= 0) || !(c >= 0) || !(p >= 0)) throw new Error("distance/consumption/price must not be negative.");
+  const litres = Math.round(((d / 100) * c) * 100) / 100;
+  return { litres, totalCost: Math.round(litres * p * 100) / 100 };
+}
+/** IATA volumetric weight (L x W x H / divisor, divisor 5000 for centimetres). */
+export function calculateVolumetricWeight(lengthCm: number, widthCm: number, heightCm: number, divisor = 5000): number {
+  const dims = [Number(lengthCm), Number(widthCm), Number(heightCm)];
+  const f = Number(divisor);
+  if (dims.some((x) => !(x > 0)) || !(f > 0)) throw new Error("dimensions and divisor must be positive.");
+  return Math.round(((dims[0] * dims[1] * dims[2]) / f) * 100) / 100;
+}
+/** Overtime pay (Saudi default 1.5x). */
+export function calculateOvertimePay(hourlyRate: number, overtimeHours: number, multiplier = 1.5): number {
+  const rate = Math.round(Number(hourlyRate) * 100) / 100;
+  const hours = Number(overtimeHours), factor = Number(multiplier);
+  if (!(rate >= 0) || !(hours >= 0) || !(factor >= 1)) throw new Error("rate/hours must be >= 0 and multiplier >= 1.");
+  return Math.round(rate * hours * factor * 100) / 100;
+}
+/** Zakat on gold (nisab 85 g; 2.5% of market value when met). */
+export function calculateZakatOnGold(grams: number, pricePerGram: number): { nisabMet: boolean; zakatable: number; zakat: number } {
+  const w = Number(grams), p = Number(pricePerGram);
+  if (!(w >= 0) || !(p >= 0)) throw new Error("grams and price_per_gram must not be negative.");
+  if (w < 85) return { nisabMet: false, zakatable: 0, zakat: 0 };
+  const zakatable = Math.round(w * p * 100) / 100;
+  return { nisabMet: true, zakatable, zakat: Math.round(zakatable * 0.025 * 100) / 100 };
+}
+
+// ------------------------------------------------- wave ports: clinical scores
+/** 0-10 pain score with standard bands (0 None, 1-3 Mild, 4-6 Moderate, 7-10 Severe). */
+export function generatePainScore(score?: number): { score: number; category: string } {
+  const s = score === undefined ? int(0, 10) : Math.floor(score);
+  if (!(s >= 0 && s <= 10)) throw new Error("score must be 0-10.");
+  const category = s === 0 ? "None" : s <= 3 ? "Mild" : s <= 6 ? "Moderate" : "Severe";
+  return { score: s, category };
+}
+/** quick-SOFA (1 point each: RR >= 22, GCS < 15, SBP <= 100; >= 2 high risk). */
+export function calculateQsofa(respiratoryRate: number, gcs: number, systolicBp: number): { score: number; risk: string } {
+  let points = 0;
+  if (Number(respiratoryRate) >= 22) points++;
+  if (Math.floor(gcs) < 15) points++;
+  if (Number(systolicBp) <= 100) points++;
+  return { score: points, risk: points >= 2 ? "High" : "Low" };
+}
+/** AHA 2017 blood-pressure bands (crisis >180 or >120). */
+export function categorizeBloodPressure(systolic: number, diastolic: number): { systolic: number; diastolic: number; category: string } {
+  const sys = Number(systolic), dia = Number(diastolic);
+  if (!(sys > 0) || !(dia > 0)) throw new Error("pressures must be positive.");
+  const category = sys > 180 || dia > 120 ? "Hypertensive Crisis"
+    : sys >= 140 || dia >= 90 ? "Hypertension Stage 2"
+    : sys >= 130 || dia >= 80 ? "Hypertension Stage 1"
+    : sys >= 120 ? "Elevated" : "Normal";
+  return { systolic: sys, diastolic: dia, category };
+}
+/** Body surface area (Mosteller sqrt(h*w/3600), or DuBois). */
+export function calculateBsa(heightCm: number, weightKg: number, method: "mosteller" | "dubois" = "mosteller"): { bsaM2: number; method: string } {
+  const h = Number(heightCm), w = Number(weightKg);
+  if (!(h > 0) || !(w > 0)) throw new Error("height_cm and weight_kg must be positive.");
+  const value = method === "dubois" ? 0.007184 * w ** 0.425 * h ** 0.725 : Math.sqrt((h * w) / 3600);
+  if (!isFinite(value)) throw new Error("method must be 'mosteller' or 'dubois'.");
+  return { bsaM2: Math.round(value * 10000) / 10000, method };
+}
+/** Ideal body weight (Devine; heights under 5ft return the base weight). */
+export function calculateIdealWeight(heightCm: number, sex: "male" | "female" = "male"): { heightCm: number; sex: string; idealWeightKg: number } {
+  const heightIn = Number(heightCm) / 2.54;
+  if (!(heightIn > 0)) throw new Error("height_cm must be positive.");
+  if (sex !== "male" && sex !== "female") throw new Error("sex must be 'male' or 'female'.");
+  const base = sex === "male" ? 50 : 45.5;
+  return { heightCm: Math.round(Number(heightCm) * 10) / 10, sex, idealWeightKg: Math.round((base + 2.3 * Math.max(heightIn - 60, 0)) * 100) / 100 };
+}
+/** Basal metabolic rate (Mifflin-St Jeor). */
+export function calculateBmr(weightKg: number, heightCm: number, age: number, sex: "male" | "female" = "male"): { bmrKcalPerDay: number } {
+  const w = Number(weightKg), h = Number(heightCm), a = Math.floor(age);
+  if (!(w > 0) || !(h > 0) || !(a >= 0)) throw new Error("weight/height must be positive and age >= 0.");
+  if (sex !== "male" && sex !== "female") throw new Error("sex must be 'male' or 'female'.");
+  const value = 10 * w + 6.25 * h - 5 * a + (sex === "male" ? 5 : -161);
+  return { bmrKcalPerDay: Math.round(value * 10) / 10 };
+}
+/** Mean arterial pressure ((S + 2D)/3; <70 low, 70-100 normal, >100 high). */
+export function calculateMap(systolic: number, diastolic: number): { systolic: number; diastolic: number; map: number; category: string } {
+  const sys = Number(systolic), dia = Number(diastolic);
+  if (!(sys > 0) || !(dia > 0) || dia > sys) throw new Error("Require 0 < diastolic <= systolic.");
+  const value = Math.round(((sys + 2 * dia) / 3) * 10) / 10;
+  return { systolic: sys, diastolic: dia, map: value, category: value < 70 ? "Low" : value <= 100 ? "Normal" : "High" };
+}
+/** Shock index (HR/SBP; >= 0.9 flags concern). */
+export function calculateShockIndex(heartRate: number, systolicBp: number): { shockIndex: number; flag: string } {
+  const hr = Number(heartRate), sys = Number(systolicBp);
+  if (!(hr > 0) || !(sys > 0)) throw new Error("heart_rate and systolic_bp must be positive.");
+  const index = Math.round((hr / sys) * 100) / 100;
+  return { shockIndex: index, flag: index >= 0.9 ? "Concern" : "Normal" };
+}
+/** Fasting glucose, ADA bands (mg/dL). */
+export function categorizeFastingGlucose(glucoseMgDl: number): { glucoseMgDl: number; category: string } {
+  const v = Number(glucoseMgDl);
+  if (!(v > 0)) throw new Error("glucose must be positive.");
+  return { glucoseMgDl: v, category: v < 100 ? "Normal" : v <= 125 ? "Prediabetes" : "Diabetes" };
+}
+/** LDL cholesterol, ATP III bands (mg/dL). */
+export function categorizeLdl(ldlMgDl: number): { ldlMgDl: number; category: string } {
+  const v = Number(ldlMgDl);
+  if (!(v > 0)) throw new Error("LDL must be positive.");
+  const category = v < 100 ? "Optimal" : v < 130 ? "Near Optimal" : v < 160 ? "Borderline High" : v < 190 ? "High" : "Very High";
+  return { ldlMgDl: v, category };
+}
+/** Creatinine clearance (Cockcroft-Gault, 0.85x for females). */
+export function calculateCreatinineClearance(age: number, weightKg: number, serumCreatinine: number, sex: "male" | "female" = "male"): { clearanceMlMin: number } {
+  const years = Math.floor(age), w = Number(weightKg), scr = Number(serumCreatinine);
+  if (!(years >= 18) || !(w > 0) || !(scr > 0)) throw new Error("Require age >= 18, weight > 0, creatinine > 0.");
+  if (sex !== "male" && sex !== "female") throw new Error("sex must be 'male' or 'female'.");
+  let clearance = ((140 - years) * w) / (72 * scr);
+  if (sex === "female") clearance *= 0.85;
+  return { clearanceMlMin: Math.round(clearance * 10) / 10 };
+}
+export const RULE_OF_NINES: Record<string, number> = {
+  head: 9, anteriorTorso: 18, posteriorTorso: 18, leftArm: 9, rightArm: 9, leftLeg: 18, rightLeg: 18, perineum: 1,
+};
+/** Burn extent (Wallace rule of nines; sums to 100 for the full body). */
+export function calculateBurnArea(areas: string | string[]): { areas: string[]; tbsaPercent: number; severity: string } {
+  const list = (Array.isArray(areas) ? areas : String(areas).split(","))
+    .map((a) => a.trim())
+    .map((a) => a.replace(/\s+/g, ""))
+    .map((a) => a.charAt(0).toLowerCase() + a.slice(1))
+    .map((a) => ({ anterior_torso: "anteriorTorso", posterior_torso: "posteriorTorso", left_arm: "leftArm", right_arm: "rightArm", left_leg: "leftLeg", right_leg: "rightLeg" }[a] ?? a))
+    .filter(Boolean);
+  const unknown = list.filter((a) => !(a in RULE_OF_NINES));
+  if (!list.length || unknown.length) throw new Error(`Unknown burn region(s): ${unknown.join(", ") || "(none)"}.`);
+  const total = Math.round(list.reduce((acc, a) => acc + RULE_OF_NINES[a], 0) * 10) / 10;
+  return { areas: list, tbsaPercent: total, severity: total < 10 ? "Minor" : total <= 20 ? "Moderate" : "Major" };
+}
+/** Newborn APGAR (5 criteria x 0-2; 7-10 normal, 4-6 fairly low, 0-3 critically low). */
+export function calculateApgar(appearance: number, pulse: number, grimace: number, activity: number, respiration: number): { score: number; category: string } {
+  const scores = [appearance, pulse, grimace, activity, respiration].map(Number);
+  if (scores.some((s) => !(s >= 0 && s <= 2))) throw new Error("Each APGAR component must be 0-2.");
+  const total = scores.reduce((a, b) => a + b, 0);
+  return { score: total, category: total >= 7 ? "Normal" : total >= 4 ? "Fairly Low" : "Critically Low" };
+}
+/** Glasgow Coma Scale (eye 1-4, verbal 1-5, motor 1-6; 13-15 mild, 9-12 moderate, 3-8 severe). */
+export function calculateGcs(eye: number, verbal: number, motor: number): { total: number; severity: string } {
+  const e = Math.floor(eye), v = Math.floor(verbal), m = Math.floor(motor);
+  if (!(e >= 1 && e <= 4)) throw new Error("eye must be 1-4.");
+  if (!(v >= 1 && v <= 5)) throw new Error("verbal must be 1-5.");
+  if (!(m >= 1 && m <= 6)) throw new Error("motor must be 1-6.");
+  const total = e + v + m;
+  return { total, severity: total >= 13 ? "Mild" : total >= 9 ? "Moderate" : "Severe" };
+}
+/** Remaining drug after exponential decay (half-life kinetics). */
+export function calculateDrugRemaining(initialDose: number, halfLifeHours: number, elapsedHours: number): { remainingMg: number; eliminatedPercent: number } {
+  const initial = Number(initialDose), half = Number(halfLifeHours), elapsed = Number(elapsedHours);
+  if (!(initial >= 0) || !(half > 0) || !(elapsed >= 0)) throw new Error("initial/elapsed must be >= 0 and half-life > 0.");
+  const remaining = Math.round(initial * 0.5 ** (elapsed / half) * 10000) / 10000;
+  return { remainingMg: remaining, eliminatedPercent: initial ? Math.round((1 - remaining / initial) * 10000) / 100 : 0 };
+}
+/** Gestational week to trimester (1-13 first, 14-27 second, 28-42 third). */
+export function getPregnancyTrimester(week: number): { week: number; trimester: string } {
+  const w = Math.floor(week);
+  if (!(w >= 1 && w <= 42)) throw new Error("week must be 1-42.");
+  return { week: w, trimester: w <= 13 ? "First" : w <= 27 ? "Second" : "Third" };
+}
+const BLOOD_COMPATIBILITY: Record<string, { donate: string[]; receive: string[] }> = {
+  "O-": { donate: ["O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"], receive: ["O-"] },
+  "O+": { donate: ["O+", "A+", "B+", "AB+"], receive: ["O-", "O+"] },
+  "A-": { donate: ["A-", "A+", "AB-", "AB+"], receive: ["O-", "A-"] },
+  "A+": { donate: ["A+", "AB+"], receive: ["O-", "O+", "A-", "A+"] },
+  "B-": { donate: ["B-", "B+", "AB-", "AB+"], receive: ["O-", "B-"] },
+  "B+": { donate: ["B+", "AB+"], receive: ["O-", "O+", "B-", "B+"] },
+  "AB-": { donate: ["AB-", "AB+"], receive: ["O-", "A-", "B-", "AB-"] },
+  "AB+": { donate: ["AB+"], receive: ["O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"] },
+};
+/** Red-cell transfusion compatibility (O- universal donor, AB+ universal recipient). */
+export function getBloodCompatibility(bloodGroup: string): { bloodGroup: string; canDonateTo: string[]; canReceiveFrom: string[] } {
+  const group = bloodGroup.trim().toUpperCase();
+  const entry = BLOOD_COMPATIBILITY[group];
+  if (!entry) throw new Error(`Unknown blood group '${bloodGroup}'.`);
+  return { bloodGroup: group, canDonateTo: [...entry.donate], canReceiveFrom: [...entry.receive] };
+}
+/** Karvonen target heart rate + 50/60/70/80/85% zones. */
+export function calculateHeartRateZones(age: number, restingHr: number, intensity = 0.7): { hrMax: number; target: number; zones: Record<string, number> } {
+  const years = Math.floor(age), rest = Math.floor(restingHr), level = Number(intensity);
+  if (!(years >= 1) || !(rest >= 1) || !(level >= 0.1 && level <= 1)) throw new Error("age/resting_hr must be positive, intensity 0.1-1.0.");
+  const hrMax = 220 - years, reserve = hrMax - rest;
+  if (reserve < 1) throw new Error("resting_hr must be below 220 - age.");
+  const zones: Record<string, number> = {};
+  for (const pct of [50, 60, 70, 80, 85]) zones[`${pct}%`] = Math.round((reserve * (pct / 100) + rest) * 10) / 10;
+  const key = `${Math.round(level * 100)}%`;
+  return { hrMax, target: key in zones ? zones[key] : Math.round((reserve * level + rest) * 10) / 10, zones };
+}
+/** Food energy via Atwater factors (protein 4, carbs 4, fat 9 kcal/g). */
+export function calculateMacroCalories(proteinG: number, carbsG: number, fatG: number): { proteinKcal: number; carbsKcal: number; fatKcal: number; totalKcal: number } {
+  const p = Number(proteinG), c = Number(carbsG), f = Number(fatG);
+  if (!(p >= 0) || !(c >= 0) || !(f >= 0)) throw new Error("macro grams must not be negative.");
+  const proteinKcal = p * 4, carbsKcal = c * 4, fatKcal = f * 9;
+  return { proteinKcal, carbsKcal, fatKcal, totalKcal: Math.round((proteinKcal + carbsKcal + fatKcal) * 10) / 10 };
+}
+
+// ------------------------------------------------- wave ports: misc generators
+export interface JobReference { name: string; title: string; company: string; relationship: string; phone: string; email: string }
+/** Professional reference (name/title/company/relationship/phone/email). */
+export function generateReference(): JobReference {
+  const prof = generateProfile();
+  const jobs = ["Senior Engineer", "Project Manager", "Team Lead", "HR Manager", "Director", "Accountant", "Analyst"];
+  const rels = ["Former Manager", "Colleague", "Client", "Mentor", "Supervisor"];
+  return { name: prof.person.fullEn, title: pick(jobs), company: prof.company.en, relationship: pick(rels), phone: prof.phone, email: prof.email };
+}
+/** Script detection (latin/arabic/mixed/other) + honest Latin->English heuristic. */
+export function detectTextScript(text: string): string {
+  const s = String(text ?? "");
+  const latin = (s.match(/[A-Za-z]/g) || []).length;
+  const arabic = (s.match(/[؀-ۿﭐ-﷿]/g) || []).length;
+  if (latin > 0 && arabic > 0) return "mixed";
+  if (latin > 0) return "latin";
+  if (arabic > 0) return "arabic";
+  return "other";
+}
+/** Language guess from script (Latin => en is a documented heuristic). */
+export function detectTextLanguage(text: string): { script: string; likelyLanguage: string | null; note: string } {
+  const script = detectTextScript(text);
+  if (script === "arabic") return { script, likelyLanguage: "ar", note: "Arabic script implies Arabic." };
+  if (script === "latin") return { script, likelyLanguage: "en", note: "Heuristic: Latin script assumed English." };
+  return { script, likelyLanguage: null, note: "No dominant Latin or Arabic script found." };
+}
+/** Convert a speed between km/h, knots, mph and m/s (1 knot = 1.852 km/h). */
+export function convertSpeed(value: number, fromUnit: "kmh" | "knots" | "mph" | "ms", toUnit: "kmh" | "knots" | "mph" | "ms"): { value: number; from: string; to: string; converted: number } {
+  const factors: Record<string, number> = { kmh: 1, knots: 1.852, mph: 1.609344, ms: 3.6 };
+  const source = String(fromUnit).toLowerCase(), target = String(toUnit).toLowerCase();
+  if (!(source in factors) || !(target in factors)) throw new Error("units must be kmh, knots, mph or ms.");
+  return { value: Number(value), from: source, to: target, converted: Math.round((Number(value) * factors[source]) / factors[target] * 10000) / 10000 };
+}
+/** Blend two HEX colors (ratio 0 gives the first, 1 the second). */
+export function mixHexColors(hexFirst: string, hexSecond: string, ratio = 0.5): string {
+  const blend = Number(ratio);
+  if (!(blend >= 0 && blend <= 1)) throw new Error("ratio must be between 0 and 1.");
+  const parse = (h: string): [number, number, number] => {
+    const t = h.trim().replace(/^#/, "");
+    if (!/^[0-9a-fA-F]{6}$/.test(t)) throw new Error(`Invalid HEX color '${h}'. Use RRGGBB.`);
+    return [parseInt(t.slice(0, 2), 16), parseInt(t.slice(2, 4), 16), parseInt(t.slice(4, 6), 16)];
+  };
+  const [r1, g1, b1] = parse(hexFirst);
+  const [r2, g2, b2] = parse(hexSecond);
+  const mix = (a: number, b: number) => Math.round(a + (b - a) * blend);
+  return `#${[mix(r1, r2), mix(g1, g2), mix(b1, b2)].map((x) => x.toString(16).toUpperCase().padStart(2, "0")).join("")}`;
+}
+/** Convert to snake_case. */
+export function toSnakeCase(text: string): string {
+  const words = String(text).match(/[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])/g) ?? [];
+  return words.map((w) => w.toLowerCase()).join("_");
+}
+/** Convert to camelCase (upperFirst gives PascalCase). */
+export function toCamelCase(text: string, upperFirst = false): string {
+  const words = String(text).match(/[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])/g) ?? [];
+  if (!words.length) return "";
+  const firstWord = words[0] as string | undefined;
+  if (firstWord === undefined) return "";
+  const head = upperFirst ? firstWord.charAt(0).toUpperCase() + firstWord.slice(1).toLowerCase() : firstWord.toLowerCase();
+  return head + words.slice(1).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join("");
+}
+/** Convert a GPA between 5.0 and 4.0 scales (proportional). */
+export function convertGpa(gpa: number, fromScale: 4.0 | 5.0 = 5.0, toScale: 4.0 | 5.0 = 4.0): { gpa: number; fromScale: number; toScale: number; converted: number; percent: number } {
+  if ((fromScale !== 4 && fromScale !== 5) || (toScale !== 4 && toScale !== 5)) throw new Error("scales must be 4.0 or 5.0.");
+  const v = Number(gpa);
+  if (!(v >= 0 && v <= fromScale)) throw new Error(`gpa must be between 0 and ${fromScale}.`);
+  return { gpa: v, fromScale, toScale, converted: Math.round((v / fromScale) * toScale * 100) / 100, percent: Math.round((v / fromScale) * 1000) / 10 };
+}
+const SAUDI_GRADES: [number, string][] = [[95, "A+"], [90, "A"], [85, "B+"], [80, "B"], [75, "C+"], [70, "C"], [65, "D+"], [60, "D"]];
+/** Saudi university letter grade for a percentage (F below 60). */
+export function classifySaudiGrade(percent: number): { percent: number; grade: string } {
+  const score = Number(percent);
+  if (!(score >= 0 && score <= 100)) throw new Error("percent must be 0-100.");
+  for (const [bound, grade] of SAUDI_GRADES) {
+    if (score >= bound) return { percent: score, grade };
+  }
+  return { percent: score, grade: "F" };
+}
+
+// ------------------------------------------------- wave ports: geohash + earth math
+const GEOHASH_ALPHABET = "0123456789bcdefghjkmnpqrstuvwxyz";
+/** Geohash (interleaved lon/lat bits in base32); (42.6,-5.6)@5 = ezs42. */
+export function encodeGeohash(latitude: number, longitude: number, precision = 9): string {
+  const lat = Number(latitude), lon = Number(longitude);
+  if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) throw new Error("latitude must be -90..90, longitude -180..180.");
+  if (!Number.isInteger(precision) || precision < 1 || precision > 12) throw new Error("precision must be 1-12.");
+  const latR = [-90, 90], lonR = [-180, 180];
+  let bits = 0, code = 0, even = true, out = "";
+  while (out.length < precision) {
+    if (even) {
+      const mid = (lonR[0] + lonR[1]) / 2;
+      if (lon >= mid) { code = (code << 1) | 1; lonR[0] = mid; } else { code <<= 1; lonR[1] = mid; }
+    } else {
+      const mid = (latR[0] + latR[1]) / 2;
+      if (lat >= mid) { code = (code << 1) | 1; latR[0] = mid; } else { code <<= 1; latR[1] = mid; }
+    }
+    even = !even;
+    if (++bits === 5) { out += GEOHASH_ALPHABET[code]; bits = 0; code = 0; }
+  }
+  return out;
+}
+export interface GeohashCell { latitude: number; longitude: number; latError: number; lonError: number }
+/** Decode a geohash to its cell center and error bounds. */
+export function decodeGeohash(geohash: string): GeohashCell {
+  const t = geohash.trim().toLowerCase();
+  if (!t || [...t].some((c) => !GEOHASH_ALPHABET.includes(c))) throw new Error(`Invalid geohash '${geohash}'.`);
+  const latR = [-90, 90], lonR = [-180, 180];
+  let even = true;
+  for (const ch of t) {
+    let v = GEOHASH_ALPHABET.indexOf(ch);
+    for (const mask of [16, 8, 4, 2, 1]) {
+      if (even) {
+        const mid = (lonR[0] + lonR[1]) / 2;
+        if (v & mask) lonR[0] = mid; else lonR[1] = mid;
+      } else {
+        const mid = (latR[0] + latR[1]) / 2;
+        if (v & mask) latR[0] = mid; else latR[1] = mid;
+      }
+      even = !even;
+    }
+  }
+  return { latitude: (latR[0] + latR[1]) / 2, longitude: (lonR[0] + lonR[1]) / 2,
+    latError: (latR[1] - latR[0]) / 2, lonError: (lonR[1] - lonR[0]) / 2 };
+}
+/** The 8 neighboring geohash cells. */
+export function geohashNeighbors(geohash: string): Record<string, string> {
+  const cell = decodeGeohash(geohash);
+  const precision = geohash.trim().length;
+  const dLat = cell.latError * 2, dLon = cell.lonError * 2;
+  const shifts: Record<string, [number, number]> = {
+    n: [dLat, 0], s: [-dLat, 0], e: [0, dLon], w: [0, -dLon],
+    ne: [dLat, dLon], nw: [dLat, -dLon], se: [-dLat, dLon], sw: [-dLat, -dLon],
+  };
+  const out: Record<string, string> = {};
+  for (const [key, [dla, dlo]] of Object.entries(shifts)) {
+    const la = Math.min(Math.max(cell.latitude + dla, -90), 90);
+    const lo = ((cell.longitude + dlo + 180) % 360 + 360) % 360 - 180;
+    out[key] = encodeGeohash(la, lo, precision);
+  }
+  return out;
+}
+const EARTH_KM = 6371.0;
+/** Great-circle distance via haversine (mean Earth radius 6371.0 km). */
+export function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const r1 = (Number(lat1) * Math.PI) / 180, r2 = (Number(lat2) * Math.PI) / 180;
+  const dLa = r2 - r1, dLo = ((Number(lon2) - Number(lon1)) * Math.PI) / 180;
+  const a = Math.sin(dLa / 2) ** 2 + Math.cos(r1) * Math.cos(r2) * Math.sin(dLo / 2) ** 2;
+  return Math.round(2 * EARTH_KM * Math.asin(Math.sqrt(a)) * 10000) / 10000;
+}
+/** Destination from a start point along a great-circle bearing. */
+export function calculateDestinationPoint(latitude: number, longitude: number, bearingDegrees: number, distanceKm: number): { latitude: number; longitude: number } {
+  const lat1 = (Number(latitude) * Math.PI) / 180;
+  const lon1 = (Number(longitude) * Math.PI) / 180;
+  const theta = (Number(bearingDegrees) * Math.PI) / 180;
+  const delta = Number(distanceKm) / EARTH_KM;
+  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(delta) + Math.cos(lat1) * Math.sin(delta) * Math.cos(theta));
+  const lon2 = lon1 + Math.atan2(Math.sin(theta) * Math.sin(delta) * Math.cos(lat1), Math.cos(delta) - Math.sin(lat1) * Math.sin(lat2));
+  return { latitude: Math.round((lat2 * 180) / Math.PI * 1e6) / 1e6,
+    longitude: Math.round((((lon2 * 180) / Math.PI + 540) % 360 - 180) * 1e6) / 1e6 };
+}
+/** Initial great-circle bearing (due north 0.0, due east on equator 90.0). */
+export function calculateBearing(lat1: number, lon1: number, lat2: number, lon2: number): { bearingDegrees: number; compass: string } {
+  const r1 = (Number(lat1) * Math.PI) / 180;
+  const r2 = (Number(lat2) * Math.PI) / 180;
+  const delta = ((Number(lon2) - Number(lon1)) * Math.PI) / 180;
+  const angle = Math.atan2(Math.sin(delta) * Math.cos(r2),
+    Math.cos(r1) * Math.sin(r2) - Math.sin(r1) * Math.cos(r2) * Math.cos(delta));
+  const bearing = Math.round((((angle * 180) / Math.PI + 360) % 360) * 10) / 10;
+  return { bearingDegrees: bearing, compass: degreesToCompass(bearing).compass };
+}
+/** Bearing + 8-wind label for a heading in degrees. */
+export function degreesToCompass(degrees: number, points: 8 | 16 = 8): { bearing: number; compass: string } {
+  const v = ((Number(degrees) % 360) + 360) % 360;
+  if (points === 8) {
+    const winds = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    return { bearing: Math.round(v * 10) / 10, compass: winds[Math.floor((v + 22.5) / 45) % 8] };
+  }
+  if (points === 16) {
+    const winds = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+    return { bearing: Math.round(v * 10) / 10, compass: winds[Math.floor((v + 11.25) / 22.5) % 16] };
+  }
+  throw new Error("points must be 8 or 16.");
+}
+/** Bearing from a point to the Kaaba (21.4225 N, 39.8262 E). */
+export function calculateQibla(latitude: number, longitude: number): { bearingDegrees: number; compass: string } {
+  return calculateBearing(latitude, longitude, 21.4225, 39.8262);
+}
+/** Parse DMS (24°42'49"N) to decimal degrees (parses generateCoordsDms output). */
+export function parseDms(dms: string): { decimal: number; hemisphere: string } {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*°\s*(\d+(?:\.\d+)?)\s*'\s*(\d+(?:\.\d+)?)\s*"\s*([NSEW])\s*$/.exec(dms);
+  if (!m) throw new Error(`Invalid DMS '${dms}'. Use DD°MM'SS.s"H form.`);
+  const [, dg, mn, sc, hemi] = m;
+  if (!(Number(mn) < 60) || !(Number(sc) < 60)) throw new Error(`Invalid DMS '${dms}' (minutes/seconds < 60).`);
+  let dec = Number(dg) + Number(mn) / 60 + Number(sc) / 3600;
+  if (hemi === "S" || hemi === "W") dec = -dec;
+  return { decimal: Math.round(dec * 1e6) / 1e6, hemisphere: hemi };
+}
+
+// ------------------------------------------------- wave ports: NMEA
+/** NMEA XOR checksum (bytes between $ and *). */
+export function nmeaChecksum(body: string): string {
+  let check = 0;
+  for (const ch of body) check ^= ch.charCodeAt(0);
+  return check.toString(16).toUpperCase().padStart(2, "0");
+}
+function nmeaDegrees(value: number, lat: boolean): string {
+  const mag = Math.abs(Number(value));
+  const deg = Math.floor(mag);
+  const min = (mag - deg) * 60;
+  return `${String(deg).padStart(lat ? 2 : 3, "0")}${min.toFixed(4).padStart(7, "0")}`;
+}
+/** NMEA GPGGA fix sentence with a valid checksum. */
+export function generateNmeaGpgga(latitude: number, longitude: number, utcTime = "120000.00", fixQuality: 0 | 1 | 2 = 1, satellites = 8): string {
+  const lat = Number(latitude), lon = Number(longitude);
+  if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) throw new Error("latitude must be -90..90, longitude -180..180.");
+  if (!/^\d{6}(\.\d{1,2})?$/.test(utcTime)) throw new Error("utc_time must be hhmmss.ss.");
+  if (![0, 1, 2].includes(fixQuality)) throw new Error("fix_quality must be 0, 1 or 2.");
+  if (!Number.isInteger(satellites) || satellites < 0 || satellites > 12) throw new Error("satellites must be 0-12.");
+  const body = `GPGGA,${utcTime},${nmeaDegrees(lat, true)},${lat >= 0 ? "N" : "S"},${nmeaDegrees(lon, false)},${lon >= 0 ? "E" : "W"},${fixQuality},${String(satellites).padStart(2, "0")},0.9,545.4,M,46.9,M,,`;
+  return `$${body}*${nmeaChecksum(body)}`;
+}
+function parseNmeaLatLon(fields: string[], latIdx: number): { latitude: number; longitude: number } {
+  const lat = parseInt(fields[latIdx].slice(0, 2), 10) + parseFloat(fields[latIdx].slice(2)) / 60;
+  const lon = parseInt(fields[latIdx + 2].slice(0, 3), 10) + parseFloat(fields[latIdx + 2].slice(3)) / 60;
+  if (!isFinite(lat) || !isFinite(lon)) throw new Error("Invalid NMEA coordinates.");
+  if (!["N", "S"].includes(fields[latIdx + 1]) || !["E", "W"].includes(fields[latIdx + 3])) {
+    throw new Error("Invalid NMEA hemisphere.");
+  }
+  return { latitude: Math.round((fields[latIdx + 1] === "S" ? -lat : lat) * 1e6) / 1e6,
+    longitude: Math.round((fields[latIdx + 3] === "W" ? -lon : lon) * 1e6) / 1e6 };
+}
+function splitNmea(sentence: string, talkers: string[], minFields: number): string[] {
+  const text = sentence.trim();
+  if (!text.startsWith("$") || !text.includes("*")) throw new Error("Not an NMEA sentence (need $BODY*HH).");
+  const star = text.lastIndexOf("*");
+  const body = text.slice(1, star);
+  if (nmeaChecksum(body) !== text.slice(star + 1).trim().toUpperCase()) throw new Error("Invalid NMEA checksum.");
+  const fields = body.split(",");
+  if (!talkers.includes(fields[0]) || fields.length < minFields) throw new Error(`Not a ${talkers[0].slice(2)} sentence.`);
+  return fields;
+}
+/** Parse an NMEA GPGGA sentence (checksum verified). */
+export function parseNmeaGpgga(sentence: string): { utcTime: string; latitude: number; longitude: number; fixQuality: number; satellites: number; hdop: number; altitudeM: number } {
+  const f = splitNmea(sentence, ["GPGGA", "GNGGA", "GLGGA"], 15);
+  const { latitude, longitude } = parseNmeaLatLon(f, 2);
+  return { utcTime: f[1], latitude, longitude, fixQuality: Number(f[6]), satellites: Number(f[7]), hdop: Number(f[8]), altitudeM: Number(f[9]) };
+}
+/** NMEA RMC (recommended minimum) sentence with a valid checksum. */
+export function generateNmeaRmc(latitude: number, longitude: number, speedKnots = 5.5, course = 84.4, dateStr = "230394", utcTime = "123519"): string {
+  const lat = Number(latitude), lon = Number(longitude);
+  if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) throw new Error("latitude must be -90..90, longitude -180..180.");
+  if (!/^\d{6}$/.test(dateStr)) throw new Error("date_str must be DDMMYY.");
+  if (!/^\d{6}(\.\d{1,2})?$/.test(utcTime)) throw new Error("utc_time must be hhmmss[.ss].");
+  if (!(speedKnots >= 0) || !(course >= 0 && course < 360)) throw new Error("speed_knots must be >= 0 and course 0-360.");
+  const body = `GPRMC,${utcTime},A,${nmeaDegrees(lat, true)},${lat >= 0 ? "N" : "S"},${nmeaDegrees(lon, false)},${lon >= 0 ? "E" : "W"},${speedKnots.toFixed(1).padStart(5, "0")},${course.toFixed(1).padStart(5, "0")},${dateStr},,,A`;
+  return `$${body}*${nmeaChecksum(body)}`;
+}
+/** Parse an NMEA RMC sentence (checksum verified). */
+export function parseNmeaRmc(sentence: string): { utcTime: string; status: string; latitude: number; longitude: number; speedKnots: number; course: number; date: string } {
+  const f = splitNmea(sentence, ["GPRMC", "GNRMC", "GLRMC"], 12);
+  const { latitude, longitude } = parseNmeaLatLon(f, 3);
+  return { utcTime: f[1], status: f[2], latitude, longitude, speedKnots: Number(f[7]), course: Number(f[8]), date: f[9] };
+}
+
+// ------------------------------------------------- wave ports: IPv6 + reverse DNS
+/** Parse an IPv6 address to a 128-bit bigint (strict, no IPv4-embedded form). */
+function parseIpv6(s: string): bigint {
+  const text = s.trim().toLowerCase();
+  if (!text || text.includes(".") || (text.match(/::/g) || []).length > 1) throw new Error(`Invalid IPv6 address '${s}'.`);
+  const halves = text.split("::");
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length > 1 && halves[1] ? halves[1].split(":") : [];
+  const all = /^[0-9a-f]{1,4}$/;
+  if ([...head, ...tail].some((g) => !all.test(g))) throw new Error(`Invalid IPv6 address '${s}'.`);
+  if (halves.length === 1 && head.length !== 8) throw new Error(`Invalid IPv6 address '${s}'.`);
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0 || (halves.length === 1 && missing !== 0)) throw new Error(`Invalid IPv6 address '${s}'.`);
+  const groups = [...head, ...Array(missing).fill("0"), ...tail];
+  if (groups.length !== 8) throw new Error(`Invalid IPv6 address '${s}'.`);
+  return groups.reduce((acc, g) => (acc << 16n) | BigInt(parseInt(g, 16)), 0n);
+}
+/** Compress a 128-bit IPv6 value to canonical short form. */
+function compressIpv6Int(v: bigint): string {
+  const g: number[] = [];
+  for (let i = 7; i >= 0; i--) g.push(Number((v >> BigInt(i * 16)) & 0xffffn));
+  let bestStart = -1, bestLen = 0, curStart = -1, curLen = 0;
+  for (let i = 0; i <= 8; i++) {
+    if (i < 8 && g[i] === 0) {
+      if (curStart < 0) { curStart = i; curLen = 1; } else curLen++;
+    } else {
+      if (curLen > bestLen) { bestLen = curLen; bestStart = curStart; }
+      curStart = -1; curLen = 0;
+    }
+  }
+  if (bestLen < 2) return g.map((x) => x.toString(16)).join(":");
+  const out: string[] = [];
+  for (let i = 0; i < 8;) {
+    if (i === bestStart) { out.push(""); i += bestLen; if (i >= 8) out.push(""); }
+    else { out.push(g[i].toString(16)); i++; }
+  }
+  return out.join(":").replace(/^:/, "::").replace(/:::/, "::");
+}
+/** Expand any IPv6 form to full 8-group lowercase. */
+export function expandIpv6(address: string): string {
+  const v = parseIpv6(address);
+  const groups: string[] = [];
+  for (let i = 7; i >= 0; i--) groups.push(((v >> BigInt(i * 16)) & 0xffffn).toString(16).padStart(4, "0"));
+  return groups.join(":");
+}
+/** Compress any IPv6 form to canonical short form. */
+export function compressIpv6(address: string): string {
+  return compressIpv6Int(parseIpv6(address));
+}
+/** RFC 4291 link-local address from a MAC (EUI-64, U/L bit flipped). */
+export function generateLinkLocalIpv6(mac?: string): string {
+  const src = (mac ?? generateMac(":")).trim();
+  const clean = src.replace(/[^0-9A-Fa-f]/g, "");
+  if (clean.length !== 12 || /[^0-9A-Fa-f]/.test(clean)) throw new Error(`Invalid MAC address '${mac}'.`);
+  const first = (parseInt(clean.slice(0, 2), 16) ^ 0x02).toString(16).padStart(2, "0");
+  const eui = BigInt("0x" + first + clean.slice(2, 6) + "fffe" + clean.slice(6));
+  return compressIpv6Int((0xfe80n << 112n) | eui);
+}
+/** Random RFC 4193 ULA /48 prefix (fd + 40 random bits). */
+export function generateUlaPrefix(): string {
+  let rand = 0n;
+  for (let i = 0; i < 40; i++) rand = (rand << 1n) | BigInt(int(0, 1));
+  return compressIpv6Int((0xfdn << 120n) | (rand << 80n)) + "/48";
+}
+/** Reverse-DNS name (in-addr.arpa / full-nibble ip6.arpa). */
+export function generatePtrRecord(ip: string): string {
+  const v4 = /^\d{1,3}(\.\d{1,3}){3}$/.exec(ip.trim());
+  if (v4) {
+    const octets = ip.trim().split(".").map(Number);
+    if (octets.some((o) => o > 255)) throw new Error(`Invalid IP address '${ip}'.`);
+    return [...octets].reverse().join(".") + ".in-addr.arpa";
+  }
+  const v = parseIpv6(ip);
+  const nibbles = v.toString(16).padStart(32, "0").split("").reverse().join(".");
+  return nibbles + ".ip6.arpa";
+}
+/** Validate a reverse-DNS name (4 octets + in-addr.arpa, or 32 nibbles + ip6.arpa). */
+export function validatePtrRecord(ptr: string): boolean {
+  const t = ptr.trim().replace(/\.$/, "").toLowerCase();
+  if (t.endsWith(".in-addr.arpa")) {
+    const o = t.slice(0, -".in-addr.arpa".length).split(".");
+    return o.length === 4 && o.every((x) => /^\d{1,3}$/.test(x) && Number(x) <= 255 && String(Number(x)) === x);
+  }
+  if (t.endsWith(".ip6.arpa")) {
+    const n = t.slice(0, -".ip6.arpa".length).split(".");
+    return n.length === 32 && n.every((x) => /^[0-9a-f]$/.test(x));
+  }
+  return false;
+}
+/** RFC 4291 solicited-node multicast address (FF02::1:FFxx:xxxx). */
+export function generateSolicitedNode(ipv6: string): string {
+  const low24 = parseIpv6(ipv6) & 0xffffffn;
+  return compressIpv6Int((0xff02n << 112n) | (0x1n << 32n) | (0xffn << 24n) | low24);
+}
+function ipv4ToInt(ip: string): number | null {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip.trim());
+  if (!m) return null;
+  const o = m.slice(1).map(Number);
+  if (o.some((x) => x > 255)) return null;
+  return ((o[0] * 256 + o[1]) * 256 + o[2]) * 256 + o[3];
+}
+/** Classify an IP via documented registry rules (private/loopback/multicast/reserved/global/link-local). */
+export function classifyIp(ip: string): { address: string; version: number; isPrivate: boolean; isLoopback: boolean; isMulticast: boolean; isReserved: boolean; isGlobal: boolean; isLinkLocal: boolean } {
+  const text = ip.trim();
+  const v4 = ipv4ToInt(text);
+  if (v4 !== null) {
+    const inCidr = (base: string, bits: number) => {
+      const b = ipv4ToInt(base)!;
+      const mask = bits === 0 ? 0 : (0xffffffff - (2 ** (32 - bits) - 1)) >>> 0;
+      return (((v4 & mask) >>> 0) === (((b & mask) >>> 0)) && (v4 >>> 0) >= 0);
+    };
+    const isPrivate = inCidr("10.0.0.0", 8) || inCidr("172.16.0.0", 12) || inCidr("192.168.0.0", 16) || inCidr("100.64.0.0", 10);
+    const isLoopback = inCidr("127.0.0.0", 8);
+    const isMulticast = inCidr("224.0.0.0", 4);
+    const isReserved = inCidr("240.0.0.0", 4);
+    const isLinkLocal = inCidr("169.254.0.0", 16);
+    const isGlobal = !(isPrivate || isLoopback || isMulticast || isReserved || isLinkLocal);
+    return { address: text, version: 4, isPrivate, isLoopback, isMulticast, isReserved, isGlobal, isLinkLocal };
+  }
+  const v = parseIpv6(text);
+  const inV6 = (hex: string, bits: number) => {
+    const b = parseIpv6(hex + "::");
+    const shift = 128n - BigInt(bits);
+    return (v >> shift) === (b >> shift);
+  };
+  const isLoopback = v === 1n;
+  const isMulticast = inV6("ff00", 8);
+  const isLinkLocal = inV6("fe80", 10);
+  const isPrivate = inV6("fc00", 7) || isLinkLocal;
+  const isReserved = false;
+  const isGlobal = !(isPrivate || isLoopback || isMulticast || isReserved || isLinkLocal) && v !== 0n;
+  return { address: compressIpv6Int(v), version: 6, isPrivate, isLoopback, isMulticast, isReserved, isGlobal, isLinkLocal };
+}
+/** RFC 6598 carrier-grade NAT space (100.64.0.0/10). */
+export function isCgnatIp(ip: string): boolean {
+  const v = ipv4ToInt(ip);
+  return v !== null && v >= ipv4ToInt("100.64.0.0")! && v <= ipv4ToInt("100.127.255.255")!;
+}
+/** RFC 6052 NAT64 address (64:ff9b::/96); 8.8.8.8 -> 64:ff9b::808:808. */
+export function generateNat64(ipv4: string): string {
+  const v = ipv4ToInt(ipv4);
+  if (v === null) throw new Error(`Invalid IPv4 address '${ipv4}'.`);
+  return compressIpv6Int((0x0064ff9b00000000n << 64n) | BigInt(v));
+}
+/** RFC 3056 6to4 address (2002:V4ADDR::/48); 8.8.8.8 -> 2002:808:808::. */
+export function generate6to4(ipv4: string): string {
+  const v = ipv4ToInt(ipv4);
+  if (v === null) throw new Error(`Invalid IPv4 address '${ipv4}'.`);
+  return compressIpv6Int((0x2002n << 112n) | (BigInt(v) << 80n));
+}
+/** MAC with consistent : or - separator. */
+export function validateMac(mac: string): boolean {
+  return /^[0-9A-Fa-f]{2}([:-])(?:[0-9A-Fa-f]{2}\1){4}[0-9A-Fa-f]{2}$/.test(mac.trim());
+}
+/** RFC 1035 domain/host validation (ASCII; encode IDNA first). Single labels pass. */
+export function validateDomain(domain: string): boolean {
+  const text = domain.trim().replace(/\.$/, "").toLowerCase();
+  if (!text || text.length > 253 || /[^\x00-\x7f]/.test(text)) return false;
+  const label = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+  const parts = text.split(".");
+  return parts.every((p) => label.test(p)) && !/^\d+$/.test(parts[parts.length - 1]);
+}
+/** http/https URL with a valid host (domain, localhost or IP). */
+export function validateUrl(url: string, schemes = "http,https"): boolean {
+  const text = url.trim();
+  if (!text || /\s/.test(text)) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(text);
+  } catch {
+    return false;
+  }
+  const allowed = schemes.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (!allowed.includes(parsed.protocol.replace(/:$/, "")) || !parsed.hostname) return false;
+  const host = parsed.hostname;
+  if (host === "localhost" || ipv4ToInt(host) !== null) return true;
+  if (host.startsWith("[") && host.endsWith("]")) {
+    try {
+      parseIpv6(host.slice(1, -1));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return validateDomain(host);
+}
+/** Conservative URL normalization (lowercase scheme/host, drop default ports). */
+export function normalizeUrl(url: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    throw new Error(`Cannot parse URL '${url}'.`);
+  }
+  if (!parsed.protocol || !parsed.hostname) throw new Error(`Cannot parse URL '${url}'.`);
+  const defaults: Record<string, string> = { "http:": "80", "https:": "443", "ws:": "80", "wss:": "443", "ftp:": "21" };
+  let netloc = parsed.hostname.toLowerCase();
+  if (parsed.username) netloc = parsed.username + (parsed.password ? `:${parsed.password}` : "") + "@" + netloc;
+  if (parsed.port && parsed.port !== defaults[parsed.protocol]) netloc += `:${parsed.port}`;
+  let path = parsed.pathname;
+  if (path.length > 1 && path.endsWith("/")) path = path.replace(/\/+$/, "");
+  return `${parsed.protocol}//${netloc}${path}${parsed.search}${parsed.hash}`;
+}
+/** Split a URL into its components. */
+export function parseUrl(url: string): { scheme: string; host: string; port: number | null; path: string; query: string; fragment: string } {
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    throw new Error(`Cannot parse URL '${url}'.`);
+  }
+  if (!parsed.protocol || !parsed.hostname) throw new Error(`Cannot parse URL '${url}'.`);
+  return { scheme: parsed.protocol.replace(/:$/, "").toLowerCase(), host: parsed.hostname.toLowerCase(),
+    port: parsed.port ? Number(parsed.port) : null, path: parsed.pathname,
+    query: parsed.search ? parsed.search.slice(1) : "", fragment: parsed.hash ? parsed.hash.slice(1) : "" };
+}
+/** Extract http(s) URLs from free text (deduped, order-preserving). */
+export function extractUrls(text: string, schemes = "http,https"): string[] {
+  const allowed = new Set(schemes.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean));
+  const found = text.match(/[a-zA-Z][a-zA-Z0-9+.-]*:\/\/[^\s"'<>]+/g) ?? [];
+  const cleaned = found.map((u) => u.replace(/[.,;:!?)\]}]+$/, ""));
+  const unique = [...new Set(cleaned)];
+  return unique.filter((u) => {
+    const scheme = u.split("://", 1)[0].toLowerCase();
+    return allowed.has(scheme) && validateUrl(u, schemes);
+  });
+}
+/** DNS record with a type-plausible value (TTL 300/3600/86400). */
+export function generateDnsRecord(recordType?: string, domain?: string): { name: string; type: string; value: string; ttl: number } {
+  const host = (domain ?? generateDomain()).trim().replace(/\.$/, "");
+  const name = host.includes(".") ? host : `${host}.${generateDomain()}`;
+  const kind = (recordType ?? pick(["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SRV"])).toUpperCase();
+  let value: string;
+  if (kind === "A") value = `${int(1, 223)}.${int(0, 255)}.${int(0, 255)}.${int(1, 254)}`;
+  else if (kind === "AAAA") value = generateIpv6().toLowerCase();
+  else if (kind === "CNAME" || kind === "NS") value = generateDomain() + ".";
+  else if (kind === "MX") value = `${int(0, 50)} ${generateDomain()}.`;
+  else if (kind === "TXT") value = `"v=spf1 include:${generateDomain()} ~all"`;
+  else if (kind === "SRV") value = `${int(0, 100)} ${int(0, 100)} ${pick([80, 443, 5060, 5222])} ${generateDomain()}.`;
+  else throw new Error(`Unsupported record type '${recordType}'. Use A, AAAA, CNAME, MX, NS, TXT or SRV.`);
+  return { name, type: kind, value, ttl: pick([300, 3600, 86400]) };
+}
+
+// ------------------------------------------------- wave ports: QR payloads
+function escapeWifiField(text: string): string {
+  return text.replace(/([;,:\\'"])/g, "\\$1");
+}
+/** ZXing WiFi QR string (WIFI:T:...;S:...;P:...;H:...;;). */
+export function generateWifiQr(ssid: string, password?: string, auth: "WPA" | "WEP" | "nopass" = "WPA", hidden = false): string {
+  const name = ssid;
+  if (!name) throw new Error("ssid must not be empty.");
+  const kind = auth.trim().toUpperCase();
+  if (kind !== "WPA" && kind !== "WEP" && kind !== "NOPASS") throw new Error("auth must be WPA, WEP or nopass.");
+  if (kind === "NOPASS" && password) throw new Error("nopass networks must not carry a password.");
+  if (kind !== "NOPASS" && !password) throw new Error(`${kind} networks need a password.`);
+  const parts = [`WIFI:T:${kind === "NOPASS" ? "nopass" : kind}`, `S:${escapeWifiField(name)}`];
+  if (password) parts.push(`P:${escapeWifiField(password)}`);
+  if (hidden) parts.push("H:true");
+  return parts.join(";") + ";;";
+}
+/** Parse a ZXing WiFi QR string back into its fields. */
+export function parseWifiQr(qr: string): { auth: string; ssid: string; password: string | null; hidden: boolean } {
+  const text = qr.trim();
+  if (!text.startsWith("WIFI:") || !text.endsWith(";;")) throw new Error("Not a WiFi QR string (need WIFI:...;;).");
+  const fields: Record<string, string> = {};
+  let current = "", escaped = false;
+  for (const ch of text.slice("WIFI:".length)) {
+    if (escaped) { current += ch; escaped = false; }
+    else if (ch === "\\") escaped = true;
+    else if (ch === ";") {
+      const idx = current.indexOf(":");
+      if (idx >= 0 && !(current.slice(0, idx) in fields)) fields[current.slice(0, idx)] = current.slice(idx + 1);
+      current = "";
+    } else current += ch;
+  }
+  const auth = fields["T"] ?? "";
+  if (auth !== "WPA" && auth !== "WEP" && auth !== "nopass") throw new Error(`Unknown WiFi auth '${auth}'.`);
+  if (!("S" in fields) || !fields["S"]) throw new Error("WiFi QR string needs an SSID (S:).");
+  return { auth, ssid: fields["S"], password: fields["P"] ?? null, hidden: fields["H"] === "true" };
+}
+/** European Payments Council QR payload (EPC069-12: BCD/002/1/SCT + ...). */
+export function generateEpcQr(beneficiary: string, iban: string, amount: number, opts: { bic?: string; purpose?: string; reference?: string; message?: string } = {}): string {
+  const name = beneficiary.trim();
+  const cleanIban = iban.replace(/\s+/g, "").toUpperCase();
+  const code = (opts.bic ?? "").trim().toUpperCase();
+  if (!(name.length >= 1 && name.length <= 70)) throw new Error("beneficiary must be 1-70 characters.");
+  if (cleanIban.length < 15 || cleanIban.length > 34 || !/^[0-9A-Z]+$/.test(cleanIban)) {
+    throw new Error("iban must be 15-34 alphanumerics (spaces allowed, stripped).");
+  }
+  if (code && !/^([0-9A-Z]{8}|[0-9A-Z]{11})$/.test(code)) throw new Error("bic must be 8 or 11 alphanumerics when given.");
+  const value = Math.round(Number(amount) * 100) / 100;
+  if (!(value >= 0.01 && value <= 999999999.99)) throw new Error("amount must be 0.01-999999999.99.");
+  const purpose = (opts.purpose ?? "").trim(), reference = (opts.reference ?? "").trim(), message = (opts.message ?? "").trim();
+  if (purpose && purpose.length !== 4) throw new Error("purpose must be empty or exactly 4 characters.");
+  if (reference.length > 25) throw new Error("reference must be at most 25 characters.");
+  if (message.length > 140) throw new Error("message must be at most 140 characters.");
+  const lines = ["BCD", "002", "1", "SCT", code, name, cleanIban, `EUR${value.toFixed(2)}`, purpose, reference, message];
+  if (lines[9] && lines[10]) throw new Error("reference and message are mutually exclusive (EPC069-12).");
+  return lines.join("\n");
+}
+export interface EpcQr { service: string; version: string; charset: string; bic: string; beneficiary: string; iban: string; currency: string; amount: number; purpose: string; reference: string; message: string }
+/** Parse an EPC QR payload (header + EUR amount format checked). */
+export function parseEpcQr(payload: string): EpcQr {
+  let lines = payload.split("\n");
+  if (lines.length === 12 && lines[lines.length - 1] === "") lines = lines.slice(0, -1);
+  if (lines.length !== 11 || lines[0] !== "BCD" || lines[1] !== "002" || lines[2] !== "1" || lines[3] !== "SCT") {
+    throw new Error("Not an EPC QR payload (need BCD/002/1/SCT header, 11 lines).");
+  }
+  const amountField = lines[7];
+  if (!/^EUR\d+\.\d{2}$/.test(amountField)) throw new Error(`Invalid EPC amount '${amountField}'.`);
+  return { service: lines[0], version: lines[1], charset: lines[2], bic: lines[4], beneficiary: lines[5],
+    iban: lines[6], currency: "EUR", amount: Number(amountField.slice(3)), purpose: lines[8], reference: lines[9], message: lines[10] };
+}
+
+// ------------------------------------------------- wave ports: base58check family
+const BTC_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const XRP_ALPHABET = "rpshnaf39wBUDNEGHJKLM4PQRST7VWXYZ2bcdeCg65jkm8oFqi1tuvAxyz";
+
+/** Synchronous SHA-256 over bytes. Vector: sha256("abc"). */
+function sha256bytes(bytes: Uint8Array): Uint8Array {
+  const ml = bytes.length;
+  const total = Math.ceil((ml + 9) / 64) * 64;
+  const msg = new Uint8Array(total);
+  msg.set(bytes);
+  msg[ml] = 0x80;
+  const view = new DataView(msg.buffer);
+  view.setUint32(total - 8, Math.floor((ml * 8) / 4294967296));
+  view.setUint32(total - 4, (ml * 8) >>> 0);
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+  const w = new Uint32Array(64);
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = (((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^ ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^ (w[i - 15] >>> 3)) >>> 0;
+      const s1 = (((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^ ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^ (w[i - 2] >>> 10)) >>> 0;
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) >>> 0;
+      const ch = ((e & f) ^ ((~e) & g)) >>> 0;
+      const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+      const S0 = (((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) >>> 0;
+      const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+  const out = new Uint8Array(32);
+  const ov = new DataView(out.buffer);
+  [h0, h1, h2, h3, h4, h5, h6, h7].forEach((x, i) => ov.setUint32(i * 4, x));
+  return out;
+}
+function sha256hexBytes(bytes: Uint8Array): string {
+  return Array.from(sha256bytes(bytes)).map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+/** Double-SHA256 checksum (first 4 bytes). */
+function checksum4(payload: Uint8Array): Uint8Array {
+  return sha256bytes(sha256bytes(payload)).slice(0, 4);
+}
+/** Base58 encode with an explicit alphabet (leading zeros -> first char). */
+function base58Encode(payload: Uint8Array, alphabet: string): string {
+  let value = 0n;
+  for (const byte of payload) value = value * 256n + BigInt(byte);
+  let out = "";
+  while (value > 0n) {
+    const mod = value % 58n;
+    out = alphabet[Number(mod)] + out;
+    value = value / 58n;
+  }
+  let leading = 0;
+  while (leading < payload.length && payload[leading] === 0) leading++;
+  return alphabet[0].repeat(leading) + out;
+}
+/** Base58 decode with an explicit alphabet. */
+function base58Decode(text: string, alphabet: string): Uint8Array {
+  let value = 0n;
+  for (const ch of text) {
+    const i = alphabet.indexOf(ch);
+    if (i < 0) throw new Error(`Invalid Base58 character '${ch}'.`);
+    value = value * 58n + BigInt(i);
+  }
+  const bytes: number[] = [];
+  while (value > 0n) {
+    bytes.unshift(Number(value % 256n));
+    value = value / 256n;
+  }
+  let leading = 0;
+  while (leading < text.length && text[leading] === alphabet[0]) leading++;
+  const out = new Uint8Array(leading + bytes.length);
+  out.set(bytes, leading);
+  return out;
+}
+function randomBytes20(): Uint8Array {
+  return Uint8Array.from({ length: 20 }, () => int(0, 255));
+}
+/** Build a versioned Base58Check P2PKH payload (version + 20 bytes + checksum). */
+function base58checkP2pkh(version: number, alphabet: string = BTC_ALPHABET): string {
+  const body = new Uint8Array(21);
+  body[0] = version;
+  body.set(randomBytes20(), 1);
+  const full = new Uint8Array(25);
+  full.set(body);
+  full.set(checksum4(body), 21);
+  return base58Encode(full, alphabet);
+}
+function validateBase58checkP2pkh(address: unknown, version: number, alphabet: string = BTC_ALPHABET): boolean {
+  const text = String(address ?? "").trim();
+  if (!text || [...text].some((c) => !alphabet.includes(c))) return false;
+  let decoded: Uint8Array;
+  try {
+    decoded = base58Decode(text, alphabet);
+  } catch {
+    return false;
+  }
+  if (decoded.length !== 25 || decoded[0] !== version) return false;
+  const check = checksum4(decoded.slice(0, 21));
+  return decoded.slice(21).every((b, i) => b === check[i]);
+}
+/** Wallet Import Format (0x80 + 32 bytes [+ 0x01]; uncompressed starts with 5, compressed K/L). */
+export function generateWif(compressed = true): string {
+  const key = Uint8Array.from({ length: 32 }, () => int(0, 255));
+  const body = new Uint8Array(compressed ? 34 : 33);
+  body[0] = 0x80;
+  body.set(key, 1);
+  if (compressed) body[33] = 0x01;
+  const full = new Uint8Array(body.length + 4);
+  full.set(body);
+  full.set(checksum4(body), body.length);
+  return base58Encode(full, BTC_ALPHABET);
+}
+export function validateWif(wif: unknown): boolean {
+  const text = String(wif ?? "").trim();
+  if (!text || [...text].some((c) => !BTC_ALPHABET.includes(c))) return false;
+  let decoded: Uint8Array;
+  try {
+    decoded = base58Decode(text, BTC_ALPHABET);
+  } catch {
+    return false;
+  }
+  if ((decoded.length !== 37 && decoded.length !== 38) || decoded[0] !== 0x80) return false;
+  if (decoded.length === 38 && decoded[decoded.length - 5] !== 0x01) return false;
+  const check = checksum4(decoded.slice(0, -4));
+  return decoded.slice(-4).every((b, i) => b === check[i]);
+}
+/** Litecoin P2PKH (0x30, starts with L). */
+export function generateLtc(): string {
+  return base58checkP2pkh(0x30);
+}
+export function validateLtc(address: unknown): boolean {
+  return validateBase58checkP2pkh(address, 0x30);
+}
+/** Dogecoin P2PKH (0x1E, starts with D). */
+export function generateDoge(): string {
+  return base58checkP2pkh(0x1e);
+}
+export function validateDoge(address: unknown): boolean {
+  return validateBase58checkP2pkh(address, 0x1e);
+}
+/** Ripple XRP (version 0x00, starts with r; XRP alphabet). */
+export function generateXrp(): string {
+  const body = new Uint8Array(21);
+  body.set(randomBytes20(), 1);
+  const full = new Uint8Array(25);
+  full.set(body);
+  full.set(checksum4(body), 21);
+  return base58Encode(full, XRP_ALPHABET);
+}
+export function validateXrp(address: unknown): boolean {
+  return validateBase58checkP2pkh(address, 0x00, XRP_ALPHABET);
+}
+/** Bitcoin testnet P2PKH (0x6F, starts with m or n). */
+export function generateBtcTestnet(): string {
+  return base58checkP2pkh(0x6f);
+}
+export function validateBtcTestnet(address: unknown): boolean {
+  return validateBase58checkP2pkh(address, 0x6f);
+}
+/** Bitcoin P2SH (0x05, starts with 3). */
+export function generateBtcP2sh(): string {
+  return base58checkP2pkh(0x05);
+}
+export function validateBtcP2sh(address: unknown): boolean {
+  return validateBase58checkP2pkh(address, 0x05);
+}
+/** Rough network guess by shape (documented heuristic, not proof). */
+export function detectCryptoNetwork(address: unknown): string {
+  const text = String(address ?? "").trim();
+  if (/^0x[0-9a-fA-F]{40}$/.test(text)) return "ethereum";
+  if (/^(bc1|tb1)/i.test(text)) return "bitcoin";
+  if (/^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/.test(text)) return "bitcoin";
+  if (/^[LM][a-km-zA-HJ-NP-Z1-9]{25,34}$/.test(text)) return "litecoin";
+  if (/^D[a-km-zA-HJ-NP-Z1-9]{25,34}$/.test(text)) return "dogecoin";
+  if (text.startsWith("r") && text.length >= 25 && text.length <= 35
+    && [...text].every((c) => XRP_ALPHABET.includes(c))) return "ripple";
+  if (text && [...text].every((c) => BTC_ALPHABET.includes(c)) && (text.length === 43 || text.length === 44)) {
+    return "solana";
+  }
+  return "Unknown";
+}
+
+// ------------------------------------------------- wave ports: bech32 segwit (BIP-173)
+const BECH32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+function bech32Polymod(values: number[]): number {
+  const GEN = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  let chk = 1;
+  for (const v of values) {
+    const top = chk >> 25;
+    chk = ((chk & 0x1ffffff) << 5) ^ v;
+    for (let i = 0; i < 5; i++) if ((top >> i) & 1) chk ^= GEN[i];
+  }
+  return chk >>> 0;
+}
+function bech32HrpExpand(hrp: string): number[] {
+  return [...hrp].map((c) => c.charCodeAt(0) >> 5).concat([0], [...hrp].map((c) => c.charCodeAt(0) & 31));
+}
+function bech32CreateChecksum(hrp: string, data: number[]): number[] {
+  const poly = bech32Polymod(bech32HrpExpand(hrp).concat(data, [0, 0, 0, 0, 0, 0])) ^ 1;
+  return Array.from({ length: 6 }, (_, i) => (poly >> (5 * (5 - i))) & 31);
+}
+function bech32ConvertBits(data: number[], fromBits: number, toBits: number, pad: boolean): number[] | null {
+  let acc = 0, bits = 0;
+  const out: number[] = [];
+  const maxv = (1 << toBits) - 1;
+  for (const v of data) {
+    if (v < 0 || v >> fromBits) return null;
+    acc = (acc << fromBits) | v;
+    bits += fromBits;
+    while (bits >= toBits) {
+      bits -= toBits;
+      out.push((acc >> bits) & maxv);
+    }
+  }
+  if (pad) {
+    if (bits) out.push((acc << (toBits - bits)) & maxv);
+  } else if (bits >= fromBits || ((acc << (toBits - bits)) & maxv)) {
+    return null;
+  }
+  return out;
+}
+/** Native SegWit address (BIP-173): random v0 (20B) or v1+ (32B) program. */
+export function generateSegwit(hrp: "bc" | "tb" = "bc", witnessVersion = 0): string {
+  if (hrp !== "bc" && hrp !== "tb") throw new Error("hrp must be 'bc' or 'tb'.");
+  if (!Number.isInteger(witnessVersion) || witnessVersion < 0 || witnessVersion > 16) {
+    throw new Error("witness_version must be 0-16.");
+  }
+  const program = Array.from({ length: witnessVersion === 0 ? 20 : 32 }, () => int(0, 255));
+  const data = [witnessVersion, ...bech32ConvertBits(program, 8, 5, true)!];
+  const combined = data.concat(bech32CreateChecksum(hrp, data));
+  return hrp + "1" + combined.map((d) => BECH32_CHARSET[d]).join("");
+}
+export interface DecodedSegwit { hrp: string; witnessVersion: number; programHex: string }
+/** Decode a Bech32 segwit address (throws on any rule violation). */
+export function decodeSegwit(address: string): DecodedSegwit {
+  const text = String(address ?? "").trim();
+  if (!text || (text.toLowerCase() !== text && text.toUpperCase() !== text)) {
+    throw new Error("Bech32 must be all-lowercase or all-uppercase.");
+  }
+  const lower = text.toLowerCase();
+  if (lower.length < 11 || lower.length > 90) throw new Error("Bech32 length must be 11-90.");
+  const pos = lower.lastIndexOf("1");
+  if (pos < 1 || pos + 7 > lower.length) throw new Error("Missing Bech32 separator/checksum.");
+  const hrp = lower.slice(0, pos);
+  const payload = lower.slice(pos + 1);
+  if (!hrp || [...hrp].some((c) => c.charCodeAt(0) < 33 || c.charCodeAt(0) > 126)) {
+    throw new Error("Invalid human-readable part.");
+  }
+  const data: number[] = [];
+  for (const ch of payload) {
+    const i = BECH32_CHARSET.indexOf(ch);
+    if (i < 0) throw new Error("Invalid Bech32 data character.");
+    data.push(i);
+  }
+  if (bech32Polymod(bech32HrpExpand(hrp).concat(data)) !== 1) throw new Error("Invalid Bech32 checksum.");
+  const version = data[0];
+  const program = bech32ConvertBits(data.slice(1, -6), 5, 8, false);
+  if (version > 16 || !program || program.length < 2 || program.length > 40) {
+    throw new Error("Invalid witness program.");
+  }
+  if (version === 0 && program.length !== 20 && program.length !== 32) {
+    throw new Error("Version-0 program must be 20 or 32 bytes.");
+  }
+  return { hrp, witnessVersion: version, programHex: program.map((b) => b.toString(16).padStart(2, "0")).join("") };
+}
+/** Validate a native SegWit address (default hrps bc/tb; explicit hrp overrides). */
+export function validateSegwit(address: unknown, hrp?: string): boolean {
+  try {
+    const d = decodeSegwit(String(address ?? ""));
+    return hrp !== undefined ? d.hrp === hrp.toLowerCase() : d.hrp === "bc" || d.hrp === "tb";
+  } catch {
+    return false;
+  }
 }

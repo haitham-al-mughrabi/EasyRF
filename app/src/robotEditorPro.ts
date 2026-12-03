@@ -508,6 +508,87 @@ function truncateLens(s: string, n = 48): string {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 }
 
+/** 0-based index of the next cell-content start strictly after `col0`,
+ *  or -1 when there is no further cell on the line. */
+export function nextCellStart(line: string, col0: number): number {
+  const m = / {2,}|\t/g;
+  m.lastIndex = Math.max(0, col0);
+  const mm = m.exec(line);
+  if (!mm) return -1;
+  let c = mm.index + mm[0].length;
+  while (c < line.length && (line[c] === " " || line[c] === "\t")) c++;
+  return c;
+}
+
+export type PrevCellMove = { kind: "move"; column: number } | { kind: "outdent" };
+
+/** Where Shift+Tab should go from `col0` (0-based): the previous cell's
+ *  start, or a real outdent when already in the first cell. */
+export function prevCellMove(line: string, col0: number): PrevCellMove {
+  const seps: number[] = [];
+  const re = / {2,}|\t/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(line))) seps.push(m.index);
+  const prev = [...seps].reverse().find((s) => s < col0 - 1);
+  if (prev === undefined) return { kind: "outdent" };
+  let s = prev - 1;
+  while (s >= 0 && line[s] !== " " && line[s] !== "\t") s--;
+  if (s + 2 <= 1) return { kind: "outdent" };
+  return { kind: "move", column: s + 2 };
+}
+
+/** Spaces for one Tab press: always a full separator (tabSize spaces),
+ *  never a partial hop to the next tab stop (a 1-space "tab" doesn't even
+ *  form an RF cell separator, which needs 2+ spaces). */
+export function tabInsertText(_col1Based: number, tabSize: number, insertSpaces: boolean): string {
+  const ts = Math.min(8, Math.max(2, tabSize | 0 || 4));
+  if (!insertSpaces) return "\t";
+  return " ".repeat(ts);
+}
+
+/** Standard single-cursor Tab: insert spaces/a tab at each cursor instead of
+ *  indenting whole lines (what indentLines does). Ranges keep native Tab
+ *  behavior via indentLines. */
+function insertTabSpaces(ed: any, mon: any, ctx: ProCtx) {
+  try {
+    const model = ed.getModel?.();
+    const sels = ed.getSelections?.() ?? [];
+    if (!model || !sels.length) return;
+    const anyRange = sels.some((s: any) => {
+      try { return !s.isEmpty?.(); } catch { return true; }
+    });
+    if (anyRange) {
+      try { (ed.getAction?.("editor.action.indentLines") as any)?.run?.(); } catch { /* ignore */ }
+      return;
+    }
+    let tabSize = 4;
+    let insertSpaces = true;
+    try {
+      const es = (ctx.settingsRef?.current as any)?.editor ?? {};
+      if (Number.isFinite(es.tabSize)) tabSize = es.tabSize;
+      else if (typeof model.getOptions?.().tabSize === "number") tabSize = model.getOptions().tabSize;
+      if (es.insertSpaces === false) insertSpaces = false;
+    } catch { /* ignore */ }
+    const edits: any[] = [];
+    const news: any[] = [];
+    for (const s of sels) {
+      const ln = s.positionLineNumber;
+      const col = s.positionColumn;
+      const text = tabInsertText(col, tabSize, insertSpaces);
+      edits.push({ range: new mon.Range(ln, col, ln, col), text });
+      const Ctor = (mon as any).Selection;
+      news.push(
+        Ctor
+          ? new Ctor(ln, col + text.length, ln, col + text.length)
+          : { selectionStartLineNumber: ln, selectionStartColumn: col + text.length, positionLineNumber: ln, positionColumn: col + text.length }
+      );
+    }
+    ed.pushUndoStop?.();
+    ed.executeEdits?.("easyrf.tab", edits);
+    ed.setSelections?.(news);
+  } catch { /* ignore */ }
+}
+
 /** Per-editor pro handlers: Tab cell jump, Enter auto-END, ${ auto-close. Call on every mount. */
 export function attachProEditorHandlers(ed: any, mon: any, ctx: ProCtx) {
   try {
@@ -516,6 +597,8 @@ export function attachProEditorHandlers(ed: any, mon: any, ctx: ProCtx) {
   } catch { /* ignore */ }
 
   // Tab → next cell (2+ spaces), Shift+Tab → prev cell.
+  // The `!suggestWidgetVisible` guard leaves Tab-accept to the widget.
+  // `cellNavOnTab: false` turns both into plain indent/outdent.
   try {
     ed.addCommand?.(mon.KeyCode.Tab, () => {
       try {
@@ -524,33 +607,25 @@ export function attachProEditorHandlers(ed: any, mon: any, ctx: ProCtx) {
         const pos = ed.getPosition?.();
         if (!model || !pos) return;
         const file = fileForModel(ctx, model);
-        if (file && !isRobotFile(file)) {
-          // Not an RF file: keep Monaco's default Tab (indent).
-          try { (ed.getAction?.("editor.action.indentLines") as any)?.run?.(); } catch { /* ignore */ }
+        const cellNav = (ctx.settingsRef?.current as any)?.editor?.cellNavOnTab !== false;
+        if (!file || !isRobotFile(file) || !cellNav) {
+          insertTabSpaces(ed, mon, ctx);
           return;
         }
         const line: string = model.getLineContent(pos.lineNumber) ?? "";
         if (line.includes("|")) {
-          try { (ed.getAction?.("editor.action.indentLines") as any)?.run?.(); } catch { /* ignore */ }
+          insertTabSpaces(ed, mon, ctx);
           return;
         }
-        const col0 = pos.column - 1;
-        const m = / {2,}|\t/g;
-        let next = -1;
-        let mm: RegExpExecArray | null;
-        m.lastIndex = col0;
-        if ((mm = m.exec(line))) next = mm.index;
+        const next = nextCellStart(line, pos.column - 1);
         if (next >= 0) {
-          // Jump to first non-space after the separator.
-          let c = next + mm![0].length;
-          while (c < line.length && line[c] === " ") c++;
-          ed.setPosition({ lineNumber: pos.lineNumber, column: c + 1 });
+          ed.setPosition({ lineNumber: pos.lineNumber, column: next + 1 });
           ed.revealPositionInCenterIfOutsideViewport?.(ed.getPosition?.());
         } else {
-          try { (ed.getAction?.("editor.action.indentLines") as any)?.run?.(); } catch { /* ignore */ }
+          insertTabSpaces(ed, mon, ctx);
         }
       } catch { /* ignore */ }
-    });
+    }, "!suggestWidgetVisible");
     ed.addCommand?.(mon.KeyMod.Shift | mon.KeyCode.Tab, () => {
       try {
         const model = ed.getModel?.();
@@ -558,28 +633,19 @@ export function attachProEditorHandlers(ed: any, mon: any, ctx: ProCtx) {
         if (!model || !pos) return;
         const line: string = model.getLineContent(pos.lineNumber) ?? "";
         const file = fileForModel(ctx, model);
-        if ((file && !isRobotFile(file)) || line.includes("|")) {
+        const cellNav = (ctx.settingsRef?.current as any)?.editor?.cellNavOnTab !== false;
+        if ((file && !isRobotFile(file)) || line.includes("|") || !cellNav) {
           try { (ed.getAction?.("editor.action.outdentLines") as any)?.run?.(); } catch { /* ignore */ }
           return;
         }
-        const col0 = pos.column - 1;
-        const seps: number[] = [];
-        const re = / {2,}|\t/g;
-        let m: RegExpExecArray | null;
-        while ((m = re.exec(line))) seps.push(m.index);
-        const prev = [...seps].reverse().find((s) => s < col0 - 1);
-        if (prev !== undefined) {
-          let c = prev;
-          // Move to start of previous cell content.
-          let s = prev - 1;
-          while (s >= 0 && line[s] !== " " && line[s] !== "\t") s--;
-          ed.setPosition({ lineNumber: pos.lineNumber, column: s + 2 });
-          void c;
-        } else {
+        const r = prevCellMove(line, pos.column - 1);
+        if (r.kind === "outdent") {
           try { (ed.getAction?.("editor.action.outdentLines") as any)?.run?.(); } catch { /* ignore */ }
+        } else {
+          ed.setPosition({ lineNumber: pos.lineNumber, column: r.column });
         }
       } catch { /* ignore */ }
-    });
+    }, "!suggestWidgetVisible");
   } catch { /* ignore */ }
 
   // Enter after FOR/IF/WHILE/TRY/GROUP with autoCloseEnd → insert END skeleton.

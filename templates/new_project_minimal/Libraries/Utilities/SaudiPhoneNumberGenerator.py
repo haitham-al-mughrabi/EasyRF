@@ -375,23 +375,98 @@ class SaudiPhoneNumberGenerator:
             formatted_sub = f"{middle}{last}"
         else:  # default or custom
             formatted_sub = f"{middle} {last}"
-        
+
         # Apply number format
         if number_format == '0':
             # Domestic format with leading 0: 050 123 4567
             return f"{prefix} {formatted_sub}"
-        
+
         elif number_format == '5':
             # Without leading 0: 50 123 4567
             clean_prefix = prefix[1:]
             return f"{clean_prefix} {formatted_sub}"
-        
+
         elif number_format == '+966':
             # International format with +: +966 50 123 4567
             clean_prefix = prefix[1:]
             return f"+{self.COUNTRY_CODE} {clean_prefix} {formatted_sub}"
-        
+
         elif number_format == '00966':
             # International format with 00: 00966 50 123 4567
             clean_prefix = prefix[1:]
             return f"00{self.COUNTRY_CODE} {clean_prefix} {formatted_sub}"
+
+    @keyword("Detect Saudi Carrier")
+    def detect_saudi_carrier(self, phone_number):
+        """
+        Detects the carrier (mobile) or region (landline) of a Saudi number
+        from its prefix.
+
+        Arguments:
+            - phone_number: Saudi phone number in any supported format.
+
+        Returns:
+            Dictionary with type (mobile/landline) and carrier or region
+            (Unknown when the prefix is not recognized).
+
+        Examples:
+            | ${info} = | Detect Saudi Carrier | +966 50 123 4567 |
+        """
+        clean = str(phone_number).replace(' ', '').replace('-', '').replace('(', '').replace(')', '')
+        if clean.startswith('+966'):
+            clean = clean[4:]
+        elif clean.startswith('00966'):
+            clean = clean[5:]
+        elif clean.startswith('966'):
+            clean = clean[3:]
+        if len(clean) == 9 and clean[0] in ('5', '1'):
+            clean = '0' + clean
+
+        if len(clean) >= 10 and clean.startswith('05'):
+            for carrier, prefixes in self.MOBILE_PREFIXES.items():
+                if carrier == 'random':
+                    continue
+                if any(clean.startswith(p) for p in prefixes):
+                    return {"type": "mobile", "carrier": carrier}
+            return {"type": "mobile", "carrier": "Unknown"}
+        if len(clean) >= 10 and clean.startswith('01'):
+            for region, codes in self.LANDLINE_AREA_CODES.items():
+                options = codes if isinstance(codes, list) else [codes]
+                if any(clean.startswith(c) for c in options):
+                    return {"type": "landline", "region": region}
+            return {"type": "landline", "region": "Unknown"}
+        return {"type": "Unknown", "carrier": "Unknown"}
+
+    @keyword("Generate Toll Free Number")
+    def generate_toll_free_number(self, number_format: str = '0') -> str:
+        """
+        Generates a Saudi toll-free number (800 + 7 digits).
+
+        Arguments:
+            - number_format: '0' (0800...), '+966' or '00966' prefix style.
+
+        Returns:
+            Toll-free number string.
+
+        Examples:
+            | ${free} = | Generate Toll Free Number |
+        """
+        subscriber = ''.join([str(random.randint(0, 9)) for _ in range(7)])
+        return self._format_number('0800', subscriber, number_format)
+
+    @keyword("Generate Universal Number")
+    def generate_universal_number(self, number_format: str = '0') -> str:
+        """
+        Generates a Saudi universal access number (920 + 6 digits).
+
+        Arguments:
+            - number_format: '0' (0920...), '+966' or '00966' prefix style.
+
+        Returns:
+            Universal number string.
+
+        Examples:
+            | ${uni} = | Generate Universal Number |
+        """
+        subscriber = ''.join([str(random.randint(0, 9)) for _ in range(6)])
+        return self._format_number('0920', subscriber, number_format)

@@ -196,6 +196,10 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 <Field label="Align cells on save">
                   <input type="checkbox" checked={!!(settings.editor as any).alignOnSave} onChange={(e) => set("editor", "alignOnSave" as any, e.target.checked as any)} />
                 </Field>
+                <Field label="Tab jumps between cells">
+                  <input type="checkbox" checked={(settings.editor as any).cellNavOnTab !== false} onChange={(e) => set("editor", "cellNavOnTab" as any, e.target.checked as any)} />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>Off = Tab always inserts spaces at the cursor.</div>
                 <Field label="Formatter">
                   <select value={(settings.editor as any).formatter ?? "builtin"} onChange={(e) => set("editor", "formatter" as any, e.target.value as any)}>
                     <option value="builtin">Built-in (safe)</option>
@@ -280,10 +284,6 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <select value={settings.robot.logLevel} onChange={(e) => set("robot", "logLevel", e.target.value)}>
                     {["TRACE", "DEBUG", "INFO", "WARN", "ERROR"].map((l) => <option key={l}>{l}</option>)}
                   </select>
-                </Field>
-                <Field label={t("settings.defaultVars")}>
-                  <input value={settings.robot.defaultVars} onChange={(e) => set("robot", "defaultVars", e.target.value)}
-                    placeholder={t("settings.defaultVarsPh")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
                 </Field>
               </>
             )}

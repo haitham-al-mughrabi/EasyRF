@@ -11,6 +11,7 @@ class RandomDataGenerators:
 
     def __init__(self):
         self.generators = Generators()
+        self._sequences = {}
 
     @keyword("Generate Random Number With Specified Range")
     def generate_random_number_with_specified_range(self, range_min=0, range_max=100000,
@@ -124,3 +125,78 @@ class RandomDataGenerators:
         count = min(int(count), len(dictionary))
         keys = random.sample(list(dictionary.keys()), count)
         return {k: dictionary[k] for k in keys}
+
+    @keyword("Generate Weighted Boolean")
+    def generate_weighted_boolean(self, true_probability=0.5):
+        """Returns True with the given probability (0.0-1.0), else False.
+
+        Useful for randomized test branching (e.g. simulate a 10% failure path).
+
+        Example:
+        | ${flag}= | Generate Weighted Boolean | true_probability=0.1 |
+        """
+        probability = float(true_probability)
+        if not 0.0 <= probability <= 1.0:
+            raise ValueError("true_probability must be between 0.0 and 1.0.")
+        return random.random() < probability
+
+    @keyword("Get Weighted Random Item")
+    def get_weighted_random_item(self, my_list, weights):
+        """Returns one item sampled with the given weights.
+
+        Useful for traffic/behavior simulation (e.g. 70% browse, 20% search,
+        10% purchase).
+
+        Example:
+        | ${action}= | Get Weighted Random Item | ${actions} | ${weights} |
+        """
+        if not my_list or len(my_list) == 0:
+            return ""
+        if len(weights) != len(my_list):
+            raise ValueError("weights must match the list length.")
+        return random.choices(list(my_list), weights=[float(w) for w in weights], k=1)[0]
+
+    @keyword("Generate Sequential ID")
+    def generate_sequential_id(self, prefix: str = "ORD", start: int = 1,
+                               width: int = 6) -> str:
+        """
+        Generates a zero-padded sequential ID (counter per prefix,
+        per library instance — i.e. per test).
+
+        Args:
+            prefix: ID prefix.
+            start: First number.
+            width: Zero-padding width.
+
+        Returns:
+            Sequential ID string (e.g. ``ORD-000001``).
+
+        Example:
+        | ${id}= | Generate Sequential ID | prefix=INV |
+        """
+        key = str(prefix)
+        if key not in self._sequences:
+            self._sequences[key] = int(start)
+        number = self._sequences[key]
+        self._sequences[key] = number + 1
+        return f"{key}-{number:0{int(width)}d}"
+
+    @keyword("Shuffle With Seed")
+    def shuffle_with_seed(self, my_list, seed=42) -> list:
+        """
+        Returns a deterministically shuffled copy (stable fixtures).
+
+        Args:
+            my_list: List to shuffle (original unchanged).
+            seed: Random seed.
+
+        Returns:
+            Shuffled list copy.
+
+        Example:
+        | ${shuffled}= | Shuffle With Seed | ${items} | seed=7 |
+        """
+        import random as _random
+        copy = list(my_list)
+        _random.Random(int(seed)).shuffle(copy)
+        return copy

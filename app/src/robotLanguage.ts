@@ -36,14 +36,18 @@ export function isRobotFile(filename: string): boolean {
   return languageForFile(filename) === "robotframework";
 }
 
-/** Human language of a keyword/variable source file: Python, Robot, JS or Data. */
-export function langOfSource(source: string): string {
+/** Human language of a keyword/variable source: Python, Robot, JS or Data.
+ *  Extension first; `docType` (the backend assigns "Library-Keyword" only to
+ *  .py symbols) and Libraries-path hints cover extension-less sources. */
+export function langOfSource(source: string, docType?: string): string {
   const lower = String(source ?? "").toLowerCase().replace(/\\/g, "/");
   if (!lower || lower.startsWith("automatic") || lower.startsWith("local")) return "";
   if (lower.endsWith(".py") || lower.endsWith(".pyw")) return "Python";
   if (lower.endsWith(".js") || lower.endsWith(".cjs") || lower.endsWith(".mjs") || lower.endsWith(".ts")) return "JS";
   if (lower.endsWith(".robot") || lower.endsWith(".resource")) return "Robot";
   if (lower.endsWith(".yaml") || lower.endsWith(".yml") || lower.endsWith(".json") || lower.endsWith(".csv")) return "Data";
+  if (docType === "Library-Keyword") return "Python";
+  if (lower.includes("/libraries/")) return "Python";
   return "";
 }
 

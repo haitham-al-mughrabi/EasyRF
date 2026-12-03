@@ -270,3 +270,149 @@ class EmailGenerator:
         | Set Default Domain | newcompany.com |
         """
         self.default_domain = domain
+
+    @keyword("Generate Plus Addressed Email")
+    def generate_plus_addressed_email(self, username: Optional[str] = None,
+                                      tag: Optional[str] = None,
+                                      domain: Optional[str] = None) -> str:
+        """
+        Generates a plus-addressed email (user+tag@domain) for testing
+        inbox filtering and per-test address isolation.
+
+        Args:
+            username: Base username (random if omitted).
+            tag: Plus tag (random 6-char tag if omitted).
+            domain: Email domain (uses default if not specified).
+
+        Returns:
+            Plus-addressed email string.
+
+        Example:
+        | ${email} = | Generate Plus Addressed Email | tester | checkout |
+        """
+        domain = domain or self.default_domain
+        if not username:
+            username = ''.join(random.choices(string.ascii_lowercase, k=8))
+        if not tag:
+            tag = ''.join(random.choices(string.ascii_lowercase + string.digits, k=6))
+        email = f"{username}+{tag}@{domain}"
+        self.generated_emails.append(email)
+        return email
+
+    @keyword("Generate Role Email")
+    def generate_role_email(self, role: str = "info",
+                            domain: Optional[str] = None) -> str:
+        """
+        Generates a role-based email address (info@, support@, admin@...).
+
+        Args:
+            role: Local part role name (info, support, sales, admin, no-reply).
+            domain: Email domain (uses default if not specified).
+
+        Returns:
+            Role email string.
+
+        Example:
+        | ${email} = | Generate Role Email | support | company.com |
+        """
+        domain = domain or self.default_domain
+        email = f"{role}@{domain}"
+        self.generated_emails.append(email)
+        return email
+
+    @keyword("Generate Email Subject")
+    def generate_email_subject(self, template: str = None) -> str:
+        """
+        Generates a transactional email subject line.
+
+        Args:
+            template: Force a template (shipped, reset, verify, payment,
+                appointment) or omit for random.
+
+        Returns:
+            Subject string with filled-in order/amount/date details.
+
+        Example:
+        | ${subject}= | Generate Email Subject |
+        """
+        from datetime import timedelta as _td
+        templates = {
+            "shipped": lambda: f"Your order ORD-{random.randint(100000, 999999)} has shipped",
+            "reset": lambda: "Password reset requested",
+            "verify": lambda: "Verify your email address",
+            "payment": lambda: f"Payment of {random.randint(10, 5000)}.00 SAR received",
+            "appointment": lambda: f"Your appointment on {(datetime.now() + _td(days=random.randint(1, 30))).strftime('%Y-%m-%d')} is confirmed",
+        }
+        chosen = template or random.choice(list(templates.keys()))
+        if chosen not in templates:
+            raise ValueError(f"Unknown template '{template}'. Valid: {', '.join(templates.keys())}.")
+        return templates[chosen]()
+
+    @keyword("Generate Message ID")
+    def generate_message_id(self, domain: str = "example.com") -> str:
+        """
+        Generates an RFC 5322-style Message-ID (``<hex@domain>``).
+
+        Args:
+            domain: Domain part of the ID.
+
+        Returns:
+            Message-ID string.
+
+        Example:
+        | ${mid}= | Generate Message ID |
+        """
+        import uuid
+        return f"<{uuid.uuid4().hex}@{(domain or 'example.com').strip().lower()}>"
+
+    @keyword("Generate Gravatar URL")
+    def generate_gravatar_url(self, email: str, size: int = 80, default: str = "identicon") -> str:
+        """
+        Builds a Gravatar avatar URL (MD5 of the trimmed lowercased
+        address, per gravatar.com image-request docs).
+
+        Args:
+            email: Account email address.
+            size: Pixel size 1-2048 (default 80).
+            default: Fallback image (mp, identicon, monsterid, wavatar,
+                retro, robohash, blank).
+
+        Returns:
+            Gravatar URL string.
+
+        Example:
+        | ${avatar}= | Generate Gravatar URL | user@example.com |
+        """
+        import hashlib as _hashlib
+        address = str(email).strip().lower()
+        if not self.validate_email_format(address):
+            raise ValueError(f"Invalid email '{email}'.")
+        pixels = int(size)
+        if not 1 <= pixels <= 2048:
+            raise ValueError("size must be 1-2048.")
+        kind = str(default).strip().lower()
+        if kind not in ("mp", "identicon", "monsterid", "wavatar", "retro", "robohash", "blank", "404"):
+            raise ValueError(f"Unknown default image '{default}'.")
+        digest = _hashlib.md5(address.encode("utf-8")).hexdigest()
+        return f"https://www.gravatar.com/avatar/{digest}?s={pixels}&d={kind}"
+
+    @keyword("Extract Emails")
+    def extract_emails(self, text: str) -> list:
+        """
+        Extracts email addresses from free text (deduplicated,
+        order-preserving).
+
+        Args:
+            text: Text to scan.
+
+        Returns:
+            List of email strings found.
+
+        Example:
+        | @{emails}= | Extract Emails | Contact us at info@example.com |
+        """
+        import re as _re
+        found = _re.findall(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+",
+                            str(text))
+        unique = list(dict.fromkeys(found))
+        return [address for address in unique if self.validate_email_format(address)]

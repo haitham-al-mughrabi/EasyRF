@@ -175,6 +175,7 @@ export type EditorSettings = {
   colorPreview: boolean;
   autoCloseEnd: boolean;
   alignOnSave: boolean;
+  cellNavOnTab: boolean;
   semanticHighlight: boolean;
   vimMode: boolean;
   trustedWorkspace: boolean;
@@ -196,7 +197,7 @@ export type EditorSettings = {
 export type Settings = {
   editor: EditorSettings;
   autosave: { enabled: boolean; delayMs: number };
-  robot: { python: string; logLevel: string; defaultVars: string };
+  robot: { python: string; logLevel: string };
   ai: { provider: AiProvider; model: string; endpoint: string };
   git: { showTreeBadges: boolean };
   kanban: { hidden: string[] };
@@ -211,9 +212,9 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  editor: { fontSize: 13, fontFamily: "", lineHeight: 20, cursorStyle: "line", cursorBlinking: "smooth", wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true, mouseWheelZoom: true, renderWhitespace: "selection", rulers: [], glyphMargin: true, codeLens: true, errorLens: true, fontLigatures: true, stickyScroll: true, bracketColorization: true, indentGuides: true, tabSize: 4, insertSpaces: true, trimAutoWhitespace: true, smoothScrolling: true, lineNumbers: "on", inlineCompletions: true, colorPreview: true, autoCloseEnd: true, alignOnSave: false, semanticHighlight: true, vimMode: false, trustedWorkspace: true, formatter: "builtin", perLangTabSize: true, useEditorconfig: true, unicodeHighlight: true, blameLens: false, coverageLens: true, flakyLens: true, dryRunLint: true, dropPaste: true, keywordTiming: true, docPreview: true, tagLens: true, locatorLens: true },
+  editor: { fontSize: 13, fontFamily: "", lineHeight: 20, cursorStyle: "line", cursorBlinking: "smooth", wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true, mouseWheelZoom: true, renderWhitespace: "selection", rulers: [], glyphMargin: true, codeLens: true, errorLens: true, fontLigatures: true, stickyScroll: true, bracketColorization: true, indentGuides: true, tabSize: 4, insertSpaces: true, trimAutoWhitespace: true, smoothScrolling: true, lineNumbers: "on", inlineCompletions: true, colorPreview: true, autoCloseEnd: true, alignOnSave: false, semanticHighlight: true, vimMode: false, trustedWorkspace: true, formatter: "builtin", perLangTabSize: true, useEditorconfig: true, unicodeHighlight: true, blameLens: false, coverageLens: true, flakyLens: true, dryRunLint: true, dropPaste: true, keywordTiming: true, docPreview: true, tagLens: true, locatorLens: true, cellNavOnTab: true },
   autosave: { enabled: true, delayMs: 1500 },
-  robot: { python: "", logLevel: "INFO", defaultVars: "DEVELOPMENT_ENVIRONMENT:uat" },
+  robot: { python: "", logLevel: "INFO" },
   ai: { provider: "ollama", model: "llama3.1", endpoint: "http://localhost:11434" },
   git: { showTreeBadges: true },
   kanban: { hidden: [] as string[] },
@@ -339,6 +340,7 @@ export function loadSettings(): Settings {
         colorPreview: bool(editorRaw.colorPreview, DEFAULT_SETTINGS.editor.colorPreview),
         autoCloseEnd: bool(editorRaw.autoCloseEnd, DEFAULT_SETTINGS.editor.autoCloseEnd),
         alignOnSave: bool(editorRaw.alignOnSave, DEFAULT_SETTINGS.editor.alignOnSave),
+        cellNavOnTab: bool((editorRaw as any).cellNavOnTab, DEFAULT_SETTINGS.editor.cellNavOnTab),
         semanticHighlight: bool((editorRaw as any).semanticHighlight, DEFAULT_SETTINGS.editor.semanticHighlight),
         vimMode: bool((editorRaw as any).vimMode, DEFAULT_SETTINGS.editor.vimMode),
         trustedWorkspace: bool((editorRaw as any).trustedWorkspace, DEFAULT_SETTINGS.editor.trustedWorkspace),
