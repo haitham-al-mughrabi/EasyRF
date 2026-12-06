@@ -985,6 +985,19 @@ export function toRobotVars(rows: { key: string; en: string; ar: string }[], mod
     .join("\n");
 }
 
+export interface ExportRow { field: string; en: string; ar: string; value: string }
+
+/** Same record set as the JSON export, rendered as an importable Python literal. */
+export function toPythonDict(rows: ExportRow[]): string {
+  if (!rows.length) return "DATA = []";
+  const esc = (s: string): string =>
+    s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\r/g, "\\r").replace(/\t/g, "\\t");
+  const body = rows
+    .map((r) => `    {"field": "${esc(r.field)}", "en": "${esc(r.en)}", "ar": "${esc(r.ar)}", "value": "${esc(r.value)}"}`)
+    .join(",\n");
+  return `DATA = [\n${body}\n]`;
+}
+
 // ============================================================ wave 2: more
 // Every addition keeps the core rule: one paired record, never two
 // independent draws for EN and AR.
@@ -18693,5 +18706,5235 @@ export function generateDentalSecondOpinion(): Paired {
     { en: "Plan A: crown — Plan B: onlay, cheaper", ar: "خطة أ: تاج — خطة ب: حشوة جزئية، أرخص" },
     { en: "Both agree — proceed", ar: "كلتاهما متفقتان — تابع" },
   ]);
+}
+
+
+// ============================================================ wave 37: toys
+// Kids products / safety / gifting. Paired EN ⇄ AR. (Distinct from video gaming.)
+
+export function generateToyProduct(country?: Country): { nameEn: string; nameAr: string; ageRange: string; priceEn: string; priceAr: string; batteries: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(30, 600);
+  return {
+    nameEn: pick(["Building blocks 250pc", "RC stunt car", "Talking doll"]) as string,
+    nameAr: pick(["مكعبات بناء ٢٥٠ قطعة", "سيارة حركات", "دمية ناطقة"]) as string,
+    ageRange: `${pick([3, 4, 6])}+ years`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    batteries: { en: pick(["AA ×4 included", "USB rechargeable"]) as string, ar: pick(["٤ بطاريات AA مشمولة", "شحن USB"]) as string },
+  };
+}
+
+export function generateToyAgeRating(): Paired {
+  return pick([
+    { en: "3+ — no small parts", ar: "٣+ سنوات — بلا قطع صغيرة" },
+    { en: "6+ — small parts warning", ar: "٦+ سنوات — تحذير قطع صغيرة" },
+  ]);
+}
+
+export function generateToyBattery(): { type: string; qty: string; included: Paired } {
+  return {
+    type: pick(["AA", "AAA", "LR44", "9V"]) as string,
+    qty: `×${pick([2, 4, 8])}`,
+    included: pick([{ en: "Included", ar: "مشمولة" }, { en: "Not included", ar: "غير مشمولة" }]),
+  };
+}
+
+export function generateToyRecall(): { batch: string; reason: Paired; remedy: Paired } {
+  return {
+    batch: `B-${String(int(10000, 99999))}`,
+    reason: pick([{ en: "Button battery compartment", ar: "حجرة بطارية الزر" }, { en: "Paint lead retest", ar: "إعادة فحص رصاص الدهان" }]),
+    remedy: { en: "Free fix kit + return label", ar: "طقم إصلاح مجاني + ملصق إرجاع" },
+  };
+}
+
+export function generateToyGiftBox(country?: Country): { box: string; card: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(10, 60);
+  return {
+    box: pick(["Birthday box", "Eid box"]) as string,
+    card: { en: "Handwritten card included", ar: "بطاقة مكتوبة بخط اليد مشمولة" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateToyBuildSet(country?: Country): { pieces: string; age: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 900);
+  return {
+    pieces: `${pick([100, 250, 500, 1000])} pcs`,
+    age: `${pick([4, 6, 9])}+`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateToyPlush(): { animalEn: string; animalAr: string; size: string; washable: Paired } {
+  return {
+    animalEn: pick(["Camel", "Falcon", "Oryx"]) as string,
+    animalAr: pick(["جمل", "صقر", "مهاة"]) as string,
+    size: `${pick([20, 30, 50])} cm`,
+    washable: { en: "Machine washable", ar: "قابل للغسل" },
+  };
+}
+
+export function generateToyRcCar(country?: Country): { scale: string; rangeM: string; batteryMin: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(120, 900);
+  return {
+    scale: `1:${pick([10, 12, 16, 24])}`,
+    rangeM: `${pick([30, 50, 100])} m`,
+    batteryMin: `${pick([15, 20, 30])} min`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateToyDroneKids(country?: Country): { weight: string; camera: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 800);
+  return {
+    weight: `${(100 + R() * 140).toFixed(0)} g`,
+    camera: { en: "720p + altitude hold", ar: "٧٢٠p + ثبات ارتفاع" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateToyCardGame(): { deck: string; players: string; age: string } {
+  return {
+    deck: pick(["Animal snap", "Number Uno-style"]) as string,
+    players: `2–${pick([4, 6, 8])}`,
+    age: `${pick([4, 6])}+`,
+  };
+}
+
+export function generateToyPuzzle(): { pieces: string; age: string; size: string } {
+  return {
+    pieces: `${pick([24, 48, 100, 500])}`,
+    age: `${pick([3, 5, 8])}+`,
+    size: "A3 finished",
+  };
+}
+
+export function generateToyArtKit(country?: Country): { kit: string; washable: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(40, 300);
+  return {
+    kit: pick(["48 washable markers", "Watercolor 36"]) as string,
+    washable: { en: "Washable", ar: "قابل للغسل" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateToyScienceKit(): { kit: string; experiments: string; age: string } {
+  return {
+    kit: pick(["Volcano", "Crystal growing"]) as string,
+    experiments: `${pick([5, 10, 25])}`,
+    age: "8+ supervised",
+  };
+}
+
+export function generateToyOutdoor(country?: Country): { itemEn: string; itemAr: string; age: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(50, 700);
+  return {
+    itemEn: pick(["Kick scooter", "Balance bike"]) as string,
+    itemAr: pick(["سكوتر ركل", "دراجة توازن"]) as string,
+    age: `${pick([2, 3, 5])}+`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateToySwap(): { have: string; want: string; condition: Paired; meetup: string } {
+  return {
+    have: "Puzzle 500pc complete",
+    want: "Any 1000pc",
+    condition: { en: "Like new, all pieces", ar: "كالجديد، كل القطع" },
+    meetup: pick(["Riyadh", "Jeddah"]) as string,
+  };
+}
+
+export function generateToyLibraryLoan(): { toy: string; days: string; depositEn: string; depositAr: string } {
+  return {
+    toy: "Ride-on excavator",
+    days: "14 days",
+    depositEn: `${moneyFmt(100)} SAR`, depositAr: moneyAr(100, "SAR"),
+  };
+}
+
+export function generateToyBirthdayRegistry(): { child: string; items: string; bought: string } {
+  const ch = generatePerson();
+  void ch;
+  return {
+    child: `Turning ${pick([1, 5, 7, 10])}`,
+    items: `${int(3, 20)} wishes`,
+    bought: `${int(0, 10)}/${int(3, 20)}`,
+  };
+}
+
+export function generateToySafetyCheck(): Paired {
+  return pick([
+    { en: "ASTM F963 — pass", ar: "ASTM F963 — ناجح" },
+    { en: "CE + age label verified", ar: "CE + ملصق العمر موثق" },
+  ]);
+}
+
+export function generateToyBatteryRecycle(): Paired {
+  return { en: "Drop-off: electronics store bin", ar: "التسليم: صندوق متجر الإلكترونيات" };
+}
+
+export function generateToyDonationBin(): { branchEn: string; branchAr: string; condition: Paired; receipt: string } {
+  return {
+    branchEn: pick(["Riyadh", "Dammam"]) as string,
+    branchAr: pick(["الرياض", "الدمام"]) as string,
+    condition: { en: "Clean + complete", ar: "نظيفة + كاملة" },
+    receipt: `DN-${int(1000, 9999)}`,
+  };
+}
+
+// ============================================================ wave 37: camping
+// Desert camping ops. Paired EN ⇄ AR.
+
+export function generateCampSite(): { nameEn: string; nameAr: string; areaEn: string; areaAr: string; feeEn: string; feeAr: string; permit: Paired } {
+  const fee = pick([0, 50, 150]);
+  return {
+    nameEn: pick(["Thumamah North", "Al Kharrarah", "Rawdat Khuraim"]) as string,
+    nameAr: pick(["الثمامة الشمالية", "الخررارة", "روضة خريم"]) as string,
+    areaEn: "Open desert", areaAr: "صحراء مفتوحة",
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} SAR`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, "SAR"),
+    permit: { en: "Same-day SMS permit", ar: "تصريح برسالة نفس اليوم" },
+  };
+}
+
+export function generateCampTent(): { size: string; typeEn: string; typeAr: string; priceEn: string; priceAr: string } {
+  const c = pick(COUNTRIES);
+  void c;
+  const price = int(300, 2500);
+  return {
+    size: `${pick([2, 4, 6, 8])}-person`,
+    typeEn: pick(["Spring-up", "Air tent"]) as string,
+    typeAr: pick(["نابضية", "هوائية"]) as string,
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+  };
+}
+
+export function generateCampFirePermit(): { permit: string; zone: string; validTill: string; status: Paired } {
+  return {
+    permit: `FIRE-${String(int(10000, 99999))}`,
+    zone: pick(["Designated pits only", "Gas stoves only"]) as string,
+    validTill: todayISO(int(1, 7)),
+    status: pick([{ en: "Approved", ar: "معتمد" }, { en: "Fire ban day", ar: "يوم حظر إشعال" }]),
+  };
+}
+
+export function generateCampBbqKit(): { grill: string; coalKg: string; tools: Paired } {
+  return {
+    grill: pick(["Kettle 57cm", "Flat grill"]) as string,
+    coalKg: `${pick([2, 5, 10])} kg`,
+    tools: { en: "Tongs + blower included", ar: "ملقط + منفاخ مشمول" },
+  };
+}
+
+export function generateCampSleepingBag(): { rating: string; season: Paired; priceEn: string; priceAr: string } {
+  return {
+    rating: `Comfort ${pick([0, 5, 10, 15])}°C`,
+    season: pick([{ en: "3-season", ar: "٣ فصول" }, { en: "Winter", ar: "شتوي" }]),
+    priceEn: `${moneyFmt(int(150, 900))} SAR`, priceAr: moneyAr(int(150, 900), "SAR"),
+  };
+}
+
+export function generateCampLantern(): { lumens: string; batteryHrs: string; charge: Paired } {
+  return {
+    lumens: `${pick([200, 500, 1000])} lm`,
+    batteryHrs: `${pick([6, 12, 48])}h`,
+    charge: { en: "USB-C + solar", ar: "USB-C + شمسي" },
+  };
+}
+
+export function generateCampCooler2(): { litres: string; iceDays: string; priceEn: string; priceAr: string } {
+  return {
+    litres: `${pick([25, 45, 70])} L`,
+    iceDays: `${pick([2, 4, 7])} days`,
+    priceEn: `${moneyFmt(int(200, 900))} SAR`, priceAr: moneyAr(int(200, 900), "SAR"),
+  };
+}
+
+export function generateCampStove2(): { burners: string; fuel: Paired; priceEn: string; priceAr: string } {
+  return {
+    burners: `${pick([1, 2, 3])}`,
+    fuel: pick([{ en: "Gas canister", ar: "علبة غاز" }, { en: "White gas", ar: "بنزين أبيض" }]),
+    priceEn: `${moneyFmt(int(120, 700))} SAR`, priceAr: moneyAr(int(120, 700), "SAR"),
+  };
+}
+
+export function generateCampWaterJerry2(): { litres: string; filled: Paired; priceEn: string; priceAr: string } {
+  return {
+    litres: `${pick([10, 20])} L`,
+    filled: { en: "Filled, food-grade", ar: "معبأة، غذائية" },
+    priceEn: `${moneyFmt(int(25, 90))} SAR`, priceAr: moneyAr(int(25, 90), "SAR"),
+  };
+}
+
+export function generateCampSafetyBrief(): Paired {
+  return { en: "Stay on track — carry 5L water/person", ar: "الزم المسار — احمل ٥ لتر ماء/للشخص" };
+}
+
+export function generateCampStarGazing(): { moonPhase: string; bestHour: string; bortle: string } {
+  return {
+    moonPhase: pick(["New moon", "Crescent"]) as string,
+    bestHour: "01:00",
+    bortle: `Class ${pick([1, 2, 3])}`,
+  };
+}
+
+export function generateCampDuneRoute(): { wadi: string; km: string; difficulty: Paired; clearance: Paired } {
+  return {
+    wadi: pick(["Wadi Hanifah edge", "Rumah sands"]) as string,
+    km: `${int(10, 150)} km loop`,
+    difficulty: pick([{ en: "Easy sand", ar: "رمال سهلة" }, { en: "Soft — deflate tires", ar: "ناعمة — فرّغ الإطارات" }]),
+    clearance: { en: "High clearance only", ar: "خلوص عالٍ فقط" },
+  };
+}
+
+export function generateCampLeaveNoTrace2(): Paired {
+  return { en: "Pack it in, pack it out — no burying", ar: "أحضرها معك وأخرجها — لا تدفن" };
+}
+
+export function generateCampRangerCheck(): { station: string; checkedIn: Paired; etaReturn: string } {
+  return {
+    station: pick(["Thumamah gate", "Khuraim gate"]) as string,
+    checkedIn: { en: "Logged", ar: "مسجل" },
+    etaReturn: `${todayISO(int(1, 3))} 18:00`,
+  };
+}
+
+export function generateCampGroupSize(): { tents: string; persons: string; vehicles: string } {
+  return {
+    tents: `${int(1, 12)}`,
+    persons: `${int(2, 40)}`,
+    vehicles: `${int(1, 10)} 4x4`,
+  };
+}
+
+export function generateCampTrashBags2(): { bags: string; sorted: Paired; dropPoint: string } {
+  return {
+    bags: `${int(2, 20)}`,
+    sorted: { en: "Sorted: general/recyclables", ar: "مفرزة: عام/قابل للتدوير" },
+    dropPoint: "Gate containers",
+  };
+}
+
+export function generateCampWindForecast2(): { kph: string; gust: string; advisory: Paired } {
+  return {
+    kph: `${int(5, 60)}`,
+    gust: `${int(10, 80)}`,
+    advisory: { en: "Guy-lines + low tents", ar: "أحبال تثبيت + خيام منخفضة" },
+  };
+}
+
+export function generateCampMorningCoffee2(): { dallah: string; persons: string; time: string } {
+  return {
+    dallah: pick(["Cardamom", "Saffron top"]) as string,
+    persons: `${int(2, 15)}`,
+    time: "06:30 sunrise",
+  };
+}
+
+export function generateCampCheckout2(): { site: string; inspected: Paired; depositBackEn: string; depositBackAr: string } {
+  return {
+    site: `S-${int(1, 200)}`,
+    inspected: { en: "Clean — no trace", ar: "نظيف — بلا أثر" },
+    depositBackEn: `${moneyFmt(200)} SAR`, depositBackAr: moneyAr(200, "SAR"),
+  };
+}
+
+export function generateCampPhotoSpot2(): { spot: string; sunriseTime: string; crowd: Paired } {
+  return {
+    spot: "Edge viewpoint",
+    sunriseTime: "06:05",
+    crowd: { en: "Quiet weekdays", ar: "هادئ أيام الأسبوع" },
+  };
+}
+
+// ============================================================ wave 37: diving
+// Red Sea diving ops. Paired EN ⇄ AR.
+
+export function generateDiveCenter2(): { nameEn: string; nameAr: string; cityEn: string; cityAr: string; rating: string } {
+  return {
+    nameEn: pick(["Red Sea Divers", "Jeddah Scuba"]) as string,
+    nameAr: pick(["غواصو البحر الأحمر", "سكوبا جدة"]) as string,
+    cityEn: pick(["Jeddah", "Yanbu"]) as string,
+    cityAr: pick(["جدة", "ينبع"]) as string,
+    rating: (4 + R()).toFixed(1),
+  };
+}
+
+export function generateDiveCertification2(): { agency: string; level: string; dives: string; priceEn: string; priceAr: string } {
+  return {
+    agency: pick(["PADI", "SSI"]) as string,
+    level: pick(["Open Water", "Advanced"]) as string,
+    dives: `${pick([4, 9])} dives`,
+    priceEn: `${moneyFmt(int(1200, 3500))} SAR`, priceAr: moneyAr(int(1200, 3500), "SAR"),
+  };
+}
+
+export function generateDiveFunDive2(): { siteEn: string; siteAr: string; depthM: string; duration: string; priceEn: string; priceAr: string } {
+  return {
+    siteEn: pick(["Shark Reef", "Cable wreck"]) as string,
+    siteAr: pick(["شعاب القرش", "حطام الكيبل"]) as string,
+    depthM: `${pick([12, 18, 30])} m`,
+    duration: "45 min",
+    priceEn: `${moneyFmt(int(250, 600))} SAR`, priceAr: moneyAr(int(250, 600), "SAR"),
+  };
+}
+
+export function generateDiveTryScuba2(): { pool: string; hours: string; minAge: string; priceEn: string; priceAr: string } {
+  return {
+    pool: "5m training pool",
+    hours: "3h",
+    minAge: "10+",
+    priceEn: `${moneyFmt(int(200, 500))} SAR`, priceAr: moneyAr(int(200, 500), "SAR"),
+  };
+}
+
+export function generateDiveGearRental2(country?: Country): { set: string; days: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  const days = int(1, 7);
+  return {
+    set: "BCD + reg + wetsuit + fins",
+    days: `${days}d`,
+    priceEn: `${moneyFmt(days * 120)} SAR`, priceAr: moneyAr(days * 120, "SAR"),
+  };
+}
+
+export function generateDiveTankFill2(): { bar: string; mix: string; priceEn: string; priceAr: string } {
+  return {
+    bar: "200 bar",
+    mix: pick(["Air", "Nitrox 32"]) as string,
+    priceEn: `${moneyFmt(int(20, 60))} SAR`, priceAr: moneyAr(int(20, 60), "SAR"),
+  };
+}
+
+export function generateDiveBoatTrip2(country?: Country): { boat: string; sites: string; lunch: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  return {
+    boat: `RB-${int(1, 20)} (12 divers)`,
+    sites: "2 dives",
+    lunch: { en: "Included", ar: "مشمول" },
+    priceEn: `${moneyFmt(int(400, 900))} SAR`, priceAr: moneyAr(int(400, 900), "SAR"),
+  };
+}
+
+export function generateDiveBuddyCheck2(): Paired {
+  return { en: "BWRAF — air on, weights right", ar: "BWRAF — الهواء مفتوح، الأوزان يمين" };
+}
+
+export function generateDiveLogbook2(): { dives: string; maxDepth: string; totalMin: string } {
+  return {
+    dives: `${int(1, 500)}`,
+    maxDepth: `${int(10, 60)} m`,
+    totalMin: `${int(60, 30000)} min`,
+  };
+}
+
+export function generateDiveCover2(country?: Country): { days: string; depthLimitM: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  return {
+    days: `${pick([7, 30, 365])} days`,
+    depthLimitM: "30 m rec",
+    priceEn: `${moneyFmt(int(80, 700))} SAR`, priceAr: moneyAr(int(80, 700), "SAR"),
+  };
+}
+
+export function generateDiveCameraHousing2(country?: Country): { model: string; depthRatingM: string; rentalEn: string; rentalAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  return {
+    model: pick(["TG-7 housing", "GoPro housing"]) as string,
+    depthRatingM: "60 m",
+    rentalEn: `${moneyFmt(int(100, 300))} SAR/day`, rentalAr: `${moneyAr(int(100, 300), "SAR")}/يوم`,
+  };
+}
+
+export function generateDiveWetsuitSize2(): { height: string; weight: string; size: string } {
+  return {
+    height: `${int(150, 200)} cm`,
+    weight: `${int(45, 120)} kg`,
+    size: `M-${pick(["S", "M", "L", "XL"])} 5mm`,
+  };
+}
+
+export function generateDiveSeasonWindow2(): Paired {
+  return { en: "Oct–May, viz 20–30 m, 26–29°C", ar: "أكتوبر–مايو، رؤية ٢٠–٣٠م، ٢٦–٢٩°م" };
+}
+
+export function generateDiveMarineSighting2(): Paired {
+  return pick([
+    { en: "Green turtle — Ras Al-Yasmin", ar: "سلحفاة خضراء — رأس الياسمين" },
+    { en: "Whale shark (Mar–May)", ar: "قرش حوتي (مارس–مايو)" },
+    { en: "Dugong pair — Gulf side", ar: "زوج أطوم — جانب الخليج" },
+  ]);
+}
+
+export function generateDiveNightDive2(country?: Country): { site: string; torch: Paired; minLevel: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  return {
+    site: "House reef",
+    torch: { en: "Included, red mode", ar: "مشمول، وضع أحمر" },
+    minLevel: "Advanced",
+    priceEn: `${moneyFmt(int(300, 700))} SAR`, priceAr: moneyAr(int(300, 700), "SAR"),
+  };
+}
+
+export function generateDiveWreckDive2(): { wreck: string; depthM: string; penetration: Paired; minCert: string } {
+  return {
+    wreck: "Cable layer wreck",
+    depthM: "28 m deck",
+    penetration: { en: "No penetration — rec", ar: "بلا دخول — ترفيهي" },
+    minCert: "Advanced + wreck spec",
+  };
+}
+
+export function generateDiveRefresher2(country?: Country): { poolHours: string; checkoutDive: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  return {
+    poolHours: "2h",
+    checkoutDive: "Shore dive",
+    priceEn: `${moneyFmt(int(250, 600))} SAR`, priceAr: moneyAr(int(250, 600), "SAR"),
+  };
+}
+
+export function generateDiveKidsBubblemaker2(country?: Country): { age: string; depthMaxM: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  return {
+    age: "8+",
+    depthMaxM: "2 m pool",
+    priceEn: `${moneyFmt(int(200, 450))} SAR`, priceAr: moneyAr(int(200, 450), "SAR"),
+  };
+}
+
+export function generateDiveEqualizationTip2(): Paired {
+  return { en: "Valsalva gently, early and often", ar: "فالسالفا بلطف، مبكرًا وباستمرار" };
+}
+
+export function generateDiveNoFlyTime2(): { lastDive: string; flyAfter: string; status: Paired } {
+  return {
+    lastDive: `${todayISO(int(-3, 0))} 14:00`,
+    flyAfter: `${todayISO(int(1, 3))} 08:00`,
+    status: { en: "18h surface — clear to fly", ar: "١٨ ساعة سطح — مسموح بالطيران" },
+  };
+}
+
+// ============================================================ wave 37: skiing
+// Trojena / winter season ops. Paired EN ⇄ AR.
+
+export function generateSkiResortDay2(): { resortEn: string; resortAr: string; date: string; liftStatus: Paired } {
+  return {
+    resortEn: "Trojena", resortAr: "تروجينا",
+    date: todayISO(int(30, 400)),
+    liftStatus: pick([{ en: "9/12 lifts spinning", ar: "٩/١٢ مصعدًا يعمل" }, { en: "Wind hold upper", ar: "توقف علوي للرياح" }]),
+  };
+}
+
+export function generateSkiLiftTicket2(country?: Country): { type: string; priceEn: string; priceAr: string; queue: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  const price = int(200, 600);
+  return {
+    type: pick(["Day", "Half-day"]) as string,
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+    queue: `${int(0, 25)} min`,
+  };
+}
+
+export function generateSkiRentalPackage2(country?: Country): { level: string; items: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  const price = int(150, 500);
+  return {
+    level: pick(["Beginner", "Performance"]) as string,
+    items: "Skis + boots + poles + helmet",
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+  };
+}
+
+export function generateSkiLesson2(country?: Country): { level: string; instructor: string; hours: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  const ins = generatePerson();
+  const price = int(200, 600);
+  return {
+    level: `Lv ${int(1, 6)}`,
+    instructor: ins.fullEn,
+    hours: `${pick([1, 2])}h private`,
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+  };
+}
+
+export function generateSkiSlope2(): { name: string; grade: Paired; lengthM: string; open: Paired } {
+  return {
+    name: pick(["Wadi run", "Summit ridge"]) as string,
+    grade: pick([{ en: "Blue", ar: "زرقاء" }, { en: "Red", ar: "حمراء" }, { en: "Black", ar: "سوداء" }]),
+    lengthM: `${int(400, 3000)} m`,
+    open: { en: "Groomed", ar: "ممهّدة" },
+  };
+}
+
+export function generateSkiSnowReport2(): { baseCm: string; freshCm: string; groomedPct: string; temp: string } {
+  return {
+    baseCm: `${int(40, 250)} cm`,
+    freshCm: `${int(0, 40)} cm/24h`,
+    groomedPct: `${int(50, 100)}%`,
+    temp: `${int(-12, 5)}°C summit`,
+  };
+}
+
+export function generateSkiGondola2(): { line: string; waitMin: string; capacity: string } {
+  return {
+    line: `G${int(1, 6)}`,
+    waitMin: `${int(0, 30)} min`,
+    capacity: "8-seat",
+  };
+}
+
+export function generateSkiKidsClub2(country?: Country): { age: string; hours: string; lunch: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  const price = int(150, 500);
+  return {
+    age: "4–12",
+    hours: "10:00–15:00",
+    lunch: { en: "Included", ar: "مشمول" },
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+  };
+}
+
+export function generateSkiNightSkiing2(country?: Country): { nights: string; litRuns: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  const price = int(120, 400);
+  return {
+    nights: pick(["Thu", "Fri", "Thu–Sat"]) as string,
+    litRuns: `${pick([3, 5, 8])} runs`,
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+  };
+}
+
+export function generateSkiApresSpot2(country?: Country): { venue: string; hotChocPriceEn: string; hotChocPriceAr: string; view: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  const price = int(20, 60);
+  return {
+    venue: "Summit lodge terrace",
+    hotChocPriceEn: `${moneyFmt(price)} SAR`, hotChocPriceAr: moneyAr(price, "SAR"),
+    view: { en: "Sunset over valley", ar: "غروب فوق الوادي" },
+  };
+}
+
+export function generateSkiWaxService2(country?: Country): { skis: string; wax: Paired; timeMin: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  const price = int(40, 150);
+  return {
+    skis: "1 pair",
+    wax: pick([{ en: "All-temp", ar: "كل الظروف" }, { en: "Cold", ar: "بارد" }]),
+    timeMin: `${pick([20, 40, 60])} min`,
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+  };
+}
+
+export function generateSkiBootFit2(): { mondoSize: string; footWidth: string; heatMold: Paired } {
+  return {
+    mondoSize: `${(22 + R() * 8).toFixed(1)}`,
+    footWidth: pick(["98mm race", "100mm comfort"]) as string,
+    heatMold: { en: "Included", ar: "مشمول" },
+  };
+}
+
+export function generateSkiHelmetRental2(country?: Country): { size: string; sanitized: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  const price = int(30, 90);
+  return {
+    size: pick(["S", "M", "L", "XL"]) as string,
+    sanitized: { en: "Sanitized + liner", ar: "معقمة + بطانة" },
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+  };
+}
+
+export function generateSkiLessonProgress2(): { levelFrom: string; levelTo: string; runs: string } {
+  return {
+    levelFrom: `Lv ${int(1, 5)}`,
+    levelTo: `Lv ${int(2, 6)}`,
+    runs: `${int(3, 20)} green runs linked`,
+  };
+}
+
+export function generateSkiRaceNight2(country?: Country): { format: string; entryFeeEn: string; entryFeeAr: string; prize: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  const fee = int(50, 300);
+  return {
+    format: "Parallel slalom, best of 3",
+    entryFeeEn: `${moneyFmt(fee)} SAR`, entryFeeAr: moneyAr(fee, "SAR"),
+    prize: { en: "Day pass ×2", ar: "تذكرتا يوم" },
+  };
+}
+
+export function generateSkiFirstAidPost2(): { hut: string; patrollers: string; toboggan: Paired } {
+  return {
+    hut: `Aid-${int(1, 5)} mid-mountain`,
+    patrollers: `${int(2, 8)} on duty`,
+    toboggan: { en: "Ready", ar: "جاهزة" },
+  };
+}
+
+export function generateSkiWeatherHold2(): Paired {
+  return pick([
+    { en: "Upper lifts hold — wind 70kph", ar: "المصاعد العلوية متوقفة — رياح ٧٠ كم/س" },
+    { en: "All lifts spinning", ar: "كل المصاعد تعمل" },
+  ]);
+}
+
+export function generateSkiShuttleBus2(): { route: string; intervalMin: string; lastRide: string } {
+  return {
+    route: "Village ↔ base",
+    intervalMin: `${pick([10, 15, 20])} min`,
+    lastRide: "23:30",
+  };
+}
+
+export function generateSkiLocker2(country?: Country): { size: string; dayRateEn: string; dayRateAr: string; location: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  const price = int(20, 80);
+  return {
+    size: pick(["S", "M", "Family"]) as string,
+    dayRateEn: `${moneyFmt(price)} SAR`, dayRateAr: moneyAr(price, "SAR"),
+    location: "Base lodge level 1",
+  };
+}
+
+export function generateSkiSeasonLeague2(): { team: string; points: string; rank: string } {
+  return {
+    team: `Riyadh Racers ${int(1, 9)}`,
+    points: `${int(0, 500)}`,
+    rank: `#${int(1, 40)}`,
+  };
+}
+
+
+// ============================================================ wave 38: optical
+// Eyewear / eye care retail + clinic. Paired EN ⇄ AR.
+
+export function generateOpticalExam(country?: Country): { clinicEn: string; clinicAr: string; doctorEn: string; doctorAr: string; date: string; finding: Paired } {
+  const d = generatePerson();
+  const clinic = pick([
+    { en: "Riyadh Eye Center", ar: "مركز الرياض للعيون" },
+    { en: "Jeddah Optics Clinic", ar: "عيادة جدة للبصريات" },
+  ]);
+  return {
+    clinicEn: clinic.en, clinicAr: clinic.ar,
+    doctorEn: "Dr. " + d.fullEn, doctorAr: "د. " + d.fullAr,
+    date: `${todayISO(int(1, 90))} ${generateTime24()}`,
+    finding: pick([{ en: "Mild myopia -2.00", ar: "قصر نظر خفيف -٢٫٠٠" }, { en: "Healthy — 12mo recall", ar: "سليم — مراجعة ١٢ شهرًا" }]),
+  };
+}
+
+export function generateOpticalGlasses(country?: Country): { frame: string; lens: Paired; priceEn: string; priceAr: string; days: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(250, 1800);
+  return {
+    frame: pick(["Acetate square", "Titanium rimless"]) as string,
+    lens: pick([{ en: "Single-vision 1.67", ar: "أحادية ١٫٦٧" }, { en: "Progressive", ar: "متدرجة" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    days: `${pick([1, 3, 7])} days`,
+  };
+}
+
+export function generateOpticalSunglasses(country?: Country): { type: Paired; uv: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 1500);
+  return {
+    type: pick([{ en: "Polarized", ar: "مستقطبة" }, { en: "Photochromic", ar: "متكيفة مع الضوء" }]),
+    uv: "UV400",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateOpticalContacts(country?: Country): { type: string; boxes: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  return {
+    type: pick(["Daily disposable", "Monthly"]) as string,
+    boxes: `${pick([1, 3, 6])} boxes`,
+    priceEn: `${moneyFmt(int(120, 900))} ${c.currency}`, priceAr: moneyAr(int(120, 900), c.currency),
+  };
+}
+
+export function generateOpticalKidsMyopia(): { child: string; program: Paired; review: string } {
+  return {
+    child: `Age ${pick([6, 8, 10, 12])}`,
+    program: pick([{ en: "Low-dose atropine + reviews", ar: "أتروبين منخفض + مراجعات" }, { en: "Ortho-K overnight", ar: "أورثو-كي ليلي" }]),
+    review: `Every ${pick([3, 6])} months`,
+  };
+}
+
+export function generateOpticalBlueLight(): Paired {
+  return pick([
+    { en: "Blue-cut for screens 8h+", ar: "قصّ الأزرق للشاشات ٨ ساعات+" },
+    { en: "No coating needed outdoors", ar: "لا حاجة للتغليف خارجًا" },
+  ]);
+}
+
+export function generateOpticalReading(country?: Country): { age: string; add: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 700);
+  return {
+    age: "40+",
+    add: `+${(1 + R() * 2.5).toFixed(2)}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateOpticalRepair(): { fixEn: string; fixAr: string; priceEn: string; priceAr: string; timeMin: string } {
+  const c = pick(COUNTRIES);
+  void c;
+  const fix = pick([
+    { en: "Nose pads + alignment", ar: "وسائد أنف + ضبط" },
+    { en: "Temple arm weld", ar: "لحام الذراع" },
+  ]);
+  const rprice = pick([0, 30, 80]);
+  return {
+    fixEn: fix.en, fixAr: fix.ar,
+    priceEn: `${moneyFmt(rprice)} SAR`, priceAr: moneyAr(rprice, "SAR"),
+    timeMin: `${pick([10, 20, 45])} min`,
+  };
+}
+
+export function generateOpticalPrescription(): { sphR: string; sphL: string; cylR: string; cylL: string; axisR: string; axisL: string; add: string; pdMm: string; expiry: string } {
+  const f = (v: number): string => `${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
+  return {
+    sphR: f(-6 + R() * 8), sphL: f(-6 + R() * 8),
+    cylR: (-2 + R() * 2).toFixed(2), cylL: (-2 + R() * 2).toFixed(2),
+    axisR: `${int(1, 180)}`, axisL: `${int(1, 180)}`,
+    add: `+${(1 + R() * 2).toFixed(2)}`,
+    pdMm: `${(58 + R() * 12).toFixed(1)}`,
+    expiry: todayISO(int(180, 720)),
+  };
+}
+
+export function generateOpticalPdMeasure(): { pdMm: string; method: Paired; verified: Paired } {
+  return {
+    pdMm: `${(58 + R() * 12).toFixed(1)} mm`,
+    method: { en: "Digital pupillometer", ar: "جهاز رقمي" },
+    verified: { en: "Double-checked", ar: "تم التحقق مرتين" },
+  };
+}
+
+export function generateOpticalLasikConsult(country?: Country): { cornealUm: string; candidacy: Paired; priceEn: string; priceAr: string; clinicEn: string; clinicAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(5000, 12000);
+  return {
+    cornealUm: `${int(480, 620)} µm`,
+    candidacy: pick([{ en: "Eligible — both eyes", ar: "مؤهل — كلتا العينين" }, { en: "PRK instead (thin cornea)", ar: "PRK بدلًا (قرنية رقيقة)" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    clinicEn: "LASIK center", clinicAr: "مركز الليزك",
+  };
+}
+
+export function generateOpticalPrkVsLasik(): Paired {
+  return pick([
+    { en: "LASIK: flap, 24h recovery", ar: "ليزك: شريحة، تعافٍ ٢٤ ساعة" },
+    { en: "PRK: no flap, 4-day recovery", ar: "PRK: بلا شريحة، تعافٍ ٤ أيام" },
+  ]);
+}
+
+export function generateOpticalAftercareDrops(): { drops: string; schedule: string; followup: string } {
+  return {
+    drops: "Preservative-free tears",
+    schedule: "4× daily 2 weeks",
+    followup: todayISO(int(7, 90)),
+  };
+}
+
+export function generateOpticalNightDriving(): Paired {
+  return { en: "Anti-glare + clean lenses weekly", ar: "مضاد انعكاس + نظف العدسات أسبوعيًا" };
+}
+
+export function generateOpticalSportsGoggles(country?: Country): { sport: string; strap: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(250, 900);
+  return {
+    sport: pick(["Football", "Cycling"]) as string,
+    strap: { en: "Headband included", ar: "شريط رأس مشمول" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateOpticalSafetyGlasses(): { site: string; standard: string; sideshield: Paired } {
+  return {
+    site: pick(["Workshop", "Lab"]) as string,
+    standard: "EN166",
+    sideshield: { en: "Side shields fitted", ar: "حواجز جانبية مثبتة" },
+  };
+}
+
+export function generateOpticalSecondPair(country?: Country): { discountPct: string; frame: string; validTill: string; priceCapEn: string; priceCapAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  return {
+    discountPct: `${pick([20, 30, 50])}%`,
+    frame: "Equal or lower value",
+    validTill: todayISO(int(14, 90)),
+    priceCapEn: `Up to ${moneyFmt(800)} SAR`, priceCapAr: `حتى ${moneyAr(800, "SAR")}`,
+  };
+}
+
+export function generateOpticalDirectBilling(country?: Country): { insurerEn: string; insurerAr: string; coveredEn: string; coveredAr: string; patientEn: string; patientAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(400, 2000);
+  const covered = Math.round(total * 0.8);
+  return {
+    insurerEn: "Tawuniya", insurerAr: "التعاونية",
+    coveredEn: `${moneyFmt(covered)} ${c.currency}`, coveredAr: moneyAr(covered, c.currency),
+    patientEn: `${moneyFmt(total - covered)} ${c.currency}`, patientAr: moneyAr(total - covered, c.currency),
+  };
+}
+
+export function generateOpticalRecall(): { patientEn: string; patientAr: string; intervalMo: string; due: string; channel: Paired } {
+  const p = generatePerson();
+  return {
+    patientEn: p.fullEn, patientAr: p.fullAr,
+    intervalMo: `${pick([6, 12])}mo`,
+    due: todayISO(int(30, 365)),
+    channel: { en: "SMS + call", ar: "رسالة + اتصال" },
+  };
+}
+
+export function generateOpticalTradeIn(country?: Country): { oldFrames: string; creditEn: string; creditAr: string; newMinEn: string; newMinAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const credit = int(50, 300);
+  return {
+    oldFrames: "Any brand, intact",
+    creditEn: `${moneyFmt(credit)} ${c.currency}`, creditAr: moneyAr(credit, c.currency),
+    newMinEn: `${moneyFmt(400)} ${c.currency}+`, newMinAr: `${moneyAr(400, c.currency)}+`,
+  };
+}
+
+// ============================================================ wave 38: furniture
+// Showroom / custom order / delivery / assembly. Paired EN ⇄ AR.
+
+export function generateFurnitureShowroom(): { storeEn: string; storeAr: string; section: string; designerAvail: Paired } {
+  const store = pick([
+    { en: "Home Centre", ar: "هوم سنتر" },
+    { en: "Pan Emirates", ar: "بان إميريتس" },
+    { en: "IKEA Riyadh", ar: "ايكيا الرياض" },
+  ]);
+  return {
+    storeEn: store.en, storeAr: store.ar,
+    section: pick(["Living", "Bedroom", "Outdoor"]) as string,
+    designerAvail: { en: "Free 30-min consult", ar: "استشارة مجانية ٣٠ دقيقة" },
+  };
+}
+
+export function generateFurnitureSofaConfig(country?: Country): { seats: string; fabricEn: string; fabricAr: string; color: Paired; recliner: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(2000, 15000);
+  const fabric = pick([
+    { en: "Linen", ar: "كتان" },
+    { en: "Velvet", ar: "مخمل" },
+    { en: "Leather", ar: "جلد" },
+  ]);
+  return {
+    seats: `${pick([2, 3, 5, 7])}-seater${R() < 0.5 ? " L-shape" : ""}`,
+    fabricEn: fabric.en, fabricAr: fabric.ar,
+    color: pick([{ en: "Beige", ar: "بيج" }, { en: "Sage", ar: "مريمية" }, { en: "Navy", ar: "كحلي" }]),
+    recliner: R() < 0.5 ? { en: "Recliner ends", ar: "أطراف استرخاء" } : { en: "Fixed back", ar: "ظهر ثابت" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFurnitureCustomOrder(country?: Country): { itemEn: string; itemAr: string; fabricEn: string; fabricAr: string; leadWeeks: string; depositEn: string; depositAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1500, 20000);
+  return {
+    itemEn: "Majlis set to measure", itemAr: "مجلس تفصيل",
+    fabricEn: "Stain-resistant", fabricAr: "مقاوم للبقع",
+    leadWeeks: `${pick([3, 6, 8, 12])} weeks`,
+    depositEn: `${moneyFmt(Math.round(price / 2))} ${c.currency} (50%)`, depositAr: `${moneyAr(Math.round(price / 2), c.currency)} (٥٠٪)`,
+  };
+}
+
+export function generateFurnitureFabricSwatch(): { swatches: string; borrowedTill: string; deposit: Paired } {
+  return {
+    swatches: `${pick([3, 5, 8])} swatches`,
+    borrowedTill: todayISO(int(3, 14)),
+    deposit: { en: "ID held", ar: "الهوية محجوزة" },
+  };
+}
+
+export function generateFurnitureDeliverySlot(): { day: string; window: string; floor: string; elevator: Paired } {
+  return {
+    day: todayISO(int(2, 21)),
+    window: `${generateTime24()}–${generateTime24()}`,
+    floor: `Floor ${int(0, 30)}`,
+    elevator: pick([{ en: "Service elevator booked", ar: "مصعد خدمة محجوز" }, { en: "Stairs only", ar: "درج فقط" }]),
+  };
+}
+
+export function generateFurnitureAssembly(country?: Country): { items: string; techs: string; hours: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const hours = 1 + R() * 5;
+  return {
+    items: `${int(1, 12)} items`,
+    techs: `${pick([1, 2])} techs`,
+    hours: `${hours.toFixed(1)}h`,
+    priceEn: `${moneyFmt(Math.round(hours * 80))} ${c.currency}`, priceAr: moneyAr(Math.round(hours * 80), c.currency),
+  };
+}
+
+export function generateFurnitureOldRemoval(country?: Country): { pieces: string; donate: Paired; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 100, 200]);
+  return {
+    pieces: `${int(1, 8)} pcs`,
+    donate: pick([{ en: "Donate if usable", ar: "تبرع إن كان صالحًا" }, { en: "Recycle", ar: "تدوير" }]),
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+  };
+}
+
+export function generateFurnitureWarranty(): { years: string; covers: Paired; claimNo: string } {
+  return {
+    years: `${pick([1, 2, 5])} years`,
+    covers: { en: "Frame + springs", ar: "الهيكل + النوابض" },
+    claimNo: `WR-${String(int(10000, 99999))}`,
+  };
+}
+
+export function generateFurnitureRoomMeasure(): { room: string; lengthM: string; widthM: string; measurer: string; date: string } {
+  return {
+    room: pick(["Majlis", "Living", "Bedroom 2"]) as string,
+    lengthM: `${(3 + R() * 5).toFixed(1)} m`,
+    widthM: `${(3 + R() * 4).toFixed(1)} m`,
+    measurer: generateUsername("measure", "pro"),
+    date: todayISO(int(1, 14)),
+  };
+}
+
+export function generateFurniture3dPlan(): { rooms: string; revisions: string; deliveryDays: string } {
+  return {
+    rooms: `${pick([1, 2, 3])}`,
+    revisions: `${pick([1, 2, 3])} rounds`,
+    deliveryDays: `${pick([3, 7, 14])} days`,
+  };
+}
+
+export function generateFurnitureNurserySet(country?: Country): { crib: string; changer: string; dresser: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1500, 6000);
+  return {
+    crib: "Convertible crib",
+    changer: "Changer top",
+    dresser: "3-drawer",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFurnitureOfficeDesk(country?: Country): { topSize: string; heightAdj: Paired; cableTray: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(600, 4000);
+  return {
+    topSize: `${pick([120, 140, 160, 180])}×80cm`,
+    heightAdj: { en: "Electric sit-stand", ar: "كهربائي جلوس-وقوف" },
+    cableTray: { en: "Included", ar: "مشمول" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFurnitureOutdoorSet(country?: Country): { table: string; chairs: string; weatherproof: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(900, 6000);
+  return {
+    table: "Teak-look aluminum",
+    chairs: `${pick([4, 6, 8])}`,
+    weatherproof: { en: "UV + rust warranty 3y", ar: "ضمان أشعة/صدأ ٣ سنوات" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFurnitureMattressQuiz(): { sleepStyle: Paired; firmness: string; trialNights: string } {
+  return {
+    sleepStyle: pick([{ en: "Side sleeper", ar: "نوم جانبي" }, { en: "Back sleeper", ar: "نوم على الظهر" }]),
+    firmness: `${pick(["Medium", "Medium-firm", "Firm"])} — ${pick([7, 8, 9])}/10`,
+    trialNights: `${pick([100, 120])} nights`,
+  };
+}
+
+export function generateFurnitureBedFrame(country?: Country): { size: string; storage: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(800, 5000);
+  return {
+    size: pick(["Queen 160", "King 180", "Split 2×100"]) as string,
+    storage: pick([{ en: "Ottoman storage", ar: "تخزين عثماني" }, { en: "No storage", ar: "بلا تخزين" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFurnitureWardrobe(country?: Country): { doors: Paired; mirror: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1200, 8000);
+  return {
+    doors: pick([{ en: "Sliding 2-door", ar: "منزلق بابان" }, { en: "Hinged 4-door", ar: "مفصلي ٤ أبواب" }]),
+    mirror: pick([{ en: "Full mirror", ar: "مرآة كاملة" }, { en: "No mirror", ar: "بلا مرآة" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFurnitureDiningTable(country?: Country): { seats: string; extendable: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(900, 6000);
+  return {
+    seats: `${pick([4, 6, 8, 10, 12])}`,
+    extendable: pick([{ en: "+2 leaves", ar: "+ وصلتين" }, { en: "Fixed", ar: "ثابت" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFurnitureCoffeeTable(country?: Country): { shape: string; liftTop: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 1500);
+  return {
+    shape: pick(["Round 90cm", "Oval nesting"]) as string,
+    liftTop: pick([{ en: "Lift-top storage", ar: "سطح رفع مع تخزين" }, { en: "Fixed", ar: "ثابت" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFurnitureTvUnit(country?: Country): { screenInchMax: string; cableMgmt: Paired; floating: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(600, 3500);
+  return {
+    screenInchMax: `Up to ${pick([55, 65, 75, 85])}"`,
+    cableMgmt: { en: "Hidden raceway", ar: "مسار مخفي" },
+    floating: pick([{ en: "Wall-hung", ar: "معلق" }, { en: "Floor standing", ar: "أرضي" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFurnitureRugGuide(): { roomM: string; rugM: string; pileLow: Paired } {
+  return {
+    roomM: "4×5",
+    rugM: "2.5×3.5 (front legs on)",
+    pileLow: { en: "Low pile — robot-vacuum safe", ar: "وبر منخفض — آمن لمكنسة الروبوت" },
+  };
+}
+
+// ============================================================ wave 38: vehicle care
+// Wash / detailing / ceramic / tint / PDR. Paired EN ⇄ AR. (Distinct from
+// ownership/service in auto and handyman jobs in repair.)
+
+export function generateVehicleWash(country?: Country): { packageEn: string; packageAr: string; priceEn: string; priceAr: string; durationMin: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(30, 150);
+  const pkg = pick([
+    { en: "Foam + interior vacuum", ar: "رغوة + شفط داخلي" },
+    { en: "Full body + underbody", ar: "هيكل كامل + أسفل" },
+  ]);
+  return {
+    packageEn: pkg.en, packageAr: pkg.ar,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    durationMin: `${pick([20, 35, 60])} min`,
+  };
+}
+
+export function generateVehicleDetail(country?: Country): { level: string; steps: string; hours: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 1500);
+  return {
+    level: pick(["Showroom", "New-car prep"]) as string,
+    steps: `${pick([12, 18, 25])} steps`,
+    hours: `${(3 + R() * 9).toFixed(0)}h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateVehicleCeramic(country?: Country): { years: string; hardness: string; warranty: Paired; priceEn: string; priceAr: string; cureHrs: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(900, 4000);
+  return {
+    years: `${pick([2, 5, 9])}-year`,
+    hardness: "9H",
+    warranty: { en: "Registered + annual check", ar: "مسجل + فحص سنوي" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    cureHrs: "48h no wash",
+  };
+}
+
+export function generateVehiclePpf(country?: Country): { panel: Paired; film: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(2500, 25000);
+  return {
+    panel: pick([{ en: "Full front", ar: "المقدمة كاملة" }, { en: "Full body stealth", ar: "كامل مطفي" }]),
+    film: "Self-healing TPU 8.5mil",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateVehicleTint(country?: Country): { vltPct: string; warranty: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 1200);
+  return {
+    vltPct: `VLT ${pick([30, 20, 15, 5])}% (check local rules)`,
+    warranty: `${pick([2, 5, 10])}y fade/bubble`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateVehiclePolish(country?: Country): { stage: string; swirlRemovalPct: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(400, 2000);
+  return {
+    stage: `${pick([1, 2, 3])}-step`,
+    swirlRemovalPct: `${pick([60, 85, 95])}%`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateVehicleInterior(country?: Country): { seats: Paired; shampoo: string; steam: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 700);
+  return {
+    seats: pick([{ en: "Leather clean + condition", ar: "تنظيف جلد + ترطيب" }, { en: "Fabric extraction", ar: "استخلاص قماش" }]),
+    shampoo: "pH-neutral",
+    steam: { en: "AC ducts steamed", ar: "تبخير مجاري المكيف" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateVehicleEngineBay(country?: Country): { degrease: string; dressing: Paired; priceEn: string; priceAr: string; safeWash: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 350);
+  return {
+    degrease: "Citrus degrease",
+    dressing: { en: "Plastics dressed", ar: "تلميع البلاستيك" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    safeWash: { en: "Battery/ecu bagged", ar: "البطارية/الكمبيوتر مغطاة" },
+  };
+}
+
+export function generateVehicleOdor(country?: Country): { sourceEn: string; sourceAr: string; ozoneHrs: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 600);
+  const src = pick([
+    { en: "Smoke", ar: "دخان" },
+    { en: "Milk spill", ar: "حليب منسكب" },
+    { en: "AC mold", ar: "عفن المكيف" },
+  ]);
+  return {
+    sourceEn: src.en, sourceAr: src.ar,
+    ozoneHrs: `${pick([1, 2, 4])}h ozone`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateVehicleHeadlight(country?: Country): { restoreVsReplace: Paired; priceEn: string; priceAr: string; warrantyMo: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(120, 600);
+  return {
+    restoreVsReplace: pick([{ en: "Restore (sand + seal)", ar: "ترميم (صنفرة + ختم)" }, { en: "Replace assembly", ar: "استبدال الوحدة" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    warrantyMo: `${pick([6, 12, 24])} mo`,
+  };
+}
+
+export function generateVehicleMembership(country?: Country): { washesPerMo: string; priceEn: string; priceAr: string; rollover: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(129, 399);
+  return {
+    washesPerMo: `${pick([4, 8, 30])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}/mo`, priceAr: `${moneyAr(price, c.currency)}/شهرياً`,
+    rollover: { en: "2 roll over", ar: "٢ تُرحّل" },
+  };
+}
+
+export function generateVehicleMobileWash(country?: Country): { location: Paired; waterless: Paired; priceEn: string; priceAr: string; slot: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(60, 250);
+  return {
+    location: pick([{ en: "Home", ar: "المنزل" }, { en: "Office basement", ar: "قبو المكتب" }]),
+    waterless: pick([{ en: "Waterless eco wash", ar: "غسيل جاف صديق" }, { en: "Rinseless 3L", ar: "شطف ٣ لتر" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    slot: `${todayISO(int(0, 7))} ${generateTime24()}`,
+  };
+}
+
+export function generateVehicleFleetWash(country?: Country): { vehicles: string; perUnitEn: string; perUnitAr: string; frequency: Paired; contract: string } {
+  const c = country ?? pick(COUNTRIES);
+  const per = int(25, 90);
+  return {
+    vehicles: `${int(5, 200)}`,
+    perUnitEn: `${moneyFmt(per)} ${c.currency}`, perUnitAr: moneyAr(per, c.currency),
+    frequency: { en: "Weekly on-site", ar: "أسبوعي بالموقع" },
+    contract: `${pick([6, 12])} months`,
+  };
+}
+
+export function generateVehicleShowroomPrep(): { dealership: string; cars: string; perCar: Paired; checklist: Paired } {
+  return {
+    dealership: pick(["Main Riyadh branch", "Jeddah Corniche branch"]) as string,
+    cars: `${int(5, 60)}`,
+    perCar: { en: "Wash + vacuum + windows", ar: "غسيل + شفط + نوافذ" },
+    checklist: { en: "QC photos before/after", ar: "صور ضبط قبل/بعد" },
+  };
+}
+
+export function generateVehicleRamadanOffer(country?: Country): { packageEn: string; packageAr: string; discountPct: string; validTill: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  return {
+    packageEn: "Full detail + ceramic topper", packageAr: "تلميع كامل + طبقة سيراميك",
+    discountPct: `${pick([10, 15, 20])}%`,
+    validTill: "End of Shaaban",
+  };
+}
+
+export function generateVehicleWaterless(): { litersSaved: string; sprayBrand: string; priceEn: string; priceAr: string } {
+  return {
+    litersSaved: `~${int(100, 200)} L/car`,
+    sprayBrand: "EcoMist",
+    priceEn: `${moneyFmt(int(40, 120))} SAR`, priceAr: moneyAr(int(40, 120), "SAR"),
+  };
+}
+
+export function generateVehicleUnderbody(): { rustProof: Paired; warrantyYrs: string; priceEn: string; priceAr: string } {
+  return {
+    rustProof: { en: "Wax-oil cavity + underbody", ar: "شمع تجاويف + أسفل" },
+    warrantyYrs: `${pick([3, 5, 10])}y`,
+    priceEn: `${moneyFmt(int(600, 2500))} SAR`, priceAr: moneyAr(int(600, 2500), "SAR"),
+  };
+}
+
+export function generateVehicleWaxSealant(country?: Country): { months: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 600);
+  return {
+    months: `${pick([3, 6, 12])} months beading`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateVehicleChecklist(): Paired {
+  return {
+    en: "Walkaround video + fuel + mileage logged",
+    ar: "فيديو حول السيارة + وقود + ممشى مسجل",
+  };
+}
+
+export function generateVehicleReferral(country?: Country): { friendGets: string; youGet: string; code: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  return {
+    friendGets: `${moneyFmt(50)} SAR off`,
+    youGet: `${moneyFmt(50)} SAR credit`,
+    code: `SHINE-${generateHex(4).toUpperCase()}`,
+  };
+}
+
+// ============================================================ wave 38: leisure
+// Family entertainment centers: bowling / ice / trampoline / laser / kart /
+// arcade / VR / escape / karaoke / mini golf. Paired EN ⇄ AR. (Distinct from
+// competitive sports, video gaming, tabletop board games and outdoor parks.)
+
+export function generateLeisureBowlingLane(country?: Country): { lane: string; players: string; games: string; shoeSizes: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(40, 120);
+  return {
+    lane: `Lane ${int(1, 32)}`,
+    players: `Up to ${pick([4, 6, 8])}`,
+    games: `${pick([1, 2, 3])} games`,
+    shoeSizes: `EU ${pick(["36–40 kids", "40–47"])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}/lane`, priceAr: `${moneyAr(price, c.currency)}/مسار`,
+  };
+}
+
+export function generateLeisureIceRink(country?: Country): { session: Paired; skateSize: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(30, 90);
+  return {
+    session: pick([{ en: "Public 90 min", ar: "عام ٩٠ دقيقة" }, { en: "Freestyle 2h", ar: "حر ساعتان" }]),
+    skateSize: `EU ${int(28, 47)}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLeisureTrampoline(country?: Country): { minutes: string; socks: Paired; waiver: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(35, 120);
+  return {
+    minutes: `${pick([30, 60, 90])}`,
+    socks: { en: "Grip socks included", ar: "جوارب مانعة مشمولة" },
+    waiver: { en: "E-signed", ar: "موقع إلكترونيًا" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLeisureLaserTag(country?: Country): { arena: string; vests: string; durationMin: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(40, 130);
+  return {
+    arena: `Arena ${"ABC"[int(0, 2)]} — ${pick(["Cyber city", "Jungle"]) as string}`,
+    vests: `${int(4, 20)} vests`,
+    durationMin: `${pick([15, 30])} min`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLeisureKarting(country?: Country): { trackM: string; laps: string; license: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(60, 250);
+  return {
+    trackM: `${pick([400, 800, 1200])} m`,
+    laps: `${pick([5, 10, 15])} laps`,
+    license: { en: "No license — briefing incl.", ar: "بلا رخصة — إيجاز مشمول" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLeisureArcadeCard(): { cardNo: string; credits: string; bonusPct: string } {
+  return {
+    cardNo: `PLAY-${String(int(100000, 999999))}`,
+    credits: `${int(50, 500)}`,
+    bonusPct: `${pick([10, 20, 50])}%`,
+  };
+}
+
+export function generateLeisureVrZone(country?: Country): { title: string; minutes: string; ageMin: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(40, 150);
+  return {
+    title: pick(["Zero Latency", "Hologate"]) as string,
+    minutes: `${pick([15, 30, 45])}`,
+    ageMin: `${pick([7, 10, 13])}+`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLeisureEscapeRoom(country?: Country): { theme: Paired; team: string; bestTime: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 700);
+  return {
+    theme: pick([{ en: "Prison break", ar: "الهروب من السجن" }, { en: "Pharaoh tomb", ar: "مقبرة فرعونية" }]),
+    team: `2–${pick([4, 6, 8])}`,
+    bestTime: `${int(25, 59)}:${String(int(10, 59))}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}/room`, priceAr: `${moneyAr(price, c.currency)}/غرفة`,
+  };
+}
+
+export function generateLeisureKaraoke(country?: Country): { room: string; hours: string; mics: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const hours = pick([1, 2, 4]);
+  return {
+    room: `Room ${"SM L".split(" ")[int(0, 2)]}`,
+    hours: `${hours}h`,
+    mics: `${pick([2, 4])}`,
+    priceEn: `${moneyFmt(hours * 90)} ${c.currency}`, priceAr: moneyAr(hours * 90, c.currency),
+  };
+}
+
+export function generateLeisureMiniGolf(country?: Country): { holes: string; parTotal: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(30, 90);
+  return {
+    holes: `${pick([9, 18])}`,
+    parTotal: `Par ${pick([27, 54])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLeisureBilliards(country?: Country): { tableNo: string; type: Paired; perHourEn: string; perHourAr: string; cueDeposit: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(20, 80);
+  return {
+    tableNo: `T-${int(1, 20)}`,
+    type: pick([{ en: "Snooker 12ft", ar: "سنوكر ١٢ قدمًا" }, { en: "Pool 9ft", ar: "بلياردو ٩ أقدام" }]),
+    perHourEn: `${moneyFmt(price)} ${c.currency}`, perHourAr: moneyAr(price, c.currency),
+    cueDeposit: { en: "ID held", ar: "الهوية محجوزة" },
+  };
+}
+
+export function generateLeisureDarts(): { ocheM: string; board: string; perGame: Paired } {
+  return {
+    ocheM: "2.37 m",
+    board: "Bristle No. 20",
+    perGame: { en: "Free with drinks", ar: "مجاني مع المشروبات" },
+  };
+}
+
+export function generateLeisureTableTennis(country?: Country): { tables: string; batHire: Paired; perHourEn: string; perHourAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(15, 60);
+  return {
+    tables: `${int(1, 12)}`,
+    batHire: { en: "Included", ar: "مشمول" },
+    perHourEn: `${moneyFmt(price)} ${c.currency}`, perHourAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLeisureAirHockey(): { table: string; pucks: string; perGameEn: string; perGameAr: string } {
+  return {
+    table: "7ft arcade",
+    pucks: "Includes 2 strikers",
+    perGameEn: `${moneyFmt(10)} SAR`, perGameAr: moneyAr(10, "SAR"),
+  };
+}
+
+export function generateLeisureBirthdayPackage(country?: Country): { kids: string; rooms: Paired; hosts: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(800, 4000);
+  return {
+    kids: `Up to ${pick([10, 15, 25])} kids`,
+    rooms: pick([{ en: "Party room + arena 2h", ar: "قاعة حفل + ساحة ساعتان" }, { en: "Full park 3h", ar: "الحديقة كاملة ٣ ساعات" }]),
+    hosts: `${pick([1, 2])} hosts`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLeisureSeasonPass2(country?: Country): { parks: string; blackout: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 1200);
+  return {
+    parks: `${pick([2, 3, 5])} parks`,
+    blackout: { en: "No blackout", ar: "بلا حظر" },
+    priceEn: `${moneyFmt(price)} ${c.currency}/yr`, priceAr: `${moneyAr(price, c.currency)}/سنوياً`,
+  };
+}
+
+export function generateLeisureLockerRental(country?: Country): { size: string; dayRateEn: string; dayRateAr: string; deposit: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(10, 40);
+  return {
+    size: pick(["S", "M", "Family"]) as string,
+    dayRateEn: `${moneyFmt(price)} ${c.currency}`, dayRateAr: moneyAr(price, c.currency),
+    deposit: { en: "Bracelet held", ar: "السوار محجوز" },
+  };
+}
+
+export function generateLeisureSockRule(): Paired {
+  return { en: "Grip socks required — 15 SAR", ar: "جوارب مانعة مطلوبة — ١٥ ر.س" };
+}
+
+export function generateLeisureScoreCard(): { game: string; winner: string; margin: string } {
+  return {
+    game: pick(["Bowling", "Laser tag"]) as string,
+    winner: generateUsername("champ", "ksa"),
+    margin: `+${int(1, 60)}`,
+  };
+}
+
+export function generateLeisureRainCheck(): Paired {
+  return { en: "Power cut — free return ticket", ar: "انقطاع كهرباء — تذكرة عودة مجانية" };
+}
+
+
+// ============================================================ wave 39: pharmacy
+// Retail/dispensing pharmacy ops. Paired EN ⇄ AR. (Distinct from clinical health.)
+
+export function generatePharmacyOtc(): { symptomEn: string; symptomAr: string; productEn: string; productAr: string; dose: string } {
+  const row = pick([
+    { symEn: "Seasonal allergies", symAr: "حساسية موسمية", prodEn: "Loratadine 10mg", prodAr: "لوراتادين ١٠ملغ", dose: "1 tab daily" },
+    { symEn: "Heartburn", symAr: "حرقة معدة", prodEn: "Omeprazole 20mg", prodAr: "أوميبرازول ٢٠ملغ", dose: "1 cap before breakfast" },
+    { symEn: "Dry cough", symAr: "سعال جاف", prodEn: "Honey + thyme syrup", prodAr: "شراب العسل والزعتر", dose: "10ml × 3" },
+  ]);
+  return { symptomEn: row.symEn, symptomAr: row.symAr, productEn: row.prodEn, productAr: row.prodAr, dose: row.dose };
+}
+
+export function generatePharmacyRefill(): { rxNo: string; refillsLeft: string; readyBy: string; branchEn: string; branchAr: string } {
+  const br = pick([
+    { en: "Olaya", ar: "العليا" },
+    { en: "Malaz", ar: "الملز" },
+    { en: "Jeddah", ar: "جدة" },
+  ]);
+  return {
+    rxNo: `RX-${String(int(100000, 999999))}`,
+    refillsLeft: `${pick([0, 1, 2, 3])}`,
+    readyBy: `${todayISO(int(0, 3))} 16:00`,
+    branchEn: br.en, branchAr: br.ar,
+  };
+}
+
+export function generatePharmacyNewRx(): { rxNo: string; doctorEn: string; doctorAr: string; waitMin: string; counseling: Paired } {
+  const d = generatePerson();
+  return {
+    rxNo: `RXN-${String(int(10000, 99999))}`,
+    doctorEn: "Dr. " + d.fullEn, doctorAr: "د. " + d.fullAr,
+    waitMin: `${pick([15, 30, 45])} min`,
+    counseling: { en: "Arabic + English leaflet", ar: "نشرة عربية + إنجليزية" },
+  };
+}
+
+export function generatePharmacyPriorAuth(): { drug: string; status: Paired; days: string } {
+  return {
+    drug: pick(["Biologic injection", "New cholesterol drug"]) as string,
+    status: pick([{ en: "Approved", ar: "معتمد" }, { en: "Needs doctor form", ar: "يحتاج نموذج الطبيب" }, { en: "Physician call scheduled", ar: "مكالمة الطبيب مجدولة" }]),
+    days: `${pick([1, 3, 7])} working days`,
+  };
+}
+
+export function generatePharmacyCompounding(country?: Country): { formulaEn: string; formulaAr: string; daysSupply: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(60, 450);
+  return {
+    formulaEn: "Custom 2% cream, fragrance-free", formulaAr: "كريم مخصص ٢٪ بلا عطر",
+    daysSupply: `${pick([14, 30, 90])} days`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePharmacyBlisterPack(): { compartments: string; startDate: string } {
+  return {
+    compartments: "7-day × 4 slots",
+    startDate: todayISO(int(0, 14)),
+  };
+}
+
+export function generatePharmacyDelivery(country?: Country): { orderNo: string; eta: string; feeEn: string; feeAr: string; coldChain: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 12, 20]);
+  return {
+    orderNo: `PH-${String(int(100000, 999999))}`,
+    eta: `${pick([45, 90, 180])} min`,
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+    coldChain: { en: "Insulated bag", ar: "حقيبة معزولة" },
+  };
+}
+
+export function generatePharmacyInsuranceClaim(country?: Country): { claimNo: string; coveredEn: string; coveredAr: string; copayEn: string; copayAr: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(40, 900);
+  const covered = Math.round(total * 0.8);
+  return {
+    claimNo: `PC-${String(int(10000, 99999))}`,
+    coveredEn: `${moneyFmt(covered)} ${c.currency}`, coveredAr: moneyAr(covered, c.currency),
+    copayEn: `${moneyFmt(total - covered)} ${c.currency}`, copayAr: moneyAr(total - covered, c.currency),
+    status: pick([{ en: "Paid", ar: "مدفوعة" }, { en: "Needs pre-auth", ar: "تحتاج موافقة مسبقة" }]),
+  };
+}
+
+export function generatePharmacyGenericSwap(country?: Country): { brandEn: string; brandAr: string; genericEn: string; genericAr: string; saveEn: string; saveAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const save = int(15, 220);
+  return {
+    brandEn: "Brand X 20mg", brandAr: "العلامة س ٢٠ملغ",
+    genericEn: "Generic 20mg (same ingredient)", genericAr: "البديل ٢٠ملغ (نفس المادة)",
+    saveEn: `Save ${moneyFmt(save)} ${c.currency}`, saveAr: `وفّر ${moneyAr(save, c.currency)}`,
+  };
+}
+
+export function generatePharmacyInteractionCheck(): { drugA: string; drugB: string; severity: Paired; advice: Paired } {
+  return {
+    drugA: "Drug A",
+    drugB: "Drug B",
+    severity: pick([{ en: "Major — do not combine", ar: "كبير — لا تجمع" }, { en: "Moderate — space by 4h", ar: "متوسط — باعد ٤ ساعات" }, { en: "None found", ar: "لا يوجد" }]),
+    advice: { en: "Pharmacist will call", ar: "الصيدلي سيتصل" },
+  };
+}
+
+export function generatePharmacyVaccineSlot(): { vaccineEn: string; vaccineAr: string; branchEn: string; branchAr: string; slot: string; cert: Paired } {
+  const vac = pick([
+    { en: "Flu", ar: "إنفلونزا" },
+    { en: "COVID booster", ar: "جرعة كورونا المعززة" },
+  ]);
+  const vbr = pick([
+    { en: "Mall branch", ar: "فرع المول" },
+    { en: "Drive-thru", ar: "خدمة السيارات" },
+  ]);
+  return {
+    vaccineEn: vac.en, vaccineAr: vac.ar,
+    branchEn: vbr.en, branchAr: vbr.ar,
+    slot: `${todayISO(int(1, 21))} ${generateTime24()}`,
+    cert: { en: "Sehaty updated", ar: "تم التحديث في صحتي" },
+  };
+}
+
+export function generatePharmacyBpCheck(): { sys: string; dia: string; flag: Paired; advice: Paired } {
+  const sys = int(100, 180);
+  return {
+    sys: `${sys}`, dia: `${int(60, 110)}`,
+    flag: sys >= 140 ? { en: "High — see doctor", ar: "مرتفع — راجع الطبيب" } : { en: "Normal range", ar: "ضمن الطبيعي" },
+    advice: { en: "Recheck in 1 week", ar: "أعد القياس بعد أسبوع" },
+  };
+}
+
+export function generatePharmacySugarCheck(): { fasting: string; stripLot: string; advice: Paired } {
+  const v = int(80, 260);
+  return {
+    fasting: `${v} mg/dL`,
+    stripLot: `LOT-${String(int(10000, 99999))}`,
+    advice: v >= 126 ? { en: "High — see doctor", ar: "مرتفع — راجع الطبيب" } : { en: "Normal range", ar: "ضمن الطبيعي" },
+  };
+}
+
+export function generatePharmacyWeightScale(): { weightKg: string; heightCm: string; band: Paired } {
+  const bmi = (18 + R() * 18).toFixed(1);
+  return {
+    weightKg: `${(50 + R() * 60).toFixed(1)} kg`,
+    heightCm: `${int(150, 195)} cm`,
+    band: { en: `BMI ${bmi}`, ar: `مؤشر ${toArabicDigits(bmi)}` },
+  };
+}
+
+export function generatePharmacyConsultation(): { topicEn: string; topicAr: string; minutes: string; lang: Paired } {
+  const topic = pick([
+    { en: "New inhaler technique", ar: "طريقة البخاخ الجديد" },
+    { en: "Supplements review", ar: "مراجعة المكملات" },
+  ]);
+  return {
+    topicEn: topic.en, topicAr: topic.ar,
+    minutes: `${pick([5, 10, 15])} min`,
+    lang: pick([{ en: "Arabic", ar: "عربية" }, { en: "English", ar: "إنجليزية" }]),
+  };
+}
+
+export function generatePharmacyReturns(): { windowDays: string; condition: Paired } {
+  return {
+    windowDays: `${pick([7, 14, 30])} days`,
+    condition: { en: "Unopened + receipt", ar: "غير مفتوح + إيصال" },
+  };
+}
+
+export function generatePharmacyLoyalty(): { points: string; tier: Paired } {
+  return {
+    points: `1 pt / ${moneyFmt(10).split(".")[0]} SAR`,
+    tier: pick([{ en: "Silver", ar: "فضي" }, { en: "Gold", ar: "ذهبي" }]),
+  };
+}
+
+export function generatePharmacyOnCall(): { branchEn: string; branchAr: string; phone: string } {
+  return {
+    branchEn: "24h Airport road branch", branchAr: "فرع طريق المطار ٢٤ ساعة",
+    phone: generatePhone(pick(COUNTRIES)),
+  };
+}
+
+export function generatePharmacyShortage(): { drug: string; option: Paired; eta: string } {
+  return {
+    drug: pick(["Thyroid 50mcg", "Kids antibiotic"]) as string,
+    option: pick([{ en: "Alternative in stock", ar: "بديل متوفر" }, { en: "Backorder", ar: "طلب متأخر" }]),
+    eta: todayISO(int(2, 21)),
+  };
+}
+
+export function generatePharmacyExpiryAudit(): { monthsLeft: string; discount: string } {
+  return {
+    monthsLeft: `≤${pick([3, 6])} months`,
+    discount: `${pick([10, 20, 30])}%`,
+  };
+}
+
+// ============================================================ wave 39: maternity
+// Pregnancy journey: booking → birth prep → postnatal. Paired EN ⇄ AR.
+
+export function generateMaternityBooking(): { hospitalEn: string; hospitalAr: string; week: string; doctorEn: string; doctorAr: string } {
+  const d = generatePerson();
+  const hosp = pick([
+    { en: "King Fahad Medical City", ar: "مدينة الملك فهد الطبية" },
+    { en: "King Saud Medical City", ar: "مدينة الملك سعود الطبية" },
+  ]);
+  return {
+    hospitalEn: hosp.en, hospitalAr: hosp.ar,
+    week: `Week ${int(6, 14)}`,
+    doctorEn: "Dr. " + d.fullEn, doctorAr: "د. " + d.fullAr,
+  };
+}
+
+export function generateMaternityDueDate(): { lmp: string; edd: string; weeksAlong: string } {
+  const lmp = todayISO(int(-280, -7));
+  return {
+    lmp,
+    edd: todayISO(int(0, 200)),
+    weeksAlong: `${int(4, 42)}w`,
+  };
+}
+
+export function generateMaternityUltrasound(country?: Country): { typeEn: string; typeAr: string; weeks: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(250, 1200);
+  const ustype = pick([
+    { en: "Dating scan", ar: "مسح تحديد العمر" },
+    { en: "Anomaly scan", ar: "مسح التشوهات" },
+    { en: "Growth scan", ar: "مسح النمو" },
+  ]);
+  return {
+    typeEn: ustype.en, typeAr: ustype.ar,
+    weeks: `Week ${pick([8, 12, 20, 32])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateMaternityTrimesterPlan(): { trimester: string; cadence: Paired; nextDate: string } {
+  const t = pick([1, 2, 3]);
+  return {
+    trimester: `T${t}`,
+    cadence: t === 1 ? { en: "Monthly visits", ar: "زيارات شهرية" } : t === 2 ? { en: "Every 3 weeks", ar: "كل ٣ أسابيع" } : { en: "Weekly visits", ar: "زيارات أسبوعية" },
+    nextDate: todayISO(int(3, 30)),
+  };
+}
+
+export function generateMaternityBloodPanel(): { cbc: Paired; group: string; antibody: Paired } {
+  return {
+    cbc: { en: "CBC + ferritin", ar: "صورة دم + فيريتين" },
+    group: pick(["O+", "A+", "B+", "AB-"]) as string,
+    antibody: { en: "Negative", ar: "سلبية" },
+  };
+}
+
+export function generateMaternityGlucoseTest(): { slot: string; fastingHrs: string; instructions: Paired } {
+  return {
+    slot: `${todayISO(int(3, 40))} 08:00`,
+    fastingHrs: "8h fasting",
+    instructions: { en: "Water only after midnight", ar: "ماء فقط بعد منتصف الليل" },
+  };
+}
+
+export function generateMaternityBirthPlan(): { placeEn: string; placeAr: string; companion: Paired; skinToSkin: Paired } {
+  const place = pick([
+    { en: "Hospital delivery suite", ar: "جناح الولادة بالمستشفى" },
+    { en: "Birth center", ar: "مركز الولادة" },
+  ]);
+  return {
+    placeEn: place.en, placeAr: place.ar,
+    companion: { en: "Husband + doula", ar: "الزوج + دولا" },
+    skinToSkin: { en: "Immediate, 1 hour", ar: "فوري، ساعة" },
+  };
+}
+
+export function generateMaternityHospitalBag(): { packed: string; total: string } {
+  return {
+    packed: `${int(5, 24)}/${int(24, 30)} items`,
+    total: "30 items",
+  };
+}
+
+export function generateMaternityClasses(country?: Country): { sessions: string; partnerTicket: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 1200);
+  return {
+    sessions: `${pick([3, 4, 6])} × 2h`,
+    partnerTicket: { en: "Included", ar: "مشمول" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateMaternityNutrition(): { ironMg: string; folicMcg: string; gainRange: string } {
+  return {
+    ironMg: "27 mg/day",
+    folicMcg: "600 mcg/day",
+    gainRange: "11.5–16 kg total",
+  };
+}
+
+export function generateMaternityLeaveLetter(): { startDate: string; durationWeeks: string } {
+  return {
+    startDate: todayISO(int(7, 120)),
+    durationWeeks: `${pick([10, 12, 14])} weeks (maternity + childcare)`,
+  };
+}
+
+export function generateMaternityPediatrician(): { clinicEn: string; clinicAr: string; firstVisit: string } {
+  const cli = pick([
+    { en: "Future Care Pediatrics", ar: "طب أطفال المستقبل" },
+    { en: "Nahdi Care Clinic", ar: "عيادة النهدي" },
+  ]);
+  return {
+    clinicEn: cli.en, clinicAr: cli.ar,
+    firstVisit: "Day 3 after birth",
+  };
+}
+
+export function generateMaternityBabyVaccine(): { vaccine: string; slot: string } {
+  return {
+    vaccine: "Hep B birth dose",
+    slot: `${todayISO(int(1, 10))} 09:00`,
+  };
+}
+
+export function generateMaternityPostnatalVisit(): { day: string; motherCheck: Paired; babyCheck: Paired } {
+  return {
+    day: `Day ${pick([3, 7, 40])}`,
+    motherCheck: { en: "BP + mood + stitches", ar: "ضغط + مزاج + غرز" },
+    babyCheck: { en: "Weight + jaundice + feeding", ar: "الوزن + اليرقان + الرضاعة" },
+  };
+}
+
+export function generateMaternityLactationConsult(): { latchScore: string; nextSession: string } {
+  return {
+    latchScore: `${int(4, 10)}/10`,
+    nextSession: todayISO(int(2, 14)),
+  };
+}
+
+export function generateMaternityMoodCheck(): { scoreBand: Paired; note: Paired } {
+  return {
+    scoreBand: pick([{ en: "Doing well", ar: "بخير" }, { en: "Extra support suggested", ar: "يُنصح بدعم إضافي" }, { en: "Please reach out soon", ar: "يرجى التواصل قريبًا" }]),
+    note: { en: "Support line 937, 24/7", ar: "خط الدعم ٩٣٧، ٢٤/٧" },
+  };
+}
+
+export function generateMaternityBellyPhoto(): { week: string; setting: Paired; theme: string } {
+  return {
+    week: `Week ${int(20, 40)}`,
+    setting: pick([{ en: "Studio", ar: "استوديو" }, { en: "Home DIY kit", ar: "طقم منزلي" }]),
+    theme: pick(["Floral crown", "Cloud nine"]) as string,
+  };
+}
+
+export function generateMaternityNameShortlist(): { names: string } {
+  return {
+    names: pick(["Lina · Noura · Dana", "Omar · Rayan · Zaid"]) as string,
+  };
+}
+
+export function generateMaternityHospitalTour(): { slot: string; wards: string } {
+  return {
+    slot: `${todayISO(int(3, 60))} 17:00`,
+    wards: "L&D + NICU viewing",
+  };
+}
+
+export function generateMaternityDischargePack(): { meds: string; followups: string; hotline: string } {
+  return {
+    meds: "Iron + pain relief",
+    followups: "Day 7 + Week 6",
+    hotline: "937",
+  };
+}
+
+// ============================================================ wave 39: florist
+// Bouquets / occasions / subscriptions. Paired EN ⇄ AR.
+
+export function generateFloristBouquet(country?: Country): { styleEn: string; styleAr: string; stems: string; wrap: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(90, 900);
+  const style = pick([
+    { en: "Hand-tied", ar: "باقة يدوية" },
+    { en: "Hat box", ar: "علبة قبعة" },
+    { en: "Basket", ar: "سلة" },
+  ]);
+  return {
+    styleEn: style.en, styleAr: style.ar,
+    stems: `${pick([7, 12, 25, 50])}`,
+    wrap: { en: "Kraft + ribbon", ar: "كرافت + شريط" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFloristOccasion(): Paired {
+  return pick([
+    { en: "Birthday", ar: "عيد ميلاد" },
+    { en: "Wedding", ar: "زفاف" },
+    { en: "Graduation", ar: "تخرج" },
+    { en: "Get well soon", ar: "شفاك الله" },
+    { en: "Condolences", ar: "تعازي" },
+  ]);
+}
+
+export function generateFloristSubscription(country?: Country): { stems: string; day: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 600);
+  return {
+    stems: `${pick([9, 15, 25])}/week`,
+    day: pick(["Sun", "Wed"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}/mo`, priceAr: `${moneyAr(price, c.currency)}/شهرياً`,
+  };
+}
+
+export function generateFloristSameDay(): { cutoff: string; feeEn: string; feeAr: string; zones: string } {
+  const fee = pick([0, 25, 45]);
+  return {
+    cutoff: "14:00",
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} SAR`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, "SAR"),
+    zones: "Riyadh + Jeddah",
+  };
+}
+
+export function generateFloristVase(): { included: Paired; waterSachet: Paired } {
+  return {
+    included: pick([{ en: "Glass vase included", ar: "مزهرية زجاجية مشمولة" }, { en: "Own vase", ar: "مزهريتك الخاصة" }]),
+    waterSachet: { en: "Flower food sachet", ar: "كيس غذاء الزهور" },
+  };
+}
+
+export function generateFloristCardMessage(): Paired {
+  return pick([
+    { en: "Happy birthday! Love, Sara", ar: "عيد ميلاد سعيد! مع حبي، سارة" },
+    { en: "Get well soon — we miss you", ar: "شفاك الله — نفتقدك" },
+    { en: "Congratulations, graduate!", ar: "مبارك التخرج!" },
+  ]);
+}
+
+export function generateFloristWeddingArch(country?: Country): { stems: string; colors: string; setupHrs: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(2000, 12000);
+  return {
+    stems: `${int(200, 1500)}`,
+    colors: pick(["White + green", "Blush + gold"]) as string,
+    setupHrs: `${pick([3, 5, 8])}h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFloristCarDecoration(country?: Country): { ribbons: string; fresh: Paired; model: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 800);
+  return {
+    ribbons: pick(["White satin", "Gold organza"]) as string,
+    fresh: { en: "Fresh + silk mix", ar: "طبيعي + حرير" },
+    model: pick(["Camry", "Land Cruiser", "Tahoe"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFloristStageBackdrop(country?: Country): { panels: string; standRental: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(800, 6000);
+  return {
+    panels: `${pick([3, 5, 8])} panels`,
+    standRental: { en: "Stands included", ar: "الحوامل مشمولة" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFloristCondolenceStand(): { size: Paired; ribbonText: Paired } {
+  return {
+    size: pick([{ en: "Large stand", ar: "ستاند كبير" }, { en: "Medium basket", ar: "سلة متوسطة" }]),
+    ribbonText: { en: "With deepest sympathy", ar: "بخالص العزاء" },
+  };
+}
+
+export function generateFloristDriedMix(): { mix: string; vaseLife: string } {
+  return {
+    mix: pick(["Pampas + palm", "Lavender + wheat"]) as string,
+    vaseLife: `${pick([6, 12, 24])} months`,
+  };
+}
+
+export function generateFloristPlantGift(country?: Country): { plantEn: string; plantAr: string; careCard: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(60, 400);
+  const plant = pick([
+    { en: "Peace lily", ar: "زنبقة السلام" },
+    { en: "Olive tree", ar: "شجرة زيتون" },
+  ]);
+  return {
+    plantEn: plant.en, plantAr: plant.ar,
+    careCard: { en: "Light + water guide", ar: "دليل الإضاءة والري" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFloristOrchid(country?: Country): { stems: string; grade: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(120, 900);
+  return {
+    stems: `${pick([1, 2, 3])} stems`,
+    grade: "AA grade",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFloristRoseDozen(country?: Country): { colorEn: string; colorAr: string; stemCm: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const col = pick([
+    { en: "Red", ar: "أحمر" },
+    { en: "White", ar: "أبيض" },
+    { en: "Pink", ar: "وردي" },
+    { en: "Taif pink", ar: "طائفي وردي" },
+  ]);
+  const price = int(95, 450);
+  return {
+    colorEn: col.en, colorAr: col.ar,
+    stemCm: `${pick([40, 50, 60])} cm`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFloristSeasonal(): Paired {
+  return pick([
+    { en: "Taif rose season (Apr–May)", ar: "موسم الورد الطائفي (أبريل–مايو)" },
+    { en: "Imported peonies (Nov–Mar)", ar: "فاوانيا مستوردة (نوفمبر–مارس)" },
+  ]);
+}
+
+export function generateFloristPhotoBeforeDelivery(): Paired {
+  return {
+    en: "Photo sent — reply APPROVE",
+    ar: "أُرسلت صورة — رد بالموافقة",
+  };
+}
+
+export function generateFloristSubstitutionPolicy(): Paired {
+  return { en: "Equal-value swap + SMS notice", ar: "استبدال بنفس القيمة + رسالة إشعار" };
+}
+
+export function generateFloristLoyaltyStamp(): { stamps: string; reward: Paired } {
+  return {
+    stamps: `${int(1, 6)}/6`,
+    reward: { en: "7th bouquet free", ar: "الباقة السابعة مجانًا" },
+  };
+}
+
+export function generateFloristCorporateAccount(): { minOrderEn: string; minOrderAr: string; invoiceTerms: string; contact: string } {
+  return {
+    minOrderEn: `${moneyFmt(500)} SAR/mo`, minOrderAr: `${moneyAr(500, "SAR")}/شهرياً`,
+    invoiceTerms: "Net 30",
+    contact: generateWorkEmail("procurement", "events", "Blossom"),
+  };
+}
+
+export function generateFloristCareTips(): Paired {
+  return {
+    en: "Change water day 3, trim 2cm, keep cool",
+    ar: "غيّر الماء يوم ٣، قص ٢ سم، أبقها باردة",
+  };
+}
+
+// ============================================================ wave 39: moving & storage
+// Household relocation ops. Paired EN ⇄ AR. (Distinct from freight/logistics and estate listings.)
+
+export function generateMovingSurvey(): { method: Paired; rooms: string; volumeM3: string; date: string } {
+  return {
+    method: pick([{ en: "Video call", ar: "مكالمة فيديو" }, { en: "In-person", ar: "حضوري" }]),
+    rooms: `${pick([1, 2, 3, 5])}BR`,
+    volumeM3: `${int(8, 80)} m³`,
+    date: todayISO(int(1, 14)),
+  };
+}
+
+export function generateMovingQuote(country?: Country): { rooms: string; floor: string; elevator: Paired; distanceKm: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(400, 6000);
+  return {
+    rooms: `${pick([1, 2, 3, 5])}BR`,
+    floor: `Floor ${int(0, 30)}`,
+    elevator: pick([{ en: "Elevator", ar: "مصعد" }, { en: "Stairs", ar: "درج" }]),
+    distanceKm: `${int(3, 1200)} km`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateMovingPacking(): { level: Paired; materials: string; crew: string; boxes: string } {
+  return {
+    level: pick([{ en: "Full pack", ar: "تغليف كامل" }, { en: "Fragile only", ar: "القابل للكسر فقط" }, { en: "Self pack", ar: "تغليف ذاتي" }]),
+    materials: "Double-wall cartons",
+    crew: `${pick([2, 3, 6])}`,
+    boxes: `${int(10, 150)}`,
+  };
+}
+
+export function generateMovingBoxes(country?: Country): { small: string; med: string; wardrobe: string; tape: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 600);
+  return {
+    small: `${pick([5, 10, 20])}`,
+    med: `${pick([5, 10, 20])}`,
+    wardrobe: `${pick([1, 2, 5])}`,
+    tape: `${pick([2, 4, 8])} rolls`,
+    priceEn: `${moneyFmt(price)} ${c.currency} (kit)`, priceAr: `${moneyAr(price, c.currency)} (طقم)`,
+  };
+}
+
+export function generateMovingTruck(): { size: string; crew: string; trips: string } {
+  return {
+    size: pick(["3-ton", "5-ton", "7-ton"]) as string,
+    crew: `${pick([2, 3, 5])}`,
+    trips: `${pick([1, 2, 3])}`,
+  };
+}
+
+export function generateMovingStairsFee(country?: Country): { floors: string; perFlightEn: string; perFlightAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  return {
+    floors: `${pick([1, 2, 4])} floors, no elevator`,
+    perFlightEn: `${moneyFmt(75)} ${c.currency}`, perFlightAr: moneyAr(75, c.currency),
+  };
+}
+
+export function generateMovingValuation(country?: Country): { declaredEn: string; declaredAr: string; coverage: string; premiumEn: string; premiumAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const val = int(20000, 500000);
+  return {
+    declaredEn: `${moneyFmt(val)} ${c.currency}`, declaredAr: moneyAr(val, c.currency),
+    coverage: "Full value",
+    premiumEn: `${moneyFmt(Math.round(val * 0.02))} ${c.currency}`, premiumAr: moneyAr(Math.round(val * 0.02), c.currency),
+  };
+}
+
+export function generateMovingStorageUnit(country?: Country): { size: string; climate: Paired; priceEn: string; priceAr: string; access: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 1500);
+  return {
+    size: `${pick([4, 9, 16, 36])} sqm`,
+    climate: pick([{ en: "Climate-controlled", ar: "مكيف" }, { en: "Standard", ar: "قياسي" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}/mo`, priceAr: `${moneyAr(price, c.currency)}/شهرياً`,
+    access: "24/7 PIN access",
+  };
+}
+
+
+export function generateMovingStorageIn(): { items: string; sealNo: string; firstMonth: Paired } {
+  return {
+    items: `${int(20, 300)} items inventoried`,
+    sealNo: `SEAL-${String(int(10000, 99999))}`,
+    firstMonth: { en: "First month free", ar: "الشهر الأول مجاني" },
+  };
+}
+
+export function generateMovingStorageOut(): { noticeDays: string; finalCheck: Paired } {
+  return {
+    noticeDays: `${pick([7, 14, 30])} days`,
+    finalCheck: { en: "Joint inspection + deposit back in 7d", ar: "معاينة مشتركة + استرداد التأمين خلال ٧ أيام" },
+  };
+}
+
+export function generateMovingDisassembly(): { beds: string; wardrobes: string; tools: string; timeHrs: string } {
+  return {
+    beds: `${pick([1, 2, 4])}`,
+    wardrobes: `${pick([1, 2, 3])}`,
+    tools: "Team brings all tools",
+    timeHrs: `${(1 + R() * 4).toFixed(1)}h`,
+  };
+}
+
+export function generateMovingUnpacking(): { rooms: string; boxesPerDay: string; debris: Paired } {
+  return {
+    rooms: `${pick([1, 2, 3, 5])}`,
+    boxesPerDay: `${pick([10, 20, 40])}`,
+    debris: { en: "Cartons removed same day", ar: "تُزال الكراتين نفس اليوم" },
+  };
+}
+
+export function generateMovingCleaningBundle(country?: Country): { rooms: string; priceEn: string; priceAr: string; addons: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 1200);
+  return {
+    rooms: `${pick([2, 3, 4, 6])}BR deep clean`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    addons: "Windows + balcony",
+  };
+}
+
+export function generateMovingAcCurtains(country?: Country): { units: string; curtains: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 900);
+  return {
+    units: `${pick([1, 2, 4])} splits`,
+    curtains: `${pick([2, 4, 8])} blackout sets`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateMovingParkingPermit(country?: Country): { zone: string; date: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 50, 150]);
+  return {
+    zone: pick(["Olaya", "Malaz", "Jeddah"]) as string,
+    date: todayISO(int(1, 14)),
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+  };
+}
+
+export function generateMovingElevatorBooking(): { slot: string; depositEn: string; depositAr: string } {
+  return {
+    slot: `${todayISO(int(1, 14))} 09:00–13:00`,
+    depositEn: `${moneyFmt(300)} SAR (refundable)`, depositAr: `${moneyAr(300, "SAR")} (مسترد)`,
+  };
+}
+
+export function generateMovingLongDistance(country?: Country): { fromEn: string; fromAr: string; toEn: string; toAr: string; km: string; nights: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(3000, 25000);
+  const destCity = pick([
+    { en: "Jeddah", ar: "جدة" },
+    { en: "Dammam", ar: "الدمام" },
+    { en: "Abha", ar: "أبها" },
+  ]);
+  return {
+    fromEn: "Riyadh", fromAr: "الرياض",
+    toEn: destCity.en, toAr: destCity.ar,
+    km: `${int(400, 1300)} km`,
+    nights: `${pick([0, 1, 2])} nights`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateMovingInternational(): { countryEn: string; countryAr: string; cbm: string; mode: Paired; customsNote: Paired } {
+  const ctry = pick([
+    { en: "UAE", ar: "الإمارات" },
+    { en: "Egypt", ar: "مصر" },
+    { en: "UK", ar: "بريطانيا" },
+  ]);
+  return {
+    countryEn: ctry.en, countryAr: ctry.ar,
+    cbm: `${(5 + R() * 35).toFixed(0)} CBM`,
+    mode: pick([{ en: "Sea — 3–5 weeks", ar: "بحري — ٣–٥ أسابيع" }, { en: "Air — 5–7 days", ar: "جوي — ٥–٧ أيام" }]),
+    customsNote: { en: "Packing list + passport copy", ar: "قائمة تعبئة + صورة الجواز" },
+  };
+}
+
+export function generateMovingClaim(country?: Country): { item: string; assessedEn: string; assessedAr: string; payoutEn: string; payoutAr: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const assessed = int(200, 8000);
+  return {
+    item: pick(["TV 65in", "Glass tabletop", "Washing machine"]) as string,
+    assessedEn: `${moneyFmt(assessed)} ${c.currency}`, assessedAr: moneyAr(assessed, c.currency),
+    payoutEn: `${moneyFmt(Math.round(assessed * 0.9))} ${c.currency}`, payoutAr: moneyAr(Math.round(assessed * 0.9), c.currency),
+    status: pick([{ en: "Approved", ar: "معتمد" }, { en: "Under review", ar: "قيد المراجعة" }]),
+  };
+}
+
+export function generateMovingReview(): { crew: string; punctual: string; care: string; stars: string } {
+  return {
+    crew: `Team ${"ABCDE"[int(0, 4)]}${int(1, 9)}`,
+    punctual: pick(["On time", "+30 min"]) as string,
+    care: pick(["No damage", "1 minor scuff"]) as string,
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+  };
+}
+
+
+// ============================================================ wave 40: bakery
+// Bakery ops: daily bake, custom cakes, regional trays. Paired EN ⇄ AR.
+//
+
+export function generateBakeryDailyBread(country?: Country): { breadEn: string; breadAr: string; bakeTime: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const bread = pick([
+    { en: "Sourdough boule", ar: "كرة ساوردو" },
+    { en: "Whole-wheat loaf", ar: "رغيف قمح كامل" },
+    { en: "Sesame samoon", ar: "صمون بالسمسم" },
+  ]);
+  const price = int(8, 35);
+  return {
+    breadEn: bread.en, breadAr: bread.ar,
+    bakeTime: generateTime24(),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBakerySourdoughPreorder(country?: Country): { loaf: string; pickupDay: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(18, 55);
+  return {
+    loaf: `${pick([400, 800])}g`,
+    pickupDay: pick(["Sun", "Tue", "Thu"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBakeryCustomCake(country?: Country): { servings: string; flavor: Paired; filling: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 900);
+  return {
+    servings: `${pick([8, 12, 20, 30])}`,
+    flavor: pick([{ en: "Vanilla", ar: "فانيليا" }, { en: "Chocolate", ar: "شوكولاتة" }, { en: "Pistachio", ar: "فستق" }]),
+    filling: pick([{ en: "Lotus cream", ar: "كريمة اللوتس" }, { en: "Raspberry", ar: "توت" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBakeryCakeTasting(country?: Country): { slots: string; flavors: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 50, 100]);
+  return {
+    slots: `${pick([2, 4, 6])} minis`,
+    flavors: `${pick([3, 4, 6])} flavors`,
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+  };
+}
+
+export function generateBakeryWeddingCake(country?: Country): { tiers: string; servings: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1200, 8000);
+  return {
+    tiers: `${pick([2, 3, 4, 5])}`,
+    servings: `${pick([50, 100, 200])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBakeryCupcakeBox(country?: Country): { count: string; assortment: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(60, 240);
+  return {
+    count: `${pick([4, 6, 12])}`,
+    assortment: { en: "Assorted minis", ar: "مشكلة صغيرة" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBakeryCroissantBox(country?: Country): { count: string; butter: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(40, 160);
+  return {
+    count: `${pick([4, 6, 12])}`,
+    butter: `${pick([50, 82, 100])}% butter`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBakeryKunafaTray(country?: Country): { size: string; cheese: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(90, 450);
+  return {
+    size: `${pick(["S", "M", "L"])} tray`,
+    cheese: pick([{ en: "Akkawi cheese", ar: "جبنة عكاوي" }, { en: "Cream", ar: "قشطة" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBakeryGlutenFree(country?: Country): { productEn: string; productAr: string; cert: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const prod = pick([
+    { en: "GF almond loaf", ar: "رغيف لوز خالٍ من الغلوتين" },
+    { en: "GF oat cookies", ar: "كوكيز شوفان خالٍ من الغلوتين" },
+  ]);
+  const price = int(25, 90);
+  return {
+    productEn: prod.en, productAr: prod.ar,
+    cert: { en: "Dedicated line", ar: "خط مخصص" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBakeryCakeTopper(): { theme: Paired; message: string } {
+  return {
+    theme: pick([{ en: "Gold acrylic", ar: "أكريليك ذهبي" }, { en: "Fresh flowers", ar: "زهور طبيعية" }]),
+    message: pick(["Happy Birthday Lina!", "Welcome Baby Adam"]) as string,
+  };
+}
+
+export function generateBakeryMacaronBox(country?: Country): { count: string; flavors: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(70, 260);
+  return {
+    count: `${pick([6, 12, 24])}`,
+    flavors: pick(["Pistachio + rose", "Salted caramel"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBakeryBakeClass(country?: Country): { topicEn: string; topicAr: string; seats: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const topic = pick([
+    { en: "Croissant laminating", ar: "توريق الكرواسون" },
+    { en: "Sourdough basics", ar: "أساسيات الساوردو" },
+  ]);
+  const price = int(150, 500);
+  return {
+    topicEn: topic.en, topicAr: topic.ar,
+    seats: `${pick([6, 8, 12])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBakeryCatering(country?: Country): { event: Paired; dozens: string; delivery: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 2500);
+  return {
+    event: pick([{ en: "Office breakfast", ar: "فطور مكتب" }, { en: "Eid gathering", ar: "جمعة عيد" }]),
+    dozens: `${pick([2, 5, 10])}`,
+    delivery: { en: "Morning delivery", ar: "توصيل صباحي" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBakerySubscription(country?: Country): { boxEn: string; boxAr: string; day: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const box = pick([
+    { en: "Weekend box", ar: "علبة نهاية الأسبوع" },
+    { en: "Daily bread box", ar: "علبة الخبز اليومي" },
+  ]);
+  const price = int(120, 450);
+  return {
+    boxEn: box.en, boxAr: box.ar,
+    day: pick(["Sun", "Wed"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}/mo`, priceAr: `${moneyAr(price, c.currency)}/شهرياً`,
+  };
+}
+
+export function generateBakeryAllergenInfo(): { item: string; contains: Paired; note: Paired } {
+  return {
+    item: pick(["Butter croissant", "Pistachio cake"]) as string,
+    contains: pick([{ en: "Milk + gluten + nuts", ar: "حليب + غلوتين + مكسرات" }, { en: "Gluten + eggs", ar: "غلوتين + بيض" }]),
+    note: { en: "Ask staff card", ar: "اسأل بطاقة الموظفين" },
+  };
+}
+
+export function generateBakeryDayOld(): { discount: string; fromTime: string } {
+  return {
+    discount: `${pick([20, 30, 50])}%`,
+    fromTime: "20:00",
+  };
+}
+
+export function generateBakeryWholesale(): { minOrderEn: string; minOrderAr: string; terms: string; contact: string } {
+  return {
+    minOrderEn: `${moneyFmt(800)} SAR/mo`, minOrderAr: `${moneyAr(800, "SAR")}/شهرياً`,
+    terms: "Net 15",
+    contact: generateWorkEmail("orders", "bakery", "CrumbCo"),
+  };
+}
+
+export function generateBakeryCustomCookies(country?: Country): { dozens: string; theme: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 400);
+  return {
+    dozens: `${pick([1, 2, 5])}`,
+    theme: pick([{ en: "Baby shower", ar: "استقبال مولود" }, { en: "Graduation", ar: "تخرج" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBakeryMaamoulBox(country?: Country): { occasion: Paired; filling: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(60, 300);
+  return {
+    occasion: { en: "Eid box", ar: "علبة عيد" },
+    filling: pick([{ en: "Dates", ar: "تمر" }, { en: "Pistachio", ar: "فستق" }, { en: "Walnuts", ar: "جوز" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBakeryLoyaltyCard(): { stamps: string; reward: Paired } {
+  return {
+    stamps: `${int(1, 9)}/10`,
+    reward: { en: "Free loaf", ar: "رغيف مجاني" },
+  };
+}
+
+// ============================================================ wave 40: laundry
+// Laundry & garment care ops. Paired EN ⇄ AR.
+//
+
+export function generateLaundryWashFold(country?: Country): { kg: string; turnaround: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const kg = int(3, 20);
+  const price = int(30, 220);
+  return {
+    kg: `${kg}`,
+    turnaround: `${pick([24, 48])}h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLaundryDryClean(country?: Country): { itemEn: string; itemAr: string; service: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const item = pick([
+    { en: "Suit 2-pc", ar: "بدلة قطعتين" },
+    { en: "Silk dress", ar: "فستان حرير" },
+  ]);
+  const price = int(35, 180);
+  return {
+    itemEn: item.en, itemAr: item.ar,
+    service: { en: "Dry clean + press", ar: "تنظيف جاف + كي" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLaundryPressOnly(country?: Country): { items: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(15, 90);
+  return {
+    items: `${pick([1, 3, 5, 10])} pcs`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLaundryPickup(): { slot: string; area: Paired; driver: string } {
+  return {
+    slot: `${todayISO(int(0, 3))} ${pick(["09:00-12:00", "17:00-20:00"]) as string}`,
+    area: pick([{ en: "Olaya", ar: "العليا" }, { en: "Malaz", ar: "الملز" }, { en: "Jeddah", ar: "جدة" }]),
+    driver: generatePerson().fullEn,
+  };
+}
+
+export function generateLaundryDelivery(country?: Country): { eta: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 10, 20]);
+  return {
+    eta: `${pick([24, 48, 72])}h`,
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+  };
+}
+
+export function generateLaundrySubscription(country?: Country): { bags: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 800);
+  return {
+    bags: `${pick([2, 4, 8])}/mo`,
+    priceEn: `${moneyFmt(price)} ${c.currency}/mo`, priceAr: `${moneyAr(price, c.currency)}/شهرياً`,
+  };
+}
+
+export function generateLaundryStainTreatment(): { stain: Paired; method: Paired; surcharge: string } {
+  return {
+    stain: pick([{ en: "Coffee", ar: "قهوة" }, { en: "Ink", ar: "حبر" }, { en: "Oil", ar: "زيت" }]),
+    method: { en: "Pre-soak + steam", ar: "نقع مسبق + بخار" },
+    surcharge: `+${pick([10, 15, 25])}%`,
+  };
+}
+
+export function generateLaundryCurtainClean(country?: Country): { panels: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 500);
+  return {
+    panels: `${pick([2, 4, 8])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLaundryCarpetClean(country?: Country): { sqm: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const sqm = int(6, 80);
+  const price = int(90, 900);
+  return {
+    sqm: `${sqm}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLaundryShoeCare(country?: Country): { pairs: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(30, 150);
+  return {
+    pairs: `${pick([1, 2, 3])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLaundryGownPreserve(country?: Country): { gown: Paired; box: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 1200);
+  return {
+    gown: { en: "Wedding gown", ar: "فستان زفاف" },
+    box: "Acid-free box",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLaundryMembership(): { tier: Paired; discount: string } {
+  return {
+    tier: pick([{ en: "Silver — 10%", ar: "فضي — ١٠٪" }, { en: "Gold — 20%", ar: "ذهبي — ٢٠٪" }]),
+    discount: `${pick([10, 15, 20])}%`,
+  };
+}
+
+export function generateLaundryExpress(): { hours: string; surcharge: string } {
+  return {
+    hours: `${pick([4, 6, 12])}h`,
+    surcharge: `+${pick([25, 50, 100])}%`,
+  };
+}
+
+export function generateLaundryTicket(): { ticketNo: string; item: string; status: Paired } {
+  return {
+    ticketNo: `LT-${String(int(10000, 99999))}`,
+    item: pick(["Suit 2-pc", "Abaya", "Curtains"]) as string,
+    status: pick([{ en: "Washing", ar: "قيد الغسيل" }, { en: "Ready", ar: "جاهز" }, { en: "Out for delivery", ar: "خارج للتوصيل" }]),
+  };
+}
+
+export function generateLaundryDetergent(): { scent: Paired; free: Paired } {
+  return {
+    scent: pick([{ en: "Unscented", ar: "بلا عطر" }, { en: "Lavender", ar: "لافندر" }]),
+    free: { en: "Hypoallergenic", ar: "مضاد للحساسية" },
+  };
+}
+
+export function generateLaundryInvoice(country?: Country): { items: string; totalEn: string; totalAr: string; payBy: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(45, 600);
+  return {
+    items: `${pick([2, 5, 12])} items`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+    payBy: todayISO(int(1, 14)),
+  };
+}
+
+export function generateLaundryAbayaCare(country?: Country): { service: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(25, 120);
+  return {
+    service: pick([{ en: "Abaya wash + press", ar: "غسيل عباية + كي" }, { en: "Abaya dry clean", ar: "تنظيف جاف للعباية" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLaundryThobePress(country?: Country): { count: string; starch: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(12, 60);
+  return {
+    count: `${pick([1, 3, 5])}`,
+    starch: pick([{ en: "Light starch", ar: "نشاء خفيف" }, { en: "No starch", ar: "بلا نشاء" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLaundryBulkHotel(country?: Country): { property: string; kg: string; rateEn: string; rateAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const rate = int(8, 25);
+  return {
+    property: pick(["Hotel 120 rooms", "Serviced apartments"]) as string,
+    kg: `${int(50, 800)}/week`,
+    rateEn: `${moneyFmt(rate)} ${c.currency}/kg`, rateAr: `${moneyAr(rate, c.currency)}/كغ`,
+  };
+}
+
+export function generateLaundryFeedback(): { stars: string; note: Paired } {
+  return {
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+    note: { en: "Crisp press, on time", ar: "كي مرتب، في الموعد" },
+  };
+}
+
+// ============================================================ wave 40: events
+// Event planning & production ops. Paired EN ⇄ AR.
+//
+
+export function generateEventVenue(country?: Country): { hallEn: string; hallAr: string; capacity: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const hall = pick([
+    { en: "Grand ballroom", ar: "قاعة كبرى" },
+    { en: "Rooftop terrace", ar: "تراس سطح" },
+  ]);
+  const price = int(3000, 30000);
+  return {
+    hallEn: hall.en, hallAr: hall.ar,
+    capacity: `${pick([100, 200, 500])} guests`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateEventCatering(country?: Country): { guests: string; menu: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const perHead = int(60, 250);
+  return {
+    guests: `${pick([50, 100, 300])}`,
+    menu: pick([{ en: "Kabsa stations", ar: "محطات كبسة" }, { en: "International buffet", ar: "بوفيه عالمي" }]),
+    priceEn: `${moneyFmt(perHead)} ${c.currency}/guest`, priceAr: `${moneyAr(perHead, c.currency)}/ضيف`,
+  };
+}
+
+export function generateEventPhoto(country?: Country): { hours: string; deliverables: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(800, 6000);
+  return {
+    hours: `${pick([2, 4, 8])}h`,
+    deliverables: { en: "300+ edited + album", ar: "٣٠٠+ معدلة + ألبوم" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateEventDj(country?: Country): { hours: string; equipment: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(600, 4000);
+  return {
+    hours: `${pick([3, 5, 8])}h`,
+    equipment: { en: "Sound + lights + mic", ar: "صوت + إضاءة + مايك" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateEventDecor(country?: Country): { theme: Paired; items: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1000, 15000);
+  return {
+    theme: pick([{ en: "Najdi nights", ar: "ليالي نجدية" }, { en: "Minimal white", ar: "أبيض بسيط" }]),
+    items: `${pick([20, 60, 150])} pieces`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateEventLighting(country?: Country): { package: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(500, 5000);
+  return {
+    package: pick([{ en: "Uplights + spots", ar: "إضاءة علوية + سبوتات" }, { en: "Full truss + lasers", ar: "جسر كامل + ليزر" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateEventInvitation(country?: Country): { count: string; design: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 2000);
+  return {
+    count: `${pick([50, 100, 300])}`,
+    design: { en: "Digital + printed", ar: "رقمية + مطبوعة" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateEventRsvp(): { attending: string; total: string } {
+  const total = pick([80, 150, 300]);
+  return {
+    attending: `${int(20, total)}/${total}`,
+    total: `${total}`,
+  };
+}
+
+export function generateEventSeating(): { tables: string; seats: string } {
+  return {
+    tables: `${pick([8, 15, 30])}`,
+    seats: `${pick([80, 150, 300])}`,
+  };
+}
+
+export function generateEventAgenda(): { sessions: string; breaks: string } {
+  return {
+    sessions: `${pick([3, 5, 8])} sessions`,
+    breaks: `${pick([1, 2, 3])} coffee breaks`,
+  };
+}
+
+export function generateEventSpeaker(): { nameEn: string; nameAr: string; topicEn: string; topicAr: string; slot: string } {
+  const p = generatePerson();
+  const topic = pick([
+    { en: "Future of retail", ar: "مستقبل التجزئة" },
+    { en: "AI in Arabic", ar: "الذكاء الاصطناعي بالعربية" },
+  ]);
+  return {
+    nameEn: p.fullEn, nameAr: p.fullAr,
+    topicEn: topic.en, topicAr: topic.ar,
+    slot: `${todayISO(int(7, 90))} ${generateTime24()}`,
+  };
+}
+
+export function generateEventSponsor(country?: Country): { tier: Paired; logo: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(5000, 100000);
+  return {
+    tier: pick([{ en: "Gold", ar: "ذهبي" }, { en: "Platinum", ar: "بلاتيني" }]),
+    logo: { en: "Stage + badges", ar: "المسرح + الشارات" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateEventEntryPass(country?: Country): { tier: Paired; perks: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(50, 1500);
+  return {
+    tier: pick([{ en: "General", ar: "عام" }, { en: "VIP front row", ar: "كبار الشخصيات" }]),
+    perks: { en: "Lounge + gift bag", ar: "صالة + حقيبة هدايا" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateEventChecklist(): { done: string; total: string } {
+  const total = 24;
+  return {
+    done: `${int(3, total)}/${total}`,
+    total: `${total}`,
+  };
+}
+
+export function generateEventVendor(): { vendor: Paired; service: Paired; status: Paired } {
+  return {
+    vendor: pick([{ en: "Blossom flowers", ar: "زهور بلوسوم" }, { en: "Golden mic AV", ar: "غولدن مايك للصوتيات" }]),
+    service: pick([{ en: "Stage flowers", ar: "زهور المسرح" }, { en: "Sound system", ar: "نظام صوتي" }]),
+    status: pick([{ en: "Confirmed", ar: "مؤكد" }, { en: "Deposit paid", ar: "عربون مدفوع" }]),
+  };
+}
+
+export function generateEventContract(country?: Country): { depositEn: string; depositAr: string; balanceEn: string; balanceAr: string; date: string } {
+  const c = country ?? pick(COUNTRIES);
+  const deposit = int(1000, 10000);
+  const balance = int(2000, 20000);
+  return {
+    depositEn: `${moneyFmt(deposit)} ${c.currency}`, depositAr: moneyAr(deposit, c.currency),
+    balanceEn: `${moneyFmt(balance)} ${c.currency}`, balanceAr: moneyAr(balance, c.currency),
+    date: todayISO(int(14, 180)),
+  };
+}
+
+export function generateEventLiability(country?: Country): { coverageEn: string; coverageAr: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const cover = pick([100000, 500000, 1000000]);
+  const price = int(400, 3000);
+  return {
+    coverageEn: `${moneyFmt(cover)} ${c.currency}`, coverageAr: moneyAr(cover, c.currency),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateEventPermit(country?: Country): { type: Paired; authority: Paired; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 200, 1000]);
+  return {
+    type: { en: "Public event permit", ar: "تصريح فعالية عامة" },
+    authority: { en: "Municipality", ar: "البلدية" },
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+  };
+}
+
+export function generateEventTransport(): { buses: string; guests: string } {
+  return {
+    buses: `${pick([1, 2, 5])}`,
+    guests: `${pick([30, 60, 150])} guests`,
+  };
+}
+
+export function generateEventFeedback(): { score: string; highlight: Paired } {
+  return {
+    score: `${(3 + R() * 2).toFixed(1)}/5`,
+    highlight: { en: "Catering + timing", ar: "الضيافة + الالتزام بالوقت" },
+  };
+}
+
+// ============================================================ wave 40: security
+// Physical security ops: guards, patrols, systems. Paired EN ⇄ AR.
+//
+
+export function generateSecurityGuard(): { shift: Paired; site: Paired; count: string } {
+  return {
+    shift: pick([{ en: "12h day", ar: "١٢ ساعة نهاري" }, { en: "12h night", ar: "١٢ ساعة ليلي" }]),
+    site: pick([{ en: "Mall gate 3", ar: "بوابة المول ٣" }, { en: "Compound north", ar: "المجمع الشمالي" }]),
+    count: `${pick([1, 2, 4, 8])}`,
+  };
+}
+
+export function generateSecurityPatrol(): { route: string; interval: string; report: Paired } {
+  return {
+    route: `R-${String(int(1, 12))}`,
+    interval: `${pick([30, 60, 120])} min`,
+    report: { en: "GPS-stamped log", ar: "سجل مختوم GPS" },
+  };
+}
+
+export function generateSecurityCctv(country?: Country): { cameras: string; retention: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1500, 20000);
+  return {
+    cameras: `${pick([4, 8, 16, 32])} cams`,
+    retention: `${pick([14, 30, 90])} days`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateSecurityAlarm(country?: Country): { zones: string; monitoring: Paired; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(100, 600);
+  return {
+    zones: `${pick([2, 4, 8])}`,
+    monitoring: { en: "24/7 monitoring", ar: "مراقبة ٢٤/٧" },
+    feeEn: `${moneyFmt(fee)} ${c.currency}/mo`, feeAr: `${moneyAr(fee, c.currency)}/شهرياً`,
+  };
+}
+
+export function generateSecurityAccessCard(): { holder: string; level: Paired; expiry: string } {
+  const p = generatePerson();
+  return {
+    holder: p.fullEn,
+    level: pick([{ en: "L2 — floors 1-3", ar: "م2 — أدوار ١–٣" }, { en: "L3 — all areas", ar: "م3 — كل المناطق" }]),
+    expiry: todayISO(int(30, 365)),
+  };
+}
+
+export function generateSecurityVisitorLog(): { visitor: string; host: string; time: string } {
+  return {
+    visitor: generatePerson().fullEn,
+    host: generatePerson().fullEn,
+    time: `${todayISO(int(0, 2))} ${generateTime24()}`,
+  };
+}
+
+export function generateSecurityIncident(): { type: Paired; severity: Paired; action: Paired } {
+  return {
+    type: pick([{ en: "Tailgating", ar: "دخول متسلل" }, { en: "Alarm trigger", ar: "إنذار" }, { en: "Lost child", ar: "طفل مفقود" }]),
+    severity: pick([{ en: "Low", ar: "منخفض" }, { en: "High", ar: "مرتفع" }]),
+    action: { en: "Escorted out + logged", ar: "مرافقة للخارج + توثيق" },
+  };
+}
+
+export function generateSecurityEscort(): { client: string; route: string; vehicle: string } {
+  return {
+    client: "VIP-7",
+    route: pick(["Airport → hotel", "Hotel → venue"]) as string,
+    vehicle: pick(["Armored SUV", "Sedan + lead car"]) as string,
+  };
+}
+
+export function generateSecurityGatePass(): { plate: string; purpose: Paired; validity: string } {
+  return {
+    plate: `${pick(["أ", "ب", "د"])} ${int(1000, 9999)}`,
+    purpose: { en: "Supplier delivery", ar: "توريد مورد" },
+    validity: todayISO(int(1, 7)),
+  };
+}
+
+export function generateSecurityControlRoom(): { operators: string; screens: string } {
+  return {
+    operators: `${pick([1, 2, 4])}`,
+    screens: `${pick([4, 9, 16])}`,
+  };
+}
+
+export function generateSecurityK9(): { dogs: string; sweeps: string } {
+  return {
+    dogs: `${pick([1, 2, 4])}`,
+    sweeps: `${pick([1, 2, 3])}/day`,
+  };
+}
+
+export function generateSecurityEventCover(country?: Country): { event: Paired; guards: string; hours: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(800, 12000);
+  return {
+    event: { en: "Wedding hall", ar: "قاعة زفاف" },
+    guards: `${pick([2, 4, 10])}`,
+    hours: `${pick([4, 8, 12])}h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateSecurityRiskSurvey(): { site: string; threats: string; rating: string } {
+  return {
+    site: pick(["Warehouse Q3", "Villa compound"]) as string,
+    threats: `${pick([2, 3, 5])} findings`,
+    rating: pick(["Low", "Medium", "High"]) as string,
+  };
+}
+
+export function generateSecurityTraining(): { course: Paired; hours: string; cert: Paired } {
+  return {
+    course: pick([{ en: "First aid + fire", ar: "إسعافات + حريق" }, { en: "Crowd control", ar: "إدارة الحشود" }]),
+    hours: `${pick([4, 8, 16])}h`,
+    cert: { en: "SIRA-style cert", ar: "شهادة معتمدة" },
+  };
+}
+
+export function generateSecurityUniform(country?: Country): { sets: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(120, 600);
+  return {
+    sets: `${pick([2, 4, 6])} sets`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateSecurityInvoice(country?: Country): { hours: string; rateEn: string; rateAr: string; totalEn: string; totalAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const hours = int(40, 400);
+  const rate = int(35, 90);
+  return {
+    hours: `${hours}`,
+    rateEn: `${moneyFmt(rate)} ${c.currency}/h`, rateAr: `${moneyAr(rate, c.currency)}/ساعة`,
+    totalEn: `${moneyFmt(hours * rate)} ${c.currency}`, totalAr: moneyAr(hours * rate, c.currency),
+  };
+}
+
+export function generateSecurityCheckpoint(): { location: Paired; lanes: string } {
+  return {
+    location: pick([{ en: "Gate A — entry", ar: "بوابة أ — دخول" }, { en: "Gate B — exit", ar: "بوابة ب — خروج" }]),
+    lanes: `${pick([1, 2, 3])}`,
+  };
+}
+
+export function generateSecurityDroneWatch(): { area: string; flightTime: string } {
+  return {
+    area: `${int(2, 40)} km²`,
+    flightTime: `${pick([20, 30, 45])} min`,
+  };
+}
+
+export function generateSecurityFireWatch(): { site: string; hours: string } {
+  return {
+    site: pick(["Tower site B", "Mall food court"]) as string,
+    hours: `${pick([8, 12, 24])}h cover`,
+  };
+}
+
+export function generateSecurityReview(): { site: string; punctual: string; care: string; stars: string } {
+  return {
+    site: `Site ${"ABCDE"[int(0, 4)]}${int(1, 9)}`,
+    punctual: pick(["On time", "+15 min"]) as string,
+    care: pick(["No incidents", "1 minor flag"]) as string,
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+  };
+}
+
+
+// ============================================================ wave 41: coffee
+// Specialty coffee ops: brew bar, beans, roastery. Paired EN ⇄ AR.
+//
+
+export function generateCoffeeEspresso(country?: Country): { drinkEn: string; drinkAr: string; size: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const drink = pick([
+    { en: "Single-origin espresso", ar: "إسبريسو مختص" },
+    { en: "Cortado", ar: "كورتادو" },
+  ]);
+  const price = int(14, 32);
+  return {
+    drinkEn: drink.en, drinkAr: drink.ar,
+    size: `${pick(["Single", "Double"])} shot`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCoffeeBrewBar(): { method: Paired; beans: string; time: string } {
+  return {
+    method: pick([{ en: "V60", ar: "في ٦٠" }, { en: "Chemex", ar: "كيمكس" }, { en: "Aeropress", ar: "أيروبريس" }]),
+    beans: pick(["Yirgacheffe", "Huila", "Sidamo"]) as string,
+    time: `${pick([3, 4, 5])} min`,
+  };
+}
+
+export function generateCoffeeBeans(country?: Country): { originEn: string; originAr: string; roast: Paired; weight: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const origin = pick([
+    { en: "Ethiopia Guji", ar: "إثيوبيا غوجي" },
+    { en: "Colombia Huila", ar: "كولومبيا هويلا" },
+  ]);
+  const price = int(45, 140);
+  return {
+    originEn: origin.en, originAr: origin.ar,
+    roast: pick([{ en: "Light", ar: "فاتح" }, { en: "Medium", ar: "متوسط" }]),
+    weight: "250g",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCoffeeSubscription(country?: Country): { bags: string; frequency: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(90, 320);
+  return {
+    bags: `${pick([1, 2, 4])}x250g`,
+    frequency: pick(["Weekly", "Monthly"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}/mo`, priceAr: `${moneyAr(price, c.currency)}/شهرياً`,
+  };
+}
+
+export function generateCoffeeGrinder(): { grind: Paired; dose: string } {
+  return {
+    grind: pick([{ en: "Espresso fine", ar: "ناعم للإسبريسو" }, { en: "Filter medium", ar: "متوسط للترشيح" }]),
+    dose: `${pick([16, 18, 20])}g`,
+  };
+}
+
+export function generateCoffeeLatteArt(): { pattern: Paired; milk: Paired } {
+  return {
+    pattern: pick([{ en: "Rosetta", ar: "روزيتا" }, { en: "Tulip", ar: "توليب" }]),
+    milk: { en: "Silky microfoam", ar: "رغوة حريرية" },
+  };
+}
+
+export function generateCoffeeColdBrew(country?: Country): { hours: string; size: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(18, 40);
+  return {
+    hours: `${pick([12, 18, 24])}h steep`,
+    size: "300ml",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCoffeePourOver(): { dripper: string; ratio: string; time: string } {
+  return {
+    dripper: pick(["V60-02", "Kalita 185"]) as string,
+    ratio: `1:${pick([15, 16, 17])}`,
+    time: `${pick([2, 3])}:${pick(["30", "45"])}`,
+  };
+}
+
+export function generateCoffeeRoastery(country?: Country): { batch: string; roastDate: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 800);
+  return {
+    batch: `B-${String(int(100, 999))} 5kg`,
+    roastDate: todayISO(int(-6, 0)),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCoffeeBaristaClass(country?: Country): { topicEn: string; topicAr: string; seats: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const topic = pick([
+    { en: "Milk steaming", ar: "تبخير الحليب" },
+    { en: "Dialling in espresso", ar: "ضبط الإسبريسو" },
+  ]);
+  const price = int(180, 600);
+  return {
+    topicEn: topic.en, topicAr: topic.ar,
+    seats: `${pick([4, 6, 10])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCoffeeMachine(country?: Country): { model: string; warranty: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1500, 9000);
+  return {
+    model: pick(["Home dual-boiler", "Cafe 2-group"]) as string,
+    warranty: `${pick([1, 2, 3])} yrs`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCoffeeCupping(): { samples: string; score: string; date: string } {
+  return {
+    samples: `${pick([4, 6, 8])} lots`,
+    score: `${(80 + R() * 12).toFixed(1)}`,
+    date: todayISO(int(1, 21)),
+  };
+}
+
+export function generateCoffeeDecaf(country?: Country): { method: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(15, 35);
+  return {
+    method: { en: "Swiss Water", ar: "سويس ووتر" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCoffeeCardamom(country?: Country): { drink: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(12, 28);
+  return {
+    drink: { en: "Cardamom qahwa", ar: "قهوة بالهيل" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCoffeeDallahSet(country?: Country): { pot: Paired; cups: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(250, 1500);
+  return {
+    pot: { en: "Brass dallah", ar: "دلة نحاس" },
+    cups: `${pick([4, 6, 12])} finjan`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCoffeeLoyalty(): { stamps: string; reward: Paired } {
+  return {
+    stamps: `${int(1, 9)}/10`,
+    reward: { en: "Free V60", ar: "ترشيح مجاني" },
+  };
+}
+
+export function generateCoffeeCatering(country?: Country): { guests: string; urns: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(400, 3000);
+  return {
+    guests: `${pick([30, 80, 200])}`,
+    urns: `${pick([1, 2, 4])} urns + barista`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCoffeeDriveThru(): { lane: string; eta: string; order: string } {
+  return {
+    lane: `Lane ${pick([1, 2])}`,
+    eta: `${pick([2, 5, 8])} min`,
+    order: `DX-${String(int(1000, 9999))}`,
+  };
+}
+
+export function generateCoffeeAltMilk(country?: Country): { milk: Paired; surchargeEn: string; surchargeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 3, 5]);
+  return {
+    milk: pick([{ en: "Oat", ar: "شوفان" }, { en: "Almond", ar: "لوز" }, { en: "Camel", ar: "حليب إبل" }]),
+    surchargeEn: fee === 0 ? "Free" : `+${moneyFmt(fee)} ${c.currency}`,
+    surchargeAr: fee === 0 ? "مجاني" : `+${moneyAr(fee, c.currency)}`,
+  };
+}
+
+export function generateCoffeeTastingFlight(country?: Country): { shots: string; notes: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(35, 80);
+  return {
+    shots: "3x single",
+    notes: pick(["Floral → citrus", "Cocoa → dates"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+// ============================================================ wave 41: plumbing
+// Plumbing trade ops: repairs, installs, maintenance. Paired EN ⇄ AR.
+//
+
+export function generatePlumbingLeakRepair(country?: Country): { location: Paired; severity: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(120, 900);
+  return {
+    location: pick([{ en: "Kitchen sink trap", ar: "سيفون المطبخ" }, { en: "Bathroom wall pipe", ar: "ماسورة الحمام" }]),
+    severity: pick(["Minor drip", "Active leak"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePlumbingDrainClean(country?: Country): { line: string; method: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 700);
+  return {
+    line: pick(["Kitchen line", "Main line"]) as string,
+    method: pick(["Snake + jet", "Camera + jet"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePlumbingHeaterInstall(country?: Country): { liters: string; warranty: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(600, 2500);
+  return {
+    liters: `${pick([50, 80, 100])}L`,
+    warranty: `${pick([2, 5])} yrs`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePlumbingFixture(country?: Country): { itemEn: string; itemAr: string; brand: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const item = pick([
+    { en: "Mixer tap", ar: "خلاط" },
+    { en: "Wall-hung WC", ar: "كرسي معلق" },
+  ]);
+  const price = int(200, 1800);
+  return {
+    itemEn: item.en, itemAr: item.ar,
+    brand: pick(["Grohe", "Ideal"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePlumbingEmergency(country?: Country): { eta: string; feeEn: string; feeAr: string; phone: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(100, 300);
+  return {
+    eta: `${pick([30, 45, 60])} min`,
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+    phone: generatePhone(pick(COUNTRIES)),
+  };
+}
+
+export function generatePlumbingQuote(country?: Country): { job: string; hours: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 3000);
+  return {
+    job: pick(["Full bath repipe", "Kitchen reroute"]) as string,
+    hours: `${(2 + R() * 10).toFixed(1)}h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePlumbingInspection(): { points: string; report: Paired; date: string } {
+  return {
+    points: `${pick([12, 20, 30])}-point`,
+    report: { en: "PDF + photos", ar: "PDF + صور" },
+    date: todayISO(int(1, 14)),
+  };
+}
+
+export function generatePlumbingPipeReplace(country?: Country): { meters: string; material: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const meters = int(5, 60);
+  const price = int(400, 6000);
+  return {
+    meters: `${meters}m`,
+    material: pick(["PPR", "Copper"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePlumbingBathroomReno(country?: Country): { days: string; items: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(4000, 25000);
+  return {
+    days: `${pick([5, 10, 20])} days`,
+    items: pick(["Tiles + sanitary + taps", "Full strip-out"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePlumbingWaterTest(): { pressure: string; quality: Paired; note: Paired } {
+  return {
+    pressure: `${(2 + R() * 4).toFixed(1)} bar`,
+    quality: { en: "TDS normal", ar: "الأملاح طبيعية" },
+    note: { en: "Filter advised", ar: "يُنصح بفلتر" },
+  };
+}
+
+export function generatePlumbingPumpService(country?: Country): { hp: string; service: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 900);
+  return {
+    hp: `${pick(["1", "2", "3"])} HP`,
+    service: pick(["Seal + capacitor", "Full overhaul"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePlumbingGreaseTrap(country?: Country): { size: string; schedule: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(250, 1200);
+  return {
+    size: `${pick([50, 100, 200])}L`,
+    schedule: pick(["Monthly", "Quarterly"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePlumbingValveReplace(country?: Country): { valves: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 500);
+  return {
+    valves: `${pick([1, 2, 4])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePlumbingMaintenance(country?: Country): { visits: string; discount: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 1500);
+  return {
+    visits: `${pick([2, 4])}/yr`,
+    discount: `${pick([10, 15])}% parts`,
+    priceEn: `${moneyFmt(price)} ${c.currency}/yr`, priceAr: `${moneyAr(price, c.currency)}/سنة`,
+  };
+}
+
+export function generatePlumbingWarranty(): { months: string; coverage: Paired } {
+  return {
+    months: `${pick([6, 12, 24])} months`,
+    coverage: { en: "Labour + parts", ar: "شغل + قطع" },
+  };
+}
+
+export function generatePlumbingInvoice(country?: Country): { items: string; totalEn: string; totalAr: string; payBy: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(150, 4000);
+  return {
+    items: `${pick([1, 3, 6])} jobs`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+    payBy: todayISO(int(1, 14)),
+  };
+}
+
+export function generatePlumbingOnCall(): { area: Paired; phone: string } {
+  return {
+    area: pick([{ en: "Olaya", ar: "العليا" }, { en: "Malaz", ar: "الملز" }, { en: "Jeddah", ar: "جدة" }]),
+    phone: generatePhone(pick(COUNTRIES)),
+  };
+}
+
+export function generatePlumbingWaterSaving(): { devices: string; savePct: string } {
+  return {
+    devices: pick(["Aerators x4", "Dual-flush kit"]) as string,
+    savePct: `${pick([20, 30, 40])}%`,
+  };
+}
+
+export function generatePlumbingReview(): { tech: string; punctual: string; stars: string } {
+  return {
+    tech: `Tech ${"ABCDE"[int(0, 4)]}${int(1, 9)}`,
+    punctual: pick(["On time", "+30 min"]) as string,
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+  };
+}
+
+export function generatePlumbingPreventive(): { drains: string; date: string } {
+  return {
+    drains: `${pick([2, 4, 8])} drains`,
+    date: todayISO(int(7, 90)),
+  };
+}
+
+// ============================================================ wave 41: locksmith
+// Locksmith trade ops: lockouts, keys, smart locks. Paired EN ⇄ AR.
+//
+
+export function generateLocksmithLockout(country?: Country): { door: Paired; eta: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(100, 400);
+  return {
+    door: pick([{ en: "Apartment door", ar: "باب شقة" }, { en: "Villa gate", ar: "بوابة فيلا" }]),
+    eta: `${pick([15, 30, 45])} min`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLocksmithKeyCut(country?: Country): { blanks: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(10, 80);
+  return {
+    blanks: `${pick([1, 2, 5])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLocksmithSmartLock(country?: Country): { model: string; install: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(500, 2200);
+  return {
+    model: pick(["Fingerprint + PIN", "Face + app"]) as string,
+    install: `${pick([1, 2])}h install`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLocksmithSafeOpen(country?: Country): { safe: Paired; method: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 900);
+  return {
+    safe: { en: "Home safe", ar: "خزنة منزلية" },
+    method: pick(["Manipulation", "Drill + repair"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLocksmithCarKey(country?: Country): { car: string; chip: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 800);
+  return {
+    car: pick(["Camry 2022", "Patrol 2023"]) as string,
+    chip: { en: "Transponder programmed", ar: "شريحة مبرمجة" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLocksmithRekey(country?: Country): { cylinders: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 400);
+  return {
+    cylinders: `${pick([1, 2, 5])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLocksmithMasterKey(): { levels: string; suites: string } {
+  return {
+    levels: `${pick([2, 3, 4])} levels`,
+    suites: `${pick([5, 20, 60])} suites`,
+  };
+}
+
+export function generateLocksmithDoorCloser(country?: Country): { doors: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(180, 700);
+  return {
+    doors: `${pick([1, 2, 4])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLocksmithAccessSystem(country?: Country): { doors: string; credentials: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(2000, 15000);
+  return {
+    doors: `${pick([2, 5, 12])} doors`,
+    credentials: `${pick([20, 100, 500])} cards`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLocksmithCylinderUpgrade(country?: Country): { grade: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(120, 500);
+  return {
+    grade: pick(["Anti-snap 3-star", "High-security dimple"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLocksmithEmergency(country?: Country): { eta: string; night: Paired; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(150, 500);
+  return {
+    eta: `${pick([15, 30])} min`,
+    night: { en: "24/7 night rate", ar: "سعر ليلي ٢٤/٧" },
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+  };
+}
+
+export function generateLocksmithQuote(country?: Country): { job: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(100, 2500);
+  return {
+    job: pick(["Full villa rekey", "Office access setup"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLocksmithInvoice(country?: Country): { items: string; totalEn: string; totalAr: string; payBy: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(60, 2000);
+  return {
+    items: `${pick([1, 2, 5])} jobs`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+    payBy: todayISO(int(1, 14)),
+  };
+}
+
+export function generateLocksmithWarranty(): { months: string; parts: Paired } {
+  return {
+    months: `${pick([6, 12])} months`,
+    parts: { en: "Cylinders + labour", ar: "سلندرات + شغل" },
+  };
+}
+
+export function generateLocksmithSecurityAudit(): { doors: string; findings: string; rating: string } {
+  return {
+    doors: `${pick([3, 8, 20])} doors`,
+    findings: `${pick([0, 2, 5])} findings`,
+    rating: pick(["A — solid", "B — harden", "C — upgrade"]) as string,
+  };
+}
+
+export function generateLocksmithMailbox(country?: Country): { boxes: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(50, 300);
+  return {
+    boxes: `${pick([1, 3, 10])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLocksmithShutter(country?: Country): { shop: string; motor: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(400, 2500);
+  return {
+    shop: pick(["Shop front 4m", "Warehouse 6m"]) as string,
+    motor: { en: "Motor + remote", ar: "موتور + ريموت" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLocksmithKeyBox(): { keys: string; code: string } {
+  return {
+    keys: `${pick([5, 20, 60])} hooks`,
+    code: `${int(1000, 9999)}`,
+  };
+}
+
+export function generateLocksmithReview(): { tech: string; stars: string } {
+  return {
+    tech: `Tech ${"ABCDE"[int(0, 4)]}${int(1, 9)}`,
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+  };
+}
+
+export function generateLocksmithOnCall(): { area: Paired; phone: string } {
+  return {
+    area: pick([{ en: "Olaya", ar: "العليا" }, { en: "Malaz", ar: "الملز" }, { en: "Jeddah", ar: "جدة" }]),
+    phone: generatePhone(pick(COUNTRIES)),
+  };
+}
+
+// ============================================================ wave 41: perfume
+// Oud & perfumery ops: oils, attars, gifting. Paired EN ⇄ AR.
+//
+
+export function generatePerfumeOudOil(country?: Country): { grade: Paired; tola: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 8000);
+  return {
+    grade: pick([{ en: "Hindi Super", ar: "هندي سوبر" }, { en: "Cambodi", ar: "كمبودي" }]),
+    tola: `${pick(["3ml", "6ml", "12ml"])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePerfumeAttar(country?: Country): { scentEn: string; scentAr: string; ml: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const scent = pick([
+    { en: "Musk Tahara", ar: "مسك الطهارة" },
+    { en: "Amber royal", ar: "عنبر ملكي" },
+  ]);
+  const price = int(60, 600);
+  return {
+    scentEn: scent.en, scentAr: scent.ar,
+    ml: `${pick([3, 6, 12])}ml`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePerfumeBlend(country?: Country): { notes: string; sessions: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(400, 3000);
+  return {
+    notes: pick(["Oud + saffron + amber", "Rose + musk + sandal"]) as string,
+    sessions: `${pick([1, 2, 3])} sessions`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePerfumeBottle(country?: Country): { ml: string; engraving: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(250, 2500);
+  return {
+    ml: `${pick([50, 75, 100])}ml`,
+    engraving: { en: "Name engraved", ar: "نقش الاسم" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePerfumeGiftSet(country?: Country): { pieces: string; wrap: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(180, 1500);
+  return {
+    pieces: `${pick([2, 3, 5])} pcs`,
+    wrap: pick(["Velvet box", "Wicker basket"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePerfumeLayering(): { combo: Paired; advice: Paired } {
+  return {
+    combo: { en: "Musk base + oud top", ar: "مسك أساس + عود فوق" },
+    advice: { en: "Pulse points only", ar: "نقاط النبض فقط" },
+  };
+}
+
+export function generatePerfumeMusk(country?: Country): { type: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(40, 400);
+  return {
+    type: { en: "White musk cube", ar: "مكعب مسك أبيض" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePerfumeBakhoor(country?: Country): { weight: string; scent: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(50, 500);
+  return {
+    weight: `${pick([40, 80, 150])}g`,
+    scent: pick(["Maamoul classic", "Oud chips"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePerfumeSampleSet(country?: Country): { vials: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(60, 250);
+  return {
+    vials: `${pick([5, 8, 12])}x1ml`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePerfumeConsult(): { minutes: string; lang: Paired } {
+  return {
+    minutes: `${pick([15, 30])} min`,
+    lang: pick([{ en: "Arabic", ar: "عربية" }, { en: "English", ar: "إنجليزية" }]),
+  };
+}
+
+export function generatePerfumeRefill(country?: Country): { bottle: string; ml: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(120, 1200);
+  return {
+    bottle: "Your flacon",
+    ml: `${pick([50, 100])}ml`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePerfumeEngraving(country?: Country): { text: string; font: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 25, 50]);
+  return {
+    text: pick(["Noura ♡", "Eid Mubarak"]) as string,
+    font: pick(["Diwani", "Naskh"]) as string,
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+  };
+}
+
+export function generatePerfumeWeddingFavor(country?: Country): { count: string; scent: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(800, 8000);
+  return {
+    count: `${pick([50, 100, 300])} pcs`,
+    scent: pick(["Rose taif mini", "Musk mini"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePerfumeSubscription(country?: Country): { vials: string; month: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(99, 399);
+  return {
+    vials: `${pick([2, 3])}x2ml`,
+    month: pick(["Monthly", "Quarterly"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}/mo`, priceAr: `${moneyAr(price, c.currency)}/شهرياً`,
+  };
+}
+
+export function generatePerfumeAuthenticity(): { batch: string; cert: Paired } {
+  return {
+    batch: `OU-${String(int(10000, 99999))}`,
+    cert: { en: "QR verified", ar: "موثق QR" },
+  };
+}
+
+export function generatePerfumeReturn(): { days: string; condition: Paired } {
+  return {
+    days: `${pick([7, 14])} days`,
+    condition: { en: "Sealed + receipt", ar: "مغلق + إيصال" },
+  };
+}
+
+export function generatePerfumeLoyalty(): { points: string; tier: Paired } {
+  return {
+    points: `1 pt / ${moneyFmt(10).split(".")[0]} SAR`,
+    tier: pick([{ en: "Amber", ar: "عنبري" }, { en: "Royal oud", ar: "عود ملكي" }]),
+  };
+}
+
+export function generatePerfumeCorporate(): { minOrderEn: string; minOrderAr: string; terms: string; contact: string } {
+  return {
+    minOrderEn: `${moneyFmt(1000)} SAR/mo`, minOrderAr: `${moneyAr(1000, "SAR")}/شهرياً`,
+    terms: "Net 30",
+    contact: generateWorkEmail("gifting", "oud", "DehnHouse"),
+  };
+}
+
+export function generatePerfumeSillage(): { hours: string; projection: Paired } {
+  return {
+    hours: `${pick([6, 10, 14])}h`,
+    projection: { en: "2-meter aura", ar: "هالة مترين" },
+  };
+}
+
+export function generatePerfumeReview(): { scent: string; stars: string; note: Paired } {
+  return {
+    scent: pick(["Hindi oud", "Taif rose"]) as string,
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+    note: { en: "Beast mode", ar: "فوحان قوي" },
+  };
+}
+
+
+// ============================================================ wave 42: tailor
+// Thobe & alteration trade ops. Paired EN ⇄ AR.
+//
+
+export function generateTailorThobe(country?: Country): { fabricEn: string; fabricAr: string; collar: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fabric = pick([
+    { en: "Japanese cotton", ar: "قطن ياباني" },
+    { en: "Summer wool", ar: "صوف صيفي" },
+  ]);
+  const price = int(150, 700);
+  return {
+    fabricEn: fabric.en, fabricAr: fabric.ar,
+    collar: pick([{ en: "Chinese collar", ar: "ياقة صينية" }, { en: "Classic collar", ar: "ياقة كلاسيك" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorSuit(country?: Country): { lapel: string; fittings: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(900, 4500);
+  return {
+    lapel: pick(["Notch", "Peak", "Shawl"]) as string,
+    fittings: `${pick([2, 3])} fittings`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorHem(country?: Country): { items: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(10, 60);
+  return {
+    items: `${pick([1, 2, 4])} pcs`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorTaper(): { garment: string; inches: string } {
+  return {
+    garment: pick(["Thobe sides", "Trousers"]) as string,
+    inches: `${pick([1, 2])} in`,
+  };
+}
+
+export function generateTailorZipper(country?: Country): { garment: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(20, 80);
+  return {
+    garment: pick(["Jacket", "Abaya", "Dress"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorEmbroidery(country?: Country): { monogram: string; thread: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(30, 150);
+  return {
+    monogram: pick(["1 letter", "3 letters"]) as string,
+    thread: pick(["Gold zari", "Silver zari"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorBisht(country?: Country): { trim: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(800, 6000);
+  return {
+    trim: pick([{ en: "Gold trim", ar: "تطريز ذهبي" }, { en: "Silver trim", ar: "تطريز فضي" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorAbayaAlter(country?: Country): { service: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(25, 120);
+  return {
+    service: pick([{ en: "Hem + sleeves", ar: "ذيل + أكمام" }, { en: "Side tuck", ar: "تضييق جانبي" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorCurtainHem(country?: Country): { panels: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(40, 200);
+  return {
+    panels: `${pick([2, 4, 6])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorExpress(): { hours: string; surcharge: string } {
+  return {
+    hours: `${pick([4, 24, 48])}h`,
+    surcharge: `+${pick([25, 50, 100])}%`,
+  };
+}
+
+export function generateTailorFabric(country?: Country): { meters: string; type: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const meters = (2 + R() * 4).toFixed(1);
+  const price = int(60, 500);
+  return {
+    meters: `${meters}m`,
+    type: pick(["Cotton", "Linen", "Wool"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorMeasurement(): { profileNo: string; stored: Paired } {
+  return {
+    profileNo: `M-${String(int(1000, 9999))}`,
+    stored: { en: "Chest + sleeve + length saved", ar: "الصدر + الكم + الطول محفوظة" },
+  };
+}
+
+export function generateTailorWeddingSuit(country?: Country): { fittings: string; delivery: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1500, 7000);
+  return {
+    fittings: `${pick([2, 3, 4])}`,
+    delivery: todayISO(int(14, 60)),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorUniformOrder(country?: Country): { staff: string; sets: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1000, 20000);
+  return {
+    staff: `${pick([5, 20, 100])} staff`,
+    sets: `${pick([2, 3])} sets each`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorPatch(country?: Country): { patch: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(15, 60);
+  return {
+    patch: pick(["Elbow patches", "Knee patch"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorLining(country?: Country): { jacket: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(120, 450);
+  return {
+    jacket: pick(["Blazer", "Bisht"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorButton(country?: Country): { buttons: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(10, 50);
+  return {
+    buttons: `${pick([1, 6])} pcs`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTailorTicket(): { ticketNo: string; item: string; status: Paired } {
+  return {
+    ticketNo: `TL-${String(int(10000, 99999))}`,
+    item: pick(["Thobe x2", "Suit", "Abaya"]) as string,
+    status: pick([{ en: "Cutting", ar: "قيد القص" }, { en: "Ready", ar: "جاهز" }, { en: "Out for delivery", ar: "خارج للتوصيل" }]),
+  };
+}
+
+export function generateTailorInvoice(country?: Country): { items: string; totalEn: string; totalAr: string; payBy: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(50, 1500);
+  return {
+    items: `${pick([1, 3, 8])} items`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+    payBy: todayISO(int(1, 14)),
+  };
+}
+
+export function generateTailorReview(): { tailor: string; stars: string } {
+  return {
+    tailor: `Master ${"ABCDE"[int(0, 4)]}${int(1, 9)}`,
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+  };
+}
+
+// ============================================================ wave 42: gold souq
+// Gold souq ops: rates, pieces, trade-ins. Paired EN ⇄ AR.
+//
+
+export function generateGoldRate(): { karat: string; perGramEn: string; perGramAr: string; date: string } {
+  const g21 = (180 + R() * 80).toFixed(2);
+  return {
+    karat: "21K",
+    perGramEn: `${moneyFmt(Number(g21))} SAR/g`, perGramAr: `${moneyAr(Number(g21), "SAR")}/غ`,
+    date: todayISO(0),
+  };
+}
+
+export function generateGoldBar(country?: Country): { grams: string; premium: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const grams = pick([5, 10, 50, 100]);
+  const price = int(1500, 35000);
+  return {
+    grams: `${grams}g`,
+    premium: `+${pick([1, 2, 3])}%`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateGoldCoin(country?: Country): { coin: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(800, 5000);
+  return {
+    coin: pick([{ en: "Guinea 8g", ar: "جنيه ٨غ" }, { en: "Lira 7.2g", ar: "ليرة ٧.٢غ" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateGoldNecklace(country?: Country): { grams: string; making: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const grams = (5 + R() * 40).toFixed(1);
+  const price = int(2000, 25000);
+  return {
+    grams: `${grams}g`,
+    making: `${moneyFmt(int(15, 60))} SAR/g`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateGoldRing(country?: Country): { size: string; stone: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(700, 9000);
+  return {
+    size: `US ${pick([5, 6, 7, 8, 9])}`,
+    stone: pick([{ en: "No stone", ar: "بلا حجر" }, { en: "Diamond accent", ar: "لمسة ألماس" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateGoldBracelet(country?: Country): { grams: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const grams = (4 + R() * 25).toFixed(1);
+  const price = int(1200, 15000);
+  return {
+    grams: `${grams}g`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateGoldEarrings(country?: Country): { pair: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(400, 6000);
+  return {
+    pair: pick(["Studs", "Hoops", "Danglers"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateGoldCustom(country?: Country): { design: string; days: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1500, 20000);
+  return {
+    design: pick(["Name necklace", "Family crest ring"]) as string,
+    days: `${pick([7, 14, 21])} days`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateGoldResize(country?: Country): { ringSize: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(50, 250);
+  return {
+    ringSize: `US ${pick([4, 5, 6, 7, 8])} → ${pick([6, 7, 8, 9])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateGoldEngraving(country?: Country): { text: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 30, 60]);
+  return {
+    text: pick(["N ♡ S", "2026"]) as string,
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+  };
+}
+
+export function generateGoldTradeIn(country?: Country): { oldGrams: string; newGrams: string; topupEn: string; topupAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const topup = int(200, 8000);
+  return {
+    oldGrams: `${(3 + R() * 20).toFixed(1)}g`,
+    newGrams: `${(5 + R() * 30).toFixed(1)}g`,
+    topupEn: `${moneyFmt(topup)} ${c.currency}`, topupAr: moneyAr(topup, c.currency),
+  };
+}
+
+export function generateGoldZakat(country?: Country): { valueEn: string; valueAr: string; dueEn: string; dueAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const value = int(5000, 200000);
+  const due = Math.round(value * 0.025);
+  return {
+    valueEn: `${moneyFmt(value)} ${c.currency}`, valueAr: moneyAr(value, c.currency),
+    dueEn: `${moneyFmt(due)} ${c.currency} (2.5%)`, dueAr: `${moneyAr(due, c.currency)} (٢.٥٪)`,
+  };
+}
+
+export function generateGoldAssay(): { purity: string; cert: Paired } {
+  return {
+    purity: `${pick(["875", "916"])} / 1000`,
+    cert: { en: "Lab cert attached", ar: "شهادة مختبر مرفقة" },
+  };
+}
+
+export function generateGoldGiftWrap(country?: Country): { box: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 15, 30]);
+  return {
+    box: pick(["Velvet box", "Wooden chest"]) as string,
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+  };
+}
+
+export function generateGoldLayaway(): { downPct: string; months: string } {
+  return {
+    downPct: `${pick([20, 30, 50])}%`,
+    months: `${pick([3, 6, 12])} months`,
+  };
+}
+
+export function generateGoldAnklet(country?: Country): { grams: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const grams = (3 + R() * 12).toFixed(1);
+  const price = int(900, 8000);
+  return {
+    grams: `${grams}g`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateGoldBridalSet(country?: Country): { pieces: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(8000, 80000);
+  return {
+    pieces: pick(["5-pc set", "7-pc set"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateGoldInvoice(country?: Country): { items: string; totalEn: string; totalAr: string; vat: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(1000, 50000);
+  return {
+    items: `${pick([1, 2, 4])} pcs`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+    vat: "15% VAT incl.",
+  };
+}
+
+export function generateGoldBuyback(country?: Country): { ratePct: string; payoutEn: string; payoutAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const payout = int(500, 20000);
+  return {
+    ratePct: `${pick([95, 97, 98])}% of spot`,
+    payoutEn: `${moneyFmt(payout)} ${c.currency}`, payoutAr: moneyAr(payout, c.currency),
+  };
+}
+
+export function generateGoldReview(): { shop: string; stars: string } {
+  return {
+    shop: pick(["Souq shop 12", "Mall boutique"]) as string,
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+  };
+}
+
+// ============================================================ wave 42: falconry
+// Falconry ops: birds, permits, training, hunts. Paired EN ⇄ AR.
+//
+
+export function generateFalconBird(country?: Country): { speciesEn: string; speciesAr: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const sp = pick([
+    { en: "Saker", ar: "صقر حر" },
+    { en: "Peregrine", ar: "شاهين" },
+    { en: "Gyr", ar: "جير" },
+  ]);
+  const price = int(5000, 100000);
+  return {
+    speciesEn: sp.en, speciesAr: sp.ar,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFalconPermit(country?: Country): { type: Paired; authority: Paired; feeEn: string; feeAr: string; validity: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(500, 3000);
+  return {
+    type: { en: "Hunting permit", ar: "تصريح صيد" },
+    authority: { en: "Wildlife center", ar: "المركز الوطني للحياة الفطرية" },
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+    validity: "1 season",
+  };
+}
+
+export function generateFalconTraining(country?: Country): { stage: Paired; sessions: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1000, 8000);
+  return {
+    stage: pick([{ en: "Manning", ar: "ترويض" }, { en: "Lure stooping", ar: "تدريب الملواح" }]),
+    sessions: `${pick([5, 10, 20])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFalconHealth(): { check: Paired; clinic: string; date: string } {
+  return {
+    check: { en: "Full moult check", ar: "فحص القلش الكامل" },
+    clinic: pick(["Falcon hospital", "Vet clinic"]) as string,
+    date: todayISO(int(1, 30)),
+  };
+}
+
+export function generateFalconPassport(): { ringNo: string; issued: string } {
+  return {
+    ringNo: `FR-${String(int(10000, 99999))}`,
+    issued: todayISO(int(-365, -7)),
+  };
+}
+
+export function generateFalconHood(country?: Country): { size: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 500);
+  return {
+    size: pick(["S", "M", "L"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFalconLure(country?: Country): { type: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(50, 300);
+  return {
+    type: pick(["Feather lure", "Swing lure"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFalconPerch(country?: Country): { stand: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 900);
+  return {
+    stand: pick(["Block perch", "Bow perch"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFalconTelemetry(country?: Country): { range: string; battery: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(600, 3000);
+  return {
+    range: `${pick([5, 10, 20])} km`,
+    battery: `${pick([3, 5, 7])} days`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFalconHunt(country?: Country): { season: string; area: string; days: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(3000, 25000);
+  return {
+    season: "Oct–Feb",
+    area: pick(["Northern reserve", "Desert camp"]) as string,
+    days: `${pick([3, 7, 14])} days`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFalconFeed(country?: Country): { daily: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(100, 600);
+  return {
+    daily: pick(["Quail x2", "Pigeon x1"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}/mo`, priceAr: `${moneyAr(price, c.currency)}/شهرياً`,
+  };
+}
+
+export function generateFalconMewing(country?: Country): { service: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(800, 4000);
+  return {
+    service: { en: "Moult boarding", ar: "إيواء القلش" },
+    priceEn: `${moneyFmt(price)} ${c.currency}/season`, priceAr: `${moneyAr(price, c.currency)}/موسم`,
+  };
+}
+
+export function generateFalconInsurance(country?: Country): { valueEn: string; valueAr: string; premiumEn: string; premiumAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const value = int(10000, 150000);
+  return {
+    valueEn: `${moneyFmt(value)} ${c.currency}`, valueAr: moneyAr(value, c.currency),
+    premiumEn: `${moneyFmt(Math.round(value * 0.03))} ${c.currency}/yr`, premiumAr: `${moneyAr(Math.round(value * 0.03), c.currency)}/سنة`,
+  };
+}
+
+export function generateFalconTransport(country?: Country): { crate: string; route: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 2000);
+  return {
+    crate: "IATA crate",
+    route: pick(["Riyadh → Jeddah", "Riyadh → Dammam"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFalconContest(): { name: string; prize: string; date: string } {
+  return {
+    name: pick(["King Abdulaziz Falconry Festival", "Regional race"]) as string,
+    prize: pick(["Pickup truck", `${moneyFmt(100000)} SAR`]) as string,
+    date: todayISO(int(30, 300)),
+  };
+}
+
+export function generateFalconVet(): { vaccine: string; date: string } {
+  return {
+    vaccine: pick(["Newcastle", "Pox + Newcastle"]) as string,
+    date: todayISO(int(1, 60)),
+  };
+}
+
+export function generateFalconMicrochip(): { chipNo: string; registry: Paired } {
+  return {
+    chipNo: `CHIP-${String(int(100000, 999999))}`,
+    registry: { en: "National registry", ar: "السجل الوطني" },
+  };
+}
+
+export function generateFalconWeight(): { grams: string; band: Paired } {
+  const g = int(600, 1600);
+  return {
+    grams: `${g}g`,
+    band: g > 1000 ? { en: "Hunting weight", ar: "وزن الصيد" } : { en: "Training weight", ar: "وزن التدريب" },
+  };
+}
+
+export function generateFalconSale(country?: Country): { bird: string; papers: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(8000, 120000);
+  return {
+    bird: pick(["Saker male", "Peregrine female"]) as string,
+    papers: { en: "CITES + passport", ar: "سايتس + جواز" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFalconReview(): { trainer: string; stars: string } {
+  return {
+    trainer: `Naqar ${"ABCDE"[int(0, 4)]}${int(1, 9)}`,
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+  };
+}
+
+// ============================================================ wave 42: audiology
+// Hearing care ops: tests, aids, fittings. Paired EN ⇄ AR. (Distinct from optical & clinical health.)
+//
+
+export function generateAudioTest(country?: Country): { typeEn: string; typeAr: string; booth: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const type = pick([
+    { en: "Pure-tone audiometry", ar: "قياس سمع نقي" },
+    { en: "Newborn screening", ar: "مسح المواليد" },
+  ]);
+  const price = int(150, 600);
+  return {
+    typeEn: type.en, typeAr: type.ar,
+    booth: "Sound booth",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateAudioHearingAid(country?: Country): { style: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(2500, 15000);
+  return {
+    style: pick(["RIC", "BTE", "ITE"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency} (pair)`, priceAr: `${moneyAr(price, c.currency)} (زوج)`,
+  };
+}
+
+export function generateAudioMold(): { ear: Paired; days: string } {
+  return {
+    ear: pick([{ en: "Right ear", ar: "الأذن اليمنى" }, { en: "Left ear", ar: "الأذن اليسرى" }, { en: "Both ears", ar: "كلتا الأذنين" }]),
+    days: `${pick([3, 5, 7])} days`,
+  };
+}
+
+export function generateAudioBattery(country?: Country): { size: string; pack: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(20, 90);
+  return {
+    size: `Size ${pick([10, 13, 312, 675])}`,
+    pack: `${pick([6, 12])} pcs`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateAudioFitting(): { appointment: string; adjustments: string } {
+  return {
+    appointment: `${todayISO(int(1, 21))} ${generateTime24()}`,
+    adjustments: `${pick([1, 2, 3])} free tunings`,
+  };
+}
+
+export function generateAudioTinnitus(country?: Country): { program: string; sessions: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(400, 2500);
+  return {
+    program: "Masking + counselling",
+    sessions: `${pick([4, 6, 8])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateAudioEarwax(country?: Country): { method: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(100, 350);
+  return {
+    method: pick(["Microsuction", "Irrigation"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateAudioSwimPlug(country?: Country): { custom: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 500);
+  return {
+    custom: { en: "Custom-moulded", ar: "مقولبة مخصصة" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateAudioKidsScreen(): { age: string; result: Paired } {
+  return {
+    age: `${pick([1, 2, 4])} yrs`,
+    result: pick([{ en: "Pass", ar: "سليم" }, { en: "Refer", ar: "يحتاج متابعة" }]),
+  };
+}
+
+export function generateAudioCochlear(): { consult: string; candidacy: Paired } {
+  return {
+    consult: `${todayISO(int(7, 60))} ${generateTime24()}`,
+    candidacy: { en: "Evaluation booked", ar: "تقييم محجوز" },
+  };
+}
+
+export function generateAudioRepair(country?: Country): { device: string; days: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(100, 800);
+  return {
+    device: pick(["RIC aid", "Cochlear processor"]) as string,
+    days: `${pick([3, 7, 14])} days`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateAudioTrial(country?: Country): { days: string; depositEn: string; depositAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const dep = int(500, 2000);
+  return {
+    days: `${pick([7, 14, 30])} days`,
+    depositEn: `${moneyFmt(dep)} ${c.currency} (refundable)`, depositAr: `${moneyAr(dep, c.currency)} (مسترد)`,
+  };
+}
+
+export function generateAudioFollowup(): { visit: string; tuning: Paired } {
+  return {
+    visit: todayISO(int(7, 90)),
+    tuning: { en: "Free re-tuning", ar: "ضبط مجاني" },
+  };
+}
+
+export function generateAudioInsurance(country?: Country): { claimNo: string; coveredEn: string; coveredAr: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const covered = int(1000, 9000);
+  return {
+    claimNo: `AC-${String(int(10000, 99999))}`,
+    coveredEn: `${moneyFmt(covered)} ${c.currency}`, coveredAr: moneyAr(covered, c.currency),
+    status: pick([{ en: "Paid", ar: "مدفوعة" }, { en: "Needs pre-auth", ar: "تحتاج موافقة مسبقة" }]),
+  };
+}
+
+export function generateAudioWarranty(): { years: string; coverage: Paired } {
+  return {
+    years: `${pick([2, 3, 5])} yrs`,
+    coverage: { en: "Parts + loss cover", ar: "قطع + تغطية فقدان" },
+  };
+}
+
+export function generateAudioTradeIn(country?: Country): { oldModel: string; creditEn: string; creditAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const credit = int(300, 2500);
+  return {
+    oldModel: pick(["2019 BTE", "2021 RIC"]) as string,
+    creditEn: `${moneyFmt(credit)} ${c.currency}`, creditAr: moneyAr(credit, c.currency),
+  };
+}
+
+export function generateAudioRecall(): { date: string; reminder: Paired } {
+  return {
+    date: todayISO(int(30, 365)),
+    reminder: { en: "Annual retest SMS", ar: "رسالة إعادة فحص سنوية" },
+  };
+}
+
+export function generateAudioDirectBilling(): { insurer: string; status: Paired } {
+  return {
+    insurer: pick(["Tawuniya", "Bupa"]) as string,
+    status: { en: "Billed direct", ar: "فوترة مباشرة" },
+  };
+}
+
+export function generateAudioSecondOpinion(country?: Country): { clinic: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 100, 200]);
+  return {
+    clinic: pick(["Hear Center", "Sound Clinic"]) as string,
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+  };
+}
+
+export function generateAudioReview(): { clinic: string; stars: string } {
+  return {
+    clinic: pick(["Hear Center", "Sound Clinic"]) as string,
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+  };
+}
+
+
+// ============================================================ wave 43: barber
+// Barbershop ops: cuts, beard, bookings. Paired EN ⇄ AR.
+//
+
+export function generateBarberFade(country?: Country): { grade: string; finish: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(30, 120);
+  return {
+    grade: `No. ${pick([0, 1, 2, 3])}`,
+    finish: pick([{ en: "Skin fade", ar: "تدريج صفر" }, { en: "Taper", ar: "تخفيف" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBarberBeard(country?: Country): { style: Paired; hotTowel: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(25, 100);
+  return {
+    style: pick([{ en: "Full shape-up", ar: "تهذيب كامل" }, { en: "Goatee sculpt", ar: "نحت سكسوكة" }]),
+    hotTowel: { en: "Hot towel included", ar: "منشفة ساخنة مشمولة" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBarberBooking(): { slot: string; barber: string; chair: string } {
+  return {
+    slot: `${todayISO(int(0, 7))} ${generateTime24()}`,
+    barber: generatePerson().fullEn,
+    chair: `Chair ${int(1, 8)}`,
+  };
+}
+
+export function generateBarberKidsCut(country?: Country): { age: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(20, 70);
+  return {
+    age: `Under ${pick([8, 10, 12])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBarberHotTowel(): { oils: Paired; minutes: string } {
+  return {
+    oils: pick([{ en: "Eucalyptus", ar: "أوكالبتوس" }, { en: "Tea tree", ar: "شجرة الشاي" }]),
+    minutes: `${pick([5, 10, 15])} min`,
+  };
+}
+
+export function generateBarberHairWash(): { wash: Paired; massage: Paired } {
+  return {
+    wash: { en: "Herbal wash", ar: "غسيل بالأعشاب" },
+    massage: pick([{ en: "Head massage 5 min", ar: "مساج رأس ٥ دقائق" }, { en: "No massage", ar: "بلا مساج" }]),
+  };
+}
+
+export function generateBarberColor(country?: Country): { shade: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(60, 250);
+  return {
+    shade: pick(["Jet black", "Dark brown"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBarberSmooth(country?: Country): { treatment: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 600);
+  return {
+    treatment: pick(["Keratin", "Protein"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBarberHeadShave(country?: Country): { razor: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(30, 100);
+  return {
+    razor: { en: "Straight razor", ar: "موس حلاقة" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBarberLineup(country?: Country): { crisp: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(15, 50);
+  return {
+    crisp: { en: "Edge-up + razor line", ar: "تحديد + خط موس" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBarberPackage(country?: Country): { cuts: string; validity: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 700);
+  return {
+    cuts: `${pick([4, 6, 10])} cuts`,
+    validity: `${pick([1, 2, 3])} months`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBarberMembership(): { tier: Paired; discount: string } {
+  return {
+    tier: pick([{ en: "Regular — 10%", ar: "منتظم — ١٠٪" }, { en: "VIP chair — 20%", ar: "كرسي VIP — ٢٠٪" }]),
+    discount: `${pick([10, 20])}%`,
+  };
+}
+
+export function generateBarberWalkin(): { wait: string; chairs: string } {
+  return {
+    wait: `${pick([0, 10, 25])} min`,
+    chairs: `${pick([2, 4, 6])} chairs free`,
+  };
+}
+
+export function generateBarberTools(): { clipper: string; sanitized: Paired } {
+  return {
+    clipper: pick(["Wahl Senior", "Andis Master"]) as string,
+    sanitized: { en: "Barbicide jar", ar: "برطمان تعقيم" },
+  };
+}
+
+export function generateBarberAftershave(country?: Country): { scent: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(40, 180);
+  return {
+    scent: pick([{ en: "Sandalwood", ar: "صندل" }, { en: "Citrus ice", ar: "حمضيات مثلجة" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBarberGiftCard(country?: Country): { valueEn: string; valueAr: string; code: string } {
+  const c = country ?? pick(COUNTRIES);
+  const value = int(100, 500);
+  return {
+    valueEn: `${moneyFmt(value)} ${c.currency}`, valueAr: moneyAr(value, c.currency),
+    code: `BRB-${String(int(10000, 99999))}`,
+  };
+}
+
+export function generateBarberReview(): { barber: string; stars: string } {
+  return {
+    barber: `Barber ${"ABCDE"[int(0, 4)]}${int(1, 9)}`,
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+  };
+}
+
+export function generateBarberInvoice(country?: Country): { items: string; totalEn: string; totalAr: string; payBy: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(30, 400);
+  return {
+    items: `${pick([1, 2, 3])} services`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+    payBy: todayISO(int(0, 7)),
+  };
+}
+
+export function generateBarberHomeService(country?: Country): { area: Paired; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(50, 150);
+  return {
+    area: pick([{ en: "Olaya", ar: "العليا" }, { en: "Malaz", ar: "الملز" }, { en: "Jeddah", ar: "جدة" }]),
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+  };
+}
+
+export function generateBarberLoyalty(): { stamps: string; reward: Paired } {
+  return {
+    stamps: `${int(1, 7)}/8`,
+    reward: { en: "Free cut", ar: "حلاقة مجانية" },
+  };
+}
+
+// ============================================================ wave 43: driving school
+// Driving instruction ops: lessons, tests, licences. Paired EN ⇄ AR.
+//
+
+export function generateDrivingLesson(country?: Country): { type: Paired; duration: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 200);
+  return {
+    type: pick([{ en: "Automatic", ar: "أوتوماتيك" }, { en: "Manual", ar: "عادي" }]),
+    duration: "45 min",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateDrivingPackage(country?: Country): { lessons: string; testFee: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1500, 4500);
+  return {
+    lessons: `${pick([10, 20, 30])}`,
+    testFee: "Included",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateDrivingInstructor(): { nameEn: string; nameAr: string; lang: Paired; car: string } {
+  const p = generatePerson();
+  return {
+    nameEn: p.fullEn, nameAr: p.fullAr,
+    lang: pick([{ en: "Arabic", ar: "عربية" }, { en: "English", ar: "إنجليزية" }, { en: "Urdu", ar: "أردو" }]),
+    car: pick(["Yaris dual-control", "Corolla dual-control"]) as string,
+  };
+}
+
+export function generateDrivingSimulator(): { hours: string; scenarios: string } {
+  return {
+    hours: `${pick([2, 4, 6])}h`,
+    scenarios: pick(["Rain + night", "Highway merge"]) as string,
+  };
+}
+
+export function generateDrivingExamSlot(): { date: string; center: string } {
+  return {
+    date: `${todayISO(int(7, 90))} ${generateTime24()}`,
+    center: pick(["Dallah center", "Qiyadh track"]) as string,
+  };
+}
+
+export function generateDrivingLicenseFee(country?: Country): { class: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(200, 800);
+  return {
+    class: pick(["Private", "Heavy", "Motorbike"]) as string,
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+  };
+}
+
+export function generateDrivingPickup(): { area: Paired; time: string } {
+  return {
+    area: pick([{ en: "Olaya", ar: "العليا" }, { en: "Malaz", ar: "الملز" }, { en: "Jeddah", ar: "جدة" }]),
+    time: `${pick(["07:00", "16:00", "18:00"])}`,
+  };
+}
+
+export function generateDrivingTheory(): { modules: string; score: string } {
+  return {
+    modules: `${pick([5, 8])} modules`,
+    score: `${int(60, 100)}/100`,
+  };
+}
+
+export function generateDrivingMockTest(): { mistakes: string; result: Paired } {
+  const m = int(0, 8);
+  return {
+    mistakes: `${m}`,
+    result: m <= 3 ? { en: "Pass", ar: "ناجح" } : { en: "Retake advised", ar: "يُنصح بإعادة" },
+  };
+}
+
+export function generateDrivingCarModel(): { car: string; dual: Paired } {
+  return {
+    car: pick(["Yaris", "Corolla", "Elantra"]) as string,
+    dual: { en: "Dual controls", ar: "دواسات مزدوجة" },
+  };
+}
+
+export function generateDrivingNightLesson(country?: Country): { hours: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(100, 250);
+  return {
+    hours: `${pick([1, 2])}h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateDrivingHighwayLesson(country?: Country): { km: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(120, 300);
+  return {
+    km: `${pick([20, 40, 60])} km`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateDrivingParkingDrill(): { type: Paired; attempts: string } {
+  return {
+    type: pick([{ en: "Parallel", ar: "موازٍ" }, { en: "Bay (reverse)", ar: "عمودي خلفي" }]),
+    attempts: `${pick([2, 3, 5])} attempts`,
+  };
+}
+
+export function generateDrivingRefund(country?: Country): { left: string; amountEn: string; amountAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amount = int(100, 1500);
+  return {
+    left: `${pick([1, 3, 8])} lessons`,
+    amountEn: `${moneyFmt(amount)} ${c.currency}`, amountAr: moneyAr(amount, c.currency),
+  };
+}
+
+export function generateDrivingCertificate(): { hours: string; issued: string } {
+  return {
+    hours: `${pick([20, 30, 40])}h done`,
+    issued: todayISO(int(-30, 0)),
+  };
+}
+
+export function generateDrivingInsurance(country?: Country): { learner: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 1200);
+  return {
+    learner: { en: "Learner cover", ar: "تغطية متدرب" },
+    priceEn: `${moneyFmt(price)} ${c.currency}/yr`, priceAr: `${moneyAr(price, c.currency)}/سنة`,
+  };
+}
+
+export function generateDrivingReview(): { instructor: string; stars: string } {
+  return {
+    instructor: `Capt. ${"ABCDE"[int(0, 4)]}${int(1, 9)}`,
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+  };
+}
+
+export function generateDrivingInvoice(country?: Country): { items: string; totalEn: string; totalAr: string; payBy: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(500, 4000);
+  return {
+    items: `${pick([1, 5, 12])} lessons`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+    payBy: todayISO(int(1, 14)),
+  };
+}
+
+export function generateDrivingRenewal(country?: Country): { years: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(200, 800);
+  return {
+    years: `${pick([2, 5, 10])} yrs`,
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+  };
+}
+
+export function generateDrivingLadiesBatch(country?: Country): { timing: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1800, 5000);
+  return {
+    timing: pick(["Morning batch", "Evening batch"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+// ============================================================ wave 43: phone repair
+// Mobile repair ops: screens, batteries, data. Paired EN ⇄ AR.
+//
+
+export function generatePhoneRepairScreen(country?: Country): { model: string; quality: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(120, 900);
+  return {
+    model: pick(["iPhone 14", "Galaxy S24", "Pixel 8"]) as string,
+    quality: pick([{ en: "Original", ar: "أصلية" }, { en: "OLED copy", ar: "أوليد مقلدة" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhoneRepairBattery(country?: Country): { model: string; health: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 350);
+  return {
+    model: pick(["iPhone 13", "Galaxy A54"]) as string,
+    health: `${int(70, 88)}% → 100%`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhoneRepairWater(): { level: string; days: string } {
+  return {
+    level: pick(["Splash", "Submerged"]) as string,
+    days: `${pick([1, 2, 3])} days ultrasonic`,
+  };
+}
+
+export function generatePhoneRepairBack(country?: Country): { model: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(90, 450);
+  return {
+    model: pick(["iPhone 14", "Galaxy S23"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhoneRepairCamera(country?: Country): { lens: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(100, 600);
+  return {
+    lens: pick(["Main 48MP", "Ultra-wide"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhoneRepairCharging(country?: Country): { fault: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(60, 300);
+  return {
+    fault: pick([{ en: "Port + cable", ar: "منفذ + كيبل" }, { en: "IC reball", ar: "إعادة لحام IC" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhoneRepairData(): { gb: string; success: Paired } {
+  return {
+    gb: `${pick([32, 128, 256])}GB`,
+    success: { en: "No cure no pay", ar: "لا دفع بلا نتيجة" },
+  };
+}
+
+export function generatePhoneRepairDiagnostic(): { free: Paired; minutes: string } {
+  return {
+    free: { en: "Free check", ar: "فحص مجاني" },
+    minutes: `${pick([10, 20, 30])} min`,
+  };
+}
+
+export function generatePhoneRepairWarranty(): { days: string; coverage: Paired } {
+  return {
+    days: `${pick([30, 90, 180])} days`,
+    coverage: { en: "Parts + labour", ar: "قطع + شغل" },
+  };
+}
+
+export function generatePhoneRepairTicket(): { ticketNo: string; device: string; status: Paired } {
+  return {
+    ticketNo: `PR-${String(int(10000, 99999))}`,
+    device: pick(["iPhone 14", "Galaxy S24"]) as string,
+    status: pick([{ en: "Diagnosing", ar: "قيد التشخيص" }, { en: "Ready", ar: "جاهز" }, { en: "Waiting parts", ar: "بانتظار القطع" }]),
+  };
+}
+
+export function generatePhoneRepairLoaner(country?: Country): { model: string; depositEn: string; depositAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const dep = int(200, 800);
+  return {
+    model: "Loaner A-series",
+    depositEn: `${moneyFmt(dep)} ${c.currency} (refundable)`, depositAr: `${moneyAr(dep, c.currency)} (مسترد)`,
+  };
+}
+
+export function generatePhoneRepairPickup(): { courier: Paired; eta: string } {
+  return {
+    courier: { en: "Doorstep pickup", ar: "استلام من الباب" },
+    eta: `${pick([2, 4, 24])}h`,
+  };
+}
+
+export function generatePhoneRepairQuote(country?: Country): { issue: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(50, 800);
+  return {
+    issue: pick(["Cracked screen", "Dead battery", "No power"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhoneRepairInvoice(country?: Country): { items: string; totalEn: string; totalAr: string; payBy: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(80, 1200);
+  return {
+    items: `${pick([1, 2, 4])} repairs`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+    payBy: todayISO(int(0, 7)),
+  };
+}
+
+export function generatePhoneRepairTradeIn(country?: Country): { oldModel: string; creditEn: string; creditAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const credit = int(200, 2500);
+  return {
+    oldModel: pick(["iPhone 12", "Galaxy S22"]) as string,
+    creditEn: `${moneyFmt(credit)} ${c.currency}`, creditAr: moneyAr(credit, c.currency),
+  };
+}
+
+export function generatePhoneRepairUnlock(country?: Country): { carrier: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(50, 200);
+  return {
+    carrier: pick(["STC", "Mobily", "Zain"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhoneRepairGuard(country?: Country): { type: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(15, 80);
+  return {
+    type: pick(["Ceramic", "Privacy", "Clear"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhoneRepairBundle(country?: Country): { bundle: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(40, 150);
+  return {
+    bundle: "Guard + case fitted",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhoneRepairExpress(): { minutes: string; surcharge: string } {
+  return {
+    minutes: `${pick([30, 45, 60])} min`,
+    surcharge: `+${pick([25, 50])}%`,
+  };
+}
+
+export function generatePhoneRepairReview(): { tech: string; stars: string } {
+  return {
+    tech: `Tech ${"ABCDE"[int(0, 4)]}${int(1, 9)}`,
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+  };
+}
+
+// ============================================================ wave 43: daycare
+// Nursery ops: fees, meals, naps, pickups. Paired EN ⇄ AR.
+//
+
+export function generateDaycareFees(country?: Country): { age: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1200, 4500);
+  return {
+    age: pick([{ en: "0–2 yrs", ar: "٠–٢ سنوات" }, { en: "2–4 yrs", ar: "٢–٤ سنوات" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}/mo`, priceAr: `${moneyAr(price, c.currency)}/شهرياً`,
+  };
+}
+
+export function generateDaycareTour(): { slot: string; rooms: string } {
+  return {
+    slot: `${todayISO(int(1, 14))} 10:00`,
+    rooms: `${pick([2, 4, 6])} rooms`,
+  };
+}
+
+export function generateDaycareNaps(): { hours: string; cots: string } {
+  return {
+    hours: `${pick([1, 2])}h`,
+    cots: `${pick([6, 12, 20])} cots`,
+  };
+}
+
+export function generateDaycareMeals(): { meals: Paired; allergy: Paired } {
+  return {
+    meals: { en: "Breakfast + lunch + snack", ar: "فطور + غداء + وجبة خفيفة" },
+    allergy: { en: "Nut-free kitchen", ar: "مطبخ خالٍ من المكسرات" },
+  };
+}
+
+export function generateDaycareRatio(): { staff: string; kids: string } {
+  return {
+    staff: `${pick([2, 3, 4])} staff`,
+    kids: `${pick([8, 12, 16])} kids`,
+  };
+}
+
+export function generateDaycarePickupAuth(): { names: string; ids: string } {
+  return {
+    names: "2 authorised",
+    ids: "ID checked at gate",
+  };
+}
+
+export function generateDaycareVaccines(): { card: Paired; due: string } {
+  return {
+    card: { en: "Vaccine card on file", ar: "بطاقة التطعيم محفوظة" },
+    due: todayISO(int(7, 120)),
+  };
+}
+
+export function generateDaycareIncident(): { type: Paired; severity: Paired; action: Paired } {
+  return {
+    type: pick([{ en: "Scrape", ar: "خدش" }, { en: "Bite", ar: "عضة" }]),
+    severity: { en: "Minor", ar: "طفيفة" },
+    action: { en: "Parents called + logged", ar: "اتصال بالأهل + توثيق" },
+  };
+}
+
+export function generateDaycareActivity(): { activity: Paired; minutes: string } {
+  return {
+    activity: pick([{ en: "Sensory play", ar: "لعب حسي" }, { en: "Story circle", ar: "حلقة قصة" }]),
+    minutes: `${pick([20, 30, 45])} min`,
+  };
+}
+
+export function generateDaycarePotty(): { stage: string; note: Paired } {
+  return {
+    stage: pick(["Stage 1", "Stage 2", "Done"]) as string,
+    note: { en: "Chart shared daily", ar: "جدول يُشارك يوميًا" },
+  };
+}
+
+export function generateDaycareWaitlist(): { position: string; eta: string } {
+  return {
+    position: `#${pick([1, 3, 8])}`,
+    eta: todayISO(int(14, 180)),
+  };
+}
+
+export function generateDaycareSibling(): { discount: string } {
+  return {
+    discount: `${pick([5, 10, 15])}%`,
+  };
+}
+
+export function generateDaycareCam(): { access: Paired; hours: string } {
+  return {
+    access: { en: "Live cots cam", ar: "كاميرا مباشرة" },
+    hours: "07:00–18:00",
+  };
+}
+
+export function generateDaycareReport(): { summary: string; date: string } {
+  return {
+    summary: pick(["Ate well + napped 1h", "2 bottles + play"]) as string,
+    date: todayISO(int(-7, 0)),
+  };
+}
+
+export function generateDaycareHoliday(): { dates: string; open: Paired } {
+  return {
+    dates: pick(["Eid week", "National Day"]) as string,
+    open: { en: "Closed", ar: "مغلق" },
+  };
+}
+
+export function generateDaycareLateFee(country?: Country): { per15En: string; per15Ar: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(20, 60);
+  return {
+    per15En: `${moneyFmt(fee)} ${c.currency}/15min`, per15Ar: `${moneyAr(fee, c.currency)}/١٥ دقيقة`,
+  };
+}
+
+export function generateDaycareEnrollment(country?: Country): { startDate: string; depositEn: string; depositAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const dep = int(500, 2000);
+  return {
+    startDate: todayISO(int(7, 90)),
+    depositEn: `${moneyFmt(dep)} ${c.currency}`, depositAr: moneyAr(dep, c.currency),
+  };
+}
+
+export function generateDaycareTeacher(): { nameEn: string; nameAr: string; class: string } {
+  const p = generatePerson();
+  return {
+    nameEn: p.fullEn, nameAr: p.fullAr,
+    class: pick(["Butterflies", "Falcons"]) as string,
+  };
+}
+
+export function generateDaycareReview(): { center: string; stars: string } {
+  return {
+    center: pick(["Little Steps", "Bright Stars"]) as string,
+    stars: `${(3 + R() * 2).toFixed(1)}/5`,
+  };
+}
+
+export function generateDaycareInvoice(country?: Country): { items: string; totalEn: string; totalAr: string; payBy: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(1200, 5000);
+  return {
+    items: "Monthly fees",
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+    payBy: todayISO(int(1, 10)),
+  };
 }
 
