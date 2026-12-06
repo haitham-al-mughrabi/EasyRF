@@ -2788,7 +2788,7 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         <button className="primary" onClick={() => onInsert(exportText())} title={t("datagen.insertAll")}>{t("datagen.insertAll")}</button>
       </div>
 
-      <div className="panel-card" style={{ padding: 0, overflow: "hidden" }}>
+      <div className="panel-card" style={{ padding: 0, overflow: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
           <thead>
             <tr style={{ textAlign: "start", borderBottom: "1px solid var(--border)" }}>

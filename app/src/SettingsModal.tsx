@@ -33,6 +33,7 @@ import {
   Save,
   Gauge,
   Sparkles,
+  Pin,
 } from "lucide-react";
 import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors } from "./themes";
 import { ICON_PACKS, normalizeIconPack, packPreview } from "./icons";
@@ -847,10 +848,16 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
               <>
                 {(() => {
                   const hidden: string[] = Array.isArray(settings.widgets?.hidden) ? settings.widgets.hidden : [];
+                  const pinned: string[] = Array.isArray((settings.widgets as any)?.pinned) ? (settings.widgets as any).pinned : [];
                   const isHidden = (id: string) => hidden.includes(id);
+                  const isPinned = (id: string) => pinned.includes(id);
                   const toggle = (id: string, show: boolean) => {
                     const next = show ? hidden.filter((w) => w !== id) : [...new Set([...hidden, id])];
                     onChange({ ...settings, widgets: { ...settings.widgets, hidden: next } });
+                  };
+                  const togglePin = (id: string) => {
+                    const next = isPinned(id) ? pinned.filter((w) => w !== id) : [...pinned, id].slice(0, 20);
+                    onChange({ ...settings, widgets: { ...settings.widgets, pinned: next } });
                   };
                   const visCount = WIDGET_DEFS.filter((w) => !isHidden(w.id)).length;
                   return (
@@ -863,10 +870,22 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       </div>
                       <div className="panels-grid">
                         {WIDGET_DEFS.map((w) => (
-                          <label key={w.id} className="checkline">
-                            <input type="checkbox" checked={!isHidden(w.id)} onChange={(e) => toggle(w.id, e.target.checked)} />
-                            <span>{t(w.titleKey as any)}</span>
-                          </label>
+                          <div key={w.id} className="row" style={{ gap: 2, minWidth: 0 }}>
+                            <label className="checkline" style={{ flex: 1, minWidth: 0 }}>
+                              <input type="checkbox" checked={!isHidden(w.id)} onChange={(e) => toggle(w.id, e.target.checked)} />
+                              <span>{t(w.titleKey as any)}</span>
+                            </label>
+                            <button
+                              onClick={() => togglePin(w.id)}
+                              title={isPinned(w.id) ? t("widgets.unpin") : t("widgets.pin")}
+                              aria-label={isPinned(w.id) ? t("widgets.unpin") : t("widgets.pin")}
+                              aria-pressed={isPinned(w.id)}
+                              className={isPinned(w.id) ? "widget-pin-btn on" : "widget-pin-btn"}
+                              style={{ flex: "none", display: "inline-flex", opacity: isPinned(w.id) ? 1 : 0.45 }}
+                            >
+                              <Pin size={13} fill={isPinned(w.id) ? "currentColor" : "none"} />
+                            </button>
+                          </div>
                         ))}
                       </div>
                       <div className="form-section">

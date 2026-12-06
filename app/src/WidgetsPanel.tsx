@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Children, cloneElement, createContext, isValidElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { AlarmClock, BarChart3, BookOpen, Bot, CalendarDays, ChevronDown, ChevronUp, Clock3, CloudFog, CloudRainWind, CloudSun, Droplets, Eye, FileText, FlaskConical, Gauge, History, Hourglass, LayoutGrid, ListTodo, MapPin, MessageSquareQuote, Moon, Music, Package, Pause, Play, ScrollText, Square, Sun, Sunrise, Timer, Trash2, TriangleAlert, Users, VolumeX, Volume2, Wind, Wrench } from "lucide-react";
+import { AlarmClock, BarChart3, BookOpen, Bookmark, Bot, CalendarDays, ChevronDown, ChevronUp, Clock3, CloudFog, CloudRainWind, CloudSun, Droplets, Eye, FileText, FlaskConical, Gauge, History, Hourglass, LayoutGrid, ListTodo, MapPin, MessageSquareQuote, Moon, Music, Package, Pause, Pin, Play, ScrollText, Square, StickyNote, Sun, Sunrise, Timer, Trash2, TriangleAlert, Users, VolumeX, Volume2, Wind, Wrench } from "lucide-react";
 import { api } from "./api";
 import { useT } from "./i18n";
 import { formatDateTime } from "./format";
+import { stripRootPrefix } from "./paths";
 import { getActiveEnv } from "./env";
 import type { PanelId, Settings } from "./settings";
 
@@ -15,7 +16,8 @@ import type { PanelId, Settings } from "./settings";
 export type WidgetId =
   | "run" | "git" | "env" | "health" | "tags" | "suites"
   | "clock" | "calc" | "prayer" | "quran" | "focus" | "todos" | "stats"
-  | "weather" | "today" | "board" | "countdown";
+  | "weather" | "today" | "board" | "countdown"
+  | "notes" | "bookmarks" | "chats";
 
 export const WIDGET_DEFS: { id: WidgetId; titleKey: string }[] = [
   { id: "run", titleKey: "widgets.lastRun" },
@@ -35,6 +37,9 @@ export const WIDGET_DEFS: { id: WidgetId; titleKey: string }[] = [
   { id: "today", titleKey: "widgets.today" },
   { id: "board", titleKey: "widgets.board" },
   { id: "countdown", titleKey: "widgets.countdown" },
+  { id: "notes", titleKey: "widgets.notes" },
+  { id: "bookmarks", titleKey: "widgets.bookmarks" },
+  { id: "chats", titleKey: "widgets.chats" },
 ];
 
 const PRAYERS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"] as const;
@@ -73,6 +78,44 @@ const PRAYER_CACHE_KEY = "easyrf.widgets.prayer.v1";
 const QURAN_KEY = "easyrf.widgets.quran.v1";
 const QURAN_RECITERS_KEY = "easyrf.widgets.quran.reciters.v1";
 
+// Pin state flows through context (not props) so every Card gets a pin
+// button without touching each call site — and, like Card itself, the
+// context object lives at module scope so the 1s clock tick never remounts.
+type PinCtx = {
+  pinned: string[];
+  togglePin: (id: WidgetId) => void;
+  pinTitle: string;
+  unpinTitle: string;
+};
+const WidgetPinCtx = createContext<PinCtx>({ pinned: [], togglePin: () => {}, pinTitle: "", unpinTitle: "" });
+
+// Reorders widget cards so pinned ones render first (at the top of the
+// wrapper), in pin order. Keys are injected from each Card's hideId so
+// React moves DOM nodes instead of patching them in place. Returns a
+// fragment, so the cards stay direct flex children of the scroll container.
+function PinOrder({ pinned, dividerLabel, children }: { pinned: string[]; dividerLabel: string; children: ReactNode }) {
+  const parts = Children.toArray(children).filter(isValidElement);
+  const pinSet = new Set(pinned);
+  const idOf = (c: ReactElement) => (c.props as any)?.hideId as string | undefined;
+  const pinnedKids = parts
+    .filter((c) => typeof idOf(c) === "string" && pinSet.has(idOf(c) as string))
+    .sort((a, b) => pinned.indexOf(idOf(a) as string) - pinned.indexOf(idOf(b) as string));
+  const restKids = parts.filter((c) => !(typeof idOf(c) === "string" && pinSet.has(idOf(c) as string)));
+  const keyed = (c: ReactElement, fb: string) =>
+    cloneElement(c, { key: (c.key ?? idOf(c) ?? fb) as string });
+  return (
+    <>
+      {pinnedKids.length > 0 && (
+        <div key="__widget-pinned-div" className="widget-pin-divider">
+          <Pin size={11} /> {dividerLabel} ({pinnedKids.length})
+        </div>
+      )}
+      {pinnedKids.map((c, i) => keyed(c, `wp-p${i}`))}
+      {restKids.map((c, i) => keyed(c, `wp-r${i}`))}
+    </>
+  );
+}
+
 // Card lives at module scope on purpose: defining it inside WidgetsPanel
 // would give it a new identity on every render, so React would unmount and
 // remount every widget card on each 1s clock tick — wiping the list's
@@ -86,12 +129,26 @@ function Card({ title, action, hideId, onHide, hideLabel, children }: {
   hideLabel?: string;
   children: ReactNode;
 }) {
+  const pin = useContext(WidgetPinCtx);
+  const isPinned = !!hideId && pin.pinned.includes(hideId);
   return (
-    <div className="panel-card" style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
+    <div className={`panel-card${isPinned ? " widget-pinned" : ""}`} style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
         <strong style={{ fontSize: 12 }}>{title}</strong>
         <span className="row" style={{ gap: 2 }}>
           {action}
+          {hideId && (
+            <button
+              onClick={() => pin.togglePin(hideId)}
+              title={isPinned ? pin.unpinTitle : pin.pinTitle}
+              aria-label={isPinned ? pin.unpinTitle : pin.pinTitle}
+              aria-pressed={isPinned}
+              className={isPinned ? "widget-pin-btn on" : "widget-pin-btn"}
+              style={{ display: "inline-flex", opacity: isPinned ? 1 : 0.55 }}
+            >
+              <Pin size={13} fill={isPinned ? "currentColor" : "none"} />
+            </button>
+          )}
           {hideId && (
             <button onClick={() => onHide?.(hideId)} title={hideLabel} aria-label={hideLabel} style={{ opacity: 0.55, display: "inline-flex" }}><Eye size={13} /></button>
           )}
@@ -121,7 +178,7 @@ const SUWAR_AR = [
 
 type Reciter = { id: number; name: string; server: string; surahs: number[] };
 
-export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOpenEnv, onOpenRun, refreshKey }: {
+export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOpenEnv, onOpenRun, refreshKey, onJump }: {
   root: string;
   settings: Settings;
   onSettings: (s: Settings) => void;
@@ -129,6 +186,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
   onOpenEnv: () => void;
   onOpenRun: () => void;
   refreshKey?: number;
+  onJump?: (absPath: string, line: number) => void;
 }) {
   const { t, lang, numerals, calendar } = useT();
   const prefs = { lang, numerals, calendar };
@@ -431,6 +489,21 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
   function hideWidget(id: WidgetId) {
     if (!hidden.includes(id)) onSettings({ ...settings, widgets: { ...settings.widgets, hidden: [...hidden, id] } });
   }
+  // Pinned widgets render first (top of the wrapper) via PinOrder below.
+  // Unknown ids are ignored so old settings can never break the list.
+  const pinnedIds = Array.isArray(settings.widgets.pinned)
+    ? settings.widgets.pinned.filter((x): x is WidgetId => typeof x === "string" && (WIDGET_DEFS as { id: string }[]).some((w) => w.id === x))
+    : [];
+  function togglePin(id: WidgetId) {
+    const next = pinnedIds.includes(id) ? pinnedIds.filter((x) => x !== id) : [...pinnedIds, id].slice(0, 20);
+    onSettings({ ...settings, widgets: { ...settings.widgets, pinned: next } });
+  }
+  const pinCtx: PinCtx = {
+    pinned: pinnedIds,
+    togglePin,
+    pinTitle: t("widgets.pin"),
+    unpinTitle: t("widgets.unpin"),
+  };
   function showAllWidgets() {
     onSettings({ ...settings, widgets: { ...settings.widgets, hidden: [] } });
   }
@@ -903,6 +976,70 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
     }
   }, [root, nonce]);
 
+  // ---- Notes / Bookmarks / AI-chat summaries (local, per project) ----
+  type MiniNote = { title: string; body: string; updated: number; link?: string };
+  const [noteSum, setNoteSum] = useState<{ total: number; latest: MiniNote | null }>({ total: 0, latest: null });
+  const [bmSum, setBmSum] = useState<{ total: number; top: { label: string; file: string; line: number; updated: number }[] }>({ total: 0, top: [] });
+  const [chatSum, setChatSum] = useState<{ total: number; latest: { title: string; updated: number; msgs: number } | null }>({ total: 0, latest: null });
+  // Re-read the small local indexes periodically (15s bucket) and on demand
+  // (refresh button / saves), so the glanceable cards stay fresh.
+  const summaryTick = Math.floor(now.getTime() / 15000);
+  useEffect(() => {
+    if (!root) {
+      setNoteSum({ total: 0, latest: null });
+      setBmSum({ total: 0, top: [] });
+      setChatSum({ total: 0, latest: null });
+      return;
+    }
+    try {
+      const all = JSON.parse(localStorage.getItem("easyrf.notes.v1") ?? "[]");
+      const mine = (Array.isArray(all) ? all : []).filter((n: any) => n && n.root === root);
+      const sorted = [...mine].sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0));
+      const l = sorted[0];
+      setNoteSum({
+        total: mine.length,
+        latest: l ? {
+          title: String(l.title ?? ""),
+          body: String(l.body ?? ""),
+          updated: Number(l.updated) || 0,
+          link: typeof l.link === "string" && l.link ? l.link : undefined,
+        } : null,
+      });
+    } catch {
+      setNoteSum({ total: 0, latest: null });
+    }
+    try {
+      const all = JSON.parse(localStorage.getItem("easyrf.bookmarks.v1") ?? "{}");
+      const list = (all && Array.isArray(all[root])) ? all[root] : [];
+      const clean = list
+        .filter((b: any) => b && typeof b.file === "string" && b.file)
+        .map((b: any) => ({
+          label: String(b.label ?? ""),
+          file: String(b.file),
+          line: Math.max(1, Math.floor(Number(b.line) || 1)),
+          updated: Number(b.updated) || 0,
+        }));
+      const sorted = [...clean].sort((a, b) => b.updated - a.updated);
+      setBmSum({ total: clean.length, top: sorted.slice(0, 3) });
+    } catch {
+      setBmSum({ total: 0, top: [] });
+    }
+    try {
+      const all = JSON.parse(localStorage.getItem("easyrf.ai.chats.v1") ?? "{}");
+      const list = (all && Array.isArray(all[root])) ? all[root] : [];
+      const clean = list.filter((c: any) => c && typeof c.id === "string" && Array.isArray(c.messages));
+      const sorted = [...clean].sort((a: any, b: any) => (Number(b.updated) || 0) - (Number(a.updated) || 0));
+      const l = sorted[0];
+      setChatSum({
+        total: clean.length,
+        latest: l ? { title: String(l.title || "Chat").slice(0, 80), updated: Number(l.updated) || 0, msgs: l.messages.length } : null,
+      });
+    } catch {
+      setChatSum({ total: 0, latest: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root, nonce, refreshKey, summaryTick]);
+
   // ---- Countdown (this machine) ----
   const CD_KEY = "easyrf.widgets.countdown.v1";
   const [cdLabel, setCdLabel] = useState(() => {
@@ -940,6 +1077,8 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         <button onClick={() => setNonce((n) => n + 1)} disabled={loading} title={t("common.refresh")}>{t("common.refresh")}</button>
       </div>
       <div ref={widgetListRef} onScroll={(e) => { savedScrollTop.current = (e.currentTarget as HTMLDivElement).scrollTop; }} style={{ display: "flex", flexDirection: "column", gap: 12, overflowY: "auto", overflowAnchor: "none", paddingBottom: 4, flex: 1, minHeight: 0, alignItems: "stretch", overscrollBehavior: "contain" }}>
+        <WidgetPinCtx.Provider value={pinCtx}>
+        <PinOrder pinned={pinnedIds} dividerLabel={t("widgets.pinned")}>
         {vis("run") && (
         <Card title={t("widgets.lastRun")} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="run" action={<button onClick={() => onFocus("results")}>{t("tabs.results")}</button>}>
           {!r ? (
@@ -1137,6 +1276,72 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
                 {boardSum.overdue > 0 && <span style={{ color: "var(--red)" }}>⚠ {boardSum.overdue} {t("widgets.boardOverdue")} · </span>}
                 {boardSum.dueToday > 0 ? `${boardSum.dueToday} ${t("widgets.boardDueToday")}` : t("widgets.boardOpen")}
               </div>
+            </>
+          )}
+        </Card>
+        )}
+        {vis("notes") && (
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><StickyNote size={13} /> {t("widgets.notes")}</span>} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="notes" action={<button onClick={() => onFocus("notes")}>{t("tabs.notes")}</button>}>
+          {!noteSum.total ? (
+            <span className="muted" style={{ fontSize: 12 }}>{t("widgets.notesEmpty")}</span>
+          ) : (
+            <>
+              <div style={{ fontSize: 16, fontWeight: 700 }} dir="ltr">{noteSum.total}</div>
+              {noteSum.latest && (
+                <button
+                  className="calc-history-main" style={{ padding: "3px 0" }}
+                  onClick={() => {
+                    const l = noteSum.latest!;
+                    if (l.link && onJump && root) onJump(`${root.replace(/\/$/, "")}/${l.link.replace(/^\/+/, "")}`, 1);
+                    else onFocus("notes");
+                  }}
+                  title={noteSum.latest.title || t("tabs.notes")}
+                >
+                  <code dir="auto">{noteSum.latest.title || noteSum.latest.body.slice(0, 80) || "—"}</code>
+                  {noteSum.latest.updated > 0 && <span className="muted calc-history-ts">{formatDateTime(new Date(noteSum.latest.updated), prefs)}</span>}
+                </button>
+              )}
+            </>
+          )}
+        </Card>
+        )}
+        {vis("bookmarks") && (
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Bookmark size={13} /> {t("widgets.bookmarks")}</span>} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="bookmarks" action={<button onClick={() => onFocus("bookmarks")}>{t("tabs.bookmarks")}</button>}>
+          {!bmSum.total ? (
+            <span className="muted" style={{ fontSize: 12 }}>{t("widgets.bookmarksEmpty")}</span>
+          ) : (
+            <>
+              <div style={{ fontSize: 16, fontWeight: 700 }} dir="ltr">{bmSum.total}</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 2 }}>
+                {bmSum.top.map((b) => (
+                  <button
+                    key={`${b.file}:${b.line}`} className="calc-history-main" style={{ padding: "3px 0" }}
+                    onClick={() => { if (onJump) onJump(b.file, b.line); else onFocus("bookmarks"); }}
+                    title={`${stripRootPrefix(root, b.file)}:${b.line}`}
+                  >
+                    <code dir="auto">{b.label || stripRootPrefix(root, b.file)}:{b.line}</code>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </Card>
+        )}
+        {vis("chats") && (
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Bot size={13} /> {t("widgets.chats")}</span>} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="chats" action={<button onClick={() => onFocus("ai")}>{t("widgets.chatsOpen")}</button>}>
+          {!chatSum.total ? (
+            <span className="muted" style={{ fontSize: 12 }}>{t("widgets.chatsEmpty")}</span>
+          ) : (
+            <>
+              <div style={{ fontSize: 16, fontWeight: 700 }} dir="ltr">{chatSum.total}</div>
+              {chatSum.latest && (
+                <button className="calc-history-main" style={{ padding: "3px 0" }} onClick={() => onFocus("ai")} title={chatSum.latest.title}>
+                  <code dir="auto">{chatSum.latest.title}</code>
+                  <span className="muted calc-history-ts">
+                    {chatSum.latest.msgs} {t("widgets.chatsMsgs")} · {formatDateTime(new Date(chatSum.latest.updated), prefs)}
+                  </span>
+                </button>
+              )}
             </>
           )}
         </Card>
@@ -1364,6 +1569,8 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
           )}
         </Card>
         )}
+        </PinOrder>
+        </WidgetPinCtx.Provider>
       </div>
     </div>
   );

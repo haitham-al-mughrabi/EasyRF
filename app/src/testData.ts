@@ -153,6 +153,12 @@ const MALE_FIRST: PersonName[] = [
   { en: "Eyad", ar: "إياد", gender: "m" },
   { en: "Jawad", ar: "جواد", gender: "m" },
   { en: "Qusai", ar: "قصي", gender: "m" },
+  { en: "Aws", ar: "أوس", gender: "m" },
+  { en: "Humam", ar: "همام", gender: "m" },
+  { en: "Safwan", ar: "صفوان", gender: "m" },
+  { en: "Udai", ar: "عدي", gender: "m" },
+  { en: "Ghassan", ar: "غسان", gender: "m" },
+  { en: "Mazen", ar: "مازن", gender: "m" },
 ];
 
 const FEMALE_FIRST: PersonName[] = [
@@ -198,6 +204,12 @@ const FEMALE_FIRST: PersonName[] = [
   { en: "Saja", ar: "سجى", gender: "f" },
   { en: "Tahani", ar: "تهاني", gender: "f" },
   { en: "Wafa", ar: "وفاء", gender: "f" },
+  { en: "Rawan", ar: "روان", gender: "f" },
+  { en: "Raneem", ar: "رنيم", gender: "f" },
+  { en: "Seba", ar: "سبأ", gender: "f" },
+  { en: "Jory", ar: "جوري", gender: "f" },
+  { en: "Tala", ar: "تالا", gender: "f" },
+  { en: "Sidra", ar: "سدرة", gender: "f" },
 ];
 
 const LAST_NAMES: FamilyName[] = [
@@ -237,6 +249,12 @@ const LAST_NAMES: FamilyName[] = [
   { en: "Al-Kuwari", ar: "الكواري" },
   { en: "Al-Attiyah", ar: "العطية" },
   { en: "Al-Harazi", ar: "الحرازي" },
+  { en: "Al-Tamimi", ar: "التميمي" },
+  { en: "Al-Ansari", ar: "الأنصاري" },
+  { en: "El-Shorbagy", ar: "الشوربجي" },
+  { en: "Benali", ar: "بن علي" },
+  { en: "Trabelsi", ar: "الطرابلسي" },
+  { en: "Al-Ajmi", ar: "العجمي" },
 ];
 
 // ------------------------------------------------------------- countries
@@ -255,6 +273,8 @@ export const COUNTRIES: Country[] = [
       { en: "Khobar", ar: "الخبر", lat: 26.2172, lng: 50.1971 },
       { en: "Abha", ar: "أبها", lat: 18.2465, lng: 42.5117 },
       { en: "Tabuk", ar: "تبوك", lat: 28.3838, lng: 36.555 },
+      { en: "Jubail", ar: "الجبيل", lat: 27.0, lng: 49.65 },
+      { en: "Yanbu", ar: "ينبع", lat: 24.09, lng: 38.06 },
     ],
   },
   {
@@ -269,6 +289,8 @@ export const COUNTRIES: Country[] = [
       { en: "Port Said", ar: "بورسعيد", lat: 31.2653, lng: 32.3019 },
       { en: "Tanta", ar: "طنطا", lat: 30.7865, lng: 31.0004 },
       { en: "Mansoura", ar: "المنصورة", lat: 31.0379, lng: 31.3815 },
+      { en: "Assiut", ar: "أسيوط", lat: 27.18, lng: 31.18 },
+      { en: "Suez", ar: "السويس", lat: 29.97, lng: 32.55 },
     ],
   },
   {
@@ -279,6 +301,8 @@ export const COUNTRIES: Country[] = [
       { en: "Abu Dhabi", ar: "أبوظبي", lat: 24.4539, lng: 54.3773 },
       { en: "Sharjah", ar: "الشارقة", lat: 25.3463, lng: 55.4209 },
       { en: "Ajman", ar: "عجمان", lat: 25.4052, lng: 55.5136 },
+      { en: "Fujairah", ar: "الفجيرة", lat: 25.12, lng: 56.34 },
+      { en: "Ras Al Khaimah", ar: "رأس الخيمة", lat: 25.67, lng: 55.97 },
     ],
   },
   {
@@ -289,6 +313,7 @@ export const COUNTRIES: Country[] = [
       { en: "Zarqa", ar: "الزرقاء", lat: 32.0892, lng: 36.0942 },
       { en: "Irbid", ar: "إربد", lat: 32.5556, lng: 35.85 },
       { en: "Aqaba", ar: "العقبة", lat: 29.5321, lng: 35.0063 },
+      { en: "Madaba", ar: "مادبا", lat: 31.72, lng: 35.79 },
     ],
   },
   {
@@ -299,6 +324,8 @@ export const COUNTRIES: Country[] = [
       { en: "Rabat", ar: "الرباط", lat: 34.0209, lng: -6.8416 },
       { en: "Marrakech", ar: "مراكش", lat: 31.6295, lng: -7.9811 },
       { en: "Fes", ar: "فاس", lat: 34.0181, lng: -5.0078 },
+      { en: "Tangier", ar: "طنجة", lat: 35.78, lng: -5.81 },
+      { en: "Agadir", ar: "أكادير", lat: 30.43, lng: -9.6 },
     ],
   },
   {
@@ -308,6 +335,7 @@ export const COUNTRIES: Country[] = [
       { en: "Kuwait City", ar: "مدينة الكويت", lat: 29.3759, lng: 47.9774 },
       { en: "Hawalli", ar: "حولي", lat: 29.3219, lng: 48.0279 },
       { en: "Ahmadi", ar: "الأحمدي", lat: 29.0769, lng: 48.0839 },
+      { en: "Farwaniya", ar: "الفروانية", lat: 29.28, lng: 47.95 },
     ],
   },
   {
@@ -317,6 +345,7 @@ export const COUNTRIES: Country[] = [
       { en: "Doha", ar: "الدوحة", lat: 25.2854, lng: 51.531 },
       { en: "Al Rayyan", ar: "الريان", lat: 25.2528, lng: 51.434 },
       { en: "Al Wakrah", ar: "الوكرة", lat: 25.1718, lng: 51.614 },
+      { en: "Al Khor", ar: "الخور", lat: 25.68, lng: 51.5 },
     ],
   },
   {
@@ -326,6 +355,7 @@ export const COUNTRIES: Country[] = [
       { en: "Manama", ar: "المنامة", lat: 26.2235, lng: 50.5876 },
       { en: "Riffa", ar: "الرفاع", lat: 26.13, lng: 50.555 },
       { en: "Muharraq", ar: "المحرق", lat: 26.25, lng: 50.6167 },
+      { en: "Isa Town", ar: "مدينة عيسى", lat: 26.17, lng: 50.55 },
     ],
   },
   {
@@ -335,6 +365,7 @@ export const COUNTRIES: Country[] = [
       { en: "Muscat", ar: "مسقط", lat: 23.588, lng: 58.3829 },
       { en: "Salalah", ar: "صلالة", lat: 17.0151, lng: 54.0924 },
       { en: "Sohar", ar: "صحار", lat: 24.3464, lng: 56.7071 },
+      { en: "Nizwa", ar: "نزوى", lat: 22.93, lng: 57.53 },
     ],
   },
   {
@@ -344,6 +375,7 @@ export const COUNTRIES: Country[] = [
       { en: "Tunis", ar: "تونس", lat: 36.8065, lng: 10.1815 },
       { en: "Sfax", ar: "صفاقس", lat: 34.7478, lng: 10.766 },
       { en: "Sousse", ar: "سوسة", lat: 35.8256, lng: 10.6412 },
+      { en: "Gabes", ar: "قابس", lat: 33.88, lng: 10.1 },
     ],
   },
   {
@@ -353,6 +385,7 @@ export const COUNTRIES: Country[] = [
       { en: "Algiers", ar: "الجزائر", lat: 36.7538, lng: 3.0588 },
       { en: "Oran", ar: "وهران", lat: 35.6969, lng: -0.6331 },
       { en: "Constantine", ar: "قسنطينة", lat: 36.365, lng: 6.6147 },
+      { en: "Annaba", ar: "عنابة", lat: 36.9, lng: 7.77 },
     ],
   },
   {
@@ -362,6 +395,7 @@ export const COUNTRIES: Country[] = [
       { en: "Beirut", ar: "بيروت", lat: 33.8938, lng: 35.5018 },
       { en: "Tripoli", ar: "طرابلس", lat: 34.4346, lng: 35.8362 },
       { en: "Sidon", ar: "صيدا", lat: 33.5615, lng: 35.3758 },
+      { en: "Zahle", ar: "زحلة", lat: 33.85, lng: 35.9 },
     ],
   },
 ];
@@ -381,6 +415,8 @@ const STREETS: Street[] = [
   { en: "Sheikh Zayed Road", ar: "شارع الشيخ زايد" },
   { en: "Gulf Street", ar: "شارع الخليج" },
   { en: "Industrial City Road", ar: "طريق المدينة الصناعية" },
+  { en: "Ring Road", ar: "الطريق الدائري" },
+  { en: "Palestine Street", ar: "شارع فلسطين" },
 ];
 
 const JOBS: JobTitle[] = [
@@ -409,6 +445,11 @@ const JOBS: JobTitle[] = [
   { en: "Librarian", ar: "أمين مكتبة" },
   { en: "Journalist", ar: "صحفي" },
   { en: "Pilot", ar: "طيار" },
+  { en: "Mechanic", ar: "ميكانيكي" },
+  { en: "Tailor", ar: "خياط" },
+  { en: "Baker", ar: "خباز" },
+  { en: "Barber", ar: "حلاق" },
+  { en: "Real Estate Agent", ar: "وسيط عقاري" },
 ];
 
 const COMPANIES: Company[] = [
@@ -429,6 +470,11 @@ const COMPANIES: Company[] = [
   { en: "Panda", ar: "بنده" },
   { en: "Extra", ar: "إكسترا" },
   { en: "Albaik", ar: "البيك" },
+  { en: "Jarir", ar: "جرير" },
+  { en: "Nahdi", ar: "النهدي" },
+  { en: "Al Othaim", ar: "العثيم" },
+  { en: "Lulu", ar: "لولو" },
+  { en: "Noon", ar: "نون" },
 ];
 
 const LOREM_EN = [
@@ -440,6 +486,12 @@ const LOREM_EN = [
   "The admin panel exports daily reports and archives attachments older than ninety days.",
   "Validation errors appear next to the field, announce themselves to screen readers and keep focus.",
   "Caching keeps the homepage fast, while personalized blocks always render fresh data.",
+  "Two-factor codes expire after five minutes and a new one can be requested anytime.",
+  "Refunds return to the original card within five business days of approval.",
+  "The driver receives the pickup address only after accepting the trip.",
+  "Shift handovers list open tickets, pending deliveries and on-call contacts.",
+  "Delivery OTPs expire after ten minutes for security.",
+  "Managers approve leave requests within two working days.",
 ];
 
 const LOREM_AR = [
@@ -451,9 +503,15 @@ const LOREM_AR = [
   "تصدّر لوحة الإدارة تقارير يومية وتؤرشف المرفقات الأقدم من تسعين يومًا.",
   "تظهر أخطاء التحقق بجوار الحقل وتُعلن لقارئات الشاشة وتحافظ على التركيز.",
   "يحافظ التخزين المؤقت على سرعة الصفحة الرئيسية بينما تُعرض الكتل المخصصة ببيانات محدثة.",
+  "تنتهي صلاحية رموز التحقق بخطوتين بعد خمس دقائق ويمكن طلب رمز جديد في أي وقت.",
+  "تعود الاستردادات للبطاقة الأصلية خلال خمسة أيام عمل من الاعتماد.",
+  "يستلم السائق عنوان الاستلام فقط بعد قبول الرحلة.",
+  "يتضمن تسليم الورديات التذاكر المفتوحة والتوصيلات المعلقة وجهات المناوبة.",
+  "تنتهي صلاحية رموز التسليم بعد عشر دقائق لأسباب أمنية.",
+  "يعتمد المديرون طلبات الإجازة خلال يومي عمل.",
 ];
 
-const EMAIL_DOMAINS = ["example.com", "example.org", "test.mail", "mail.test", "demo.test"];
+const EMAIL_DOMAINS = ["example.com", "example.org", "test.mail", "mail.test", "demo.test", "example.net", "mail.example"];
 
 // ------------------------------------------------------------------ models
 
@@ -773,8 +831,8 @@ export function generateParagraph(sentences = 3, mode: LocaleMode = "en"): Paire
   return { en: idx.map((i) => LOREM_EN[i]).join(" "), ar: idx.map((i) => LOREM_AR[i]).join(" ") };
 }
 
-const WORDS_EN = ["booking", "invoice", "payment", "session", "portal", "report", "audit", "order", "profile", "checkout", "refund", "shipment", "ticket", "coupon", "wallet"];
-const WORDS_AR = ["حجز", "فاتورة", "دفع", "جلسة", "بوابة", "تقرير", "تدقيق", "طلب", "ملف", "سداد", "استرداد", "شحنة", "تذكرة", "قسيمة", "محفظة"];
+const WORDS_EN = ["booking", "invoice", "payment", "session", "portal", "report", "audit", "order", "profile", "checkout", "refund", "shipment", "ticket", "coupon", "wallet", "subscription", "warranty", "discount", "delivery", "return", "exchange", "support", "dashboard", "notification"];
+const WORDS_AR = ["حجز", "فاتورة", "دفع", "جلسة", "بوابة", "تقرير", "تدقيق", "طلب", "ملف", "سداد", "استرداد", "شحنة", "تذكرة", "قسيمة", "محفظة", "اشتراك", "ضمان", "خصم", "توصيل", "إرجاع", "استبدال", "دعم", "لوحة", "إشعار"];
 
 export function generateWords(n = 5): Paired {
   const idx = pickMany(WORDS_EN.map((_, i) => i), Math.min(n, WORDS_EN.length));
@@ -869,7 +927,7 @@ export function generateMapsLink(lat: string, lng: string): string {
 
 // -------------------------------------------------------------- internet
 
-const DOMAIN_TLDS = ["com", "com.sa", "sa", "eg", "com.eg", "ae", "net", "io", "test"];
+const DOMAIN_TLDS = ["com", "com.sa", "sa", "eg", "com.eg", "ae", "qa", "bh", "om", "ma", "net", "io", "test"];
 
 export function generateDomain(companyEn?: string): string {
   const base = companyEn
@@ -1066,6 +1124,9 @@ const DEPARTMENTS: JobTitle[] = [
   { en: "Logistics", ar: "اللوجستيات" },
   { en: "Procurement", ar: "المشتريات" },
   { en: "Legal", ar: "الشؤون القانونية" },
+  { en: "Research", ar: "البحث والتطوير" },
+  { en: "Quality Assurance", ar: "ضمان الجودة" },
+  { en: "Maintenance", ar: "الصيانة" },
 ];
 export function generateDepartment(): JobTitle {
   return pick(DEPARTMENTS);
@@ -1085,6 +1146,8 @@ const BANKS: Bank[] = [
   { en: "Emirates NBD", ar: "الإمارات دبي الوطني", swift: "EBILAEAD" },
   { en: "National Bank of Egypt", ar: "البنك الأهلي المصري", swift: "NBEGEGCX" },
   { en: "QNB", ar: "بنك قطر الوطني", swift: "QNBAQAQA" },
+  { en: "AlJazira Bank", ar: "بنك الجزيرة", swift: "BJAZSAJE" },
+  { en: "Gulf Bank", ar: "بنك الخليج", swift: "GULBKWKW" },
 ];
 export function generateBank(): Bank {
   return pick(BANKS);
@@ -1097,6 +1160,9 @@ const PAYMENT_METHODS: Paired[] = [
   { en: "Bank Transfer", ar: "تحويل بنكي" },
   { en: "Apple Pay", ar: "آبل باي" },
   { en: "STC Pay", ar: "إس تي سي باي" },
+  { en: "Tabby", ar: "تابي" },
+  { en: "Tamara", ar: "تمارا" },
+  { en: "Sadad", ar: "سداد" },
 ];
 export function generatePaymentMethod(): Paired {
   return pick(PAYMENT_METHODS);
@@ -1125,6 +1191,12 @@ const PRODUCTS: Product[] = [
   { name: { en: "Basmati Rice 5kg", ar: "أرز بسمتي ٥كغ" }, skuPrefix: "GR", min: 40, max: 120, currency: "SAR" },
   { name: { en: "Green Tea 100 bags", ar: "شاي أخضر ١٠٠ كيس" }, skuPrefix: "GR", min: 20, max: 60, currency: "SAR" },
   { name: { en: "Baby Diapers 64pcs", ar: "حفاضات أطفال ٦٤ قطعة" }, skuPrefix: "BT", min: 50, max: 130, currency: "SAR" },
+  { name: { en: "Sugar 5kg", ar: "سكر ٥كغ" }, skuPrefix: "GR", min: 25, max: 70, currency: "SAR" },
+  { name: { en: "Shampoo 400ml", ar: "شامبو ٤٠٠مل" }, skuPrefix: "BT", min: 20, max: 65, currency: "SAR" },
+  { name: { en: "Tissues 5 boxes", ar: "مناديل ٥ علب" }, skuPrefix: "BT", min: 25, max: 60, currency: "SAR" },
+  { name: { en: "Detergent 2kg", ar: "منظف ٢كغ" }, skuPrefix: "BT", min: 30, max: 80, currency: "SAR" },
+  { name: { en: "Oats 750g", ar: "شوفان ٧٥٠غ" }, skuPrefix: "GR", min: 18, max: 50, currency: "SAR" },
+  { name: { en: "Chips Family Pack", ar: "شيبس عائلي" }, skuPrefix: "FD", min: 15, max: 45, currency: "SAR" },
 ];
 export interface PricedProduct {
   name: Paired;
@@ -1266,6 +1338,10 @@ const STATUSES: Paired[] = [
   { en: "Approved", ar: "معتمد" }, { en: "Rejected", ar: "مرفوض" }, { en: "Cancelled", ar: "ملغي" },
   { en: "Delivered", ar: "تم التوصيل" }, { en: "Paid", ar: "مدفوع" }, { en: "Refunded", ar: "مسترد" },
   { en: "In Progress", ar: "قيد التنفيذ" },
+  { en: "Shipped", ar: "تم الشحن" },
+  { en: "Out for Delivery", ar: "خارج للتوصيل" },
+  { en: "Resolved", ar: "تم الحل" },
+  { en: "On Hold", ar: "معلّق" },
 ];
 export function generateStatus(): Paired {
   return pick(STATUSES);
@@ -1280,6 +1356,10 @@ const ERRORS: Paired[] = [
   { en: "File size exceeds the 5 MB limit.", ar: "حجم الملف يتجاوز الحد الأقصى 5 م.ب." },
   { en: "Phone number is already registered.", ar: "رقم الجوال مسجل مسبقًا." },
   { en: "Something went wrong, please try again later.", ar: "حدث خطأ ما، يرجى المحاولة لاحقًا." },
+  { en: "This code has expired, request a new one.", ar: "انتهت صلاحية هذا الرمز، اطلب رمزًا جديدًا." },
+  { en: "Card declined by the bank.", ar: "رفض البنك البطاقة." },
+  { en: "You have reached the daily limit.", ar: "بلغت الحد اليومي." },
+  { en: "This slot is already booked.", ar: "هذا الموعد محجوز مسبقًا." },
 ];
 export function generateError(): Paired {
   return pick(ERRORS);
@@ -1292,6 +1372,10 @@ const REVIEWS: Paired[] = [
   { en: "Excellent customer service, issue resolved within an hour.", ar: "خدمة عملاء ممتازة، تم حل المشكلة خلال ساعة." },
   { en: "Not satisfied, the item arrived damaged.", ar: "غير راضٍ، وصلت القطعة متضررة." },
   { en: "Five stars, will definitely order again.", ar: "خمس نجوم، سأطلب مجددًا بالتأكيد." },
+  { en: "Good value, delivery took two days.", ar: "قيمة جيدة، والتوصيل استغرق يومين." },
+  { en: "Authentic product with warranty card.", ar: "منتج أصلي مع بطاقة ضمان." },
+  { en: "Driver was polite and on time.", ar: "السائق كان مهذبًا وفي الموعد." },
+  { en: "Packaging was eco-friendly.", ar: "التغليف كان صديقًا للبيئة." },
 ];
 export function generateReview(): Paired {
   return pick(REVIEWS);
@@ -1321,7 +1405,7 @@ export function generateColor(): { name: Paired; hex: string } {
   return pick(COLORS);
 }
 
-const FILE_EXTS = ["pdf", "png", "jpg", "xlsx", "csv", "docx", "zip", "txt"];
+const FILE_EXTS = ["pdf", "png", "jpg", "xlsx", "csv", "docx", "zip", "txt", "mp4", "mp3", "pptx", "json"];
 export function generateFileName(): string {
   const stamp = toISO(new Date()).replace(/-/g, "");
   return `${generateSlug(2)}_${stamp}_${int(10, 99)}.${pick(FILE_EXTS)}`;
@@ -1382,6 +1466,8 @@ const DISTRICTS: Paired[] = [
   { en: "Jumeirah", ar: "جميرا" },
   { en: "Khalda", ar: "خلدا" },
   { en: "Salmiya", ar: "السالمية" },
+  { en: "Al Wurud", ar: "الورود" },
+  { en: "New Cairo", ar: "القاهرة الجديدة" },
 ];
 export function generateDistrict(): Paired {
   return pick(DISTRICTS);
@@ -1590,6 +1676,28 @@ const JOB_DESCS: Record<string, Paired> = {
   "Accountant": { en: "Manages ledgers, invoices and monthly closing.", ar: "يدير الدفاتر والفواتير والإقفال الشهري." },
   "Driver": { en: "Transports goods safely and on schedule.", ar: "ينقل البضائع بأمان وفي المواعيد." },
   "Designer": { en: "Creates interfaces, mockups and brand assets.", ar: "يصمم الواجهات والنماذج والأصول البصرية." },
+  "Dentist": { en: "Treats teeth and gums, performs cleanings and fillings.", ar: "يعالج الأسنان واللثة ويجري التنظيف والحشوات." },
+  "Civil Engineer": { en: "Designs structures and supervises site work.", ar: "يصمم المنشآت ويشرف على أعمال الموقع." },
+  "Electrician": { en: "Installs and repairs wiring and panels.", ar: "يركب الأسلاك واللوحات ويصلحها." },
+  "Chef": { en: "Prepares menus and leads the kitchen.", ar: "يُعد القوائم ويقود المطبخ." },
+  "Pilot": { en: "Operates flights under airline procedures.", ar: "يشغّل الرحلات وفق إجراءات الشركة." },
+  "Journalist": { en: "Reports news and verifies sources.", ar: "يغطي الأخبار ويتحقق من المصادر." },
+  "Plumber": { en: "Installs and repairs water and drainage systems.", ar: "يركب أنظمة المياه والصرف ويصلحها." },
+  "Waiter": { en: "Serves guests and handles orders.", ar: "يخدم الضيوف ويتابع الطلبات." },
+  "Security Guard": { en: "Guards premises and monitors entry.", ar: "يحرس المنشأة ويراقب الدخول." },
+  "Librarian": { en: "Manages collections and helps readers.", ar: "يدير المقتنيات ويساعد القراء." },
+  "Mechanic": { en: "Repairs vehicles and runs diagnostics.", ar: "يصلح المركبات ويجري الفحص." },
+  "Tailor": { en: "Sews garments and alters fits.", ar: "يخيط الملابس ويعدّل المقاسات." },
+  "Baker": { en: "Bakes bread and pastries daily.", ar: "يخبز الخبز والمعجنات يوميًا." },
+  "Barber": { en: "Cuts hair and trims beards.", ar: "يقص الشعر ويهذب اللحى." },
+  "Real Estate Agent": { en: "Lists properties and closes deals.", ar: "يعرض العقارات ويُتم الصفقات." },
+  "Sales Representative": { en: "Visits clients and closes deals against target.", ar: "يزور العملاء ويغلق الصفقات مقابل المستهدف." },
+  "Customer Support Agent": { en: "Answers tickets and resolves complaints.", ar: "يرد على التذاكر ويحل الشكاوى." },
+  "Project Manager": { en: "Plans sprints and unblocks the team.", ar: "يخطط للسبرنتات ويزيل العوائق عن الفريق." },
+  "Pharmacist": { en: "Dispenses prescriptions and counsels patients.", ar: "يصرف الوصفات ويرشد المرضى." },
+  "Bank Clerk": { en: "Processes transactions and verifies documents.", ar: "ينفّذ المعاملات ويتحقق من المستندات." },
+  "HR Specialist": { en: "Hires talent and runs onboarding.", ar: "يستقطب الكفاءات ويدير التهيئة." },
+  "Data Analyst": { en: "Builds dashboards and explains trends.", ar: "يبني لوحات المتابعة ويشرح الاتجاهات." },
 };
 const GENERIC_JOB_DESC: Paired = { en: "Experienced professional, detail-oriented team player.", ar: "محترف ذو خبرة، دقيق ومنسجم مع الفريق." };
 export function generateJobDesc(jobEn: string): Paired {
@@ -1613,6 +1721,7 @@ export function generateProductDesc(sku: string): Paired {
 const ADDRESS_LABELS: Paired[] = [
   { en: "Home", ar: "المنزل" }, { en: "Work", ar: "العمل" },
   { en: "Office", ar: "المكتب" }, { en: "Other", ar: "أخرى" },
+  { en: "Parents' house", ar: "بيت الأهل" }, { en: "Chalet", ar: "شاليه" },
 ];
 export function generateAddressLabel(): Paired {
   return pick(ADDRESS_LABELS);
@@ -1704,6 +1813,9 @@ const STORES: Paired[] = [
   { en: "City Stars", ar: "سيتي ستارز" },
   { en: "The Avenues", ar: "الأفنيوز" },
   { en: "Seef Mall", ar: "مجمع السيف" },
+  { en: "Riyadh Park", ar: "الرياض بارك" },
+  { en: "Mall of Egypt", ar: "مول مصر" },
+  { en: "Yas Mall", ar: "ياس مول" },
 ];
 export function generateStore(): Paired {
   return pick(STORES);
@@ -1713,6 +1825,7 @@ const SHIFTS: Paired[] = [
   { en: "Morning", ar: "صباحية" },
   { en: "Evening", ar: "مسائية" },
   { en: "Night", ar: "ليلية" },
+  { en: "Split", ar: "مجزأة" },
 ];
 export function generateShift(): Paired {
   return pick(SHIFTS);
@@ -1818,6 +1931,8 @@ const CHANNELS: Paired[] = [
   { en: "Email", ar: "البريد الإلكتروني" },
   { en: "WhatsApp", ar: "واتساب" },
   { en: "Push notification", ar: "إشعار فوري" },
+  { en: "Phone call", ar: "مكالمة هاتفية" },
+  { en: "In-app message", ar: "رسالة داخل التطبيق" },
 ];
 export function generateChannel(): Paired {
   return pick(CHANNELS);
@@ -1970,6 +2085,8 @@ const EMPTY_STATES: Paired[] = [
   { en: "Your cart is empty.", ar: "سلة التسوق فارغة." },
   { en: "No notifications.", ar: "لا توجد إشعارات." },
   { en: "No orders yet.", ar: "لا توجد طلبات بعد." },
+  { en: "No messages yet.", ar: "لا رسائل بعد." },
+  { en: "No favorites yet.", ar: "لا مفضلات بعد." },
 ];
 export function generateEmptyState(): Paired {
   return pick(EMPTY_STATES);
@@ -2010,6 +2127,10 @@ const FX_RATES: { pairEn: string; pairAr: string; rate: string }[] = [
   { pairEn: "USD/EGP", pairAr: "دولار/ج.م", rate: "48.50" },
   { pairEn: "USD/AED", pairAr: "دولار/د.إ", rate: "3.6725" },
   { pairEn: "EUR/EGP", pairAr: "يورو/ج.م", rate: "52.30" },
+  { pairEn: "USD/QAR", pairAr: "دولار/ر.ق", rate: "3.64" },
+  { pairEn: "EUR/AED", pairAr: "يورو/د.إ", rate: "3.98" },
+  { pairEn: "USD/OMR", pairAr: "دولار/ر.ع.", rate: "0.3845" },
+  { pairEn: "USD/JOD", pairAr: "دولار/د.أ", rate: "0.709" },
 ];
 export function generateExchangeRate(): { en: string; ar: string } {
   const f = pick(FX_RATES);
@@ -2027,6 +2148,7 @@ export interface Plan {
   priceAr: string;
 }
 const PLANS: { name: Paired; monthly: number; currency: string }[] = [
+  { name: { en: "Starter", ar: "البداية" }, monthly: 9, currency: "SAR" },
   { name: { en: "Basic", ar: "الأساسية" }, monthly: 29, currency: "SAR" },
   { name: { en: "Pro", ar: "الاحترافية" }, monthly: 99, currency: "SAR" },
   { name: { en: "Enterprise", ar: "للمؤسسات" }, monthly: 499, currency: "SAR" },
@@ -2248,6 +2370,11 @@ const FIELD_LABELS: Paired[] = [
   { en: "Password", ar: "كلمة المرور" },
   { en: "Submit", ar: "إرسال" },
   { en: "Cancel", ar: "إلغاء" },
+  { en: "Search", ar: "بحث" },
+  { en: "Save", ar: "حفظ" },
+  { en: "Update", ar: "تحديث" },
+  { en: "Delete", ar: "حذف" },
+  { en: "Reset", ar: "إعادة تعيين" },
 ];
 export function generateFieldLabels(count = 3): Paired[] {
   return pickMany(FIELD_LABELS, Math.max(1, Math.min(FIELD_LABELS.length, count)));
@@ -2260,6 +2387,10 @@ const PAGE_TITLES: Paired[] = [
   { en: "Profile", ar: "الملف الشخصي" },
   { en: "Settings", ar: "الإعدادات" },
   { en: "Orders", ar: "الطلبات" },
+  { en: "Reports", ar: "التقارير" },
+  { en: "Users", ar: "المستخدمون" },
+  { en: "Payments", ar: "المدفوعات" },
+  { en: "Help", ar: "المساعدة" },
 ];
 export function generatePageTitle(): Paired {
   return pick(PAGE_TITLES);
@@ -2271,6 +2402,9 @@ const TOASTS: Paired[] = [
   { en: "Updated successfully.", ar: "تم التحديث بنجاح." },
   { en: "Copied to clipboard.", ar: "تم النسخ إلى الحافظة." },
   { en: "Sent successfully.", ar: "تم الإرسال بنجاح." },
+  { en: "Archived successfully.", ar: "تمت الأرشفة بنجاح." },
+  { en: "Published successfully.", ar: "تم النشر بنجاح." },
+  { en: "Logged out.", ar: "تم تسجيل الخروج." },
 ];
 export function generateToast(): Paired {
   return pick(TOASTS);
@@ -2317,6 +2451,7 @@ const SHIPPING_METHODS: Paired[] = [
   { en: "Standard", ar: "عادي" },
   { en: "Express", ar: "سريع" },
   { en: "Same-day", ar: "نفس اليوم" },
+  { en: "Overnight", ar: "بين عشية وضحاها" },
 ];
 export function generateShippingMethod(): Paired {
   return pick(SHIPPING_METHODS);
@@ -2327,6 +2462,7 @@ const RETURN_REASONS: Paired[] = [
   { en: "Wrong item", ar: "الصنف غير صحيح" },
   { en: "Changed mind", ar: "تغيير الرأي" },
   { en: "Late delivery", ar: "تأخر التوصيل" },
+  { en: "Missing parts", ar: "قطع ناقصة" },
 ];
 export function generateReturnReason(): Paired {
   return pick(RETURN_REASONS);
@@ -2336,6 +2472,7 @@ const LOYALTY_TIERS: Paired[] = [
   { en: "Silver", ar: "فضية" },
   { en: "Gold", ar: "ذهبية" },
   { en: "Platinum", ar: "بلاتينية" },
+  { en: "Diamond", ar: "ماسية" },
 ];
 export function generateLoyaltyTier(): Paired {
   return pick(LOYALTY_TIERS);
@@ -2529,6 +2666,8 @@ const SEARCH_PLACEHOLDERS: Paired[] = [
   { en: "Search products…", ar: "ابحث عن المنتجات…" },
   { en: "Search orders…", ar: "ابحث عن الطلبات…" },
   { en: "Type to search…", ar: "اكتب للبحث…" },
+  { en: "Search by phone…", ar: "ابحث برقم الجوال…" },
+  { en: "Search invoice no…", ar: "ابحث برقم الفاتورة…" },
 ];
 export function generateSearchPlaceholder(): Paired {
   return pick(SEARCH_PLACEHOLDERS);
@@ -2539,6 +2678,8 @@ const CONFIRM_ACTIONS: Paired[] = [
   { en: "delete your account", ar: "حذف حسابك" },
   { en: "cancel this order", ar: "إلغاء هذا الطلب" },
   { en: "reset your password", ar: "إعادة تعيين كلمة المرور" },
+  { en: "archive this project", ar: "أرشفة هذا المشروع" },
+  { en: "export this report", ar: "تصدير هذا التقرير" },
 ];
 export function generateConfirm(): Paired {
   const a = pick(CONFIRM_ACTIONS);
@@ -2748,6 +2889,9 @@ const FIELD_HINTS: Paired[] = [
   { en: "name@example.com", ar: "name@example.com" },
   { en: "+966 5X XXX XXXX", ar: "+٩٦٦ ٥X XXX XXXX" },
   { en: "Min. 8 characters", ar: "٨ أحرف على الأقل" },
+  { en: "6-digit code", ar: "رمز من ٦ أرقام" },
+  { en: "Card expiry MM/YY", ar: "انتهاء البطاقة شهر/سنة" },
+  { en: "Try: STC, Mobily, Zain", ar: "جرّب: STC، موبايلي، زين" },
 ];
 export function generateFieldHint(): Paired {
   return pick(FIELD_HINTS);
@@ -2801,6 +2945,9 @@ const STMT_DESCS: { en: string; ar: string; lo: number; hi: number }[] = [
   { en: "Bank transfer", ar: "تحويل بنكي", lo: -5000, hi: -100 },
   { en: "Card purchase", ar: "مشتريات بطاقة", lo: -800, hi: -20 },
   { en: "Refund", ar: "استرداد", lo: 50, hi: 500 },
+  { en: "Service fee", ar: "رسوم خدمة", lo: -150, hi: -10 },
+  { en: "Salary advance", ar: "سلفة راتب", lo: 500, hi: 2000 },
+  { en: "Mobile top-up", ar: "شحن جوال", lo: -100, hi: -10 },
 ];
 export interface BankStatement {
   lines: StatementLine[];
@@ -2872,6 +3019,7 @@ export function generateVCard(person: Person, title: Title, job: JobTitle, compa
 // ------------------------------------------------- person extras 5
 
 const APPAREL_SIZES: Paired[] = [
+  { en: "XS", ar: "صغير جدًا" },
   { en: "S", ar: "صغير" }, { en: "M", ar: "متوسط" }, { en: "L", ar: "كبير" },
   { en: "XL", ar: "كبير جدًا" }, { en: "XXL", ar: "كبير جدًا جدًا" },
 ];
@@ -3117,6 +3265,8 @@ const SPOKEN_LANGS: Paired[] = [
   { en: "Hindi", ar: "الهندية" },
   { en: "Tagalog", ar: "التاغالوغية" },
   { en: "French", ar: "الفرنسية" },
+  { en: "Bengali", ar: "البنغالية" },
+  { en: "Turkish", ar: "التركية" },
 ];
 export function generateSpokenLanguages(): Paired {
   const langs = pickMany(SPOKEN_LANGS, int(1, 3));
@@ -3137,6 +3287,10 @@ const LANDMARKS: Paired[] = [
   { en: "Dubai Mall", ar: "دبي مول" },
   { en: "Amman Citadel", ar: "قلعة عمّان" },
   { en: "King Fahd Causeway", ar: "جسر الملك فهد" },
+  { en: "Al Masmak Fort", ar: "قصر المصمك" },
+  { en: "Jeddah Corniche", ar: "كورنيش جدة" },
+  { en: "Qaitbay Citadel", ar: "قلعة قايتباي" },
+  { en: "Sheikh Zayed Mosque", ar: "جامع الشيخ زايد" },
 ];
 export function generateLandmark(): { name: Paired; distanceEn: string; distanceAr: string } {
   const name = pick(LANDMARKS);
@@ -3271,6 +3425,9 @@ const SORT_OPTIONS: Paired[] = [
   { en: "Price: High to Low", ar: "السعر: من الأعلى للأقل" },
   { en: "Most popular", ar: "الأكثر شعبية" },
   { en: "Top rated", ar: "الأعلى تقييمًا" },
+  { en: "Discount first", ar: "الخصومات أولًا" },
+  { en: "Nearest first", ar: "الأقرب أولًا" },
+  { en: "Oldest", ar: "الأقدم" },
 ];
 export function generateSortOption(): Paired {
   return pick(SORT_OPTIONS);
@@ -3285,6 +3442,8 @@ const CRUMB_SEGMENTS: Paired[] = [
   { en: "Settings", ar: "الإعدادات" },
   { en: "Orders", ar: "الطلبات" },
   { en: "Support", ar: "الدعم" },
+  { en: "Reports", ar: "التقارير" },
+  { en: "Help", ar: "المساعدة" },
 ];
 export function generateBreadcrumb(): Paired {
   const segs = pickMany(CRUMB_SEGMENTS, int(2, 4));
@@ -3337,6 +3496,7 @@ export function generateCommission(country?: Country): Commission {
 const HAIR_COLORS: Paired[] = [
   { en: "Black", ar: "أسود" }, { en: "Dark brown", ar: "بني داكن" },
   { en: "Brown", ar: "بني" }, { en: "Auburn", ar: "كستنائي" },
+  { en: "Gray", ar: "رمادي" },
 ];
 export function generateHairColor(): Paired {
   return pick(HAIR_COLORS);
@@ -3345,6 +3505,7 @@ export function generateHairColor(): Paired {
 const EYE_COLORS: Paired[] = [
   { en: "Brown", ar: "بني" }, { en: "Dark brown", ar: "بني داكن" },
   { en: "Black", ar: "أسود" }, { en: "Hazel", ar: "عسلي" },
+  { en: "Green", ar: "أخضر" },
 ];
 export function generateEyeColor(): Paired {
   return pick(EYE_COLORS);
@@ -3670,6 +3831,12 @@ const AIRPORTS: { code: string; city: Paired }[] = [
   { code: "TUN", city: { en: "Tunis", ar: "تونس" } },
   { code: "ALG", city: { en: "Algiers", ar: "الجزائر" } },
   { code: "BEY", city: { en: "Beirut", ar: "بيروت" } },
+  { code: "MED", city: { en: "Medina", ar: "المدينة المنورة" } },
+  { code: "TIF", city: { en: "Taif", ar: "الطائف" } },
+  { code: "SSH", city: { en: "Sharm El Sheikh", ar: "شرم الشيخ" } },
+  { code: "LXR", city: { en: "Luxor", ar: "الأقصر" } },
+  { code: "YNB", city: { en: "Yanbu", ar: "ينبع" } },
+  { code: "AHB", city: { en: "Abha", ar: "أبها" } },
 ];
 export function generateAirport(): { code: string; city: Paired } {
   return pick(AIRPORTS);
@@ -3684,6 +3851,8 @@ const CAR_MAKES: { en: string; ar: string; models: string[] }[] = [
   { en: "Nissan", ar: "نيسان", models: ["Altima", "Patrol", "Sunny", "Maxima"] },
   { en: "Ford", ar: "فورد", models: ["Explorer", "F-150", "Mustang", "Taurus"] },
   { en: "Chevrolet", ar: "شفروليه", models: ["Tahoe", "Malibu", "Cruze", "Suburban"] },
+  { en: "Honda", ar: "هوندا", models: ["Civic", "Accord", "CR-V", "City"] },
+  { en: "Mazda", ar: "مازدا", models: ["Mazda3", "Mazda6", "CX-5"] },
 ];
 export interface Vehicle {
   makeEn: string; makeAr: string;
@@ -3709,6 +3878,8 @@ const PROPERTY_KINDS: Paired[] = [
   { en: "Villa", ar: "فيلا" },
   { en: "Duplex", ar: "دوبلكس" },
   { en: "Studio", ar: "استوديو" },
+  { en: "Townhouse", ar: "تاون هاوس" },
+  { en: "Penthouse", ar: "بنتهاوس" },
 ];
 export interface Property {
   kindEn: string; kindAr: string;
@@ -3736,6 +3907,8 @@ const JOB_TYPES: Paired[] = [
   { en: "Part-time", ar: "دوام جزئي" },
   { en: "Contract", ar: "عقد" },
   { en: "Remote", ar: "عن بُعد" },
+  { en: "Freelance", ar: "عمل حر" },
+  { en: "Internship", ar: "تدريب" },
 ];
 export interface JobAd {
   titleEn: string; titleAr: string;
@@ -3763,6 +3936,7 @@ export function generateJobAd(country?: Country): JobAd {
 const CABINS: Paired[] = [
   { en: "Economy", ar: "الاقتصادية" },
   { en: "Business", ar: "الأعمال" },
+  { en: "First", ar: "الأولى" },
 ];
 export interface FlightSearch {
   fromCode: string; fromEn: string; fromAr: string;
@@ -3824,6 +3998,8 @@ const TRAINING_PROVIDERS: Paired[] = [
   { en: "Al Khaleej Training", ar: "الخليج للتدريب" },
   { en: "SCTAE Academy", ar: "أكاديمية SCTAE" },
   { en: "Knowledge Hub", ar: "مركز المعرفة" },
+  { en: "SDAcademy", ar: "أكاديمية SDA" },
+  { en: "TestCrew Institute", ar: "معهد تيست كرو" },
 ];
 export interface Course {
   titleEn: string; titleAr: string;
@@ -3893,6 +4069,11 @@ const MEETING_TITLES: Paired[] = [
   { en: "Daily Standup", ar: "الاجتماع اليومي" },
   { en: "Sprint Review", ar: "استعراض السبرنت" },
   { en: "Test Strategy Sync", ar: "مزامنة استراتيجية الاختبار" },
+  { en: "Release Readiness", ar: "اجتماع الجاهزية للإصدار" },
+  { en: "Bug Triage", ar: "فرز العيوب" },
+  { en: "Client Demo", ar: "عرض العميل" },
+  { en: "Sprint Retro", ar: "مراجعة السبرنت" },
+  { en: "One-on-One", ar: "اجتماع فردي" },
 ];
 export function generateMeeting(): Meeting {
   const t = pick(MEETING_TITLES);
@@ -3917,6 +4098,11 @@ const HOLIDAYS: { en: string; ar: string; m: number; d: number; cc: string[] }[]
   { en: "Independence Day", ar: "عيد الاستقلال", m: 5, d: 25, cc: ["JO"] },
   { en: "National Day", ar: "العيد الوطني", m: 2, d: 25, cc: ["KW"] },
   { en: "National Day", ar: "اليوم الوطني", m: 11, d: 18, cc: ["OM"] },
+  { en: "National Day", ar: "العيد الوطني", m: 12, d: 16, cc: ["BH"] },
+  { en: "Independence Day", ar: "عيد الاستقلال", m: 3, d: 20, cc: ["TN"] },
+  { en: "Independence Day", ar: "عيد الاستقلال", m: 7, d: 5, cc: ["DZ"] },
+  { en: "Independence Day", ar: "عيد الاستقلال", m: 11, d: 22, cc: ["LB"] },
+  { en: "Throne Day", ar: "عيد العرش", m: 7, d: 30, cc: ["MA"] },
 ];
 export function generateHoliday(country?: Country): { name: Paired; date: string } {
   const pool = country ? HOLIDAYS.filter((h) => h.cc.includes(country.code)) : HOLIDAYS;
@@ -3976,6 +4162,8 @@ export function generateDeliveryInstructions(): Paired {
     { en: "Leave at the door.", ar: "اتركه عند الباب." },
     { en: "Call on arrival.", ar: "اتصل عند الوصول." },
     { en: "Hand to security.", ar: "سلّمه للأمن." },
+    { en: "Leave with neighbor.", ar: "اتركه مع الجار." },
+    { en: "Keep refrigerated.", ar: "يُحفظ مبرّدًا." },
   ]);
 }
 
@@ -3984,6 +4172,10 @@ export function generateGiftMessage(): Paired {
     { en: "Happy birthday! Enjoy!", ar: "عيد ميلاد سعيد! استمتع!" },
     { en: "Congratulations!", ar: "مبارك!" },
     { en: "With love.", ar: "مع الحب." },
+    { en: "Get well soon.", ar: "بالشفاء العاجل." },
+    { en: "Best wishes.", ar: "أطيب التمنيات." },
+    { en: "Ramadan Kareem.", ar: "رمضان كريم." },
+    { en: "Eid Mubarak.", ar: "عيد مبارك." },
   ]);
 }
 
@@ -4001,6 +4193,10 @@ const HOBBIES: Paired[] = [
   { en: "Photography", ar: "التصوير" },
   { en: "Swimming", ar: "السباحة" },
   { en: "Calligraphy", ar: "الخط العربي" },
+  { en: "Chess", ar: "الشطرنج" },
+  { en: "Hiking", ar: "المشي الجبلي" },
+  { en: "Fishing", ar: "الصيد" },
+  { en: "Gardening", ar: "البستنة" },
 ];
 export function generateHobbies(count = 3): Paired {
   const hs = pickMany(HOBBIES, Math.max(1, Math.min(HOBBIES.length, count)));
@@ -4107,6 +4303,9 @@ const BENEFICIARIES: Paired[] = [
   { en: "Mom", ar: "ماما" },
   { en: "Dad", ar: "بابا" },
   { en: "Brother", ar: "الأخ" },
+  { en: "Landlord", ar: "مؤجر العقار" },
+  { en: "Driver", ar: "السائق" },
+  { en: "Housemaid", ar: "عاملة المنزل" },
 ];
 export interface Beneficiary {
   nicknameEn: string; nicknameAr: string;
@@ -4126,6 +4325,11 @@ const EVENTS: Paired[] = [
   { en: "Conference", ar: "مؤتمر" },
   { en: "Theater Play", ar: "مسرحية" },
   { en: "Comedy Night", ar: "ليلة كوميدية" },
+  { en: "Book Fair", ar: "معرض الكتاب" },
+  { en: "Food Festival", ar: "مهرجان الطعام" },
+  { en: "Tech Expo", ar: "معرض التقنية" },
+  { en: "Graduation Ceremony", ar: "حفل التخرج" },
+  { en: "Wedding Hall Booking", ar: "حجز قاعة زفاف" },
 ];
 export interface EventTicket {
   code: string;
@@ -4174,6 +4378,8 @@ const HOLIDAY_GREETINGS: Paired[] = [
   { en: "Eid Mubarak!", ar: "عيد مبارك!" },
   { en: "Ramadan Kareem!", ar: "رمضان كريم!" },
   { en: "Happy National Day!", ar: "يوم وطني سعيد!" },
+  { en: "Happy Founding Day!", ar: "يوم تأسيس سعيد!" },
+  { en: "Blessed Friday!", ar: "جمعة مباركة!" },
 ];
 export function generateHolidayGreeting(): Paired {
   return pick(HOLIDAY_GREETINGS);
@@ -4185,6 +4391,9 @@ const TRAFFIC_FINES: { en: string; ar: string; fine: number }[] = [
   { en: "No seatbelt", ar: "عدم ربط حزام الأمان", fine: 150 },
   { en: "Illegal parking", ar: "الوقوف الخاطئ", fine: 100 },
   { en: "Using phone while driving", ar: "استخدام الجوال أثناء القيادة", fine: 500 },
+  { en: "Expired registration", ar: "انتهاء الاستمارة", fine: 300 },
+  { en: "No insurance", ar: "عدم وجود تأمين", fine: 350 },
+  { en: "Drifting", ar: "تفحيط", fine: 2000 },
 ];
 export interface TrafficFine {
   typeEn: string; typeAr: string;
@@ -6079,6 +6288,10 @@ const NICKNAMES_M: Paired[] = [
   { en: "Saeed", ar: "سعيدو" },
   { en: "Faisal", ar: "فيصل" },
   { en: "Turki", ar: "تركي" },
+  { en: "Abo Fahad", ar: "أبو فهد" },
+  { en: "Dahi", ar: "داحي" },
+  { en: "Hassoun", ar: "حسون" },
+  { en: "Jaad", ar: "جعاد" },
 ];
 const NICKNAMES_F: Paired[] = [
   { en: "Noura", ar: "نورة" },
@@ -6086,6 +6299,10 @@ const NICKNAMES_F: Paired[] = [
   { en: "Soso", ar: "سوسو" },
   { en: "Lulu", ar: "لولو" },
   { en: "Reema", ar: "ريما" },
+  { en: "Umm Khaled", ar: "أم خالد" },
+  { en: "Noof", ar: "نوف" },
+  { en: "Shamsa", ar: "شمسة" },
+  { en: "Mouza", ar: "موزة" },
 ];
 export function generateNickname(gender: Gender | "any" = "any"): Paired {
   const g = gender === "any" ? (R() < 0.5 ? "m" : "f") : gender;
@@ -6236,6 +6453,8 @@ const ALLERGIES: Paired[] = [
   { en: "Dust", ar: "الغبار" },
   { en: "Lactose", ar: "اللاكتوز" },
   { en: "None", ar: "لا يوجد" },
+  { en: "Sesame", ar: "السمسم" },
+  { en: "Shellfish", ar: "المأكولات البحرية" },
 ];
 export function generateAllergy(): Paired {
   return pick(ALLERGIES);
@@ -6246,6 +6465,9 @@ const DIAGNOSES: Paired[] = [
   { en: "Hypertension", ar: "ارتفاع ضغط الدم" },
   { en: "Type 2 diabetes", ar: "السكري من النوع الثاني" },
   { en: "Asthma", ar: "الربو" },
+  { en: "Migraine", ar: "صداع نصفي" },
+  { en: "Anemia", ar: "فقر دم" },
+  { en: "Back pain", ar: "ألم ظهر" },
 ];
 export function generateDiagnosis(): Paired {
   return pick(DIAGNOSES);
@@ -6260,11 +6482,16 @@ const MEDS: Paired[] = [
   { en: "Amoxicillin 250mg", ar: "أموكسيسيلين ٢٥٠ ملغ" },
   { en: "Loratadine 10mg", ar: "لوراتادين ١٠ ملغ" },
   { en: "Omeprazole 20mg", ar: "أوميبرازول ٢٠ ملغ" },
+  { en: "Ibuprofen 400mg", ar: "إيبوبروفين ٤٠٠ ملغ" },
+  { en: "Vitamin C 1000mg", ar: "فيتامين سي ١٠٠٠ ملغ" },
+  { en: "Cetirizine 10mg", ar: "سيتريزين ١٠ ملغ" },
+  { en: "Metformin 500mg", ar: "ميتفورمين ٥٠٠ ملغ" },
 ];
 const FREQS: Paired[] = [
   { en: "Once daily", ar: "مرة يوميًا" },
   { en: "Twice daily", ar: "مرتين يوميًا" },
   { en: "Every 8 hours", ar: "كل ٨ ساعات" },
+  { en: "Before sleep", ar: "قبل النوم" },
 ];
 export function generatePrescription(): Prescription {
   const m = pick(MEDS);
@@ -6284,6 +6511,9 @@ const SUPPLIERS: Paired[] = [
   { en: "Delta Foods", ar: "الدلتا للأغذية" },
   { en: "Rowad Trading", ar: "رواد للتجارة" },
   { en: "Amana Medical", ar: "أمانة الطبية" },
+  { en: "Sahm Stationery", ar: "سهم للقرطاسية" },
+  { en: "Rawafed Cleaning", ar: "روافد للتنظيف" },
+  { en: "Qimmah Packaging", ar: "قمة للتغليف" },
 ];
 export function generateSupplier(country?: Country): { name: Paired; vat: string; phone: string } {
   const c = country ?? pick(COUNTRIES);
@@ -6327,16 +6557,19 @@ const ROOM_TYPES: Paired[] = [
   { en: "Double", ar: "مزدوجة" },
   { en: "Twin", ar: "توأم" },
   { en: "Suite", ar: "جناح" },
+  { en: "Family", ar: "عائلية" },
 ];
 const BED_TYPES: Paired[] = [
   { en: "King bed", ar: "سرير كينغ" },
   { en: "Queen bed", ar: "سرير كوين" },
   { en: "Two singles", ar: "سريران مفردان" },
+  { en: "Bunk beds", ar: "أسرّة طابقية" },
 ];
 const ROOM_VIEWS: Paired[] = [
   { en: "City view", ar: "إطلالة على المدينة" },
   { en: "Sea view", ar: "إطلالة على البحر" },
   { en: "Garden view", ar: "إطلالة على الحديقة" },
+  { en: "Pool view", ar: "إطلالة على المسبح" },
 ];
 export interface HotelRoom {
   typeEn: string; typeAr: string;
@@ -6562,6 +6795,10 @@ const HEADLINES: Paired[] = [
   { en: "Breaking: new high-speed rail announced", ar: "عاجل: الإعلان عن قطار فائق السرعة" },
   { en: "Markets rally on tech earnings", ar: "الأسواق تنتعش بفضل أرباح التقنية" },
   { en: "National team wins qualifier", ar: "المنتخب يفوز في التصفيات" },
+  { en: "New metro line opens downtown", ar: "افتتاح خط مترو جديد وسط المدينة" },
+  { en: "Fuel prices updated for June", ar: "تحديث أسعار الوقود لشهر يونيو" },
+  { en: "New terminal opens at the airport", ar: "افتتاح صالة جديدة في المطار" },
+  { en: "Weekend matches schedule released", ar: "إعلان جدول مباريات نهاية الأسبوع" },
 ];
 export function generateHeadline(): Paired {
   return pick(HEADLINES);
@@ -6576,6 +6813,9 @@ const TOOLTIPS: Paired[] = [
   { en: "Click to copy", ar: "انقر للنسخ" },
   { en: "Hover for details", ar: "مرر للتفاصيل" },
   { en: "Drag to reorder", ar: "اسحب لإعادة الترتيب" },
+  { en: "Save to continue", ar: "احفظ للمتابعة" },
+  { en: "Delete forever", ar: "احذف نهائيًا" },
+  { en: "Share with team", ar: "شارك مع الفريق" },
 ];
 export function generateTooltip(): Paired {
   return pick(TOOLTIPS);
@@ -6584,6 +6824,10 @@ const FAQS: { qEn: string; qAr: string; aEn: string; aAr: string }[] = [
   { qEn: "How do I reset my password?", qAr: "كيف أعيد تعيين كلمة المرور؟", aEn: "Use Forgot password on the login page.", aAr: "استخدم نسيت كلمة المرور في صفحة الدخول." },
   { qEn: "Where is my order?", qAr: "أين طلبي؟", aEn: "Track it from Orders with your tracking number.", aAr: "تتبعه من الطلبات برقم التتبع." },
   { qEn: "How do refunds work?", qAr: "كيف تعمل الاستردادات؟", aEn: "Refunds return to the original card within 5 days.", aAr: "تعود الاستردادات للبطاقة الأصلية خلال ٥ أيام." },
+  { qEn: "How do I cancel my booking?", qAr: "كيف ألغي حجزي؟", aEn: "Open My bookings and tap Cancel.", aAr: "افتح حجوزاتي واضغط إلغاء." },
+  { qEn: "How do I change my address?", qAr: "كيف أغير عنواني؟", aEn: "Edit it from Profile, Addresses.", aAr: "عدّله من الملف الشخصي، العناوين." },
+  { qEn: "Is cash on delivery available?", qAr: "هل الدفع عند الاستلام متاح؟", aEn: "Yes, on orders under 500.", aAr: "نعم، للطلبات أقل من ٥٠٠." },
+  { qEn: "How do I track my shipment?", qAr: "كيف أتتبع شحنتي؟", aEn: "Use the tracking link in your SMS.", aAr: "استخدم رابط التتبع في رسالتك." },
 ];
 export interface FaqItem { qEn: string; qAr: string; aEn: string; aAr: string }
 export function generateFaqItem(): FaqItem {
@@ -6734,6 +6978,8 @@ const VACCINES: Paired[] = [
   { en: "AstraZeneca", ar: "أسترازينيكا" },
   { en: "Moderna", ar: "موديرنا" },
   { en: "Sinopharm", ar: "سينوفارم" },
+  { en: "Flu (Influvac)", ar: "الإنفلونزا" },
+  { en: "MMR", ar: "الحصبة والنكاف والحصبة الألمانية" },
 ];
 export function generateVaccination(): { name: Paired; date: string; next: string } {
   const v = pick(VACCINES);
@@ -6747,6 +6993,10 @@ const SPECIALTIES: Paired[] = [
   { en: "Dermatology", ar: "جلدية" },
   { en: "Pediatrics", ar: "أطفال" },
   { en: "Orthopedics", ar: "عظام" },
+  { en: "Ophthalmology", ar: "عيون" },
+  { en: "ENT", ar: "أنف وأذن وحنجرة" },
+  { en: "Neurology", ar: "مخ وأعصاب" },
+  { en: "Urology", ar: "مسالك بولية" },
 ];
 export function generateDoctorVisit(countryCode?: string): { doctorEn: string; doctorAr: string; specialtyEn: string; specialtyAr: string; date: string; time: string } {
   const doc = generatePerson("any");
@@ -6793,6 +7043,10 @@ const THESIS_TITLES: Paired[] = [
   { en: "IoT-Based Attendance System", ar: "نظام الحضور berbasis إنترنت الأشياء" },
   { en: "Arabic Sentiment Analysis", ar: "تحليل المشاعر بالعربية" },
   { en: "E-Invoicing Adoption in SMEs", ar: "تبني الفوترة الإلكترونية في المنشآت الصغيرة" },
+  { en: "ML-Based Fraud Detection", ar: "كشف الاحتيال بالتعلم الآلي" },
+  { en: "Smart Traffic Routing", ar: "التوجيه الذكي لحركة المرور" },
+  { en: "Chatbot for E-Gov Services", ar: "روبوت محادثة للخدمات الحكومية" },
+  { en: "Solar Panel Efficiency", ar: "كفاءة الألواح الشمسية" },
 ];
 export function generateThesis(): { title: Paired; supervisor: Paired } {
   const t = pick(THESIS_TITLES);
@@ -7022,6 +7276,10 @@ const APP_REVIEWS: Paired[] = [
   { en: "Best app for booking, super fast!", ar: "أفضل تطبيق للحجز، سريع جدًا!" },
   { en: "Needs dark mode but works great.", ar: "يحتاج وضعًا ليليًا لكنه ممتاز." },
   { en: "Support replied in minutes.", ar: "الدعم رد خلال دقائق." },
+  { en: "Easy checkout with Tabby.", ar: "دفع سهل مع تابي." },
+  { en: "Arabic invoices look perfect.", ar: "الفواتير العربية تبدو مثالية." },
+  { en: "Refund arrived in two days.", ar: "وصل الاسترداد خلال يومين." },
+  { en: "Live tracking is accurate.", ar: "التتبع المباشر دقيق." },
 ];
 export function generateAppReview(): Paired {
   const r = pick(APP_REVIEWS);
@@ -7179,6 +7437,8 @@ const DIPLOMAS: Paired[] = [
   { en: "Bachelor of Computer Science", ar: "بكالوريوس علوم الحاسب" },
   { en: "Master of Business Administration", ar: "ماجستير إدارة الأعمال" },
   { en: "Diploma in Nursing", ar: "دبلوم تمريض" },
+  { en: "Master of Data Science", ar: "ماجستير علوم البيانات" },
+  { en: "Bachelor of Nursing", ar: "بكالوريوس تمريض" },
 ];
 export function generateDiploma(): { degree: Paired; honors: Paired; year: string } {
   return {

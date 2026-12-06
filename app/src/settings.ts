@@ -202,7 +202,7 @@ export type Settings = {
   git: { showTreeBadges: boolean };
   kanban: { hidden: string[] };
   panels: { hidden: PanelId[] };
-  widgets: { hidden: string[]; prayerCity: string; prayerCountry: string; prayerMethod: number };
+  widgets: { hidden: string[]; pinned: string[]; prayerCity: string; prayerCountry: string; prayerMethod: number };
   appearance: { theme: AppThemeId; editorTheme: EditorThemeId; accent: AccentId; customDark: CustomColors; customLight: CustomColors; iconPack: IconPackId };
   locale: { lang: Lang; numerals: Numerals; calendar: CalendarKind };
   statusbar: StatusBarSettings;
@@ -219,7 +219,7 @@ export const DEFAULT_SETTINGS: Settings = {
   git: { showTreeBadges: true },
   kanban: { hidden: [] as string[] },
   panels: { hidden: [] as PanelId[] },
-  widgets: { hidden: [] as string[], prayerCity: "Makkah", prayerCountry: "Saudi Arabia", prayerMethod: 4 },
+  widgets: { hidden: [] as string[], pinned: [] as string[], prayerCity: "Makkah", prayerCountry: "Saudi Arabia", prayerMethod: 4 },
   appearance: { theme: "midnight", editorTheme: "auto", accent: "auto", customDark: {}, customLight: {}, iconPack: "lucide" },
   locale: { lang: "en", numerals: "latn", calendar: "gregory" },
   statusbar: {
@@ -371,10 +371,11 @@ export function loadSettings(): Settings {
       widgets: (() => {
         const w = ((p as any).widgets ?? {}) as Record<string, unknown>;
         const hidden = Array.isArray(w.hidden) ? w.hidden.filter((x: unknown) => typeof x === "string").slice(0, 20) : [];
+        const pinned = Array.isArray(w.pinned) ? (w.pinned as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 20) : [];
         const city = typeof w.prayerCity === "string" && w.prayerCity.trim() ? w.prayerCity.trim().slice(0, 80) : DEFAULT_SETTINGS.widgets.prayerCity;
         const country = typeof w.prayerCountry === "string" && w.prayerCountry.trim() ? w.prayerCountry.trim().slice(0, 80) : DEFAULT_SETTINGS.widgets.prayerCountry;
         const method = Number.isInteger(w.prayerMethod) ? (w.prayerMethod as number) : DEFAULT_SETTINGS.widgets.prayerMethod;
-        return { hidden, prayerCity: city, prayerCountry: country, prayerMethod: method };
+        return { hidden, pinned, prayerCity: city, prayerCountry: country, prayerMethod: method };
       })(),
       appearance: { theme, editorTheme, accent, customDark, customLight, iconPack },
       locale: { lang, numerals, calendar },

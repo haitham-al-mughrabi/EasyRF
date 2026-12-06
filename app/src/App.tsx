@@ -493,6 +493,23 @@ export default function App() {
     return tabs.includes(layout.active[zone]) ? layout.active[zone] : tabs[0];
   }
 
+  // Keep the active tab visible: dock strips scroll horizontally with a hidden
+  // scrollbar, so without this the active tab can sit off-screen (e.g. Data Gen
+  // at the far right of a crowded bottom dock). `nearest` never yanks the page.
+  useEffect(() => {
+    for (const z of ["left", "right", "bottom"] as DockZone[]) {
+      try {
+        const id = activeOf(z);
+        if (!id) continue;
+        document
+          .querySelector(`.docktabbar[data-zone="${z}"] [data-panel-tab="${id}"]`)
+          ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      } catch { /* ignore */ }
+    }
+    // Re-run when tab order, visibility or the active tab in any zone changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout.zones, layout.active, hiddenPanels]);
+
   function panelTitle(id: PanelId): string {
     switch (id) {
       case "explorer": return t("dock.explorer");
@@ -3597,7 +3614,7 @@ export default function App() {
       case "dupes": return <DupesPanel root={root} onJump={openAt} />;
       case "health": return <HealthPanel root={root} onFocus={focusPanel} refreshKey={saveSeq} />;
       case "libs": return <LibsPanel root={root} python={settings.robot.python} onInsert={(text) => void onInsert(text)} />;
-      case "widgets": return <WidgetsPanel root={root} settings={settings} onSettings={(s) => updateSettings(s)} onFocus={focusPanel} onOpenEnv={() => setShowEnv(true)} onOpenRun={openRun} refreshKey={saveSeq} />;
+      case "widgets": return <WidgetsPanel root={root} settings={settings} onSettings={(s) => updateSettings(s)} onFocus={focusPanel} onOpenEnv={() => setShowEnv(true)} onOpenRun={openRun} refreshKey={saveSeq} onJump={(f, line) => openAt(f, line)} />;
       case "datagen": return <DataGenPanel onInsert={(text) => void onInsert(text)} />;
     }
   }
@@ -3690,6 +3707,7 @@ export default function App() {
     return (
       <div
         className={`docktabs docktabbar${dragOverZone === zone ? " drop-hint" : ""}`}
+        data-zone={zone}
         onDragOver={(e) => onTabBarDragOver(e, zone)}
         onDrop={(e) => onTabBarDrop(e, zone)}
       >
