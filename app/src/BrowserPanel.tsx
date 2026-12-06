@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { KwDef, VarDef } from "./api";
 import VariablePicker from "./VariablePicker";
 import { useT } from "./i18n";
+import { Wrench } from "lucide-react";
 
 export const GROUP_ORDER = ["UI · Generic", "UI · Pages", "UI · Modules", "API · Calls", "API · Actions", "DB", "Libraries", "Utilities", "Other"];
 
@@ -66,7 +67,7 @@ export default function BrowserPanel({ kws, vars, hasIndex, onAddKeyword, onAddV
             {list.map((k) => (
               <div key={`${k.source}${k.name}`} className="kwrow" onClick={() => onAddKeyword(k)}
                 title={`${k.source}:${k.line}${k.doc ? `\n\n${k.doc}` : ""} — click to add as step`}>
-                🔧 {k.name}
+                <Wrench size={12} style={{ verticalAlign: "-2px" }} /> {k.name}
                 <div className="src">{k.args.length ? `[${k.args.join(", ")}] · ` : ""}{k.source.split("/").slice(-1)[0]}:{k.line}</div>
               </div>
             ))}

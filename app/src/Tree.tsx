@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { api, type TreeNode } from "./api";
 import { useT } from "./i18n";
+import { FileText, Folder, Package, X } from "lucide-react";
 import { FileIcon, FolderIcon } from "./icons";
 import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind } from "./FileDialogs";
 import FileDetailsDialog from "./FileDetails";
@@ -406,7 +407,7 @@ export function TreeView({
               title={t("common.clear")}
               aria-label={t("common.clear")}
             >
-              <span aria-hidden>✕</span>
+              <span aria-hidden><X size={12} /></span>
             </button>
           )}
         </div>
@@ -453,9 +454,9 @@ export function TreeView({
           {menu.isDir && (
             <>
               <div className="dock-menu-head">{t("topbar.create")}</div>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFile(menu.path).catch((e) => onNotify(String(e), "error"))}>📄 {t("tree.newFile")}</button>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFolder(menu.path).catch((e) => onNotify(String(e), "error"))}>📁 {t("tree.newFolder")}</button>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newSizedFile(menu.path)}>📦 {t("tree.genSized")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFile(menu.path).catch((e) => onNotify(String(e), "error"))}><FileText size={13} /> {t("tree.newFile")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFolder(menu.path).catch((e) => onNotify(String(e), "error"))}><Folder size={13} /> {t("tree.newFolder")}</button>
+              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newSizedFile(menu.path)}><Package size={13} /> {t("tree.genSized")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, true); setMenu(null); }}>{t("tree.expandSub")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, false); setMenu(null); }}>{t("tree.collapseSub")}</button>
               <button style={{ width: "100%", textAlign: "start" }} onClick={() => {

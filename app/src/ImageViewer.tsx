@@ -3,6 +3,7 @@ import { api } from "./api";
 import { humanSize } from "./FileDialogs";
 import { imageMimeFor } from "./imageUtils";
 import { useT } from "./i18n";
+import { FileImage, Search } from "lucide-react";
 import FileDetailsDialog from "./FileDetails";
 
 // Raster images the system webview renders natively. See ./imageUtils.ts
@@ -74,7 +75,7 @@ export default function ImageViewer({ path, onRevealExplorer, onClose }: {
         <span style={{ flex: 1 }} />
         <button className="icon-btn" onClick={() => setShowDetails(true)} title={t("details.title")} aria-label={t("details.title")}><span aria-hidden>ⓘ</span></button>
         <button className="icon-btn" onClick={load} title={t("viewer.reload")} aria-label={t("viewer.reload")}><span aria-hidden>↻</span></button>
-        <button className="icon-btn" onClick={onRevealExplorer} title={t("tab.revealExplorer")} aria-label={t("tab.revealExplorer")}><span aria-hidden>🔍</span></button>
+        <button className="icon-btn" onClick={onRevealExplorer} title={t("tab.revealExplorer")} aria-label={t("tab.revealExplorer")}><Search size={14} aria-hidden /></button>
         <button className="icon-btn" onClick={() => { void api.openPath(path).catch(() => {}); }} title={t("viewer.openBrowser")} aria-label={t("viewer.openBrowser")}><span aria-hidden>↗</span></button>
         <button className="icon-btn" onClick={onClose} title={t("tab.close")} aria-label={t("tab.close")}><span aria-hidden>✕</span></button>
       </div>
@@ -89,7 +90,7 @@ export default function ImageViewer({ path, onRevealExplorer, onClose }: {
         {loadError ? (
           <div className="empty-editor">
             <div className="empty-card">
-              <div className="empty-title">🖼 {path.split("/").slice(-1)[0]}</div>
+              <div className="empty-title"><FileImage size={14} /> {path.split("/").slice(-1)[0]}</div>
               <div className="muted">{loadError}</div>
               <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
                 <button className="primary" onClick={() => { void api.openPath(path).catch(() => {}); }}>{t("viewer.openBrowser")}</button>
@@ -102,7 +103,7 @@ export default function ImageViewer({ path, onRevealExplorer, onClose }: {
         ) : imgError ? (
           <div className="empty-editor">
             <div className="empty-card">
-              <div className="empty-title">🖼 {path.split("/").slice(-1)[0]}</div>
+              <div className="empty-title"><FileImage size={14} /> {path.split("/").slice(-1)[0]}</div>
               <div className="muted">{t("image.unsupported")}</div>
               {size != null && <div className="muted" dir="ltr">{humanSize(size)}</div>}
               <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>

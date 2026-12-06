@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import { CircleDot, FlaskConical, Package, Trash2, Wrench } from "lucide-react";
 
 type Stats = {
   files: Record<string, number>;
@@ -64,7 +65,7 @@ export default function StatsPanel({ root, onJump, onRemove }: {
           {!stats.violations.length && <div className="muted">{t("stats.clean")}</div>}
           {stats.violations.slice(0, 50).map((v, i) => (
             <div key={`${v.file}${v.line}${i}`} className="kwrow" onClick={() => onJump(abs(v.file), v.line)} title={t("tip.statsOpenLine", { n: v.line })}>
-              🔴 <span style={{ fontFamily: "var(--mono)", fontSize: 11 }}>{v.message}</span>
+              <CircleDot size={12} style={{ color: "var(--red)", verticalAlign: "-2px" }} /> <span style={{ fontFamily: "var(--mono)", fontSize: 11 }}>{v.message}</span>
               <div className="src">{v.file}</div>
             </div>
           ))}
@@ -77,10 +78,10 @@ export default function StatsPanel({ root, onJump, onRemove }: {
           <div className="muted">{t("stats.unusedHint")}</div>
           {(unused ?? []).slice(0, 60).map((u, i) => (
             <div key={`${u.source}${u.name}${i}`} className="kwrow" onClick={() => onJump(abs(u.source), u.line)} title={t("tip.statsJump")}>
-              {u.kind === "keyword" ? "🔧" : u.kind === "test" ? "🧪" : "📦"} {u.name}
+              {u.kind === "keyword" ? <Wrench size={12} style={{ verticalAlign: "-2px" }} /> : u.kind === "test" ? <FlaskConical size={12} style={{ verticalAlign: "-2px" }} /> : <Package size={12} style={{ verticalAlign: "-2px" }} />} {u.name}
               {u.kind !== "variable" && (
                 <span title={t("tip.statsDelete", { kind: u.kind })} style={{ marginInlineStart: 6, opacity: 0.7 }}
-                  onClick={(e) => { e.stopPropagation(); onRemove(u.kind, u.name, u.source); }}>🗑</span>
+                  onClick={(e) => { e.stopPropagation(); onRemove(u.kind, u.name, u.source); }}><Trash2 size={12} /></span>
               )}
               <div className="src">{u.source}:{u.line}</div>
             </div>

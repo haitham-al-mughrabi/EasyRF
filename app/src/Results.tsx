@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type ReportSuite, type ReportTest, type RunRecord } from "./api";
+import { AlertTriangle, CircleDot, Eye, FileText, X } from "lucide-react";
 
 import { useT } from "./i18n";
 import { copyFallback } from "./dialog";
@@ -93,7 +94,7 @@ function SuiteNode({ suite, depth, filter, search, failedOnly, showSkipped, tag,
   return (
     <details open={depth === 0 || hasFail} style={{ marginInlineStart: depth ? 10 : 0 }}>
       <summary className="tnode" title={suite.name}>
-        📁 {suite.name || "(root)"} <span style={{ color: "var(--muted)" }}>({suite.tests.length}{countStr ? ` · ${countStr}` : ""})</span>
+        <FileText size={13} style={{ verticalAlign: "-2px" }} /> {suite.name || "(root)"} <span style={{ color: "var(--muted)" }}>({suite.tests.length}{countStr ? ` · ${countStr}` : ""})</span>
         {!!suite.name && (
           <span style={{ marginInlineStart: 6, opacity: 0.7, cursor: "pointer" }} title={t("tip.rerunSuite", { n: suite.name })}
             onClick={(e) => { e.preventDefault(); e.stopPropagation(); onRerunSuite(suite.name); }}>↻</span>
@@ -372,7 +373,7 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
         {err && <div style={{ color: "var(--red)" }}>{err}<div className="muted">{t("results.runToProduce")}</div></div>}
         {missing && !tree && !err && (
           <div className="results-missing">
-            <div><strong>⚠ {t("results.noOutput")}</strong></div>
+            <div><strong style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><AlertTriangle size={13} /> {t("results.noOutput")}</strong></div>
             <div className="muted">{t("results.noOutputHint", { code: missing.code ?? "?" })}</div>
             <div className="src" dir="ltr">{missing.xml}</div>
             {onOpenRun && (
@@ -401,8 +402,8 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
                 </select>
               )}
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("results.filter")} style={{ flex: 1, minWidth: 140 }} />
-              {filesExist.report && <button onClick={() => onViewFile?.(reportHtml)} title={reportHtml}>👁 {t("results.viewReport")}</button>}
-              {filesExist.log && <button onClick={() => onViewFile?.(logHtml)} title={logHtml}>👁 {t("results.viewLog")}</button>}
+              {filesExist.report && <button onClick={() => onViewFile?.(reportHtml)} title={reportHtml}><Eye size={13} /> {t("results.viewReport")}</button>}
+              {filesExist.log && <button onClick={() => onViewFile?.(logHtml)} title={logHtml}><Eye size={13} /> {t("results.viewLog")}</button>}
               <button onClick={() => { void api.openPath(logHtml).catch(() => {}); }} disabled={!filesExist.log} title={t("results.openLog")}>{t("results.openLog")}</button>
                 <button onClick={copySummary} title={t("results.copySummary")}>{copied ? t("results.copied") : t("results.copySummaryBtn")}</button>
               <button onClick={downloadSummary} title={t("results.downloadSummary")}>⤓ .md</button>
@@ -412,13 +413,13 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
               <div className="diff-pane">
                 <div className="row" style={{ justifyContent: "space-between" }}>
                   <strong>{t("results.diffVs", { n: diff.label })}</strong>
-                  <button onClick={() => setDiff(null)}>✕</button>
+                  <button onClick={() => setDiff(null)}><X size={13} /></button>
                 </div>
                 {!diff.newlyFailed.length && !diff.fixed.length && !diff.added.length && !diff.removed.length && (
                   <div className="muted">{t("results.diffClean")}</div>
                 )}
                 {diff.newlyFailed.length > 0 && (
-                  <div>🔴 {t("results.diffNewFail", { n: diff.newlyFailed.length })}
+                  <div style={{ display: "flex", alignItems: "center", gap: 5 }}><CircleDot size={13} style={{ color: "var(--red)" }} /> {t("results.diffNewFail", { n: diff.newlyFailed.length })}
                     {diff.newlyFailed.map((x) => (
                       <div key={`nf${x.suite}${x.test.name}`} className="tnode" style={{ cursor: "pointer" }}
                         onClick={() => tree && setPicked({ suite: x.suite, test: x.test, key: findKey(tree, x.suite, x.test.name) })}>
@@ -428,7 +429,7 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
                   </div>
                 )}
                 {diff.fixed.length > 0 && (
-                  <div>🟢 {t("results.diffFixed", { n: diff.fixed.length })}
+                  <div style={{ display: "flex", alignItems: "center", gap: 5 }}><CircleDot size={13} style={{ color: "var(--green)" }} /> {t("results.diffFixed", { n: diff.fixed.length })}
                     {diff.fixed.map((x) => (
                       <div key={`fx${x.suite}${x.test.name}`} className="tnode" style={{ cursor: "pointer" }}
                         onClick={() => tree && setPicked({ suite: x.suite, test: x.test, key: findKey(tree, x.suite, x.test.name) })}>
@@ -462,8 +463,8 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
             {picked && (
               <div className="detail-pane">
                 <div className="row" style={{ justifyContent: "space-between" }}>
-                  <strong>{picked.test.status === "PASS" ? "🟢" : isSkip(picked.test) ? "🟡" : "🔴"} {picked.test.name}</strong>
-                  <button onClick={() => setPicked(null)}>✕</button>
+                  <strong style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><CircleDot size={14} style={{ color: picked.test.status === "PASS" ? "var(--green)" : isSkip(picked.test) ? "var(--yellow)" : "var(--red)" }} /> {picked.test.name}</strong>
+                  <button onClick={() => setPicked(null)}><X size={13} /></button>
                 </div>
                 <div className="src">{picked.suite} · {picked.test.status} · {fmtMs(picked.test.elapsed_ms)}{picked.test.tags.length ? ` · tags: ${picked.test.tags.join(", ")}` : ""}</div>
                 {picked.test.doc && <div style={{ marginTop: 4 }}>{picked.test.doc}</div>}

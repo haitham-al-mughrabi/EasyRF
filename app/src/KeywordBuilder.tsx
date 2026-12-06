@@ -20,6 +20,7 @@ import {
 } from "./keywordScaffold";
 
 import { useT } from "./i18n";
+import { FileText } from "lucide-react";
 
 export type Index = { keywords: KwDef[]; variables: VarDef[] } | null;
 
@@ -1123,7 +1124,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
           <h3>{t("kw.title")} <span className="pill">{layer}</span></h3>
           <span className="muted" dir="ltr" title={headerDisp.full}
             style={{ fontFamily: "var(--mono)", fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 460 }}>
-            {headerDisp.outside ? `⚠ ${t("kw.outsideProject")} ` : "📄 "}{headerDisp.text}
+            {headerDisp.outside ? `⚠ ${t("kw.outsideProject")} ` : <FileText size={11} style={{ verticalAlign: "-1px" }} />}{headerDisp.text}
           </span>
           <span className="spacer" />
           <button className="kwbuilder-close" onClick={onClose} title={t("common.close")}>✕</button>
@@ -1158,7 +1159,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                     <div style={{ fontSize: 12 }}>{t("kw.target")} · <span className="muted">{rootName}</span></div>
                     <div className="muted" dir="ltr" title={targetDisp.full}
                       style={{ fontFamily: "var(--mono)", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {targetDisp.outside ? `⚠ ${t("kw.outsideProject")} ` : "📄 "}{targetDisp.text}
+                      {targetDisp.outside ? `⚠ ${t("kw.outsideProject")} ` : <FileText size={11} style={{ verticalAlign: "-1px" }} />}{targetDisp.text}
                     </div>
                   </div>
                   <select value={editName} onChange={(e) => { e.target.value ? setEditName(e.target.value) : startNew(); }} title={t("common.editExisting")}>

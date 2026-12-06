@@ -3,6 +3,7 @@ import { api } from "./api";
 import { useT } from "./i18n";
 import { confirmNative, copyFallback } from "./dialog";
 import { formatDateTime } from "./format";
+import { Bot, CircleDot, FileCode, Play, Radio, Send, SquareTerminal, X } from "lucide-react";
 
 type KV = { k: string; v: string };
 type ApiResp = { status: number; status_text: string; elapsed_ms: number; size: number; timings?: { dns_ms: number; tcp_ms: number; tls_ms: number; ttfb_ms: number; total_ms: number }; headers: { name: string; value: string }[]; body: string };
@@ -172,7 +173,7 @@ function KvEditor({ rows, onChange, keyPh, valPh }: {
           <input value={r.k} onChange={(e) => set(i, "k", e.target.value)} placeholder={keyPh} style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} dir="ltr" />
           <input value={r.v} onChange={(e) => set(i, "v", e.target.value)} placeholder={valPh} style={{ flex: 2, minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} dir="ltr" />
           {(r.k || r.v) && (
-            <button onClick={() => onChange(rows.filter((_, j) => j !== i))} title="✕">✕</button>
+            <button onClick={() => onChange(rows.filter((_, j) => j !== i))} title="Remove"><X size={13} /></button>
           )}
         </div>
       ))}
@@ -1070,7 +1071,7 @@ function evaluateRules(rules: Rule[], resp: ApiResult) {
                 <button onClick={() => {
                   const next = envs.filter((x) => x.name !== e.name);
                   persistEnvs(next, activeEnv === e.name ? "" : activeEnv);
-                }} title={t("api.deleteEnv", { n: e.name })}>✕</button>
+                }} title={t("api.deleteEnv", { n: e.name })}><X size={13} /></button>
               </div>
               {activeEnv === e.name && (
                 <KvEditor rows={e.vars} onChange={(vars) => setEnvVars(e.name, vars)} keyPh={t("api.apiVarKey")} valPh={t("api.value")} />
@@ -1095,7 +1096,7 @@ function evaluateRules(rules: Rule[], resp: ApiResult) {
               {variables.map((v) => <option key={v.name} value={v.name} />)}
             </datalist>
             <button className="primary" onClick={send} disabled={sending || !resolvedUrl.trim()} title={t("api.sendHint")}>
-              {sending ? t("api.sending") : `▶ ${t("api.send")}`}
+              {sending ? t("api.sending") : <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Send size={13} /> {t("api.send")}</span>}
             </button>
             <label style={{ fontSize: 11 }} title={t("api.repeatHint")}>×
               <select value={benchN} onChange={(e) => setBenchN(Number(e.target.value))} style={{ marginInlineStart: 4 }}>
@@ -1188,7 +1189,7 @@ function evaluateRules(rules: Rule[], resp: ApiResult) {
                     <span className="muted">({c.requests.length})</span>
                     <span style={{ flex: 1 }} />
                     <button disabled={runningAll || !c.requests.some((r) => r.enabled !== false)} onClick={() => runCollection(c)} title={t("api.runAllHint")}>
-                      {runningAll ? t("api.running") : `▶ ${t("api.runAll")}`}
+                      {runningAll ? t("api.running") : <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Play size={13} /> {t("api.runAll")}</span>}
                     </button>
                     <button onClick={() => exportCollection(c)} title={t("api.exportCollHint")}>⤓ JSON</button>
                     <button onClick={() => exportOpenApi(c)} title={t("api.exportOpenApiHint")}>⤓ {t("api.exportOpenApi")}</button>
@@ -1199,14 +1200,14 @@ function evaluateRules(rules: Rule[], resp: ApiResult) {
                         persistCollections(collections.filter((x) => x.id !== c.id));
                         if (activeColl === c.id) setActiveColl(null);
                       });
-                    }} title={t("api.deleteColl")}>✕</button>
+                    }} title={t("api.deleteColl")}><X size={13} /></button>
                   </div>
                   {c.requests.map((s, si) => {
                     const rr = runResults?.find((x) => x.id === s.id);
                     const off = s.enabled === false;
                     return (
                       <div key={s.id} className="git-row" style={off ? { opacity: 0.55 } : undefined}>
-                        <span>{rr ? (rr.pass ? "✅" : "🔴") : "•"}</span>
+                        <span>{rr ? <CircleDot size={13} style={{ color: rr.pass ? "var(--green)" : "var(--red)", verticalAlign: "-2px" }} /> : "•"}</span>
                         <span className="git-path" style={{ cursor: "pointer" }} onClick={() => restoreSaved(s)} title={`${s.method} ${s.url}`}>
                           {s.name} <span className="muted">{s.method}</span>
                         </span>
@@ -1344,7 +1345,7 @@ function evaluateRules(rules: Rule[], resp: ApiResult) {
         <div>
           {!resp && !err && (
             <div className="api-empty">
-              <div className="api-empty-ic">📡</div>
+              <div className="api-empty-ic"><Radio size={26} /></div>
               <div>{t("api.noResponse")}</div>
             </div>
           )}
@@ -1375,8 +1376,8 @@ function evaluateRules(rules: Rule[], resp: ApiResult) {
                 <button onClick={() => copyText(resTab === "headers" ? resp.headers.map((h) => `${h.name}: ${h.value}`).join("\n") : resp.body)}
                   title={t("api.copyResponse")}>{copied ? t("results.copied") : t("api.copy")}</button>
                 <button onClick={() => copyText(asCurl())} title={t("api.copyCurlHint")}>curl</button>
-                <button onClick={() => copyText(asRobot())} title={t("api.copyRobotHint")}>🤖</button>
-                <button onClick={() => copyText(asPython())} title={t("api.copyPythonHint")}>🐍</button>
+                <button onClick={() => copyText(asRobot())} title={t("api.copyRobotHint")}><Bot size={14} /></button>
+                <button onClick={() => copyText(asPython())} title={t("api.copyPythonHint")}><FileCode size={14} /></button>
                 <button onClick={() => copyText(asFetch())} title={t("api.copyFetchHint")}>JS</button>
                 <button onClick={() => copyText(asHttp())} title={t("api.copyHttpHint")}>.http</button>
                 <button onClick={downloadBody} title={t("api.downloadHint")}>⤓</button>
@@ -1388,7 +1389,7 @@ function evaluateRules(rules: Rule[], resp: ApiResult) {
                   {t("api.assertSummary", { p: assertions.filter((a) => a.pass).length, n: assertions.length })}
                   {assertions.map((a) => (
                     <div key={a.id} className="git-row">
-                      <span>{a.pass ? "✅" : "🔴"}</span>
+                      <span><CircleDot size={13} style={{ color: a.pass ? "var(--green)" : "var(--red)", verticalAlign: "-2px" }} /></span>
                       <span className="git-path" style={{ cursor: "default" }} dir="ltr">{a.label}</span>
                     </div>
                   ))}

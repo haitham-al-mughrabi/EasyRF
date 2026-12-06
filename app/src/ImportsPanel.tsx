@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import { CircleDot, FileText, Package, type LucideIcon } from "lucide-react";
 import { confirmNative, copyFallback } from "./dialog";
 
 type FileImports = { file: string; imports: { kind: string; path: string; line: number; broken: boolean }[] };
 
-const KIND_ICON: Record<string, string> = { Resource: "📄", Library: "📦", Variables: "📦" };
+const KIND_ICON: Record<string, LucideIcon> = { Resource: FileText, Library: Package, Variables: Package };
 
 // Import Graph: every static Resource/Library/Variables import in the
 // project with broken targets flagged. Click a target to open it;
@@ -107,12 +108,12 @@ export default function ImportsPanel({ root, onJump, onChanged }: {
             </span>
             <span className="muted" style={{ fontSize: 11 }}>{t("imports.count", { n: g.imports.length })}</span>
             <span style={{ flex: 1 }} />
-            {g.imports.some((i) => i.broken) && <span title={t("imports.hasBroken")}>🔴</span>}
+            {g.imports.some((i) => i.broken) && <span title={t("imports.hasBroken")}><CircleDot size={12} style={{ color: "var(--red)", verticalAlign: "-2px" }} /></span>}
           </div>
           <div style={{ marginTop: 4, paddingInlineStart: 8 }}>
             {g.imports.map((im, idx) => (
               <div key={`${im.line}${idx}`} className="git-row">
-                <span className="pill" style={{ fontSize: 11 }}>{KIND_ICON[im.kind] ?? "📎"} {im.kind}</span>
+                <span className="pill" style={{ fontSize: 11 }}>{(() => { const KI = KIND_ICON[im.kind] ?? FileText; return <KI size={11} />; })()} {im.kind}</span>
                 <span dir="ltr" style={{
                   fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer",
                   color: im.broken ? "var(--red)" : undefined, overflowWrap: "anywhere",

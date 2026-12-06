@@ -4,6 +4,7 @@ import { effectiveOutputDir, effectiveLogLevel, effectivePython, effectiveVars, 
 import type { Settings } from "./settings";
 
 import { useT } from "./i18n";
+import { FlaskConical, Folder, Timer, Zap } from "lucide-react";
 import { copyFallback } from "./dialog";
 
 function quote(s: string) {
@@ -456,7 +457,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
             <input type="checkbox" checked onChange={() => toggle(s)} />
             <span title={missingSet.has(s) ? `${s}\n${t("runner.suiteMissing", { n: s })}` : s}
               style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontFamily: "var(--mono)", fontSize: 12 }}>
-              {missingSet.has(s) ? `⚠ ${s}` : `📁 ${s}`}
+              {missingSet.has(s) ? `⚠ ${s}` : <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Folder size={12} style={{ flexShrink: 0 }} /> {s}</span>}
             </span>
           </label>
         ))}
@@ -470,7 +471,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
               <label style={{ display: "flex", gap: 8, alignItems: "center", padding: "2px 4px", cursor: "pointer" }}>
                 <input type="checkbox" checked={allChecked} onChange={() => toggleFolder(files)} />
                 <span title={dir} style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontFamily: "var(--mono)", fontSize: 12, fontWeight: 700 }}>
-                  📁 {dir} ({selectedInGroup.length}/{files.length})
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Folder size={12} style={{ flexShrink: 0 }} /> {dir} ({selectedInGroup.length}/{files.length})</span>
                 </span>
               </label>
               {shown.filter((f) => suites.includes(f)).map((f) => (
@@ -614,13 +615,13 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
           )}
         </span>
         <label title={t("tip.runnerParallel")} style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
-          ⚡×<input type="number" min={0} max={32} value={parallel} onChange={(e) => setParallel(Math.max(0, Number(e.target.value) || 0))} style={{ width: 52 }} />
+          <Zap size={12} style={{ verticalAlign: "-2px" }} />×<input type="number" min={0} max={32} value={parallel} onChange={(e) => setParallel(Math.max(0, Number(e.target.value) || 0))} style={{ width: 52 }} />
         </label>
       </div>
       <div className="row wrap" style={{ margin: "6px 0" }}>
         <input value={adhoc} onChange={(e) => setAdhoc(e.target.value)} placeholder={t("runner.extraVars")} title={t("tip.runnerAdhoc")}
           style={{ flex: "1 1 160px", minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} />
-        <span className="pill" title={`${t("tip.runnerActiveSet")}\n${envSummary(active)}\n${varsNow().join("\n")}`}>🧪 {active.name}</span>
+        <span className="pill" title={`${t("tip.runnerActiveSet")}\n${envSummary(active)}\n${varsNow().join("\n")}`}><span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><FlaskConical size={12} /> {active.name}</span></span>
         <span className="pill" title={t("tip.runnerLogLevel")}>{logLevel}</span>
         {isModified && <button onClick={applyPreset} title={t("runner.envDrives")}>↺ {t("runner.resetToEnv")}</button>}
         <button onClick={onManage} title={t("tip.runnerManage")}>{t("runner.env")}</button>
@@ -629,7 +630,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
         <button className="primary" onClick={() => run(false)} disabled={!root || !suites.length || busy}>{busy ? t("runner.running") : t("runner.run")}</button>
         {busy && <button onClick={stop} title={t("tip.runnerStop")}>{t("runner.stop")}</button>}
         {busy && startedAt != null && (
-          <span className="pill" dir="ltr" title={t("runner.elapsedHint")} style={{ fontFamily: "var(--mono)" }}>⏱ {fmtElapsed(now - startedAt)}</span>
+          <span className="pill" dir="ltr" title={t("runner.elapsedHint")} style={{ fontFamily: "var(--mono)", display: "inline-flex", alignItems: "center", gap: 4 }}><Timer size={12} /> {fmtElapsed(now - startedAt)}</span>
         )}
       </div>
       <pre className="log" ref={logRef}>{log}</pre>

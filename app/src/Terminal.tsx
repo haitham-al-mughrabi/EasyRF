@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import { History as HistoryIcon } from "lucide-react";
 import { copyFallback } from "./dialog";
 
 const HELP = [
@@ -533,7 +534,7 @@ export default function Terminal({ root, onChanged, onRequestNew }: { root: stri
         {QUICK_FNS.map((q) => (
           <button key={q.label} disabled={!focusPane || focusPane.busy} onClick={() => focusPane && run(active.id, focusPane.id, q.cmd)} title={q.title}>{q.label}</button>
         ))}
-        <button onClick={() => setShowHist((v) => !v)} title="Browse, re-run or recall command history">🕘{hist.length ? ` ${hist.length}` : ""}</button>
+        <button onClick={() => setShowHist((v) => !v)} title="Browse, re-run or recall command history"><HistoryIcon size={12} style={{ verticalAlign: "-2px" }} />{hist.length ? ` ${hist.length}` : ""}</button>
         <button disabled={!focusPane} onClick={() => focusPane && updatePane(focusPane.id, (p) => ({ ...p, lines: [] }))}>{t("terminal.clear")}</button>
         <button disabled={!hist.length} onClick={() => { setHist([]); storeHist(root, []); histIdx.current = {}; }} title={t("terminal.clearHistHint")}>{t("terminal.clearHist")}</button>
       </div>

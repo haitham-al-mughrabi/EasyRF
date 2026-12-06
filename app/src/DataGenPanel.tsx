@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useT } from "./i18n";
+import { Link2 } from "lucide-react";
 import { copyFallback } from "./dialog";
 import {
   arabicCurrency,
@@ -1599,7 +1600,7 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         </div>
       )}
 
-      <div className="muted" dir="auto" style={{ fontSize: 12, marginBottom: 8 }}>🔗 {t("datagen.hint")}</div>
+      <div className="muted" dir="auto" style={{ fontSize: 12, marginBottom: 8, display: "flex", alignItems: "center", gap: 5 }}><Link2 size={12} /> {t("datagen.hint")}</div>
 
       <div className="panel-card panel-toolbar" style={{ marginBottom: 8 }}>
         <label style={{ fontSize: 12 }} className="muted">{t("datagen.format")}

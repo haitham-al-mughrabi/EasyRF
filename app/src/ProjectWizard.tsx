@@ -2,18 +2,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type AiProvider } from "./api";
 import { useT, type TKey } from "./i18n";
+import type { LucideIcon } from "lucide-react";
+import { Database, FileText, FlaskConical, Folder, Globe, Plug, Sprout } from "lucide-react";
 
 export type TemplateId = "minimal" | "browser" | "selenium" | "api" | "simple" | "data";
 
 // Shared catalogue: the wizard picker and the welcome page render from this.
 export const TEMPLATE_ORDER: TemplateId[] = ["browser", "selenium", "api", "simple", "data", "minimal"];
-export const TEMPLATE_ICONS: Record<TemplateId, string> = {
-  browser: "🌐",
-  selenium: "🧪",
-  api: "🔌",
-  simple: "🗒️",
-  data: "📊",
-  minimal: "🌱",
+export const TEMPLATE_ICONS: Record<TemplateId, LucideIcon> = {
+  browser: Globe,
+  selenium: FlaskConical,
+  api: Plug,
+  simple: FileText,
+  data: Database,
+  minimal: Sprout,
 };
 export const TEMPLATE_TITLE_KEYS: Record<TemplateId, TKey> = {
   browser: "wizard.browserTitle",
@@ -108,13 +110,16 @@ const TEMPLATE_TREES: Record<TemplateId, TreeRow[]> = {
 function TemplateTree({ template }: { template: TemplateId }) {
   return (
     <div className="tpl-tree" dir="ltr">
-      {TEMPLATE_TREES[template].map((n) => (
+      {TEMPLATE_TREES[template].map((n) => {
+        const NodeIcon = n.files ? FileText : Folder;
+        return (
         <div key={n.path} className="tpl-row">
-          <span className="tpl-ico" aria-hidden="true">{n.files ? "📄" : "📁"}</span>
+          <span className="tpl-ico" aria-hidden="true"><NodeIcon size={13} /></span>
           <span className="tpl-path">{n.path}</span>
           {n.meta && <span className="tpl-meta">{n.meta}</span>}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -320,7 +325,7 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
     return parts.length ? parts.join(" · ") : "—";
   }, [mainLib, initBrowser, gitInit, gitBranch]);
 
-  const cardMeta: Record<TemplateId, { icon: string; title: string; desc: string; tags: string[] }> = Object.fromEntries(
+  const cardMeta: Record<TemplateId, { icon: LucideIcon; title: string; desc: string; tags: string[] }> = Object.fromEntries(
     TEMPLATE_ORDER.map((id) => [
       id,
       {
@@ -330,8 +335,9 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
         tags: TEMPLATE_TAG_KEYS[id].map((k) => t(k)),
       },
     ])
-  ) as Record<TemplateId, { icon: string; title: string; desc: string; tags: string[] }>;
+  ) as Record<TemplateId, { icon: LucideIcon; title: string; desc: string; tags: string[] }>;
   const cardOrder: TemplateId[] = TEMPLATE_ORDER;
+  const SummaryIcon = cardMeta[template].icon;
 
   function readmeText() {
     return readmeFor(name, description, author || gitAuthor, template);
@@ -531,7 +537,7 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
                       const meta = cardMeta[id];
                       return (
                         <button key={id} className={`lib-card${template === id ? " active" : ""}`} onClick={() => setTemplate(id)}>
-                          <b>{meta.icon} {meta.title}</b>
+                          <b><meta.icon size={14} /> {meta.title}</b>
                           <div className="muted">{meta.desc}</div>
                           <div className="lib-tags">{meta.tags.map((g) => <span key={g} className="pill">{g}</span>)}</div>
                         </button>
@@ -581,7 +587,7 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
                       <option value="">{t("wizard.auto")}</option>
                       {pyGroups.pyenv.length > 0 && (
                         <optgroup label={t("wizard.grpPyenv")}>
-                          {pyGroups.pyenv.map((p) => <option key={p.path} value={p.path}>🐍 {p.version} — {p.path}</option>)}
+                          {pyGroups.pyenv.map((p) => <option key={p.path} value={p.path}>{p.version} — {p.path}</option>)}
                         </optgroup>
                       )}
                       <optgroup label={t("wizard.grpSystem")}>
@@ -692,7 +698,7 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
 
           <div className={`wizard-side${busy ? " is-busy" : ""}`}>
             <div className="summary-card">
-              <div><span className="k">{t("wizard.s2")}</span><br /><span className="v">{cardMeta[template].icon} {cardMeta[template].title}</span></div>
+              <div><span className="k">{t("wizard.s2")}</span><br /><span className="v"><SummaryIcon size={13} /> {cardMeta[template].title}</span></div>
               {excludedPrefixes.length > 0 && <div><span className="k">{t("wizard.sumExcluded")}</span><br /><span className="v">{excludedPrefixes.length} {t("wizard.sumPaths")}</span></div>}
               <div><span className="k">{t("wizard.s3")}</span><br /><span className="v">{envMode === "venv" ? `${venvName.trim() || ".venv"} (project)` : "system"}{pythonSel ? ` · ${pythonSel.split("/").slice(-1)}` : ""}</span></div>
               <div><span className="k">{t("wizard.sumPackages")}</span><br /><span className="v">{installDeps ? pkgs.split(/\s+/).filter(Boolean).length : 0} {t("wizard.sumToInstall")}</span></div>

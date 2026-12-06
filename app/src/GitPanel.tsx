@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type ChangedFile, type GraphCommit } from "./api";
 import { useT } from "./i18n";
 import { confirmNative } from "./dialog";
+import { Bookmark, History, Sparkles, Tag, Undo2, X } from "lucide-react";
 
 type GitStatus = {
   branch: string; ahead: number; behind: number;
@@ -277,7 +278,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
         <button onClick={() => run(() => api.gitPull(root), { worktree: true })} disabled={busy} title={t("git.pullHint")}>⤓ {t("git.pull")}</button>
         <button onClick={() => run(() => api.gitPush(root))} disabled={busy} title={t("git.pushHint")}>⤒ {t("git.push")}</button>
         <button onClick={() => run(() => api.gitPushUpstream(root))} disabled={busy} title={t("git.pushUpstreamHint")}>⤒⇧</button>
-        <button onClick={() => { void confirmNative(t("git.confirmPushTags")).then((ok) => { if (ok) run(() => api.gitPushTags(root)); }); }} disabled={busy} title={t("git.pushTagsHint")}>⤒🏷</button>
+        <button onClick={() => { void confirmNative(t("git.confirmPushTags")).then((ok) => { if (ok) run(() => api.gitPushTags(root)); }); }} disabled={busy} title={t("git.pushTagsHint")}><Tag size={12} style={{ verticalAlign: "-2px" }} /> {t("git.push")}</button>
       </div>
       {err && <div className="git-card" style={{ color: "var(--red)", fontSize: 12 }}>{err}</div>}
 
@@ -333,7 +334,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
           style={{ width: "100%" }} disabled={busy}
           onKeyDown={(e) => { if (e.key === "Enter" && msg.trim()) run(() => api.gitCommit(root, composedMsg()).then(() => { setMsg(""); setCcScope(""); })); }} />
         <div className="git-commit-actions">
-          <button onClick={aiMessage} disabled={aiBusy || busy} title={t("git.aiMessageHint")}>{aiBusy ? "…" : `✨ ${t("git.aiMessage")}`}</button>
+          <button onClick={aiMessage} disabled={aiBusy || busy} title={t("git.aiMessageHint")}>{aiBusy ? "…" : <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Sparkles size={12} /> {t("git.aiMessage")}</span>}</button>
           <button disabled={busy} title={t("git.amendHint")}
             onClick={() => {
               void confirmNative(t("git.confirmAmend")).then((ok) => {
@@ -404,7 +405,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
                 title={b.current ? b.name : t("git.switchTo", { n: b.name })}>{b.name}</span>
               {!b.current && (
                 <button disabled={busy} title={t("git.deleteBranch", { n: b.name })}
-                  onClick={() => { void confirmNative(t("git.confirmDeleteBranch", { n: b.name })).then((ok) => { if (ok) run(() => api.gitDeleteBranch(root, b.name)); }); }} style={{ padding: "0 4px" }}>✕</button>
+                  onClick={() => { void confirmNative(t("git.confirmDeleteBranch", { n: b.name })).then((ok) => { if (ok) run(() => api.gitDeleteBranch(root, b.name)); }); }} style={{ padding: "0 4px", display: "inline-flex", alignItems: "center" }}><X size={12} /></button>
               )}
             </div>
           ))}
@@ -422,7 +423,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
           <div className="muted git-group-title">{t("git.tags", { n: tags.length })}</div>
           {tags.map((g) => (
             <div key={g.name} className="git-row">
-              <span className="git-hash">🔖</span>
+              <span className="git-hash"><Bookmark size={12} /></span>
               <span className="git-path" style={{ cursor: "default" }} title={g.name}>{g.name}</span>
               {g.date ? <span className="muted" style={{ fontSize: 11 }}>{g.date}</span> : null}
             </div>
@@ -495,7 +496,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
                         <span className="muted">·</span>
                         <span className="muted git-author">{c.author}</span>
                         <button title={t("git.revertCommit")} style={{ padding: "0 4px" }}
-                          onClick={(e) => { e.stopPropagation(); void confirmNative(t("git.confirmRevert", { n: c.hash.slice(0, 7) })).then((ok) => { if (ok) run(() => api.gitRevert(root, c.hash), { worktree: true }); }); }}>⏪</button>
+                          onClick={(e) => { e.stopPropagation(); void confirmNative(t("git.confirmRevert", { n: c.hash.slice(0, 7) })).then((ok) => { if (ok) run(() => api.gitRevert(root, c.hash), { worktree: true }); }); }}><Undo2 size={12} /></button>
                       </div>
                     </div>
                   </div>
@@ -517,7 +518,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
                 <span className="muted">·</span>
                 <span className="muted">{c.date}</span>
                 <button title={t("git.revertCommit")} style={{ padding: "0 4px" }}
-                  onClick={(e) => { e.stopPropagation(); void confirmNative(t("git.confirmRevert", { n: c.hash.slice(0, 7) })).then((ok) => { if (ok) run(() => api.gitRevert(root, c.hash), { worktree: true }); }); }}>⏪</button>
+                  onClick={(e) => { e.stopPropagation(); void confirmNative(t("git.confirmRevert", { n: c.hash.slice(0, 7) })).then((ok) => { if (ok) run(() => api.gitRevert(root, c.hash), { worktree: true }); }); }}><Undo2 size={12} /></button>
               </div>
             </div>
           ))}

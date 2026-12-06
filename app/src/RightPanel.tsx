@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { KwDef, VarDef } from "./api";
 import { useT } from "./i18n";
+import { FileText, Folder, Package, Wrench } from "lucide-react";
 
 type DirNode = { name: string; path: string; dirs: DirNode[]; files: FileNode[] };
 type Item = { label: string; sub?: string; line: number; args?: string[] };
@@ -63,7 +64,7 @@ function Row({ label, sub, line, kind, args, imported, selected, onSelect, onIns
       onDragEnd={() => onInsert(insertText)}
       title={sub ? `${sub} (line ${line}) — ${t("tip.rowInsert")}` : `line ${line} — ${t("tip.rowInsert")}`}
       style={{ cursor: "pointer" }}>
-      <span>{kind === "kw" ? "🔧" : "📦"}</span>
+      <span>{kind === "kw" ? <Wrench size={12} /> : <Package size={12} />}</span>
       <b dir="auto" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0, flex: 1 }}>{label}</b>
       {kind === "kw" && !!args?.length && <span className="muted" style={{ flex: "none" }}>({args.length})</span>}
       {imported && <span className="pill" title={t("side.importedBadge")} style={{ flex: "none" }}>✓</span>}
@@ -86,7 +87,7 @@ function FileTree({ node, depth, kind, importedSources, selected, onSelect, onIn
       {node.dirs.map((d) => (
         <details key={d.path} style={{ marginInlineStart: depth === 0 ? 0 : 10 }}>
           <summary className="tnode" title={d.path}>
-            📁 {d.name} <span style={{ color: "var(--muted)" }}>({countItems(d)})</span>
+            <Folder size={13} style={{ verticalAlign: "-2px" }} /> {d.name} <span style={{ color: "var(--muted)" }}>({countItems(d)})</span>
           </summary>
           <div style={{ borderInlineStart: "1px solid var(--border)", paddingInlineStart: 4 }}>
             <FileTree node={d} depth={depth + 1} kind={kind} importedSources={importedSources} selected={selected} onSelect={onSelect} onInsert={onInsert} onGoto={onGoto} onUsages={onUsages} onRename={onRename} />
@@ -96,7 +97,7 @@ function FileTree({ node, depth, kind, importedSources, selected, onSelect, onIn
       {node.files.map((f) => (
         <details key={f.path} style={{ marginInlineStart: depth === 0 ? 0 : 10 }}>
           <summary className="tnode" title={f.path}>
-            📄 {f.name} <span style={{ color: "var(--muted)" }}>({f.items.length})</span>
+            <FileText size={13} style={{ verticalAlign: "-2px" }} /> {f.name} <span style={{ color: "var(--muted)" }}>({f.items.length})</span>
           </summary>
           <div className="kw-items" style={{ borderInlineStart: "1px solid var(--border)", paddingInlineStart: 6 }}>
             {f.items.map((it, i) => (
@@ -188,7 +189,7 @@ export default function RightPanel({ projectRoot, index, importedSources, onRelo
       {loaded && selected && (
         <div className="panel-card kw-detail">
           <div className="kw-detail-title" dir="auto" title={selected.label}>
-            <span>{selected.kind === "kw" ? "🔧" : "📦"}</span>
+            <span>{selected.kind === "kw" ? <Wrench size={12} /> : <Package size={12} />}</span>
             <b dir="auto">{selected.label}</b>
             {selImported && <span className="pill" title={t("side.importedBadge")}>✓</span>}
           </div>

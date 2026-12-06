@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { AlarmClock, BarChart3, BookOpen, Bot, CalendarDays, Clock3, CloudFog, CloudRainWind, CloudSun, Droplets, Eye, FileText, FlaskConical, Gauge, Hourglass, LayoutGrid, ListTodo, MapPin, MessageSquareQuote, Moon, Music, Package, Pause, Play, ScrollText, Square, Sun, Sunrise, Timer, TriangleAlert, Users, VolumeX, Volume2, Wind, Wrench } from "lucide-react";
 import { api } from "./api";
 import { useT } from "./i18n";
 import { formatDateTime } from "./format";
@@ -338,7 +339,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
 
   if (!root) return <div className="muted">{t("vars.openProject")}</div>;
 
-  function Card({ title, action, hideId, children }: { title: string; action?: ReactNode; hideId?: WidgetId; children: ReactNode }) {
+  function Card({ title, action, hideId, children }: { title: ReactNode; action?: ReactNode; hideId?: WidgetId; children: ReactNode }) {
     return (
       <div className="panel-card" style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
         <div className="row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
@@ -346,7 +347,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
           <span className="row" style={{ gap: 2 }}>
             {action}
             {hideId && (
-              <button onClick={() => hideWidget(hideId)} title={t("widgets.hide")} aria-label={t("widgets.hide")} style={{ opacity: 0.55 }}>👁</button>
+              <button onClick={() => hideWidget(hideId)} title={t("widgets.hide")} aria-label={t("widgets.hide")} style={{ opacity: 0.55, display: "inline-flex" }}><Eye size={13} /></button>
             )}
           </span>
         </div>
@@ -863,7 +864,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         <span style={{ flex: 1 }} />
         {hidden.length > 0 && (
           <button onClick={showAllWidgets} title={t("widgets.showAllHint")}>
-            👁 {t("widgets.hidden", { n: hidden.length } as any)}
+            <Eye size={13} /> {t("widgets.hidden", { n: hidden.length } as any)}
           </button>
         )}
         <button onClick={() => setNonce((n) => n + 1)} disabled={loading} title={t("common.refresh")}>{t("common.refresh")}</button>
@@ -904,7 +905,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         </Card>
         )}
         {vis("env") && (
-        <Card title={`🧪 ${data.env?.name ?? "…"}`} hideId="env" action={<button onClick={onOpenEnv}>{t("topbar.env")}</button>}>
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><FlaskConical size={13} /> {data.env?.name ?? "…"}</span>} hideId="env" action={<button onClick={onOpenEnv}>{t("topbar.env")}</button>}>
           {data.env ? (
             <>
               <div dir="ltr" style={{ fontSize: 16, fontWeight: 700 }}>{data.env.vars} <span className="muted" style={{ fontSize: 11, fontWeight: 400 }}>{t("widgets.variables")}</span></div>
@@ -919,9 +920,9 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         <Card title={t("health.reportTitle")} hideId="health" action={<button onClick={() => onFocus("health")}>{t("tabs.health")}</button>}>
           {data.health ? (
             <div dir="ltr" style={{ fontSize: 13, display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <span title={t("health.layersHint")}>🚦 <b>{data.health.violations}</b></span>
-              <span title={t("health.docsHint")}>📝 <b>{data.health.undocumented}</b></span>
-              <span title={t("health.dupesHint")}>👯 <b>{data.health.dupes}</b></span>
+              <span title={t("health.layersHint")} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><TriangleAlert size={13} /> <b>{data.health.violations}</b></span>
+              <span title={t("health.docsHint")} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><FileText size={13} /> <b>{data.health.undocumented}</b></span>
+              <span title={t("health.dupesHint")} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Users size={13} /> <b>{data.health.dupes}</b></span>
             </div>
           ) : (
             <span className="muted" style={{ fontSize: 12 }}>…</span>
@@ -958,7 +959,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         </Card>
         )}
         {vis("focus") && (
-        <Card title={`⏱ ${t("widgets.focus")}`} hideId="focus">
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Timer size={13} /> {t("widgets.focus")}</span>} hideId="focus">
           <div dir="ltr" style={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
             {String(Math.floor(fLeft / 60)).padStart(2, "0")}:{String(fLeft % 60).padStart(2, "0")}
           </div>
@@ -974,7 +975,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
               {fRunning ? t("widgets.pauseT") : t("widgets.start")}
             </button>
             <button onClick={focusReset} title={t("widgets.reset")} style={{ minHeight: 30, fontSize: 12 }}>↺</button>
-            <button onClick={focusSkip} title={t("widgets.skip")} style={{ minHeight: 30, fontSize: 12 }}>⏭</button>
+            <button onClick={focusSkip} title={t("widgets.skip")} style={{ minHeight: 30, fontSize: 12, display: "inline-flex", alignItems: "center", justifyContent: "center" }}><Play size={13} /></button>
             <label className="muted" style={{ fontSize: 11, display: "inline-flex", gap: 4, alignItems: "center" }}>
               {t("widgets.workLen")}
               <input type="number" min={1} max={180} value={fWork} disabled={fRunning}
@@ -991,7 +992,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         </Card>
         )}
         {vis("todos") && (
-        <Card title={`📝 ${t("widgets.todos")}`} hideId="todos" action={<button onClick={() => onFocus("notes")}>{t("tabs.notes")}</button>}>
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><ListTodo size={13} /> {t("widgets.todos")}</span>} hideId="todos" action={<button onClick={() => onFocus("notes")}>{t("tabs.notes")}</button>}>
           {!data.todos ? (
             <span className="muted" style={{ fontSize: 12 }}>…</span>
           ) : (
@@ -1005,29 +1006,29 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         </Card>
         )}
         {vis("stats") && (
-        <Card title={`📊 ${t("widgets.stats")}`} hideId="stats" action={<button onClick={() => onFocus("stats")}>{t("tabs.stats")}</button>}>
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BarChart3 size={13} /> {t("widgets.stats")}</span>} hideId="stats" action={<button onClick={() => onFocus("stats")}>{t("tabs.stats")}</button>}>
           {!data.stats ? (
             <span className="muted" style={{ fontSize: 12 }}>…</span>
           ) : (
             <div dir="ltr" style={{ fontSize: 13, display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <span title={t("side.keywords")}>🔧 <b>{data.stats.keywords}</b></span>
-              <span title={t("side.variables")}>📦 <b>{data.stats.vars}</b></span>
-              <span title={t("stats.files")}>📄 <b>{data.stats.files}</b></span>
+              <span title={t("side.keywords")} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Wrench size={13} /> <b>{data.stats.keywords}</b></span>
+              <span title={t("side.variables")} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Package size={13} /> <b>{data.stats.vars}</b></span>
+              <span title={t("stats.files")} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><FileText size={13} /> <b>{data.stats.files}</b></span>
             </div>
           )}
         </Card>
         )}
         {vis("weather") && (
-        <Card title={`🌤 ${t("widgets.weather")}`} hideId="weather" action={<button onClick={() => setNonce((n) => n + 1)} disabled={wxLoading} title={t("common.refresh")}>↻</button>}>
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><CloudSun size={13} /> {t("widgets.weather")}</span>} hideId="weather" action={<button onClick={() => setNonce((n) => n + 1)} disabled={wxLoading} title={t("common.refresh")}>↻</button>}>
           {!wx ? (
             <span className="muted" style={{ fontSize: 12 }}>{wxLoading ? "…" : wxError || t("widgets.weatherEmpty")}</span>
           ) : (
             <>
-              <div dir="ltr" style={{ fontSize: 22, fontWeight: 700 }}>
-                {wx.code === 0 ? "☀" : wx.code <= 3 ? "⛅" : wx.code === 45 || wx.code === 48 ? "🌫" : wx.code <= 57 ? "🌦" : wx.code <= 82 ? "🌧" : wx.code <= 86 ? "🌨" : "⛈"} {wx.temp}°
+              <div dir="ltr" style={{ fontSize: 22, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
+                {wx.code === 0 ? <Sun size={26} /> : wx.code <= 3 ? <CloudSun size={26} /> : wx.code === 45 || wx.code === 48 ? <CloudFog size={26} /> : wx.code <= 57 ? <CloudRainWind size={26} /> : wx.code <= 82 ? <CloudRainWind size={26} /> : wx.code <= 86 ? <CloudFog size={26} /> : <CloudRainWind size={26} />} {wx.temp}°
               </div>
-              <div className="muted" style={{ fontSize: 12 }} dir="auto">
-                {wxCond(wx.code)} · 💧 {wx.hum}% · 💨 {wx.wind}
+              <div className="muted" style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 6 }} dir="auto">
+                {wxCond(wx.code)} · <Droplets size={12} /> {wx.hum}% · <Wind size={12} /> {wx.wind}
               </div>
               <div className="muted" style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} dir="auto">
                 {[wx.city, wx.country].filter(Boolean).join(", ")}
@@ -1037,7 +1038,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         </Card>
         )}
         {vis("today") && (
-        <Card title={`📅 ${t("widgets.today")}`} hideId="today">
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><CalendarDays size={13} /> {t("widgets.today")}</span>} hideId="today">
           <div style={{ fontSize: 17, fontWeight: 700 }}>
             {now.toLocaleDateString(lang === "ar" ? "ar" : "en", { weekday: "long" })}
           </div>
@@ -1056,7 +1057,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         </Card>
         )}
         {vis("board") && (
-        <Card title={`🗂 ${t("widgets.board")}`} hideId="board" action={<button onClick={() => onFocus("kanban")}>{t("tabs.kanban")}</button>}>
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><LayoutGrid size={13} /> {t("widgets.board")}</span>} hideId="board" action={<button onClick={() => onFocus("kanban")}>{t("tabs.kanban")}</button>}>
           {!boardSum ? (
             <span className="muted" style={{ fontSize: 12 }}>…</span>
           ) : (
@@ -1071,7 +1072,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         </Card>
         )}
         {vis("countdown") && (
-        <Card title={`⏳ ${t("widgets.countdown")}`} hideId="countdown">
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Hourglass size={13} /> {t("widgets.countdown")}</span>} hideId="countdown">
           <input value={cdLabel} onChange={(e) => setCdLabel(e.target.value.slice(0, 60))}
             placeholder={t("widgets.countdownLabel")} dir="auto" style={{ width: "100%", fontSize: 12, marginBottom: 4 }} />
           <input type="date" value={cdDate} onChange={(e) => setCdDate(e.target.value)} aria-label={t("widgets.countdownDate")} style={{ width: "100%", fontSize: 12 }} />
@@ -1081,7 +1082,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         </Card>
         )}
         {vis("clock") && (
-        <Card title={`🕒 ${t("widgets.clock")}`} hideId="clock" action={<button onClick={() => setUse24((v) => !v)} title={use24 ? "12h" : "24h"}>{use24 ? "24h" : "12h"}</button>}>
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Clock3 size={13} /> {t("widgets.clock")}</span>} hideId="clock" action={<button onClick={() => setUse24((v) => !v)} title={use24 ? "12h" : "24h"}>{use24 ? "24h" : "12h"}</button>}>
           <div dir="ltr" style={{ fontSize: 22, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
             {now.toLocaleTimeString(lang === "ar" ? "ar" : "en", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: !use24 })}
           </div>
@@ -1091,7 +1092,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         </Card>
         )}
         {vis("calc") && (
-        <Card title={`🧮 ${t("widgets.calc")}`} hideId="calc">
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Gauge size={13} /> {t("widgets.calc")}</span>} hideId="calc">
           <div dir="ltr" style={{ fontFamily: "var(--mono)", fontSize: 16, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minHeight: 22 }} title={calcExpr || "0"}>
             {calcExpr || "0"}
           </div>
@@ -1125,7 +1126,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         </Card>
         )}
         {vis("prayer") && (
-        <Card title={`🕌 ${t("widgets.prayer")}`} hideId="prayer" action={<button onClick={() => setNonce((n) => n + 1)} disabled={prayer.loading} title={t("common.refresh")}>↻</button>}>
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><MapPin size={13} /> {t("widgets.prayer")}</span>} hideId="prayer" action={<button onClick={() => setNonce((n) => n + 1)} disabled={prayer.loading} title={t("common.refresh")}>↻</button>}>
           {!prayer.timings && !prayer.error ? (
             <span className="muted" style={{ fontSize: 12 }}>{prayer.loading ? "…" : t("widgets.prayerEmpty")}</span>
           ) : prayer.error && !prayer.timings ? (
@@ -1142,8 +1143,8 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
                     <option key={`${c.city}-${c.country}`} value={String(i)}>{c.city}, {c.country}</option>
                   ))}
                 </select>
-                <button onClick={detectCity} disabled={detecting} title={t("widgets.detectLocation")} aria-label={t("widgets.detectLocation")}>
-                  {detecting ? "…" : "📍"}
+                <button onClick={detectCity} disabled={detecting} title={t("widgets.detectLocation")} aria-label={t("widgets.detectLocation")} style={{ display: "inline-flex", alignItems: "center" }}>
+                  {detecting ? "…" : <MapPin size={13} />}
                 </button>
               </div>
               {(() => {
@@ -1181,7 +1182,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         </Card>
         )}
         {vis("quran") && (
-        <Card title={`📖 ${t("widgets.quran")}`} hideId="quran">
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><BookOpen size={13} /> {t("widgets.quran")}</span>} hideId="quran">
           <div className="row wrap" style={{ gap: 4 }}>
             <select value={reciter?.id ?? ""} onChange={(e) => { setReciterId(Number(e.target.value) || null); setAudioError(""); setPlaying(false); }}
               title={t("widgets.reciter")} style={{ flex: "2 1 140px", minWidth: 0, fontSize: 12 }}>
@@ -1210,20 +1211,20 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
                 <button onClick={() => { if (audioSrc) void api.openPath(audioSrc).catch((e) => setAudioError(String(e))); }} title={t("widgets.openBrowser")} aria-label={t("widgets.openBrowser")}>↗</button>
               </div>
               <div className="row" style={{ marginTop: 4 }}>
-                <button className="primary" onClick={toggleAudio} title={playing ? t("widgets.pause") : t("widgets.playQuran")} style={{ minWidth: 40 }}>
-                  {playing ? "⏸" : "▶"}
+                <button className="primary" onClick={toggleAudio} title={playing ? t("widgets.pause") : t("widgets.playQuran")} style={{ minWidth: 40, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                  {playing ? <Pause size={14} /> : <Play size={14} />}
                 </button>
-                <button onClick={stopAudio} title={t("widgets.stop")} aria-label={t("widgets.stop")}>⏹</button>
+                <button onClick={stopAudio} title={t("widgets.stop")} aria-label={t("widgets.stop")} style={{ display: "inline-flex", alignItems: "center" }}><Square size={13} /></button>
                 <button onClick={() => seekBy(-10)} title={t("widgets.seekBack")} aria-label={t("widgets.seekBack")}>↺<span style={{ fontSize: 10 }}>10</span></button>
                 <button onClick={() => seekBy(10)} title={t("widgets.seekFwd")} aria-label={t("widgets.seekFwd")}><span style={{ fontSize: 10 }}>10</span>↻</button>
-                <button onClick={toggleMute} title={muted ? t("widgets.unmute") : t("widgets.mute")} aria-label={muted ? t("widgets.unmute") : t("widgets.mute")}>
-                  {muted ? "🔇" : "🔊"}
+                <button onClick={toggleMute} title={muted ? t("widgets.unmute") : t("widgets.mute")} aria-label={muted ? t("widgets.unmute") : t("widgets.mute")} style={{ display: "inline-flex", alignItems: "center" }}>
+                  {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
                 </button>
                 <button onClick={cycleRate} title={t("widgets.speed")} aria-label={t("widgets.speed")} style={{ fontVariantNumeric: "tabular-nums" }}>
                   {rate}×
                 </button>
                 <span className="muted" dir="ltr" style={{ fontSize: 11, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
-                  {audioError ? "" : playing ? `${t("widgets.playing")} · ${fmtTime(pos)}${dur > 0 ? ` / ${fmtTime(dur)}` : ""}` : bufPct != null && bufPct < 100 ? `⏳ ${bufPct}%` : t("widgets.pausedHint")}
+                  {audioError ? "" : playing ? <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Music size={12} /> {t("widgets.playing")} · {fmtTime(pos)}{dur > 0 ? ` / ${fmtTime(dur)}` : ""}</span> : bufPct != null && bufPct < 100 ? <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Hourglass size={12} /> {bufPct}%</span> : t("widgets.pausedHint")}
                 </span>
               </div>
               {dur > 0 && (

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import { ClipboardCopy } from "lucide-react";
 import { confirmNative, copyFallback } from "./dialog";
 
 export type RunProfile = {
@@ -291,7 +292,7 @@ export default function ProfilesPanel({ root, onRun, queue, onRunQueue, onCancel
             } catch {
               copyFallback(JSON.stringify(p));
             }
-          }} title={t("profiles.copyHint")}>📋</button>
+          }} title={t("profiles.copyHint")}><ClipboardCopy size={12} /></button>
           <button onClick={() => {
             void confirmNative(t("profiles.confirmDelete", { n: p.name })).then((ok) => {
               if (ok) save(items.filter((x) => x.id !== p.id));

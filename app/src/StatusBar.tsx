@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { StatusBarSettings } from "./settings";
 import { useT } from "./i18n";
 import { formatClock, localizeDigits, type DatePrefs } from "./format";
+import { Clock3, Timer, TimerOff } from "lucide-react";
 
 export type StatusItem = {
-  label: string;
+  label: ReactNode;
   title?: string;
   tone?: "ok" | "warn" | "bad";
   onClick?: () => void;
@@ -115,7 +116,7 @@ function TimerWidget({ open, onToggle, onClose, prefs }: {
     setRemaining(Math.round((Math.max(0.05, Number(inputMin) || 5)) * 60));
   }
 
-  const label = done ? `⏱ ${t("statusbar.done")}` : `⏱ ${fmtHMS(remaining, prefs)}`;
+  const label = done ? t("statusbar.done") : fmtHMS(remaining, prefs);
   const tone = done ? "bad" : running ? "warn" : "";
 
   return (
@@ -125,13 +126,13 @@ function TimerWidget({ open, onToggle, onClose, prefs }: {
         title={done ? t("statusbar.timerDone") : running ? t("statusbar.timerRunning", { t: fmtHMS(remaining, prefs) }) : t("statusbar.timerSet")}
         onClick={onToggle}
       >
-        {label}
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>{done ? <TimerOff size={12} /> : <Timer size={12} />} {label}</span>
       </span>
       {open && (
         <>
           <div className="sb-veil" onClick={onClose} />
           <div className="sb-pop" onClick={(e) => e.stopPropagation()}>
-            <div className="sb-pop-title">⏱ {t("statusbar.timer")}</div>
+            <div className="sb-pop-title" style={{ display: "flex", alignItems: "center", gap: 5 }}><Timer size={12} /> {t("statusbar.timer")}</div>
             <div className="sb-pop-row">
               <input
                 type="number"
@@ -228,13 +229,13 @@ function StopwatchWidget({ open, onToggle, onClose, prefs }: {
         title={running ? t("statusbar.swRunning") : t("statusbar.swSet")}
         onClick={onToggle}
       >
-        ⏲ {fmtStopwatch(elapsed, prefs)}
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Timer size={12} /> {fmtStopwatch(elapsed, prefs)}</span>
       </span>
       {open && (
         <>
           <div className="sb-veil" onClick={onClose} />
           <div className="sb-pop" onClick={(e) => e.stopPropagation()}>
-            <div className="sb-pop-title">⏲ {t("statusbar.sw")}</div>
+            <div className="sb-pop-title" style={{ display: "flex", alignItems: "center", gap: 5 }}><Timer size={12} /> {t("statusbar.sw")}</div>
             <div className="sb-pop-time big">{fmtStopwatch(elapsed, prefs)}</div>
             <div className="sb-pop-row">
               {!running ? (
@@ -272,7 +273,7 @@ function renderItems(items: StatusItem[]) {
     <span
       key={i}
       className={`status-item${it.tone ? ` ${it.tone}` : ""}${it.onClick ? " clickable" : ""}`}
-      title={it.onClick ? `${it.title ?? it.label} — click` : it.title ?? it.label}
+      title={it.onClick ? `${it.title ?? ""} — click`.replace(/^ — click/, "click") : it.title}
       onClick={it.onClick}
     >
       {it.label}
@@ -325,7 +326,7 @@ export default function StatusBar({ left, center = [], right = [], status, prefs
         )}
         {showClock && (
           <span className="status-item clock clickable" title={`${now.toString()} — ${t("statusbar.copyClock")}`} onClick={copyClock}>
-            🕒 {formatClock(now, prefs, status)}
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Clock3 size={12} /> {formatClock(now, prefs, status)}</span>
           </span>
         )}
       </div>

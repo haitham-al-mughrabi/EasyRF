@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "./i18n";
+import { CalendarDays, Eye, Timer } from "lucide-react";
 import { confirmNative } from "./dialog";
 import { renderMd } from "./NotesPanel";
 import type { TemplateId } from "./ProjectWizard";
@@ -297,8 +298,8 @@ export default function KanbanPanel({ root, hidden, onHiddenChange }: {
                   ({list.length}{board.wip[col] ? `/${board.wip[col]}` : ""})
                 </span>
                 <span style={{ flex: 1 }} />
-                <button className="kanban-icon-btn" title={t("kanban.wipSet")} aria-label={t("kanban.wipSet")} onClick={() => { setWipVal(board.wip[col] ? String(board.wip[col]) : ""); setWipEdit(wipEdit === col ? null : col); }} style={{ opacity: board.wip[col] || wipEdit === col ? 1 : 0.55 }}>⏱</button>
-                <button className="kanban-icon-btn" title={t("kanban.hideCol")} aria-label={t("kanban.hideCol")} onClick={() => onHiddenChange([...hidden, col])}>👁</button>
+                <button className="kanban-icon-btn" title={t("kanban.wipSet")} aria-label={t("kanban.wipSet")} onClick={() => { setWipVal(board.wip[col] ? String(board.wip[col]) : ""); setWipEdit(wipEdit === col ? null : col); }} style={{ opacity: board.wip[col] || wipEdit === col ? 1 : 0.55, display: "inline-flex", alignItems: "center" }}><Timer size={12} /></button>
+                <button className="kanban-icon-btn" title={t("kanban.hideCol")} aria-label={t("kanban.hideCol")} onClick={() => onHiddenChange([...hidden, col])} style={{ display: "inline-flex", alignItems: "center" }}><Eye size={12} /></button>
                 {list.length === 0 && !DEFAULT_COLUMNS.includes(col) && (
                   <button className="kanban-icon-btn" title={t("kanban.deleteCol")} aria-label={t("kanban.deleteCol")} onClick={() => removeColumn(col)}>✕</button>
                 )}
@@ -361,7 +362,7 @@ export default function KanbanPanel({ root, hidden, onHiddenChange }: {
                   )}
                   {!!task.due && (
                     <div className="muted" style={{ fontSize: 11, color: task.column !== "done" && task.column !== "cancelled" && task.due < new Date().toISOString().slice(0, 10) ? "var(--red)" : undefined }}>
-                      📅 {task.due}
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><CalendarDays size={11} /> {task.due}</span>
                     </div>
                   )}
                 </div>

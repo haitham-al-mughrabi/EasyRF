@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ClipboardCopy, FileText, Link2, Paperclip, Pin, Trash2 } from "lucide-react";
 import { api } from "./api";
 import { useT } from "./i18n";
 import { confirmNative } from "./dialog";
@@ -418,12 +419,12 @@ export default function NotesPanel({ root, onJump }: { root: string; onJump: (ab
               const taskDone = taskMarks.filter((x) => /\[[xX]\]/.test(x)).length;
               return (
               <button key={n.id} className={`note-card${sel === n.id ? " active" : ""}${n.color ? ` note-${n.color}` : ""}`} onClick={() => { setSel(n.id); openEditor(n); }} title={n.body.slice(0, 200)}>
-                <b>{n.pinned ? "📌 " : ""}{n.title || t("notes.untitled")}</b>
+                <b style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>{n.pinned ? <Pin size={12} /> : ""}{n.title || t("notes.untitled")}</b>
                 <span className="note-preview">{n.body ? n.body.slice(0, 120) : t("notes.emptyBody")}</span>
                 {(taskMarks.length > 0 || n.link) && (
                   <span className="note-meta">
                     {taskMarks.length > 0 && <span title={`${taskDone}/${taskMarks.length}`}>☑ {taskDone}/{taskMarks.length}</span>}
-                    {n.link && <span title={`${t("notes.openLink")}: ${n.link}`}>📎 {(n.link.split("/").slice(-1)[0] || n.link).slice(0, 24)}</span>}
+                    {n.link && <span title={`${t("notes.openLink")}: ${n.link}`} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}><Link2 size={12} /> {(n.link.split("/").slice(-1)[0] || n.link).slice(0, 24)}</span>}
                   </span>
                 )}
                 <span className="note-foot">
@@ -431,10 +432,10 @@ export default function NotesPanel({ root, onJump }: { root: string; onJump: (ab
                   <span className="note-actions">
                     <span role="button" tabIndex={0} title={n.pinned ? t("notes.unpin") : t("notes.pin")} style={{ cursor: "pointer", fontSize: 12, opacity: n.pinned ? 1 : 0.45, marginInlineEnd: 6 }}
                       onClick={(e) => { e.stopPropagation(); update(n.id, { pinned: !n.pinned }); }}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); update(n.id, { pinned: !n.pinned }); } }}>📌</span>
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); update(n.id, { pinned: !n.pinned }); } }}><Pin size={12} /></span>
                     <span role="button" tabIndex={0} title={t("notes.copyBody")} style={{ cursor: "pointer", fontSize: 12, opacity: copiedId === n.id ? 1 : 0.7, marginInlineEnd: 6 }}
                       onClick={(e) => { e.stopPropagation(); copyNote(n); }}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); copyNote(n); } }}>{copiedId === n.id ? "✓" : "📋"}</span>
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); copyNote(n); } }}>{copiedId === n.id ? <Check size={12} /> : <ClipboardCopy size={12} />}</span>
                     <span role="button" tabIndex={0} title={t("notes.duplicate")} style={{ cursor: "pointer", fontSize: 12, opacity: 0.7, marginInlineEnd: 6 }}
                       onClick={(e) => { e.stopPropagation(); const now = Date.now(); const c = { ...n, id: `${now}`, title: n.title ? `${n.title} (copy)` : "", updated: now, created: now }; save([c, ...notes]); setSel(c.id); }}
                       onKeyDown={(e) => { if (e.key === "Enter") e.stopPropagation(); }}>⧉</span>
@@ -443,7 +444,7 @@ export default function NotesPanel({ root, onJump }: { root: string; onJump: (ab
                       onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); exportOne(n); } }}>⤓</span>
                     <span role="button" tabIndex={0} title={t("notes.delete")} style={{ cursor: "pointer", fontSize: 12, opacity: 0.7, marginInlineEnd: n.link ? 6 : 0 }}
                       onClick={(e) => { e.stopPropagation(); deleteNote(n.id); }}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); deleteNote(n.id); } }}>🗑</span>
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); deleteNote(n.id); } }}><Trash2 size={12} /></span>
                     {n.link ? (
                       <span role="button" tabIndex={0} title={`${t("notes.openLink")}: ${n.link}`} style={{ cursor: "pointer", fontSize: 12 }}
                         onClick={(e) => { e.stopPropagation(); onJump(`${root.replace(/\/$/, "")}/${n.link!.replace(/^\/+/, "")}`, 1); }}
@@ -503,8 +504,8 @@ export default function NotesPanel({ root, onJump }: { root: string; onJump: (ab
                     <button title={t("notes.task")} onClick={() => insertSnippet("- [ ] ", "", "task")}>☑</button>
                     <button title={t("notes.quote")} onClick={() => insertSnippet("> ", "", "quote")}>❝</button>
                     <button title={t("notes.table")} onClick={() => insertSnippet("| Col A | Col B |\n| --- | --- |\n| ", " |", "a | b")}>▦</button>
-                    <button title={t("notes.image")} onClick={() => insertSnippet("![", "](https://)", "alt")}>🖼</button>
-                    <button title={t("notes.link")} onClick={() => insertSnippet("[", "](https://)", "text")}>🔗</button>
+                    <button title={t("notes.image")} onClick={() => insertSnippet("![", "](https://)", "alt")}><FileText size={13} /></button>
+                    <button title={t("notes.link")} onClick={() => insertSnippet("[", "](https://)", "text")}><Link2 size={13} /></button>
                     <button title={t("notes.divider")} onClick={() => insertSnippet("\n---\n", "", "")}>―</button>
                   </div>
                 )}
@@ -540,7 +541,7 @@ export default function NotesPanel({ root, onJump }: { root: string; onJump: (ab
           {!shownTodos.length && <div className="muted">{busy ? t("notes.scanning") : t("notes.noTodos")}</div>}
           {groupedTodos.map(([f, items]) => (
             <div key={f} style={{ marginBottom: 6 }}>
-              <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11 }}>📄 {f} ({items.length})</div>
+              <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11, display: "flex", alignItems: "center", gap: 5 }}><FileText size={11} /> {f} ({items.length})</div>
               {items.map((x, i) => (
                 <div key={`${x.line}${i}`} className="git-row" onClick={() => onJump(abs(x.file), x.line)}
                   title={`${x.file}:${x.line} — ${t("notes.jumpHint")}`} style={{ cursor: "pointer", marginInlineStart: 12 }}>

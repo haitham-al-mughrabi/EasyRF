@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import { FlaskConical, Wrench } from "lucide-react";
 
 type Item = { kind: string; name: string; file: string; line: number };
 type Coverage = { keywords_total: number; keywords_missing: Item[]; tests_total: number; tests_missing: Item[] };
@@ -125,7 +126,7 @@ export default function DocsPanel({ root, onJump }: {
         <div key={`${x.file}${x.line}${i}`} className="kwrow"
           onClick={() => onJump(`${root.replace(/\/$/, "")}/${x.file}`, x.line)}
           title={t("docs.jumpHint", { n: x.line })}>
-          {tab === "keywords" ? "🔧" : "🧪"} <span dir="auto">{x.name}</span>
+          {tab === "keywords" ? <Wrench size={12} style={{ verticalAlign: "-2px" }} /> : <FlaskConical size={12} style={{ verticalAlign: "-2px" }} />} <span dir="auto">{x.name}</span>
           <div className="src" dir="ltr">{x.file}:{x.line}</div>
         </div>
       ))}

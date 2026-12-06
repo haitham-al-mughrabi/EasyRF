@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import { FlaskConical, Wrench } from "lucide-react";
 import { copyFallback } from "./dialog";
 
 type Dupe = { kind: string; name: string; defs: { file: string; line: number }[] };
@@ -59,7 +60,7 @@ export default function DupesPanel({ root, onJump }: {
         <div key={`${g.kind}${g.name}`} className="panel-card">
           <div className="row" style={{ alignItems: "center" }}>
             <span title={g.kind === "keyword" ? t("dupes.isKeyword") : t("dupes.isTest")}>
-              {g.kind === "keyword" ? "🔧" : "🧪"}
+              {g.kind === "keyword" ? <Wrench size={12} style={{ verticalAlign: "-2px" }} /> : <FlaskConical size={12} style={{ verticalAlign: "-2px" }} />}
             </span>
             <b dir="auto" style={{ overflowWrap: "anywhere" }}>{g.name}</b>
             <span className="pill" style={{ background: "var(--red-soft)", color: "var(--red)" }}

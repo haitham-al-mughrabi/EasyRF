@@ -1,7 +1,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { AlertTriangle, AppWindow, Box, Bot, Check, ChevronRight, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileText, FlaskConical, Folder, FolderPlus, GitBranch, Globe, History, MapPin, Moon, Package, Pencil, Pin, Play, Puzzle, Settings as SettingsIcon, Sparkles, SquareTerminal, Sun, Trash2, Variable, Wrench, X } from "lucide-react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import RightPanel from "./RightPanel";
 import Tree from "./Tree";
 import RunModal from "./RunModal";
@@ -1089,10 +1091,10 @@ export default function App() {
             const st = testStatusRef.current[tr];
             const elapsed = st && Number.isFinite(st.elapsed) && st.elapsed > 0 ? formatElapsed(st.elapsed) : "";
             const glyph =
-              !st || !st.status ? { cls: "easyrf-glyph-run", hover: `▶ Run "${tr}"` }
-              : st.status === "PASS" ? { cls: "easyrf-glyph-pass", hover: `✓ Passed${elapsed ? ` in ${elapsed}` : ""} — click to re-run` }
-              : st.status === "SKIP" ? { cls: "easyrf-glyph-skip", hover: `○ Skipped${elapsed ? ` after ${elapsed}` : ""} — click to re-run` }
-              : { cls: "easyrf-glyph-fail", hover: `✗ Failed${elapsed ? ` after ${elapsed}` : ""} — click to re-run` };
+              !st || !st.status ? { cls: "easyrf-glyph-run", hover: `Run "${tr}"` }
+              : st.status === "PASS" ? { cls: "easyrf-glyph-pass", hover: `Passed${elapsed ? ` in ${elapsed}` : ""} — click to re-run` }
+              : st.status === "SKIP" ? { cls: "easyrf-glyph-skip", hover: `Skipped${elapsed ? ` after ${elapsed}` : ""} — click to re-run` }
+              : { cls: "easyrf-glyph-fail", hover: `Failed${elapsed ? ` after ${elapsed}` : ""} — click to re-run` };
             decos.push({
               range: new mon.Range(i + 1, 1, i + 1, 1),
               options: {
@@ -1801,6 +1803,33 @@ export default function App() {
     }, 20000);
     (async () => {
       try {
+        // Window handoff: `open_new_window(path)` stashes the target root for
+        // the new window, claimed here once. A handed-off root opens fresh
+        // (no session restore), matching same-window folder opens.
+        let handedOff: string | null = null;
+        try {
+          handedOff = await api.takeInitialRoot();
+        } catch {
+          handedOff = null;
+        }
+        if (handedOff && handedOff.trim()) {
+          try {
+            await openRoot(handedOff, null);
+          } catch {
+            /* openRoot surfaces failures via the loading screen */
+          }
+          return;
+        }
+        // Secondary window without a handoff target: start blank on the
+        // welcome screen. Never auto-restore the last session here, or the
+        // new window would clone whatever the main window had open.
+        let secondary = false;
+        try {
+          secondary = getCurrentWindow().label !== "main";
+        } catch {
+          secondary = false;
+        }
+        if (secondary) return;
         let sess: SessionState | null = null;
         try {
           sess = loadSession();
@@ -1826,6 +1855,18 @@ export default function App() {
     try {
       const dir = await pickDialog({ directory: true, multiple: false, title: "Open project folder" }).catch(() => null);
       if (typeof dir === "string" && dir) openRoot(dir);
+    } catch (e: any) {
+      showToast(String(e), "error");
+    }
+  }
+
+  // Same folder picker, but the chosen folder opens in a brand-new window,
+  // leaving the current workspace untouched.
+  async function browseOpenNew() {
+    try {
+      const dir = await pickDialog({ directory: true, multiple: false, title: "Open project folder in new window" }).catch(() => null);
+      if (typeof dir !== "string" || !dir) return;
+      await api.openNewWindow(dir);
     } catch (e: any) {
       showToast(String(e), "error");
     }
@@ -2769,6 +2810,8 @@ export default function App() {
     const relOf = (p: string) => p.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
     const cmds: PaletteCommand[] = [
       { id: "open", title: t("cmd.open"), hint: "folder", run: () => browseOpen() },
+      { id: "openNewWindow", title: t("cmd.openNewWindow"), hint: "folder", run: () => browseOpenNew() },
+      { id: "newWindow", title: t("cmd.newWindow"), hint: "window", run: () => { void api.openNewWindow().catch((e: unknown) => showToast(String(e), "error")); } },
       { id: "new-proj", title: t("cmd.new"), run: () => openWizard() },
       { id: "close", title: t("cmd.close"), run: () => closeProject() },
       { id: "save", title: t("cmd.save"), hint: "⌘S", run: () => save() },
@@ -2787,7 +2830,7 @@ export default function App() {
       { id: "keywords", title: t("cmd.keywords"), hint: "panel", run: () => focusPanel("keywords") },
       { id: "ai", title: t("cmd.ai"), hint: "panel", run: () => focusPanel("ai") },
       { id: "run", title: t("cmd.run"), hint: "suites", run: () => openRun() },
-      { id: "run-file", title: t("cmd.runFile"), hint: "▶ current", run: () => runCurrentFile() },
+      { id: "run-file", title: t("cmd.runFile"), hint: "current", run: () => runCurrentFile() },
       { id: "run-cursor", title: t("cmd.runCursor"), hint: cursorTest ?? "test", run: () => { if (cursorTest) runSingleTest(cursorTest); } },
       { id: "results", title: t("cmd.results"), run: () => focusPanel("results") },
       { id: "search", title: t("cmd.search"), run: () => focusPanel("search") },
@@ -3040,7 +3083,7 @@ export default function App() {
       { id: "theme", title: themeMode === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark"), hint: "theme", run: () => toggleTheme() },
       ...APP_THEMES.map((th) => ({
         id: `theme:${th.id}`,
-        title: `${th.mode === "dark" ? "🌙" : "☀"} ${th.name}`,
+        title: `${th.name}`,
         hint: appThemeId === th.id ? "theme · current" : "theme",
         run: () => {
           const s = settingsRef.current;
@@ -3124,6 +3167,7 @@ export default function App() {
         else if (hit("toggleBp")) { e.preventDefault(); actionsRef.current?.toggleBreakpointHere?.(); }
         else if (hit("toggleVim")) { e.preventDefault(); const s = settingsRef.current; updateSettings({ ...s, editor: { ...(s.editor as any), vimMode: !(s.editor as any).vimMode } }); }
         else if (hit("closeTab")) { e.preventDefault(); if (file) closeTab(file); }
+        else if (hit("newWindow")) { e.preventDefault(); void api.openNewWindow().catch((err: unknown) => showToast(String(err), "error")); }
         else if (!mod && !e.ctrlKey && !e.metaKey && e.altKey && /^[1-9]$/.test(e.key)) {
           // Numbered bookmarks: Alt+1..9 jump, Alt+Shift+1..9 set.
           try {
@@ -3400,7 +3444,7 @@ export default function App() {
             <div style={{ color: "var(--muted)", fontSize: 11 }}>{t("explorer.outline")}{file.endsWith(".robot") ? t("explorer.outline.tests") : ""}</div>
             {outline.map((k) => (
               <div key={`${k.kind}${k.name}${k.line}`} className="tnode" title={k.kind === "kw" && k.args?.length ? `${k.name}(${k.args.join(", ")})` : (k.docType ?? (k.kind === "test" ? "Test case" : ""))} onClick={() => reveal(k.line)}>
-                {k.kind === "test" ? "🧪" : "◈"} {k.name}
+                {k.kind === "test" ? <FlaskConical size={13} style={{ verticalAlign: "-2px" }} /> : <Diamond size={11} style={{ verticalAlign: "-1px" }} />} {k.name}
                 {k.kind === "test" && (k.tags ?? []).length > 0 && (
                   <span style={{ marginInlineStart: 6 }} dir="ltr">
                     {(k.tags ?? []).slice(0, 3).map((tg) => (
@@ -3412,14 +3456,14 @@ export default function App() {
                   </span>
                 )}
                 {k.kind === "test" && (
-                  <span style={{ marginInlineStart: 6, opacity: 0.7 }}>
-                      <span title={t("tip.runTest", { n: k.name })} style={{ cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); runSingleTest(k.name); }}>▶</span>
-                      <span title={t("tip.duplicateTest", { n: k.name })} style={{ cursor: "pointer", marginInlineStart: 4 }} onClick={(e) => { e.stopPropagation(); duplicateTest(k.name); }}>⧉</span>
+                  <span style={{ marginInlineStart: 6, opacity: 0.7, display: "inline-flex", alignItems: "center", gap: 4, verticalAlign: "middle" }}>
+                      <span title={t("tip.runTest", { n: k.name })} style={{ cursor: "pointer", display: "inline-flex" }} onClick={(e) => { e.stopPropagation(); runSingleTest(k.name); }}><Play size={12} /></span>
+                      <span title={t("tip.duplicateTest", { n: k.name })} style={{ cursor: "pointer", display: "inline-flex" }} onClick={(e) => { e.stopPropagation(); duplicateTest(k.name); }}><Copy size={12} /></span>
                     </span>
                 )}
                 {k.kind === "kw" && !file.endsWith(".py") && (
-                  <span style={{ marginInlineStart: 6, opacity: 0.7 }}>
-                      <span title={t("tip.duplicateKeyword", { n: k.name })} style={{ cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); duplicateKeyword(k.name); }}>⧉</span>
+                  <span style={{ marginInlineStart: 6, opacity: 0.7, display: "inline-flex", alignItems: "center", verticalAlign: "middle" }}>
+                      <span title={t("tip.duplicateKeyword", { n: k.name })} style={{ cursor: "pointer", display: "inline-flex" }} onClick={(e) => { e.stopPropagation(); duplicateKeyword(k.name); }}><Copy size={12} /></span>
                     </span>
                 )}
               </div>
@@ -3461,8 +3505,8 @@ export default function App() {
         <div className="panel-card">
         {diagnostics.map((d, i) => (
           <div key={`cur${i}`} onClick={() => reveal(d.line)} title={t("tip.jumpToLine", { n: d.line })}
-            style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
-            ⚠ L{d.line}: {d.message}
+            style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 5 }}>
+            <AlertTriangle size={12} style={{ flexShrink: 0 }} /> L{d.line}: {d.message}
             {d.fix && (
               <button onClick={(e) => { e.stopPropagation(); createFixFile(d.fix!); }} title={t("tip.createMissingFile", { n: d.fix })}
                 style={{ marginInlineStart: 8 }}>+ {t("bottom.problems.createFile")}</button>
@@ -3471,8 +3515,8 @@ export default function App() {
         ))}
         {rfDiags.map((d, i) => (
           <div key={`rf${i}`} onClick={() => reveal(d.line)} title={t("tip.jumpToLine", { n: d.line })}
-            style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
-            ⚠ L{d.line}: {d.message}
+            style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 5 }}>
+            <AlertTriangle size={12} style={{ flexShrink: 0 }} /> L{d.line}: {d.message}
           </div>
         ))}
         {projectDiags && (
@@ -3481,11 +3525,11 @@ export default function App() {
           ) : (
             projectDiags.map((g) => (
               <div key={g.file} style={{ marginTop: 4 }}>
-                <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 12 }}>📄 {g.file} ({g.diagnostics.length})</div>
+                <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}><FileText size={12} /> {g.file} ({g.diagnostics.length})</div>
                 {g.diagnostics.map((d, i) => (
                   <div key={i} onClick={() => openAt(`${root.replace(/\/$/, "")}/${g.file}`, d.line)} title={t("tip.jumpToLine", { n: d.line })}
-                    style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", marginInlineStart: 12 }}>
-                    ⚠ L{d.line}: {d.message}
+                    style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", marginInlineStart: 12, display: "flex", alignItems: "center", gap: 5 }}>
+                    <AlertTriangle size={12} style={{ flexShrink: 0 }} /> L{d.line}: {d.message}
                     {d.fix && (
                       <button onClick={(e) => { e.stopPropagation(); createFixFile(d.fix!); }} title={t("tip.createMissingFile", { n: d.fix })}
                         style={{ marginInlineStart: 8 }}>+ {t("bottom.problems.createFile")}</button>
@@ -3669,7 +3713,7 @@ export default function App() {
     try {
       e.addAction({
         id: "easyrf.runTestUnderCursor",
-        label: "▶ Run Test Under Cursor",
+        label: "Run Test Under Cursor",
         // NOTE: intentionally no keybinding — Ctrl/Cmd+Enter is the built-in
         // "insert line below" on some platforms, and sharing it would both run
         // the test and edit the file. Use the gutter ▶ or F1 for keyboard.
@@ -3723,7 +3767,7 @@ export default function App() {
       });
       e.addAction({
         id: "easyrf.fixImports",
-        label: "✨ Fix Missing Imports",
+        label: "Fix Missing Imports",
         contextMenuGroupId: "easyrf",
         contextMenuOrder: 4,
         run: () => {
@@ -4863,13 +4907,13 @@ export default function App() {
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setTabMenu({ x: e.clientX, y: e.clientY, path: p, pane }); }}
             title={p}
           >
-            {isPinned(p) && <span style={{ opacity: 0.8 }}>📌 </span>}
+            {isPinned(p) && <Pin size={11} style={{ opacity: 0.8, verticalAlign: "-1px" }} />}{" "}
             {p.split("/").slice(-1)}{isDirtyPath(p) ? " ●" : ""}{" "}
             <span
               onClick={(e) => { e.stopPropagation(); closeTab(p, pane); }}
               onContextMenu={(e) => e.stopPropagation()}
-              style={{ opacity: 0.6 }}
-            >✕</span>
+              style={{ opacity: 0.6, display: "inline-flex", verticalAlign: "middle" }}
+            ><X size={12} /></span>
           </div>
         ))}
         <span style={{ flex: 1 }} />
@@ -4877,8 +4921,8 @@ export default function App() {
           <span
             onClick={() => closePane(pane)}
             title={t("tab.closeSplit")}
-            style={{ opacity: 0.6, cursor: "pointer", padding: "0 4px", alignSelf: "center" }}
-          >✕</span>
+            style={{ opacity: 0.6, cursor: "pointer", padding: "0 4px", alignSelf: "center", display: "inline-flex" }}
+          ><X size={12} /></span>
         )}
       </div>
     );
@@ -4922,7 +4966,7 @@ export default function App() {
         <div className="editorwrap">
           <div className="empty-editor">
             <div className="empty-card" style={{ maxWidth: 460 }}>
-              <div className="empty-title">📦 {slot.file.split("/").slice(-1)[0]}</div>
+              <div className="empty-title" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Package size={14} /> {slot.file.split("/").slice(-1)[0]}</div>
               <div className="muted" style={{ marginBottom: 8 }}>{t("binary.hint")}</div>
               <FileDetailsCard path={slot.file} size={binarySize} />
               <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
@@ -4942,7 +4986,7 @@ export default function App() {
         <div className="editorwrap">
           <div className="empty-editor">
             <div className="empty-card">
-              <div className="empty-title">📄 {slot.file.split("/").slice(-1)[0]}</div>
+              <div className="empty-title" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><FileText size={14} /> {slot.file.split("/").slice(-1)[0]}</div>
               <div className="muted" dir="auto">{openErr}</div>
               <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
                 <button onClick={() => { clearPaneError(paneId); void openFileInPane(slot.file, paneId, true); }}>{t("common.refresh")}</button>
@@ -4995,7 +5039,7 @@ export default function App() {
       <div className="editorwrap htmlview" onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}>
         <div className="html-togglebar">
           <span className="seg" role="group" aria-label={slot.file}>
-            <button className={preview ? "on" : ""} onClick={() => setHtmlPreview((m) => ({ ...m, [slot.file]: true }))}>👁 {t("viewer.preview")}</button>
+            <button className={preview ? "on" : ""} onClick={() => setHtmlPreview((m) => ({ ...m, [slot.file]: true }))} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Eye size={12} /> {t("viewer.preview")}</button>
             <button className={!preview ? "on" : ""} onClick={() => void showCode()}>&lt;/&gt; {t("viewer.code")}</button>
           </span>
           {!contentLoaded && <span className="muted" title={slot.file}>{t("viewer.tooLargeNote")}</span>}
@@ -5003,7 +5047,7 @@ export default function App() {
           {preview && (
             <button onClick={() => setPreviewNonce((m) => ({ ...m, [slot.file]: (m[slot.file] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
           )}
-          <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")}>↗</button>
+          <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
         </div>
         {preview ? <ReportViewer path={slot.file} nonce={previewNonce[slot.file] ?? 0} /> : code}
       </div>
@@ -5081,12 +5125,12 @@ export default function App() {
           <button className={lang === "ar" ? "on" : ""} onClick={() => setLang("ar")} title={lang === "ar" ? t("topbar.lang.title.ar") : t("topbar.lang.title")}>عربي</button>
         </span>
         <button className="icon-btn topbar-icon-btn" onClick={() => setShowSettings(true)} title={t("tip.settings")} aria-label={t("tip.settings")}>
-          <span aria-hidden className="topbar-gear">⚙️</span>
+          <SettingsIcon size={15} aria-hidden />
         </button>
         <button className="icon-btn topbar-icon-btn" onClick={() => setShowPalette(true)} title={t("tip.palette")} aria-label={t("tip.palette")}>
           <span aria-hidden>⌘K</span>
         </button>
-        {root && <button className="icon-btn topbar-icon-btn" onClick={closeProject} title={t("tip.closeProject")} aria-label={t("tip.closeProject")}><span aria-hidden>✕</span></button>}
+        {root && <button className="icon-btn topbar-icon-btn" onClick={closeProject} title={t("tip.closeProject")} aria-label={t("tip.closeProject")}><X size={14} aria-hidden /></button>}
       </div>
 
       {opening ? (
@@ -5131,6 +5175,7 @@ export default function App() {
             recents={recents}
             onOpen={openRoot}
             onBrowse={browseOpen}
+            onBrowseNew={browseOpenNew}
             onNew={(tpl) => openWizard(tpl)}
             onRemove={(p) => setRecents(removeRecent(p))}
             onClear={() => setRecents(clearRecents())}
@@ -5162,17 +5207,17 @@ export default function App() {
           <div className="diagbar">
             <span className="diagbar-path" title={file || t("diag.noFile")}>{file ? relPath(file) : t("diag.noFile")}</span>
             {file.endsWith(".robot") && (
-              <button onClick={runCurrentFile} title={t("tip.runFile", { n: file.split("/").pop() ?? file })} style={{ marginInlineStart: 6 }}>▶</button>
+              <button onClick={runCurrentFile} title={t("tip.runFile", { n: file.split("/").pop() ?? file })} style={{ marginInlineStart: 6, display: "inline-flex", alignItems: "center" }}><Play size={12} /></button>
             )}
             {cursorTest && (
-              <button onClick={() => runSingleTest(cursorTest)} title={t("tip.runCursorTest", { n: cursorTest })} style={{ marginInlineStart: 4 }}>▶🧪</button>
+              <button onClick={() => runSingleTest(cursorTest)} title={t("tip.runCursorTest", { n: cursorTest })} style={{ marginInlineStart: 4, display: "inline-flex", alignItems: "center", gap: 3 }}><Play size={12} /><FlaskConical size={12} /></button>
             )}
-            {diagnostics.length === 0 ? <span className="ok">{t("diag.layersOk")}</span> : <span className="warn">⚠ {diagnostics.length} {t("diag.layerIssues")}</span>}
+            {diagnostics.length === 0 ? <span className="ok">{t("diag.layersOk")}</span> : <span className="warn" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><AlertTriangle size={12} /> {diagnostics.length} {t("diag.layerIssues")}</span>}
             {settings.editor.spellcheck && spellCount > 0 && isRobotFile(file) && (
-              <span className="warn" title="Possible typos in comments/docs — hover a dotted word for fixes">✎ {spellCount} spell</span>
+              <span className="warn" title="Possible typos in comments/docs — hover a dotted word for fixes" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Pencil size={12} /> {spellCount} spell</span>
             )}
             {rfCount > 0 && isRobotFile(file) && (
-              <span className="warn" title="Code checks: argument counts, control blocks, settings — see Problems for details">⚠ {rfCount} checks</span>
+              <span className="warn" title="Code checks: argument counts, control blocks, settings — see Problems for details" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><AlertTriangle size={12} /> {rfCount} checks</span>
             )}
             {isRobotFile(file) && outline.length > 0 && (
               <span className="muted" title={t("explorer.outline")}>
@@ -5281,16 +5326,16 @@ export default function App() {
         status={settings.statusbar}
         prefs={{ lang, numerals: settings.locale.numerals, calendar: settings.locale.calendar }}
         left={[
-          { label: `📁 ${root ? root.split("/").slice(-1)[0] : t("topbar.noProject")}`, title: root || "no project open" },
-          ...(gitBranch ? [{ label: `🌿 ${gitBranch}`, title: t("sb.branchHint"), onClick: () => focusPanel("git") }] : []),
-          ...(projectConfig ? [{ label: `🧪 ${projectConfig.easyrf.run.env}`, title: "active env preset — open Env panel", onClick: () => setShowEnv(true) }] : []),
-          ...(projectConfig ? [{ label: `🤖 ${projectConfig.easyrf.run.log_level}`, title: `log level · out: ${projectConfig.easyrf.run.output_dir} — open Env panel`, onClick: () => setShowEnv(true) }] : []),
+          { label: <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Folder size={12} /> {root ? root.split("/").slice(-1)[0] : t("topbar.noProject")}</span>, title: root || "no project open" },
+          ...(gitBranch ? [{ label: <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><GitBranch size={12} /> {gitBranch}</span>, title: t("sb.branchHint"), onClick: () => focusPanel("git") }] : []),
+          ...(projectConfig ? [{ label: <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><FlaskConical size={12} /> {projectConfig.easyrf.run.env}</span>, title: "active env preset — open Env panel", onClick: () => setShowEnv(true) }] : []),
+          ...(projectConfig ? [{ label: <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Bot size={12} /> {projectConfig.easyrf.run.log_level}</span>, title: `log level · out: ${projectConfig.easyrf.run.output_dir} — open Env panel`, onClick: () => setShowEnv(true) }] : []),
         ]}
         center={[
-          { label: `🔧 ${index?.keywords.length ?? 0} 📦 ${index?.variables.length ?? 0}`, title: "indexed keywords / variables — open panel", onClick: () => focusPanel("keywords") },
-          { label: `🐍 ${pyInfo}`, title: "python — open Env panel", onClick: () => setShowEnv(true) },
+          { label: <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Wrench size={12} /> {index?.keywords.length ?? 0} <Package size={12} /> {index?.variables.length ?? 0}</span>, title: "indexed keywords / variables — open panel", onClick: () => focusPanel("keywords") },
+          { label: <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><SquareTerminal size={12} /> {pyInfo}</span>, title: "python — open Env panel", onClick: () => setShowEnv(true) },
           ...(bridgeInfo ? [{
-            label: !bridgeInfo.running ? `🌐 ${t("sb.bridgeOff")}` : bridgeInfo.count ? `🌐 ${bridgeInfo.count}` : "🌐 0",
+            label: !bridgeInfo.running ? t("sb.bridgeOff") : bridgeInfo.count ? String(bridgeInfo.count) : "0",
             tone: (!bridgeInfo.running ? undefined : bridgeInfo.count ? "ok" : "warn") as undefined | "ok" | "warn",
             title: !bridgeInfo.running
               ? t("sb.bridgeOffHint")
@@ -5339,18 +5384,20 @@ export default function App() {
                 <div className="dock-menu-head">{t("topbar.project")}</div>
                 <div style={{ position: "relative" }}>
                   <button onMouseEnter={() => setMenuSub("open")} onClick={() => setMenuSub(menuSub === "open" ? null : "open")}>
-                    <span>📁 {t("topbar.open")}</span><span style={{ flex: 1 }} /><span className="flip-rtl">▸</span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Folder size={14} /> {t("topbar.open")}</span><span style={{ flex: 1 }} /><span className="flip-rtl">▸</span>
                   </button>
                   {menuSub === "open" && (
-                    <div className="dock-menu" style={{ position: "absolute", insetInlineStart: "100%", top: -4, minWidth: 230, zIndex: 85 }}>
-                      <button onClick={() => { closeMenus(); openFilePicker(); }}>📄 {t("menu.openFile")}</button>
-                      <button onClick={() => { closeMenus(); openFolderPicker(); }}>📁 {t("menu.openFolder")}</button>
-                      <button onClick={() => { closeMenus(); browseOpen(); }}>📦 {t("menu.openProject")}</button>
+                    <div className="dock-menu" style={{ position: "absolute", insetInlineStart: "100%", top: -4, minWidth: 260, zIndex: 85 }}>
+                      <button onClick={() => { closeMenus(); openFilePicker(); }}><FileText size={14} /> {t("menu.openFile")}</button>
+                      <button onClick={() => { closeMenus(); openFolderPicker(); }}><Folder size={14} /> {t("menu.openFolder")}</button>
+                      <button onClick={() => { closeMenus(); browseOpen(); }}><Box size={14} /> {t("menu.openProject")}</button>
+                      <button onClick={() => { closeMenus(); browseOpenNew(); }}><AppWindow size={14} /> {t("menu.openProjectNew")}</button>
+                      <button onClick={() => { closeMenus(); void api.openNewWindow().catch((e: unknown) => showToast(String(e), "error")); }}><AppWindow size={14} /> {t("menu.newWindow")}</button>
                       {recents.length > 0 && (
                         <>
                           <div className="dock-menu-head">{t("welcome.recent")}</div>
                           {recents.slice(0, 5).map((r) => (
-                            <button key={r.path} title={r.path} onClick={() => { closeMenus(); openRoot(r.path); }}>🕘 {r.name}</button>
+                            <button key={r.path} title={r.path} onClick={() => { closeMenus(); openRoot(r.path); }}><History size={14} /> {r.name}</button>
                           ))}
                         </>
                       )}
@@ -5359,17 +5406,17 @@ export default function App() {
                 </div>
                 <div style={{ position: "relative" }}>
                   <button onMouseEnter={() => setMenuSub("new")} onClick={() => setMenuSub(menuSub === "new" ? null : "new")}>
-                    <span>✨ {t("topbar.new")}</span><span style={{ flex: 1 }} /><span className="flip-rtl">▸</span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Sparkles size={14} /> {t("topbar.new")}</span><span style={{ flex: 1 }} /><span className="flip-rtl">▸</span>
                   </button>
                   {menuSub === "new" && (
-                    <div className="dock-menu" style={{ position: "absolute", insetInlineStart: "100%", top: -4, minWidth: 230, zIndex: 85 }}>
-                      <button onClick={() => { closeMenus(); openNewDialog("resource"); }}>🧩 {t("menu.newResource")}</button>
-                      <button onClick={() => { closeMenus(); openNewDialog("robot"); }}>🧪 {t("menu.newRobot")}</button>
-                      <button onClick={() => { closeMenus(); openNewDialog("pylib"); }}>🐍 {t("menu.newPyLib")}</button>
-                      <button onClick={() => { closeMenus(); openNewDialog("variables"); }}>🔣 {t("menu.newVariables")}</button>
-                      <button onClick={() => { closeMenus(); openNewDialog("folder"); }}>📁 {t("menu.newFolder")}</button>
+                    <div className="dock-menu" style={{ position: "absolute", insetInlineStart: "100%", top: -4, minWidth: 260, zIndex: 85 }}>
+                      <button onClick={() => { closeMenus(); openNewDialog("resource"); }}><Puzzle size={14} /> {t("menu.newResource")}</button>
+                      <button onClick={() => { closeMenus(); openNewDialog("robot"); }}><FlaskConical size={14} /> {t("menu.newRobot")}</button>
+                      <button onClick={() => { closeMenus(); openNewDialog("pylib"); }}><FileCode size={14} /> {t("menu.newPyLib")}</button>
+                      <button onClick={() => { closeMenus(); openNewDialog("variables"); }}><Variable size={14} /> {t("menu.newVariables")}</button>
+                      <button onClick={() => { closeMenus(); openNewDialog("folder"); }}><Folder size={14} /> {t("menu.newFolder")}</button>
                       <div className="dock-menu-head">{t("menu.fromTemplate")}</div>
-                      <button onClick={() => { closeMenus(); openWizard(); }}>✨ {t("cmd.new")}</button>
+                      <button onClick={() => { closeMenus(); openWizard(); }}><Sparkles size={14} /> {t("cmd.new")}</button>
                     </div>
                   )}
                 </div>
@@ -5378,10 +5425,10 @@ export default function App() {
             {openMenu.kind === "create" && (
               <>
                 <div className="dock-menu-head">{t("topbar.create")}</div>
-                <button disabled={!file} onClick={() => { closeMenus(); openBuilder(); }} title={t("tip.kwBuilder")}>🧩 {t("cmd.newKw")}</button>
-                <button disabled={!root} onClick={() => { closeMenus(); openTestBuilder(); }} title={t("tip.testBuilder")}>🧪 {t("cmd.newTest")}</button>
-                <button disabled={!root} onClick={() => { closeMenus(); openLocatorBuilder(); }} title={t("tip.locatorBuilder")}>📍 {t("cmd.newLocator")}</button>
-                <button disabled={!root} onClick={() => { closeMenus(); openSizedDialog(); }} title={t("cmd.genSized")}>📦 {t("menu.newSized")}</button>
+                <button disabled={!file} onClick={() => { closeMenus(); openBuilder(); }} title={t("tip.kwBuilder")}><Puzzle size={14} /> {t("cmd.newKw")}</button>
+                <button disabled={!root} onClick={() => { closeMenus(); openTestBuilder(); }} title={t("tip.testBuilder")}><FlaskConical size={14} /> {t("cmd.newTest")}</button>
+                <button disabled={!root} onClick={() => { closeMenus(); openLocatorBuilder(); }} title={t("tip.locatorBuilder")}><Crosshair size={14} /> {t("cmd.newLocator")}</button>
+                <button disabled={!root} onClick={() => { closeMenus(); openSizedDialog(); }} title={t("cmd.genSized")}><Package size={14} /> {t("menu.newSized")}</button>
               </>
             )}
             {openMenu.kind === "execute" && (
@@ -5412,7 +5459,7 @@ export default function App() {
             <div style={{ maxHeight: 260, overflow: "auto" }}>
               {renamePreview.hits.map((h) => (
                 <div key={h.file} className="kwrow" onClick={() => { setRenamePreview(null); openAt(`${root}/${h.file}`, 1); }} title={t("tip.openFile")}>
-                  📄 {h.file} <span className="src">{h.replacements}×</span>
+                  <FileText size={13} /> {h.file} <span className="src">{h.replacements}×</span>
                 </div>
               ))}
             </div>

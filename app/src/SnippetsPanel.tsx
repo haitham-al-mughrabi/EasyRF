@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useT } from "./i18n";
+import { Puzzle } from "lucide-react";
 import { confirmNative, copyFallback } from "./dialog";
 
 type SnippetCat = "control" | "browser" | "generic" | "api" | "files" | "checks" | "vars" | "structure";
@@ -557,7 +558,7 @@ export default function SnippetsPanel({ onInsert }: { onInsert: (text: string, s
           placeholder={t("snippets.filterPh")} style={{ width: 180 }} />
         <select value={cat} onChange={(e) => setCat(e.target.value as any)} title={t("snippets.catHint")}>
           <option value="all">{t("snippets.catAll")} ({SNIPPETS.length + custom.length})</option>
-          <option value="mine">⭐ {t("snippets.customBadge")} ({custom.length})</option>
+          <option value="mine">★ {t("snippets.customBadge")} ({custom.length})</option>
           {CATS.map((c) => (
             <option key={c.id} value={c.id}>{t(c.key as any)} ({counts.get(c.id) ?? 0})</option>
           ))}
@@ -594,7 +595,7 @@ export default function SnippetsPanel({ onInsert }: { onInsert: (text: string, s
       )}
       <details className="panel-card" style={{ marginBottom: 10 }}>
         <summary style={{ cursor: "pointer", fontWeight: 600, fontSize: 13 }}>
-          🧩 {t("snippets.genericTitle")} ({shownGeneric.length})
+          <Puzzle size={13} style={{ verticalAlign: "-2px" }} /> {t("snippets.genericTitle")} ({shownGeneric.length})
           <span className="muted" style={{ fontWeight: 400, marginInlineStart: 8 }}>{t("snippets.genericHint")}</span>
         </summary>
         <div className="row" style={{ marginTop: 8 }}>

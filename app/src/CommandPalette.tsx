@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "./i18n";
+import { Package, Wrench, Zap } from "lucide-react";
 import { FileIcon } from "./icons";
 
 export type PaletteCommand = { id: string; title: string; hint?: string; shortcut?: string; run: () => void };
@@ -127,7 +128,7 @@ export default function CommandPalette({ commands, files, keywords, variables, i
                 <div data-idx={i}
                   className={`palette-row${i === sel ? " sel" : ""}`}
                   onMouseEnter={() => setSel(i)} onClick={() => { r.act(); onClose(); }}>
-                  <span className="palette-label">{r.kind === "cmd" ? "⚡" : r.kind === "file" ? <FileIcon packId={iconPack} path={r.sub || r.label} size={14} /> : r.kind === "kw" ? "🔧" : "📦"} {r.label}</span>
+                  <span className="palette-label">{r.kind === "cmd" ? <Zap size={12} /> : r.kind === "file" ? <FileIcon packId={iconPack} path={r.sub || r.label} size={14} /> : r.kind === "kw" ? <Wrench size={12} /> : <Package size={12} />} {r.label}</span>
                   {r.shortcut
                     ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><span className="src">{r.sub}</span><kbd className="kbd">{r.shortcut}</kbd></span>
                     : <span className="src">{r.sub}</span>}

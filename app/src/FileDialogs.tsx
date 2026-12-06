@@ -3,6 +3,7 @@ import { api, type TreeNode } from "./api";
 import { suggestTemplate } from "./fileTemplates";
 import { useT, type TKey } from "./i18n";
 import { FolderIcon } from "./icons";
+import { Bot, FileCode, FileText, Folder, Package, Variable } from "lucide-react";
 
 export type NewFileKind = "resource" | "robot" | "pylib" | "variables" | "folder" | "file";
 
@@ -614,7 +615,7 @@ export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }
         {tree && renderDir(tree, 0)}
       </div>
       <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11, marginTop: 4 }} dir="ltr" title={selected}>
-        📁 {rel(selected || root)}
+        <Folder size={13} style={{ verticalAlign: "-2px" }} /> {rel(selected || root)}
       </div>
     </div>
   );
@@ -724,7 +725,7 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
               title={t(KIND_LABELS[k as Exclude<NewFileKind, "file">])}
             >
               <span className="create-kind-ic" aria-hidden>
-                {k === "resource" ? "📄" : k === "robot" ? "🤖" : k === "pylib" ? "🐍" : k === "variables" ? "🔣" : "📁"}
+                {(() => { const KI = k === "resource" ? FileText : k === "robot" ? Bot : k === "pylib" ? FileCode : k === "variables" ? Variable : Folder; return <KI size={13} />; })()}
               </span>
               <span>{t(KIND_LABELS[k as Exclude<NewFileKind, "file">])}</span>
             </button>
@@ -829,7 +830,7 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
                 title={t("tree.genSized")}
                 style={{ fontSize: 12, color: "var(--muted)" }}
               >
-                📦 {t("menu.newSized")}
+                <Package size={13} style={{ verticalAlign: "-2px" }} /> {t("menu.newSized")}
               </button>
             )}
           </div>

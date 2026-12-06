@@ -2160,6 +2160,7 @@ async fn run_tests(
     tags_exclude: Vec<String>,
     dry_run: bool,
     parallel: u32,
+    window: tauri::Window,
     state: tauri::State<'_, RunState>,
 ) -> Result<String, String> {
     let py = match python {
@@ -2208,13 +2209,14 @@ async fn run_tests(
         None
     };
     let child = cmd.spawn().map_err(|e| e.to_string())?;
+    let win_label = window.label().to_string();
     if let Some(pid) = child.id() {
-        *state.0.lock().await = Some(pid);
+        state.0.lock().await.insert(win_label.clone(), pid);
     }
     let t0 = std::time::Instant::now();
     let out = child.wait_with_output().await.map_err(|e| e.to_string())?;
     let elapsed_secs = t0.elapsed().as_secs_f64();
-    *state.0.lock().await = None;
+    state.0.lock().await.remove(&win_label);
     // The argfile carried the whole command: remove it best-effort.
     if let Some(p) = argfile {
         let _ = std::fs::remove_file(&p);
@@ -2765,10 +2767,77 @@ struct ShellResult {
     output: String,
 }
 
-// PID of the currently running `robot` child, if any. Killing is done by
-// pid so `stop_run` never blocks on the runner's locks.
+// PIDs of in-flight `robot` children, keyed by calling window label, so two
+// windows can run suites concurrently and Stop only kills its own run.
+// Killing is done by pid so `stop_run` never blocks on the runner's locks.
 #[derive(Debug, Default)]
-struct RunState(tokio::sync::Mutex<Option<u32>>);
+struct RunState(tokio::sync::Mutex<std::collections::HashMap<String, u32>>);
+
+// Pending root folders for freshly opened windows: `open_new_window` stashes
+// the target here under the new window's label, and the new window's frontend
+// claims it once via `take_initial_root`. Keyed (not global) so concurrent
+// window opens never hand each other the wrong folder.
+#[derive(Debug, Default)]
+struct NewWindowState {
+    counter: std::sync::atomic::AtomicU64,
+    pending: std::sync::Mutex<std::collections::HashMap<String, String>>,
+}
+
+/// Window label for the Nth secondary window (`main` is the first window).
+fn workspace_label(n: u64) -> String {
+    format!("workspace-{}", n)
+}
+
+/// Normalize an `open_new_window` target: trimmed, non-empty.
+fn normalize_window_target(path: Option<String>) -> Option<String> {
+    path.and_then(|p| {
+        let t = p.trim().to_string();
+        (!t.is_empty()).then_some(t)
+    })
+}
+
+#[tauri::command]
+async fn open_new_window(
+    app: tauri::AppHandle,
+    path: Option<String>,
+    state: tauri::State<'_, NewWindowState>,
+) -> Result<String, String> {
+    let n = state
+        .counter
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let label = workspace_label(n);
+    if let Some(target) = normalize_window_target(path) {
+        let meta = tokio::fs::metadata(&target)
+            .await
+            .map_err(|e| format!("not a folder: {e}"))?;
+        if !meta.is_dir() {
+            return Err("not a folder: target is not a directory".into());
+        }
+        state
+            .pending
+            .lock()
+            .map_err(|_| "window state poisoned".to_string())?
+            .insert(label.clone(), target);
+    }
+    tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App("index.html".into()))
+        .title("EasyRF")
+        .inner_size(1400.0, 900.0)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(label)
+}
+
+#[tauri::command]
+async fn take_initial_root(
+    window: tauri::Window,
+    state: tauri::State<'_, NewWindowState>,
+) -> Result<Option<String>, String> {
+    Ok(state
+        .pending
+        .lock()
+        .map_err(|_| "window state poisoned".to_string())?
+        .remove(window.label()))
+}
 
 // In-flight shell commands by client run id, so a terminal pane can stop
 // exactly its own command (Ctrl+C / Stop) without touching other panes.
@@ -2776,8 +2845,8 @@ struct RunState(tokio::sync::Mutex<Option<u32>>);
 struct ShellState(tokio::sync::Mutex<std::collections::HashMap<String, u32>>);
 
 #[tauri::command]
-async fn stop_run(state: tauri::State<'_, RunState>) -> Result<String, String> {
-    let pid = state.0.lock().await.take();
+async fn stop_run(window: tauri::Window, state: tauri::State<'_, RunState>) -> Result<String, String> {
+    let pid = state.0.lock().await.remove(window.label());
     let pid = match pid {
         Some(p) => p,
         None => return Ok("no run in progress".into()),
@@ -6472,6 +6541,7 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(RunState::default())
+        .manage(NewWindowState::default())
         .manage(ShellState::default())
         .manage(bridge::BridgeState::new())
         .invoke_handler(tauri::generate_handler![
@@ -6491,6 +6561,7 @@ fn main() {
             upsert_locator_in_file, get_locator, remove_locator,
             git_init, stop_run, rename_keyword, rename_variable, organize_imports, find_unused, ai_ask,
             git_status, git_log, git_stage, git_unstage, git_commit, git_push, git_pull,
+            open_new_window, take_initial_root,
             git_branches, git_checkout, git_diff, git_discard,
             git_stash_list, git_stash_push, git_stash_pop, git_stash_drop, git_stash_apply,
             git_amend, git_uncommit, git_revert, git_fetch, git_push_upstream, git_push_tags,
@@ -6508,6 +6579,21 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_labels_are_unique_and_prefixed() {
+        assert_eq!(workspace_label(0), "workspace-0");
+        assert_eq!(workspace_label(41), "workspace-41");
+        assert_ne!(workspace_label(1), workspace_label(2));
+        assert!(workspace_label(7).starts_with("workspace-"));
+    }
+
+    #[test]
+    fn normalize_window_target_trims_and_rejects_blanks() {
+        assert_eq!(normalize_window_target(Some("  /tmp/x  ".into())), Some("/tmp/x".into()));
+        assert_eq!(normalize_window_target(Some("   ".into())), None);
+        assert_eq!(normalize_window_target(None), None);
+    }
 
     #[test]
     fn open_and_reveal_build_os_commands() {

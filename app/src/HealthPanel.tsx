@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import type { LucideIcon } from "lucide-react";
+import { Eraser, FileText, Puzzle, TriangleAlert, Users } from "lucide-react";
 import { copyFallback } from "./dialog";
 import type { PanelId } from "./settings";
 
 type Row = {
   id: PanelId;
-  icon: string;
+  icon: LucideIcon;
   titleKey: string;
   descKey: string;
   count: number | null;
@@ -65,7 +67,7 @@ export default function HealthPanel({ root, onFocus, refreshKey }: {
         const missing = d.keywords_missing.length + d.tests_missing.length;
         const first = d.keywords_missing[0] ?? d.tests_missing[0];
         next.push({
-          id: "docs", icon: "📝", titleKey: "health.docs", descKey: "health.docsHint",
+          id: "docs", icon: FileText, titleKey: "health.docs", descKey: "health.docsHint",
           count: missing,
           detail: missing && first ? `${first.file}:${first.line}` : t("health.clean"),
           healthy: missing === 0,
@@ -74,7 +76,7 @@ export default function HealthPanel({ root, onFocus, refreshKey }: {
       if (dupes.status === "fulfilled") {
         const g = dupes.value;
         next.push({
-          id: "dupes", icon: "👯", titleKey: "health.dupes", descKey: "health.dupesHint",
+          id: "dupes", icon: Users, titleKey: "health.dupes", descKey: "health.dupesHint",
           count: g.length,
           detail: g.length ? g[0].name : t("health.clean"),
           healthy: g.length === 0,
@@ -83,7 +85,7 @@ export default function HealthPanel({ root, onFocus, refreshKey }: {
       if (imports.status === "fulfilled") {
         const broken = imports.value.flatMap((f) => f.imports.map((i) => ({ ...i, file: f.file }))).filter((i) => i.broken);
         next.push({
-          id: "imports", icon: "🧩", titleKey: "health.imports", descKey: "health.importsHint",
+          id: "imports", icon: Puzzle, titleKey: "health.imports", descKey: "health.importsHint",
           count: broken.length,
           detail: broken.length ? `${broken[0].path}` : t("health.clean"),
           healthy: broken.length === 0,
@@ -93,7 +95,7 @@ export default function HealthPanel({ root, onFocus, refreshKey }: {
         const v = stats.value.violation_total;
         const first = stats.value.violations[0];
         next.push({
-          id: "problems", icon: "🚦", titleKey: "health.layers", descKey: "health.layersHint",
+          id: "problems", icon: TriangleAlert, titleKey: "health.layers", descKey: "health.layersHint",
           count: v,
           detail: v && first ? `${first.file}:${first.line}` : t("health.clean"),
           healthy: v === 0,
@@ -102,7 +104,7 @@ export default function HealthPanel({ root, onFocus, refreshKey }: {
       if (unused.status === "fulfilled") {
         const u = unused.value;
         next.push({
-          id: "stats", icon: "🧹", titleKey: "health.unused", descKey: "health.unusedHint",
+          id: "stats", icon: Eraser, titleKey: "health.unused", descKey: "health.unusedHint",
           count: u.length,
           detail: u.length ? u[0].name : t("health.clean"),
           healthy: u.length === 0,
@@ -145,7 +147,7 @@ export default function HealthPanel({ root, onFocus, refreshKey }: {
       <div className="panel-card">
       {rows.map((r) => (
         <div key={r.id} className="git-row">
-          <span style={{ fontSize: 15 }}>{r.icon}</span>
+          <span style={{ fontSize: 15, display: "inline-flex" }}>{(() => { const RI = r.icon; return <RI size={15} />; })()}</span>
           <span style={{ color: r.healthy ? "var(--green)" : "var(--red)", fontWeight: 700 }} dir="ltr">
             {r.count ?? "…"}
           </span>

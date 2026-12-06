@@ -4,6 +4,7 @@ import { DirPicker } from "./FileDialogs";
 import { useT } from "./i18n";
 import BrowserLink from "./BrowserLink";
 import type { Settings } from "./settings";
+import { AlertTriangle, Check, Copy, FileText, Pencil, Trash2, X } from "lucide-react";
 import {
   composeSelector,
   decomposeSelector,
@@ -447,7 +448,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
       <div className="kwbuilder-section">
         <h4>{title} <span className="count">({shown.length}/{helpers.length})</span><span className="spacer" />
           <button onClick={() => copySectionMd(title, shown)} title={t("loc.copyMd")} disabled={!shown.length}>
-            {copied === `md-${title}` ? "✓" : "⧉"}
+            {copied === `md-${title}` ? <Check size={13} /> : <Copy size={13} />}
           </button>
         </h4>
         <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>{t("loc.helperHint")}</div>
@@ -657,10 +658,10 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
           <h3>{t("loc.title")}</h3>
           <span className="muted" dir="ltr" title={newFileMode ? newDir : targetFile}
             style={{ fontFamily: "var(--mono)", fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 460 }}>
-            📄 {newFileMode ? `${rootName} › ${t("loc.newFile")}` : `${rootName} › ${targetRel || "…"}`}
+            <FileText size={13} /> {newFileMode ? `${rootName} › ${t("loc.newFile")}` : `${rootName} › ${targetRel || "…"}`}
           </span>
           <span className="spacer" />
-          <button className="kwbuilder-close" onClick={onClose} title={t("common.close")}>✕</button>
+          <button className="kwbuilder-close" onClick={onClose} title={t("common.close")}><X size={14} /></button>
         </div>
         <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("loc.sub")}</div>
 
@@ -732,7 +733,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
                 <div className="muted" style={{ fontSize: 11 }}>→ <code dir="ltr">{cleanName || "…"}</code></div>
               )}
               {nameExists && (
-                <div style={{ fontSize: 11, color: "var(--yellow)" }}>⚠ {t("loc.warnOverwrite", { n: cleanName })}</div>
+                <div style={{ fontSize: 11, color: "var(--yellow)", display: "flex", alignItems: "center", gap: 5 }}><AlertTriangle size={12} style={{ flexShrink: 0 }} /> {t("loc.warnOverwrite", { n: cleanName })}</div>
               )}
               {!!editName && cleanName === editName && (
                 <div className="muted" style={{ fontSize: 11 }}>{t("loc.copyHint")}</div>
@@ -767,7 +768,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
             <div className="kwbuilder-section">
               <h4>{mode === "dynamic" ? t("loc.template") : t("loc.value")}<span className="spacer" />
                 {(raw || value) && (
-                  <button onClick={() => { setRaw(""); setValue(""); }} title={t("common.clear")}>✕</button>
+                  <button onClick={() => { setRaw(""); setValue(""); }} title={t("common.clear")}><X size={13} /></button>
                 )}
               </h4>
               {mode === "dynamic" && (
@@ -782,7 +783,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
                       <input value={p} onChange={(e) => updateParam(i, e.target.value)}
                         placeholder={t("loc.paramNamePh")} dir="ltr"
                         style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-                      <button title={t("common.delete")} onClick={() => delParam(i)}>✕</button>
+                      <button title={t("common.delete")} onClick={() => delParam(i)}><X size={13} /></button>
                     </div>
                   ))}
                   {!params.length && <div className="muted" style={{ fontSize: 11 }}>—</div>}
@@ -829,21 +830,21 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
                   dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
               )}
               {validation && selector.trim() && (
-                <div style={{ fontSize: 11, color: "var(--yellow)", marginTop: 4 }}>⚠ {validation}</div>
+                <div style={{ fontSize: 11, color: "var(--yellow)", display: "flex", alignItems: "center", gap: 5, marginTop: 4 }}><AlertTriangle size={12} style={{ flexShrink: 0 }} /> {validation}</div>
               )}
               {!validation && balanceWarn && (
-                <div style={{ fontSize: 11, color: "var(--yellow)", marginTop: 4 }}>⚠ {balanceWarn}</div>
+                <div style={{ fontSize: 11, color: "var(--yellow)", display: "flex", alignItems: "center", gap: 5, marginTop: 4 }}><AlertTriangle size={12} style={{ flexShrink: 0 }} /> {balanceWarn}</div>
               )}
               {quoteWarn && (
-                <div style={{ fontSize: 11, color: "var(--yellow)", marginTop: 4 }}>⚠ {t("loc.quoteWarn")}</div>
+                <div style={{ fontSize: 11, color: "var(--yellow)", display: "flex", alignItems: "center", gap: 5, marginTop: 4 }}><AlertTriangle size={12} style={{ flexShrink: 0 }} /> {t("loc.quoteWarn")}</div>
               )}
               {mode === "dynamic" && (
                 <>
                   {paramsError && paramsList.length > 0 && (
-                    <div style={{ fontSize: 11, color: "var(--yellow)", marginTop: 4 }}>⚠ {t("loc.errParams")}</div>
+                    <div style={{ fontSize: 11, color: "var(--yellow)", display: "flex", alignItems: "center", gap: 5, marginTop: 4 }}><AlertTriangle size={12} style={{ flexShrink: 0 }} /> {t("loc.errParams")}</div>
                   )}
                   {unknownHolders.map((h) => (
-                    <div key={h} style={{ fontSize: 11, color: "var(--yellow)", marginTop: 4 }}>⚠ {t("loc.warnUnknown", { p: `{${h}}` })}</div>
+                    <div key={h} style={{ fontSize: 11, color: "var(--yellow)", display: "flex", alignItems: "center", gap: 5, marginTop: 4 }}><AlertTriangle size={12} style={{ flexShrink: 0 }} /> {t("loc.warnUnknown", { p: `{${h}}` })}</div>
                   ))}
                   {unusedParams.map((p) => (
                     <div key={p} style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>· {t("loc.warnUnused", { p })}</div>
@@ -869,7 +870,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
               <div className="kwbuilder-section">
                 <h4>{t("loc.dynamicPresets")} <span className="count">({shownPresets.length}/{DYNAMIC_PRESETS.length})</span><span className="spacer" />
                   <button onClick={() => copySectionMd(t("loc.dynamicPresets"), shownPresets.map((p) => ({ label: p.label, extra: p.params, template: p.template })))} title={t("loc.copyMd")} disabled={!shownPresets.length}>
-                    {copied === `md-${t("loc.dynamicPresets")}` ? "✓" : "⧉"}
+                    {copied === `md-${t("loc.dynamicPresets")}` ? <Check size={13} /> : <Copy size={13} />}
                   </button>
                 </h4>
                 {!shownPresets.length && <div className="muted" style={{ fontSize: 11 }}>—</div>}
@@ -888,7 +889,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
               <div className="kwbuilder-section">
                 <h4>{t("loc.cheatTitle")} <span className="count">({shownCheat.length}/{STRATEGY_CHEAT.length})</span><span className="spacer" />
                   <button onClick={() => copySectionMd(t("loc.cheatTitle"), shownCheat.map((c) => ({ label: c.label, template: composeSelector(c.type, c.fill, c.fill, "button") })))} title={t("loc.copyMd")}>
-                    {copied === `md-${t("loc.cheatTitle")}` ? "✓" : "⧉"}
+                    {copied === `md-${t("loc.cheatTitle")}` ? <Check size={13} /> : <Copy size={13} />}
                   </button>
                 </h4>
                 <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>{t("loc.cheatHint")}</div>
@@ -912,9 +913,9 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
               <div className="kwbuilder-section" style={{ flex: "none" }}>
                 <h4>{t("loc.sampleResult")}<span className="spacer" />
                   <button onClick={() => copy(sample.text, "sample")} title={t("loc.copyPreview")}>
-                    {copied === "sample" ? "✓" : "⧉"}
+                    {copied === "sample" ? <Check size={13} /> : <Copy size={13} />}
                   </button>
-                  <button onClick={() => setSample(null)} title={t("common.clear")}>✕</button>
+                  <button onClick={() => setSample(null)} title={t("common.clear")}><X size={13} /></button>
                 </h4>
                 {!!sample.params.length && (
                   <div className="muted" dir="ltr" style={{ fontSize: 11, marginBottom: 4 }}>
@@ -934,7 +935,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
             <div className="kwbuilder-section">
               <h4>{t("loc.preview")}<span className="spacer" />
                 <button onClick={() => copy(preview, "preview")} title={t("loc.copyPreview")}>
-                  {copied === "preview" ? "✓" : "⧉"}
+                  {copied === "preview" ? <Check size={13} /> : <Copy size={13} />}
                 </button>
               </h4>
               <pre className="log" dir="ltr" style={{ maxHeight: 160 }}>{preview}</pre>
@@ -942,7 +943,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
                 {t("loc.usageHint")} <code dir="ltr" style={{ cursor: "pointer" }}
                   onClick={() => copy(usageExample, "usage")}
                   title={t("loc.copyUsage")}>{usageExample}</code>
-                {copied === "usage" && " ✓"}
+                {copied === "usage" && <Check size={13} />}
               </div>
               {!newFileMode && !!targetRel && (
                 <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
@@ -950,7 +951,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
                   <code dir="ltr" style={{ cursor: "pointer" }}
                     onClick={() => copy(`Variables    ${targetRel.replace(/\\/g, "/")}`, "import")}
                     title={t("loc.copyPreview")}>Variables&nbsp;&nbsp;&nbsp;&nbsp;{targetRel.replace(/\\/g, "/")}</code>
-                  {copied === "import" && " ✓"}
+                  {copied === "import" && <Check size={13} />}
                 </div>
               )}
             </div>
@@ -967,7 +968,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
                   {STEP_ACTIONS.map((a) => <option key={a} value={a}>{a}</option>)}
                 </select>
                 <button onClick={() => copy(stepText, "step")} title={stepText}>
-                  {copied === "step" ? "✓" : "⧉"}
+                  {copied === "step" ? <Check size={13} /> : <Copy size={13} />}
                 </button>
               </div>
               <div className="muted" dir="ltr" title={stepText}
@@ -985,10 +986,10 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
                     <>
                       <button onClick={(e) => { e.stopPropagation(); onReloadIndex(); }} title={t("common.refresh")}>↻</button>
                       <button onClick={(e) => { e.stopPropagation(); copyAllUsages(); }} title={t("loc.copyAll")}>
-                        {copied === "use-all" ? "✓" : "⧉"}
+                        {copied === "use-all" ? <Check size={13} /> : <Copy size={13} />}
                       </button>
                       <button onClick={(e) => { e.stopPropagation(); copy(JSON.stringify(Object.fromEntries(fileEntries.map((x) => [x.name, x.value]))), "json"); }} title={t("loc.copyJson")}>
-                        {copied === "json" ? "✓" : "{ }"}
+                        {copied === "json" ? <Check size={13} /> : "{ }"}
                       </button>
                     </>
                   )}
@@ -1014,12 +1015,12 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
                           <button onClick={() => onJump(targetFile, e.line)} title={t("loc.jumpDef", { n: e.line })}>⌖</button>
                         )}
                         <button onClick={() => copy(`\${${e.name}}`, `use-${e.name}`)} title={t("loc.copyUsage")}>
-                          {copied === `use-${e.name}` ? "✓" : "⧉"}
+                          {copied === `use-${e.name}` ? <Check size={13} /> : <Copy size={13} />}
                         </button>
                         <button onClick={() => void delLocator(e.name)}
                           title={confirmDel === e.name ? t("loc.delAsk") : t("loc.delTitle")}
                           style={confirmDel === e.name ? { color: "var(--red)" } : undefined}>
-                          {confirmDel === e.name ? "?" : "🗑"}
+                          {confirmDel === e.name ? "?" : <Trash2 size={13} />}
                         </button>
                       </div>
                     ))}

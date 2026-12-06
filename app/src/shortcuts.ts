@@ -28,6 +28,7 @@ export type ShortcutId =
   | "saveAll"
   | "newFile"
   | "openFolder"
+  | "newWindow"
   | "closeTab"
   | "closeSplit"
   | "settings"
@@ -96,6 +97,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: "saveAll", group: "file", titleKey: "sc.saveAll", defaultTitle: "Save all open files", defaultTitleAr: "حفظ كل الملفات", default: "mod+shift+s" },
   { id: "newFile", group: "file", titleKey: "sc.newFile", defaultTitle: "New file…", defaultTitleAr: "ملف جديد…", default: "mod+n" },
   { id: "openFolder", group: "file", titleKey: "sc.openFolder", defaultTitle: "Open project folder…", defaultTitleAr: "فتح مجلد مشروع…", default: "mod+o" },
+  { id: "newWindow", group: "file", titleKey: "sc.newWindow", defaultTitle: "New window", defaultTitleAr: "نافذة جديدة", default: "mod+shift+n" },
   { id: "closeProject", group: "file", titleKey: "sc.closeProject", defaultTitle: "Close project", defaultTitleAr: "إغلاق المشروع", default: "" },
   { id: "newProject", group: "file", titleKey: "sc.newProject", defaultTitle: "New project…", defaultTitleAr: "مشروع جديد…", default: "" },
   { id: "copyPath", group: "file", titleKey: "sc.copyPath", defaultTitle: "Copy full path", defaultTitleAr: "نسخ المسار الكامل", default: "" },

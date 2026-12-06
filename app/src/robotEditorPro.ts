@@ -145,7 +145,7 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
                 if (st?.tagLens !== false && tagRe.test(line)) {
                   const tags = line.split(/(?: {2,}|\t)|\|/).map((c) => c.trim()).filter((c) => c && !/^\[Tags\]$/i.test(c) && !c.startsWith("#") && !c.startsWith("|"));
                   if (tags.length && lenses.length < 180) {
-                    lenses.push({ range: new mon.Range(ln, 1, ln, 1), command: { id: "easyrf.gotoTest", title: `🏷 ${tags.length} tag${tags.length === 1 ? "" : "s"}: ${tags.slice(0, 3).join(", ")}${tags.length > 3 ? "…" : ""}`, arguments: [{ line: ln }] } });
+                    lenses.push({ range: new mon.Range(ln, 1, ln, 1), command: { id: "easyrf.gotoTest", title: `${tags.length} tag${tags.length === 1 ? "" : "s"}: ${tags.slice(0, 3).join(", ")}${tags.length > 3 ? "…" : ""}`, arguments: [{ line: ln }] } });
                   }
                 } else if (st?.locatorLens !== false && /^\s+(Click|Fill Text|Type Text|Get Text|Wait For Elements State|Hover|Focus|Get Attribute|Press Keys)\b/i.test(line)) {
                   if (lenses.length < 180) {

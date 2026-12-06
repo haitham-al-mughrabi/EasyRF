@@ -122,6 +122,8 @@ export const api = {
   aiAsk: (provider: string, endpoint: string, model: string, key: string, system: string, prompt: string) =>
     invoke<string>("ai_ask", { provider, endpoint, model, key, system, prompt }),
   stopRun: () => invoke<string>("stop_run"),
+  openNewWindow: (path?: string) => invoke<string>("open_new_window", { path: path ?? null }),
+  takeInitialRoot: () => invoke<string | null>("take_initial_root"),
   keywordTemplate: (layer: string, name: string) =>
     invoke<string>("keyword_template", { layer, name }),
   indexWorkspace: (projectRoot: string) =>

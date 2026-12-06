@@ -8,6 +8,7 @@ import {
   suggestLocatorName,
   type BridgeStatus, type LocatorFormat, type PickResult, type UiThemePush,
 } from "./browserBridge";
+import { AlertTriangle, Expand, HardDriveDownload, Lightbulb, X } from "lucide-react";
 
 /**
  * Live Browser panel for the Locator Builder.
@@ -508,7 +509,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
             </div>
           )}
           {running && !clientCount && (
-            <div style={{ fontSize: 11, color: "var(--yellow)", marginTop: 4 }}>⚠ {t("blink.noTabs")}</div>
+            <div style={{ fontSize: 11, color: "var(--yellow)", marginTop: 4, display: "flex", alignItems: "center", gap: 5 }}><AlertTriangle size={12} style={{ flexShrink: 0 }} /> {t("blink.noTabs")}</div>
           )}
           {running && !!clientCount && (
             <>
@@ -558,7 +559,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
                   {staleSecs != null && <span> · {staleSecs < 10 ? t("blink.live") : t("blink.signal", { n: staleSecs })}</span>}
                 </div>
                 {staleSecs != null && staleSecs > 120 && (
-                  <div style={{ color: "var(--yellow)", marginTop: 2 }}>⚠ {t("blink.stale", { n: staleSecs })}</div>
+                  <div style={{ color: "var(--yellow)", marginTop: 2, display: "flex", alignItems: "center", gap: 5 }}><AlertTriangle size={12} style={{ flexShrink: 0 }} /> {t("blink.stale", { n: staleSecs })}</div>
                 )}
               </div>
             </>
@@ -576,10 +577,10 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
               {busy === "pickmany" ? t("blink.picking") : `⌖⌖ ${t("blink.pickMany")}`}
             </button>
             <button onClick={() => void doInspect()} disabled={!running || !client} title={t("blink.inspectHint")}>
-              {`⛶ ${t("blink.inspect")}`}
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Expand size={13} /> {t("blink.inspect")}</span>
             </button>
             {(busy === "pick" || busy === "pickmany") && (
-              <button onClick={() => { if (client) void cancelPick(client.id, tabId); setBusy(""); setMsg(""); }} title={t("blink.cancelPick")}>✕</button>
+              <button onClick={() => { if (client) void cancelPick(client.id, tabId); setBusy(""); setMsg(""); }} title={t("blink.cancelPick")}><X size={13} /></button>
             )}
             <button onClick={() => void clearHl()} disabled={!running || !client} title={t("blink.clearHl")}>⌧</button>
             {evalInfo && (
@@ -646,7 +647,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
                           placeholder={t("blink.namePh")} dir="ltr" style={{ flex: 1, minWidth: 120, fontFamily: "var(--mono)", fontSize: 12 }} />
                         <button onClick={() => void quickSaveIt("pick", pickName || suggestLocatorName(pick.snapshot, namePrefix ?? ""), best.loc)}
                           disabled={!!saving} title={t("blink.saveHint")}>
-                          {saving === "pick" ? "…" : `💾 ${t("blink.save")}`}
+                          {saving === "pick" ? "…" : <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><HardDriveDownload size={13} /> {t("blink.save")}</span>}
                         </button>
                       </>
                     )}
@@ -662,7 +663,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
                 <span style={{ flex: 1 }}>{t("blink.picksTitle", { n: picks.length })}</span>
                 {onQuickSave && (
                   <button onClick={() => void doSaveAll()} disabled={!!saving} title={t("blink.saveAllHint")}>
-                    {saving === "all" ? "…" : `💾 ${t("blink.saveAll")}`}
+                    {saving === "all" ? "…" : <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><HardDriveDownload size={13} /> {t("blink.saveAll")}</span>}
                   </button>
                 )}
               </div>
@@ -683,7 +684,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
                           placeholder={t("blink.namePh")} dir="ltr" style={{ flex: 1, minWidth: 100, fontFamily: "var(--mono)", fontSize: 11 }} />
                         <button onClick={() => void quickSaveIt(`pick-${i}`, pickNames[i] || suggestLocatorName(p.snapshot, namePrefix ?? ""), best.loc)}
                           disabled={!!saving} title={t("blink.saveHint")}>
-                          {saving === `pick-${i}` ? "…" : "💾"}
+                          {saving === `pick-${i}` ? "…" : <HardDriveDownload size={13} />}
                         </button>
                       </div>
                     )}
@@ -754,7 +755,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
               rows={2} style={{ width: "100%", marginTop: 6, fontSize: 12 }} />
             {!!similarExisting.length && (
               <div style={{ fontSize: 11, marginTop: 4 }} dir="ltr">
-                <span className="muted">💡 {t("blink.similar")} </span>
+                <span className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Lightbulb size={12} /> {t("blink.similar")} </span>
                 {similarExisting.map((s, i) => (
                   <span key={s.name}>
                     {i > 0 && <span className="muted"> · </span>}
@@ -778,7 +779,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
             {gen && (
               <div className="muted" dir="ltr" style={{ fontSize: 11, marginTop: 4 }} title={gen.locator}>
                 ✓ <code>{gen.locator.slice(0, 160)}</code>
-                {(() => { const d = dupNameFor(gen.locator); return d ? <div style={{ color: "var(--yellow)", marginTop: 2 }}>⚠ {t("blink.dupNote", { n: d })}</div> : null; })()}
+                {(() => { const d = dupNameFor(gen.locator); return d ? <div style={{ color: "var(--yellow)", marginTop: 2, display: "flex", alignItems: "center", gap: 5 }}><AlertTriangle size={12} style={{ flexShrink: 0 }} /> {t("blink.dupNote", { n: d })}</div> : null; })()}
                 <div className="row wrap" style={{ marginTop: 4 }}>
                   <button onClick={() => onUse(gen.locator, gen.format)} title={t("blink.useHint")}>{t("blink.use")}</button>
                   <button onClick={() => copy(gen.locator)} title={t("blink.copyHint")}>{t("blink.copy")}</button>
@@ -789,7 +790,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
                       placeholder={t("blink.namePh")} dir="ltr" style={{ flex: 1, minWidth: 120, fontFamily: "var(--mono)", fontSize: 12 }} />
                     <button onClick={() => void quickSaveIt("gen", genName, gen.locator)}
                       disabled={!!saving} title={t("blink.saveHint")}>
-                      {saving === "gen" ? "…" : `💾 ${t("blink.save")}`}
+                      {saving === "gen" ? "…" : <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><HardDriveDownload size={13} /> {t("blink.save")}</span>}
                     </button>
                   </div>
                 )}
