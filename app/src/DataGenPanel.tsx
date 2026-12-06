@@ -798,6 +798,1222 @@ import {
   generateReferralNote,
   generateDischargeSummary,
   generateAdmissionNote,
+  // Wave-22 new categories: finance / auto / estate / hr.
+  generateStockQuote,
+  generateBankAccountFull,
+  generatePortfolioSnap,
+  generateLoanOffer,
+  generateInsurancePolicyFull,
+  generateInsuranceClaimFull,
+  generateFxQuote,
+  generateCryptoPortfolio,
+  generateBankTransaction,
+  generateBonusPayout,
+  generateWireTransfer,
+  generateSavingInterest,
+  generateSpendingLimit,
+  generateEInvoiceUuid,
+  generatePosRefund,
+  generatePensionQuote,
+  generateTakafulQuote,
+  generateGoldPrice,
+  generateSilverPrice,
+  generateExchangeHouse,
+  generateCarMakeModel,
+  generateCarTrimLevel,
+  generateCarPaint,
+  generateCarFeaturePack,
+  generateServiceBooking,
+  generateServicePackageFull,
+  generateOilSpecFull,
+  generateTireSpecFull,
+  generateFuelFillFull,
+  generateTollTicket,
+  generateParkingTicketFull,
+  generateAccidentSummary,
+  generateDrivingTestSlot,
+  generateCarInsuranceQuote,
+  generateCarLoanQuote,
+  generateInspectionResult,
+  generateMileageLogFull,
+  generateTripLogFull,
+  generateFleetTag,
+  generateChargingSession,
+  generatePropertyTypeFull,
+  generatePropertyListing,
+  generateRentalOfferFull,
+  generateMortgageQuoteFull,
+  generateDownPaymentFull,
+  generateTitleDeedFull,
+  generateBrokerFeeFull,
+  generateViewingSlot,
+  generateGatedCommunity,
+  generateEstateFacility,
+  generateSnagItem,
+  generateKeysHandover,
+  generateRentIncrease,
+  generateVacatingNotice,
+  generateValuationFull,
+  generateOffPlanOffer,
+  generatePreApproval,
+  generateLandPlotFull,
+  generateOfficeUnit,
+  generateRetailUnit,
+  generateEmployeeFile,
+  generateJobOfferFull,
+  generateInterviewSlotFull,
+  generateOnboardingTask,
+  generatePerformanceRating,
+  generatePromotionLetter,
+  generateTransferOrder,
+  generateHrTraining,
+  generateTimesheetFull,
+  generateShiftRosterFull,
+  generateLeaveRequestFull,
+  generateOvertimeApproval,
+  generatePayGradeFull,
+  generateBonusLetter,
+  generateCounselingNote,
+  generateExitClearance,
+  generateReferenceLetterFull,
+  generateHeadcountSnap,
+  generateRetentionBonus,
+  generateLongService,
+  // Wave-23 new categories: gov / food / shop / tech.
+  generateGovAgency,
+  generateGovNafath,
+  generateGovAbsherService,
+  generateGovMuqeemVisa,
+  generateGovNajizCase,
+  generateGovTawakkalnaPass,
+  generateGovSehatyAppointment,
+  generateGovBaladyLicense,
+  generateGovSaberCertificate,
+  generateGovTrafficObjection,
+  generateGovHajjPermit,
+  generateGovUmrahSlot,
+  generateGovZatcaPhase,
+  generateGovEtimadTender,
+  generateGovQiwaContract,
+  generateGovGosiSalary,
+  generateGovNitaqat,
+  generateGovMumaris,
+  generateGovSehaSickLeave,
+  generateGovClearanceForm,
+  generateFoodRestaurant,
+  generateFoodDish,
+  generateFoodCuisine,
+  generateFoodMenuCombo,
+  generateFoodOrder,
+  generateFoodDriver,
+  generateFoodTableBooking,
+  generateFoodCafeOrder,
+  generateFoodNutrition,
+  generateFoodAllergenTag,
+  generateFoodVoucher,
+  generateFoodLoyaltyMeal,
+  generateFoodDeliveryFee,
+  generateFoodPrepTime,
+  generateFoodRating,
+  generateFoodInvoice2,
+  generateFoodBranch,
+  generateFoodPromoBanner,
+  generateFoodClosingShift,
+  generateFoodComplaint,
+  generateShopCart,
+  generateShopCheckoutStep,
+  generateShopCoupon,
+  generateShopReturnLabel,
+  generateShopGiftWrap,
+  generateShopReview,
+  generateShopWishlist,
+  generateShopPriceMatch,
+  generateShopFlashSale,
+  generateShopBundle,
+  generateShopShippingLabel,
+  generateShopPickupPoint,
+  generateShopStoreCard,
+  generateShopMembership,
+  generateShopInvoice,
+  generateShopRefund,
+  generateShopBackorder,
+  generateShopRestock,
+  generateShopLiveOffer,
+  generateShopSeller,
+  generateTechServer,
+  generateTechDeploy,
+  generateTechRepo,
+  generateTechServiceToken,
+  generateTechOpsTicket,
+  generateTechUptime,
+  generateTechBackup,
+  generateTechScheduledTask,
+  generateTechFeatureFlag,
+  generateTechErrorBudget,
+  generateTechOnCall,
+  generateTechStatusPage,
+  generateTechDbCluster,
+  generateTechCacheStats,
+  generateTechQueueDepth,
+  generateTechLatency,
+  generateTechCertExpiry,
+  generateTechVpnProfile,
+  generateTechReleaseTrain,
+  generateTechRollback,
+  // Wave-24 new categories: telecom / sports / media / energy.
+  generateTelOperator,
+  generateTelPlan,
+  generateTelSim,
+  generateTelRecharge,
+  generateTelDataUsage,
+  generateTelRoaming,
+  generateTelBill,
+  generateTelSpeedTest,
+  generateTelCoverage,
+  generateTelEsim,
+  generateTelPorting,
+  generateTelFamilyLine,
+  generateTelBusinessBundle,
+  generateTelDeviceInstallment,
+  generateTelPayAsYouGo,
+  generateTelInternationalCall,
+  generateTelSmsPack,
+  generateTelCustomerCare,
+  generateTelStoreVisit,
+  generateTelOutage,
+  generateSportClub,
+  generateSportLeague,
+  generateSportMatch,
+  generateSportStadium,
+  generateSportTicket,
+  generateSportSeason,
+  generateSportPlayer,
+  generateSportPosition,
+  generateSportScore,
+  generateSportTableRank,
+  generateSportTransfer,
+  generateSportInjury,
+  generateSportTraining,
+  generateSportFanId,
+  generateSportGymPlan,
+  generateSportMarathon,
+  generateSportPadelBooking,
+  generateSportGolfTee,
+  generateSportEquestrian,
+  generateSportFantasyTeam,
+  generateMediaChannel,
+  generateMediaShow,
+  generateMediaMovie,
+  generateMediaCinema,
+  generateMediaCinemaTicket,
+  generateMediaSeasonEvent,
+  generateMediaConcert,
+  generateMediaPodcast,
+  generateMediaStreamPlan,
+  generateMediaSubscription,
+  generateMediaAdSlot,
+  generateMediaRating,
+  generateMediaSubtitle,
+  generateMediaDubbing,
+  generateMediaPressRelease,
+  generateMediaInterview,
+  generateMediaFestival,
+  generateMediaBookFair,
+  generateMediaGamingEvent,
+  generateMediaFireworks,
+  generateEnergyProvider,
+  generateEnergyBill,
+  generateEnergyMeter,
+  generateEnergyTariff,
+  generateEnergyOutage,
+  generateEnergySolarQuote,
+  generateEnergySavingTip,
+  generateEnergyEvTariff,
+  generateEnergyFuelStation,
+  generateEnergyDieselOrder,
+  generateEnergyWaterTanker,
+  generateEnergyDesalPlant,
+  generateEnergyCarbonFootprint,
+  generateEnergyGreenCert,
+  generateEnergyInspection,
+  generateEnergyConnectionFee,
+  generateEnergyDisconnection,
+  generateEnergyReconnection,
+  generateEnergyConsumptionAlert,
+  generateEnergyPeakHour,
+  // Wave-25 new categories: logistics / construction / hospitality / agriculture.
+  generateLogisticsShipment,
+  generateLogisticsWarehouse,
+  generateLogisticsFleetTruck,
+  generateLogisticsColdChain,
+  generateLogisticsCustomsDuty,
+  generateLogisticsLastMile,
+  generateLogisticsPallet,
+  generateLogisticsForklift,
+  generateLogisticsRouteStop,
+  generateLogisticsDelayReason,
+  generateLogisticsProofOfDelivery,
+  generateLogisticsFreightQuote,
+  generateLogisticsContainerSeal,
+  generateLogisticsPortSlot,
+  generateLogisticsDeliveryAttempt,
+  generateLogisticsReturnToOrigin,
+  generateLogisticsKpi,
+  generateLogisticsDriverShift,
+  generateLogisticsFuelCard,
+  generateLogisticsGatePass,
+  generateConstructionSite,
+  generateConstructionPermit,
+  generateConstructionCrane,
+  generateConstructionSafety,
+  generateConstructionConcrete,
+  generateConstructionInspection2,
+  generateConstructionManpower,
+  generateConstructionEquipment,
+  generateConstructionMaterial,
+  generateConstructionProgress,
+  generateConstructionSnag2,
+  generateConstructionHandover2,
+  generateConstructionToolbox,
+  generateConstructionHeatIndex,
+  generateConstructionSurveyPoint,
+  generateConstructionVariation,
+  generateConstructionDailyReport,
+  generateConstructionScaffoldTag,
+  generateConstructionLiftPlan,
+  generateConstructionShopDrawing,
+  generateHospitalityBooking,
+  generateHospitalityCheckin,
+  generateHospitalityRoom,
+  generateHospitalityAmenity,
+  generateHospitalityRoomService,
+  generateHospitalityConcierge,
+  generateHospitalityHousekeeping,
+  generateHospitalityLaundry,
+  generateHospitalityMinibar,
+  generateHospitalityFolio,
+  generateHospitalityCheckout,
+  generateHospitalityLoyaltyStay,
+  generateHospitalityEventBooking,
+  generateHospitalitySpaSlot,
+  generateHospitalityAirportPickup,
+  generateHospitalityGuestFeedback,
+  generateHospitalityLostFound,
+  generateHospitalityWakeUp,
+  generateHospitalityNoShow,
+  generateHospitalityUpgradeBid,
+  generateAgriFarm,
+  generateAgriDateHarvest,
+  generateAgriCrop,
+  generateAgriLivestock,
+  generateAgriIrrigation,
+  generateAgriSoilTest,
+  generateAgriWeatherStation,
+  generateAgriPesticide,
+  generateAgriFertilizer,
+  generateAgriMilkYield,
+  generateAgriHoneyBatch,
+  generateAgriOliveOil,
+  generateAgriGreenhouse,
+  generateAgriAquaculture,
+  generateAgriPoultryBatch,
+  generateAgriFeedRation,
+  generateAgriMarketPrice,
+  generateAgriSubsidy,
+  generateAgriDroneSpray,
+  generateAgriWellLevel,
+  // Wave-26 new categories: legal / weather / emergency / transport.
+  generateLegalContract,
+  generateLegalPowerOfAttorney,
+  generateLegalCourtHearing,
+  generateLegalArbitration,
+  generateLegalNotarySlot,
+  generateLegalWill,
+  generateLegalTrademark,
+  generateLegalLeaseDispute,
+  generateLegalLaborCase,
+  generateLegalComplianceCheck,
+  generateLegalFine,
+  generateLegalAppeal,
+  generateLegalMediation,
+  generateLegalTranslation,
+  generateLegalRetainer,
+  generateLegalOpinion,
+  generateLegalDueDiligence,
+  generateLegalEscrow,
+  generateLegalLiability,
+  generateLegalStartupPack,
+  generateWeatherNow,
+  generateWeatherForecast,
+  generateWeatherDustAlert,
+  generateWeatherHeatWarning,
+  generateWeatherRainChance,
+  generateWeatherHumidity,
+  generateWeatherWind,
+  generateWeatherVisibility,
+  generateWeatherAqi,
+  generateWeatherUvIndex,
+  generateWeatherSunriseSunset,
+  generateWeatherSeaState,
+  generateWeatherSandstorm,
+  generateWeatherFog,
+  generateWeatherWeekly,
+  generateWeatherHistorical,
+  generateWeatherAlertLevel,
+  generateWeatherClothing,
+  generateWeatherCarWash,
+  generateWeatherPrayerDust,
+  generateEmergencyCall,
+  generateEmergencyDispatch,
+  generateEmergencyAmbulance,
+  generateEmergencyFireReport,
+  generateEmergencyPoliceReport,
+  generateEmergencyHospitalBed,
+  generateEmergencyBloodRequest,
+  generateEmergencyShelter,
+  generateEmergencyEvacRoute,
+  generateEmergencyDrill,
+  generateEmergencyCard,
+  generateEmergencyFirstAid,
+  generateEmergencyPoisonHotline,
+  generateEmergencyRoadside,
+  generateEmergencyBlackout,
+  generateEmergencyFloodWatch,
+  generateEmergencyTremor,
+  generateEmergencyLostChild,
+  generateEmergencyPetRescue,
+  generateEmergencyVolunteerShift,
+  generateTransportMetroLine,
+  generateTransportMetroStation,
+  generateTransportMetroTicket,
+  generateTransportMetroCard,
+  generateTransportBusRoute,
+  generateTransportBusStop,
+  generateTransportRidehail,
+  generateTransportTaxiMeter,
+  generateTransportHaramainTrain,
+  generateTransportSaptcoTrip,
+  generateTransportCarpool,
+  generateTransportScooterRental,
+  generateTransportParkingApp,
+  generateTransportCongestion,
+  generateTransportDetour,
+  generateTransportRestStop,
+  generateTransportLuggage,
+  generateTransportLostTicket,
+  generateTransportMonthlyPass,
+  generateTransportStudentDiscount,
+  // Wave-27 new categories: worship / pets / beauty / charity.
+  generateWorshipMosque,
+  generateWorshipIqama,
+  generateWorshipSermon,
+  generateWorshipRamadanFast,
+  generateWorshipTaraweeh,
+  generateWorshipEidPrayer,
+  generateWorshipZakatFitr,
+  generateWorshipUmrahPrep,
+  generateWorshipHajjRitual,
+  generateWorshipQuranCircle,
+  generateWorshipDonationBox,
+  generateWorshipMosqueVolunteer,
+  generateWorshipFuneralPrayer,
+  generateWorshipNikah,
+  generateWorshipNewMuslim,
+  generateWorshipCharityIftar,
+  generateWorshipItikaf,
+  generateWorshipQiyamSlot,
+  generateWorshipZakatEligible,
+  generateWorshipEidGift,
+  generatePetFullProfile,
+  generatePetBreed,
+  generatePetVetVisit,
+  generatePetVaccineCard,
+  generatePetGrooming,
+  generatePetBoarding,
+  generatePetAdoption,
+  generatePetMicrochip,
+  generatePetPolicy,
+  generatePetFood,
+  generatePetToy,
+  generatePetTrainingClass,
+  generatePetWalker,
+  generatePetSitter,
+  generatePetLostPoster,
+  generatePetFoundReport,
+  generatePetTravelCrate,
+  generatePetHealthScore,
+  generatePetBirthday,
+  generatePetNameTag,
+  generateBeautySalon,
+  generateBeautyService,
+  generateBeautyStylist,
+  generateBeautyAppointment,
+  generateBeautyPackage,
+  generateBeautyCard,
+  generateBeautyProduct,
+  generateBeautyShadeMatch,
+  generateBeautyDye,
+  generateBeautyNails,
+  generateBeautyLaserSession,
+  generateBeautyFacial,
+  generateBeautySpaDay,
+  generateBeautyBarberCut,
+  generateBeautyBeardTrim,
+  generateBeautyHenna,
+  generateBeautyBridalTrial,
+  generateBeautyFeedback,
+  generateBeautyLoyaltyOffer,
+  generateBeautyNoShowPolicy,
+  generateCharityCampaign,
+  generateCharityEhsanProject,
+  generateCharityDonation,
+  generateCharityFoodBasket,
+  generateCharityIftarMeal,
+  generateCharityOrphanSponsor,
+  generateCharityBloodDrive,
+  generateCharityVolunteerHours,
+  generateCharityClothesBank,
+  generateCharityZakatChannel,
+  generateCharityWaqf,
+  generateCharityWaterSawaqia,
+  generateCharitySchoolBag,
+  generateCharityWinterKit,
+  generateCharityEidClothing,
+  generateCharityMedicalAid,
+  generateCharityDebtRelief,
+  generateCharityMosqueBuild,
+  generateCharityThankYou,
+  generateCharityImpactReport,
+  // Wave-28 new categories: culture / environment / freelance / insurance.
+  generateCultureFestival,
+  generateCultureHeritageSite,
+  generateCultureTraditionalDress,
+  generateCultureCraft,
+  generateCultureDishHeritage,
+  generateCultureDance,
+  generateCultureMuseumSlot,
+  generateCulturePoetryNight,
+  generateCultureCalligraphy,
+  generateCultureNationalSong,
+  generateCultureFlagDay,
+  generateCultureCamelRace,
+  generateCultureFalconAuction,
+  generateCultureDateSeason,
+  generateCultureSouq,
+  generateCultureHospitalityRitual,
+  generateCultureEidCustom,
+  generateCultureWeddingRitual,
+  generateCultureHennaNight,
+  generateCultureFolkTale,
+  generateEnvTreePlanting,
+  generateEnvRecyclingPickup,
+  generateEnvWasteSorting,
+  generateEnvWaterSaving,
+  generateEnvAirAction,
+  generateEnvBeachCleanup,
+  generateEnvDesertCleanup,
+  generateEnvCompostBin,
+  generateEnvSolarHomeCheck,
+  generateEnvEvChargerMap,
+  generateEnvCarbonOffset,
+  generateEnvGreenCommute,
+  generateEnvPaperlessBill,
+  generateEnvRainBarrel,
+  generateEnvNativePlants,
+  generateEnvWildlifeSighting,
+  generateEnvRangerPatrol,
+  generateEnvSchoolGarden,
+  generateEnvMangrovePlanting,
+  generateEnvPlasticFree,
+  generateFreelanceGig,
+  generateFreelanceContract,
+  generateFreelanceMilestone,
+  generateFreelancePayout,
+  generateFreelanceRating,
+  generateFreelanceProposal,
+  generateFreelancePlatformFee,
+  generateFreelanceClientFeedback,
+  generateFreelanceDispute,
+  generateFreelancePortfolioPiece,
+  generateFreelanceSkillTest,
+  generateFreelanceAvailability,
+  generateFreelanceRetainerPack,
+  generateFreelanceReferralBonus,
+  generateFreelanceTaxInvoice2,
+  generateFreelanceTimeEntry,
+  generateFreelanceNdaPack,
+  generateFreelanceOnboardingCall,
+  generateFreelanceHandoverDoc,
+  generateFreelanceRepeatClient,
+  generateInsuranceMotorQuote,
+  generateInsuranceHealthQuote,
+  generateInsuranceTravelQuote,
+  generateInsuranceLifeQuote,
+  generateInsuranceClaimStatus,
+  generateInsuranceNoClaimBonus,
+  generateInsuranceDeductibleWaiver,
+  generateInsuranceRoadsideAddOn,
+  generateInsuranceTakafulCertificate,
+  generateInsuranceRenewalReminder,
+  generateInsurancePolicyComparison,
+  generateInsuranceExclusion,
+  generateInsuranceClaimDocument,
+  generateInsuranceSurveyorSlot,
+  generateInsuranceSalvageTitle,
+  generateInsurancePremiumFinance,
+  generateInsuranceFamilyAddOn,
+  generateInsurancePetAddOn2,
+  generateInsuranceTravelCovid,
+  generateInsuranceClaimAppeal,
+  // Wave-29 new categories: space / oilgas / cyber / census.
+  generateSpaceAgency,
+  generateSpaceAstronaut,
+  generateSpaceMission,
+  generateSpaceSatellite,
+  generateSpaceLaunch,
+  generateSpaceStationPass,
+  generateSpaceSuitCheck,
+  generateSpaceExperiment,
+  generateSpaceGroundStation,
+  generateSpaceDebrisAlert,
+  generateSpaceSolarWeather,
+  generateSpaceTelemetry,
+  generateSpaceCountdown,
+  generateSpaceRecoveryZone,
+  generateSpaceCrewRotation,
+  generateSpacePayload,
+  generateSpaceOrbit,
+  generateSpaceFrequency,
+  generateSpaceOutreach,
+  generateSpaceAnalogMission,
+  generateOilRig,
+  generateOilWell,
+  generateOilBarrelPrice,
+  generateOilRefineryRun,
+  generateOilPipeline,
+  generateOilTankFarm,
+  generateOilShipment,
+  generateOilFlare,
+  generateOilSafetyDrill2,
+  generateOilPermitToWork,
+  generateOilLabAssay,
+  generateOilExportTerminal,
+  generateOilOpecNote,
+  generateOilFuelQuality,
+  generateOilH2SReading,
+  generateOilWorkover,
+  generateOilShutdown,
+  generateOilSpillDrill,
+  generateOilMeterProving,
+  generateOilShiftLog,
+  generateCyberAlert,
+  generateCyberAlertTitle,
+  generateCyberPhishing,
+  generateCyberFirewallRule,
+  generateCyberVuln,
+  generateCyberPentestFinding,
+  generateCyberSocShift,
+  generateCyberCase,
+  generateCyberThreatIntel,
+  generateCyberMalwareHash,
+  generateCyberPasswordAudit,
+  generateCyberMfaChallenge,
+  generateCyberVpnLog,
+  generateCyberBackupVerify,
+  generateCyberPatchWindow,
+  generateCyberTabletop,
+  generateCyberBounty,
+  generateCyberAwarenessQuiz,
+  generateCyberHoneypot,
+  generateCyberDarkWebMention,
+  generateCyberComplianceControl,
+  generateCensusHousehold,
+  generateCensusPopulation,
+  generateCensusAgePyramid,
+  generateCensusDistrictPop,
+  generateCensusLaborForce,
+  generateCensusHousingUnit,
+  generateCensusMigration,
+  generateCensusFertility,
+  generateCensusLifeExpectancy,
+  generateCensusAccessibilityNeed,
+  generateCensusHouseholdSize,
+  generateCensusDwellingType,
+  generateCensusTenure,
+  generateCensusIncomeBand,
+  generateCensusLanguageAtHome,
+  generateCensusDigitalAccess,
+  generateCensusHouseholdHead,
+  generateCensusDependencyRatio,
+  generateCensusUrbanRural,
+  generateCensusNightPopulation,
+  // Wave-30 new categories: parenting / senior / accessibility / mining.
+  generateParentBabyProfile,
+  generateParentMilestone,
+  generateParentImmunization,
+  generateParentDaycare,
+  generateParentSchoolPickup,
+  generateParentSchoolBus,
+  generateParentLunchbox,
+  generateParentBedtime,
+  generateParentScreenTime,
+  generateParentPlaydate,
+  generateParentGrowthChart,
+  generateParentTeething,
+  generateParentPottyTraining,
+  generateParentTeacherNote,
+  generateParentAllowance,
+  generateParentPickupAuth,
+  generateParentAllergyPlan,
+  generateParentSleepover,
+  generateParentBirthdayParty,
+  generateParentLostTooth,
+  generateSeniorProfile,
+  generateSeniorHomeVisit,
+  generateSeniorMedication,
+  generateSeniorClinicVisit,
+  generateSeniorPhysio,
+  generateSeniorMealPlan,
+  generateSeniorFallRisk,
+  generateSeniorWalkerAid,
+  generateSeniorHomeSafety,
+  generateSeniorCompanionVisit,
+  generateSeniorDayCenter,
+  generateSeniorPensionPay,
+  generateSeniorHealthClaim,
+  generateSeniorTransportRide,
+  generateSeniorGroceryHelp,
+  generateSeniorMedicationReminder,
+  generateSeniorEmergencyButton,
+  generateSeniorFamilyVisit,
+  generateSeniorMemoryGame,
+  generateSeniorPrayerHelp,
+  generateA11yScreenReader,
+  generateA11yContrastRatio,
+  generateA11yKeyboardTrap,
+  generateA11yFocusOrder,
+  generateA11yAltText,
+  generateA11yCaptionCheck,
+  generateA11yColorBlindSafe,
+  generateA11yFontScale,
+  generateA11yTouchTarget,
+  generateA11yFormLabel,
+  generateA11yErrorAnnouncement,
+  generateA11ySkipLink,
+  generateA11yLandmarkAudit,
+  generateA11yHeadingOrder,
+  generateA11yMotionReduce,
+  generateA11yTimeoutExtend,
+  generateA11yLanguageTag,
+  generateA11yVideoTranscript,
+  generateA11yPdfTag,
+  generateA11yHapticFeedback,
+  generateMineSite,
+  generateMineCommodityPrice,
+  generateMineAssay,
+  generateMineDrillHole,
+  generateMineBlastPlan,
+  generateMineSafetyInduction,
+  generateMinePpeCheck,
+  generateMineVentilation,
+  generateMineDewatering,
+  generateMineHaulTruck,
+  generateMineCrusherRun,
+  generateMineTailingsDam,
+  generateMineRehabilitation,
+  generateMineLicense,
+  generateMineRoyalty,
+  generateMineCommunityFund,
+  generateMineWaterUse,
+  generateMineEnergyUse,
+  generateMineIncident,
+  generateMineShiftHandover,
+  // Wave-31 new categories: gaming / parks / libraries / postal.
+  generateGamePlayer,
+  generateGameTitleFull,
+  generateGameTournament,
+  generateGameLobby,
+  generateGameLeaderboard,
+  generateGameSkin,
+  generateGameBattlePass,
+  generateGameClan,
+  generateGameStream,
+  generateGamePing,
+  generateGamePatchNotes,
+  generateGameAntiCheat,
+  generateGameQuest,
+  generateGameAchievement,
+  generateGameControllerBattery,
+  generateGameCafeBooking,
+  generateGameTeamTryout,
+  generateGameCasterDesk,
+  generateGamePrizePayout,
+  generateGameFanMeetup,
+  generateParkVisit,
+  generateParkJoggingTrack,
+  generateParkPicnicPermit,
+  generateParkPlayground,
+  generateParkDogArea,
+  generateParkBbqSpot,
+  generateParkBikeRental,
+  generateParkLakeBoats,
+  generateParkMovieNight,
+  generateParkFitnessClass,
+  generateParkVolunteerCleanup,
+  generateParkInfoKiosk,
+  generateParkPrayerArea,
+  generateParkFoodTruck,
+  generateParkNightLighting,
+  generateParkSafetyPatrol,
+  generateParkSeasonPass,
+  generateParkPhotographyPermit,
+  generateParkAccessibilityRoute,
+  generateParkWeatherClosure,
+  generateLibraryBranch,
+  generateLibraryMemberCard,
+  generateLibraryCheckout,
+  generateLibraryOverdue,
+  generateLibraryStudyRoom,
+  generateLibraryStorytime,
+  generateLibraryBookRequest,
+  generateLibraryEbookLicense,
+  generateLibraryArchiveVisit,
+  generateLibraryPrinting,
+  generateLibraryCodingClub,
+  generateLibraryExhibition,
+  generateLibraryVolunteerShelf,
+  generateLibraryDonationBox,
+  generateLibraryLateReturn,
+  generateLibraryInterloan,
+  generateLibraryDigitalKiosk,
+  generateLibraryReadingChallenge,
+  generateLibraryAccessibilityDesk,
+  generateLibraryClosingNotice,
+  generatePostalWaselAddress,
+  generatePostalPoBoxRenewal,
+  generatePostalParcel,
+  generatePostalEms,
+  generatePostalLocker,
+  generatePostalStamp,
+  generatePostalCustomsHold,
+  generatePostalRedirection,
+  generatePostalCodCollection,
+  generatePostalReturnToSender,
+  generatePostalBulkMail,
+  generatePostalPhilatelyPack,
+  generatePostalProofOfPosting,
+  generatePostalInsuranceCover,
+  generatePostalFragileHandling,
+  generatePostalHolidaySurcharge,
+  generatePostalLostInquiry,
+  generatePostalDeliveryOtp,
+  generatePostalBranchQueue,
+  generatePostalSaturdayDelivery,
+  // Wave-32 new categories: language / wellness / science / volunteering.
+  generateLangCourse,
+  generateLangPlacement,
+  generateLangTutorSession,
+  generateLangVocabSet,
+  generateLangSpeakingClub,
+  generateLangIeltsSlot,
+  generateLangStepExam,
+  generateLangCertificate,
+  generateLangExchangePartner,
+  generateLangKidsPhonics,
+  generateLangBusinessEnglish,
+  generateLangKhatCourse,
+  generateLangSubtitlePractice,
+  generateLangPronunciationScore,
+  generateLangFlashcardDeck,
+  generateLangMockTest,
+  generateLangStudyStreak,
+  generateLangPenpal,
+  generateLangExamReminder,
+  generateLangProgressReport,
+  generateWellnessCheckin,
+  generateWellnessBreathing,
+  generateWellnessMeditation,
+  generateWellnessSleepHygiene,
+  generateWellnessGratitude,
+  generateWellnessWalk,
+  generateWellnessJournalPrompt,
+  generateWellnessTherapySession,
+  generateWellnessSupportGroup,
+  generateWellnessStressScale,
+  generateWellnessBreakReminder,
+  generateWellnessHydrationNudge,
+  generateWellnessDigitalDetox,
+  generateWellnessKindnessAct,
+  generateWellnessSleepScore,
+  generateWellnessFocusTimer,
+  generateWellnessSunlight,
+  generateWellnessCaffeineCutoff,
+  generateWellnessWeekReview,
+  generateWellnessHelplineCard,
+  generateScienceSample,
+  generateScienceAssayPlate,
+  generateSciencePcrRun,
+  generateScienceSequencingBatch,
+  generateScienceMicroscopeSlide,
+  generateScienceFieldSurvey,
+  generateScienceWaterSample,
+  generateScienceSoilCore,
+  generateScienceWeatherBalloon,
+  generateScienceTelescopeSlot,
+  generateScienceCitizenCount,
+  generateScienceLabSafety,
+  generateScienceChemicalInventory,
+  generateScienceCalibrationDue,
+  generateScienceDataBackup,
+  generateSciencePreprint,
+  generateSciencePeerReview,
+  generateScienceGrantMilestone,
+  generateScienceEthicsApproval,
+  generateScienceOutreachTalk,
+  generateVolunteerOpportunity,
+  generateVolunteerSignup,
+  generateVolunteerNgo,
+  generateVolunteerBackgroundCheck,
+  generateVolunteerTeamLead,
+  generateVolunteerEventDay,
+  generateVolunteerMealPack,
+  generateVolunteerClothesDrive,
+  generateVolunteerParkWatch,
+  generateVolunteerStudyBuddy,
+  generateVolunteerSeniorVisit,
+  generateVolunteerBloodAmbassador,
+  generateVolunteerServiceLetter,
+  generateVolunteerAppreciation,
+  generateVolunteerOnboarding,
+  generateVolunteerSafeguarding,
+  generateVolunteerMileage,
+  generateVolunteerImpactDashboard,
+  generateVolunteerAlumni,
+  generateVolunteerRamadanRota,
+  // Wave-33 new categories: fashion / music / film / photography.
+  generateFashionAbaya,
+  generateFashionThobeTailor,
+  generateFashionHijab,
+  generateFashionSizeChart,
+  generateFashionAlteration,
+  generateFashionDryClean,
+  generateFashionPersonalStylist,
+  generateFashionLookbook,
+  generateFashionRunwayShow,
+  generateFashionBoutiqueAppt,
+  generateFashionRentalDress,
+  generateFashionEmbroidery,
+  generateFashionShoeFit,
+  generateFashionWatchService,
+  generateFashionPerfumeLayering,
+  generateFashionGoldSouq,
+  generateFashionBagRepair,
+  generateFashionLinenPress,
+  generateFashionSeasonSale,
+  generateFashionStoreCredit,
+  generateMusicOudLesson,
+  generateMusicBandBooking,
+  generateMusicStudioSlot,
+  generateMusicVocalCoach,
+  generateMusicFestivalPass,
+  generateMusicAlbumDrop,
+  generateMusicStreamingRoyalties,
+  generateMusicBuskingPermit,
+  generateMusicInstrumentRental,
+  generateMusicRepairShop,
+  generateMusicChoirPractice,
+  generateMusicOpenMic,
+  generateMusicPlaylistPitch,
+  generateMusicCoverLicense,
+  generateMusicVideoExtra,
+  generateMusicFanClub,
+  generateMusicMerchDrop,
+  generateMusicSoundcheck,
+  generateMusicEncoreVote,
+  generateMusicAfterparty,
+  generateFilmScript,
+  generateFilmShootDay,
+  generateFilmCallSheet,
+  generateFilmLocationPermit,
+  generateFilmCastingCall,
+  generateFilmExtraBooking,
+  generateFilmEquipmentRental,
+  generateFilmAerialUnit,
+  generateFilmEditSuite,
+  generateFilmColorGrade,
+  generateFilmSubtitleOrder,
+  generateFilmDubSession,
+  generateFilmPosterKeyart,
+  generateFilmTrailerCut,
+  generateFilmFestivalSubmission,
+  generateFilmPremiereInvite,
+  generateFilmPressJunket,
+  generateFilmBoxOffice,
+  generateFilmStreamingDeal,
+  generateFilmWrapParty,
+  generatePhotoSession,
+  generatePhotoStudioRental,
+  generatePhotoPrints,
+  generatePhotoAlbum,
+  generatePhotoAerialPermit,
+  generatePhotoPassportBooth,
+  generatePhotoProductShoot,
+  generatePhotoFoodShoot,
+  generatePhotoRealEstateShoot,
+  generatePhotoCarShoot,
+  generatePhotoNewbornShoot,
+  generatePhotoGraduationShoot,
+  generatePhotoSportsGallery,
+  generatePhotoExhibitionPrint,
+  generatePhotoBackupVault,
+  generatePhotoCulling,
+  generatePhotoRetouchPack,
+  generatePhotoWorkshopSeat,
+  generatePhotoModelRelease,
+  generatePhotoSunsetSlot,
+  // Wave-34 new categories: publishing / marketing / support / crypto.
+  generatePublishManuscript,
+  generatePublishIsbnRequest,
+  generatePublishPrintRun,
+  generatePublishRoyalty,
+  generatePublishEditingRound,
+  generatePublishCoverBrief,
+  generatePublishChapter,
+  generatePublishTranslationRights,
+  generatePublishLaunchEvent,
+  generatePublishBestsellerRank,
+  generatePublishReviewQuote,
+  generatePublishLibraryOrder,
+  generatePublishEbookPrice,
+  generatePublishAudiobook,
+  generatePublishReprint,
+  generatePublishReturns,
+  generatePublishFairSlot,
+  generatePublishSchoolAdoption,
+  generatePublishPiracyTakedown,
+  generatePublishAuthorTour,
+  generateMarketingCampaign,
+  generateMarketingBrief,
+  generateMarketingPersona,
+  generateMarketingContentCalendar,
+  generateMarketingSeoKeyword,
+  generateMarketingAdGroup,
+  generateMarketingEmailDrip,
+  generateMarketingLandingTest,
+  generateMarketingInfluencerDeal,
+  generateMarketingPromoBlast,
+  generateMarketingWebinar,
+  generateMarketingSurveyBlast,
+  generateMarketingFocusGroup,
+  generateMarketingBillboard,
+  generateMarketingRadioSpot,
+  generateMarketingSmsBlast,
+  generateMarketingReferralProgram,
+  generateMarketingBrandAudit,
+  generateMarketingCompetitorWatch,
+  generateMarketingMonthlyReport,
+  generateSupportTicket,
+  generateSupportSlaClock,
+  generateSupportCsat,
+  generateSupportEscalation,
+  generateSupportMacroReply,
+  generateSupportKnowledgeArticle,
+  generateSupportLiveChat,
+  generateSupportCallback,
+  generateSupportRefundApproval,
+  generateSupportWarrantyCheck,
+  generateSupportRmaLabel,
+  generateSupportOutageNotice,
+  generateSupportStatusUpdate,
+  generateSupportChurnRisk,
+  generateSupportQaReview,
+  generateSupportCoachingTip,
+  generateSupportAfterHours,
+  generateSupportLanguageLine,
+  generateSupportVipQueue,
+  generateSupportClosureSurvey,
+  generateCryptoWallet,
+  generateCryptoAddressQr,
+  generateCryptoGasQuote,
+  generateCryptoSwapQuote,
+  generateCryptoBridgeTransfer,
+  generateCryptoStakingPosition,
+  generateCryptoAirdrop,
+  generateCryptoNftMint,
+  generateCryptoNftListing,
+  generateCryptoKycTier,
+  generateCryptoDepositTag,
+  generateCryptoWithdrawal,
+  generateCryptoLedgerBackup,
+  generateCryptoHardwareWallet,
+  generateCryptoDappConnection,
+  generateCryptoAllowanceRevoke,
+  generateCryptoTaxLot,
+  generateCryptoScamFlag,
+  generateCryptoTestnetFaucet,
+  generateCryptoNodeStatus,
+  // Wave-35 new categories: recipes / auctions / crafts / repair.
+  generateRecipeCard,
+  generateRecipeIngredients,
+  generateRecipeStep,
+  generateRecipeServingCalc,
+  generateRecipeNutritionPerServing,
+  generateRecipeSubstitution,
+  generateRecipeShoppingList,
+  generateRecipeEquipment,
+  generateRecipeSpiceMix,
+  generateRecipeLeftoverPlan,
+  generateRecipeFreezerLabel,
+  generateRecipeKidFriendly,
+  generateRecipeAirFryerConvert,
+  generateRecipePressureCook,
+  generateRecipeTasteCheck,
+  generateRecipePlating,
+  generateRecipeTeaPairing,
+  generateRecipeRamadanPrep,
+  generateRecipeFailFix,
+  generateRecipeRatingCard,
+  generateAuctionLot,
+  generateAuctionPaddle,
+  generateAuctionReserve,
+  generateAuctionBid,
+  generateAuctionHammer,
+  generateAuctionProxyBid,
+  generateAuctionCatalogue,
+  generateAuctionConditionReport,
+  generateAuctionPhoneBid,
+  generateAuctionOnlineBid,
+  generateAuctionInvoice2,
+  generateAuctionPaymentDeadline,
+  generateAuctionShippingQuote,
+  generateAuctionNoSale,
+  generateAuctionWithdrawal,
+  generateAuctionBidderApproval,
+  generateAuctionLiveChat,
+  generateAuctionResultSheet,
+  generateAuctionAfterSaleOffer,
+  generateAuctionCollectionSlip,
+  generateCraftProject,
+  generateCraftMaterialList,
+  generateCraftWorkshopSeat2,
+  generateCraft3dPrintJob,
+  generateCraftLaserCut,
+  generateCraftKilnFiring,
+  generateCraftGlazeMix,
+  generateCraftSewingPattern,
+  generateCraftKnittingOrder,
+  generateCraftCandleBatch,
+  generateCraftSoapBatch,
+  generateCraftResinPour,
+  generateCraftToolLoan,
+  generateCraftScrapSwap,
+  generateCraftSafetyCheck2,
+  generateCraftPhotoListing,
+  generateCraftEtsyFees,
+  generateCraftCommissionQueue,
+  generateCraftGiftWrap2,
+  generateCraftMarketStall,
+  generateRepairTicket,
+  generateRepairVisitSlot,
+  generateRepairDiagnosis,
+  generateRepairQuote,
+  generateRepairSparePart,
+  generateRepairAcGas,
+  generateRepairWaterHeater,
+  generateRepairApplianceBoard,
+  generateRepairWarrantyClaim2,
+  generateRepairInvoiceSmall,
+  generateRepairNoFixNoFee,
+  generateRepairFollowUp,
+  generateRepairHandymanPack,
+  generateRepairEmergencyPipe,
+  generateRepairMoldTreatment,
+  generateRepairPestVisit,
+  generateRepairFilterChange,
+  generateRepairQuoteCompare,
+  generateRepairLoyaltyCard,
+  generateRepairAftercare,
+  // Wave-36 new categories: surveying / procurement / boardgames / dental.
+  generateSurveyMonument,
+  generateSurveyParcel,
+  generateSurveyBenchmark,
+  generateSurveyTotalStation,
+  generateSurveyGpsSession,
+  generateSurveyDroneFlight,
+  generateSurveyLidarTile,
+  generateSurveyContourMap,
+  generateSurveySetbackCheck,
+  generateSurveyEasement,
+  generateSurveyMergeSplit,
+  generateSurveyRightOfWay,
+  generateSurveyFloodZone,
+  generateSurveyCoordinateConvert,
+  generateSurveyLevelLoop,
+  generateSurveyStakeout,
+  generateSurveyAsBuilt,
+  generateSurveyGisLayer,
+  generateSurveyMetadata,
+  generateSurveyFieldBook,
+  generateProcureRequisition,
+  generateProcureRfq,
+  generateProcureVendorBid,
+  generateProcureBidTab,
+  generateProcureLpo,
+  generateProcureGrn,
+  generateProcureThreeWayMatch,
+  generateProcureVendorOnboard,
+  generateProcureFramework,
+  generateProcureCatalogItem,
+  generateProcureSpotBuy,
+  generateProcureSavings,
+  generateProcureLeadTime,
+  generateProcureExpediteFee,
+  generateProcurePenalty,
+  generateProcureRetention,
+  generateProcurePerformanceBond,
+  generateProcureBlacklist,
+  generateProcureSpendCube,
+  generateProcureAuditTrail,
+  generateBoardGameTitle,
+  generateBoardGameCafe2,
+  generateBoardGameNight2,
+  generateBoardGameTourney,
+  generateBoardGameRanking,
+  generateBoardGameClub2,
+  generateBoardGameShelf,
+  generateBoardGameRulesQuery,
+  generateBoardGameExpansion2,
+  generateBoardGameKickstarter2,
+  generateBoardGameTrade,
+  generateBoardGamePaintCommission,
+  generateBoardGameSleeves,
+  generateBoardGameTimer,
+  generateBoardGameScoreSheet,
+  generateBoardGameHouseRule,
+  generateBoardGameGiftPick,
+  generateBoardGameSnack2,
+  generateBoardGameLostPiece,
+  generateBoardGameNightPhoto,
+  generateDentalCheckup,
+  generateDentalCleaning,
+  generateDentalXray,
+  generateDentalFilling,
+  generateDentalCrown,
+  generateDentalImplantQuote,
+  generateDentalBracesPlan,
+  generateDentalAlignerStage,
+  generateDentalWhitening,
+  generateDentalExtraction,
+  generateDentalRootCanal,
+  generateDentalKidsVisit,
+  generateDentalEmergencySlot,
+  generateDentalSterilization,
+  generateDentalLabWork,
+  generateDentalConsent,
+  generateDentalInsurancePredetermination,
+  generateDentalRecall,
+  generateDentalHygienePlan,
+  generateDentalSecondOpinion,
 } from "./testData";
 
 // Dock panel UI. Every row is built from a single paired record so the
@@ -807,12 +2023,42 @@ import {
 type Cat =
   | "profile" | "person" | "location" | "contact"
   | "numbers" | "strings" | "dates" | "text" | "business"
-  | "docs" | "travel" | "health" | "edu" | "qa";
+  | "docs" | "travel" | "health" | "edu" | "qa"
+  | "finance" | "auto" | "estate" | "hr"
+  | "gov" | "food" | "shop" | "tech"
+  | "telecom" | "sports" | "media" | "energy"
+  | "logistics" | "construction" | "hospitality" | "agriculture"
+  | "legal" | "weather" | "emergency" | "transport"
+  | "worship" | "pets" | "beauty" | "charity"
+  | "culture" | "environment" | "freelance" | "insurance"
+  | "space" | "oilgas" | "cyber" | "census"
+  | "parenting" | "senior" | "accessibility" | "mining"
+  | "gaming" | "parks" | "libraries" | "postal"
+  | "language" | "wellness" | "science" | "volunteering"
+  | "fashion" | "music" | "film" | "photography"
+  | "publishing" | "marketing" | "support" | "crypto"
+  | "recipes" | "auctions" | "crafts" | "repair"
+  | "surveying" | "procurement" | "boardgames" | "dental";
 
 const CATS: Cat[] = [
   "profile", "person", "location", "contact",
   "numbers", "strings", "dates", "text", "business",
   "docs", "travel", "health", "edu", "qa",
+  "finance", "auto", "estate", "hr",
+  "gov", "food", "shop", "tech",
+  "telecom", "sports", "media", "energy",
+  "logistics", "construction", "hospitality", "agriculture",
+  "legal", "weather", "emergency", "transport",
+  "worship", "pets", "beauty", "charity",
+  "culture", "environment", "freelance", "insurance",
+  "space", "oilgas", "cyber", "census",
+  "parenting", "senior", "accessibility", "mining",
+  "gaming", "parks", "libraries", "postal",
+  "language", "wellness", "science", "volunteering",
+  "fashion", "music", "film", "photography",
+  "publishing", "marketing", "support", "crypto",
+  "recipes", "auctions", "crafts", "repair",
+  "surveying", "procurement", "boardgames", "dental",
 ];
 
 type Row = { key: string; labelKey: string; en: string; ar: string };
@@ -1324,7 +2570,7 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         const gv = parseFloat(gpa.valueEn);
         const gpac = convertGpa(Number.isFinite(gv) ? gv : 4.5);
         const spd2 = convertSpeed(100, "knots", "kmh");
-        const curCode = pick(["SAR", "KWD", "JPY", "USD"] as const);
+        const curCode = pick(["SAR", "KWD", "JPY", "USD", "TRY", "PKR", "INR", "PHP"] as const);
         out.push({ key: `cscore-${i}`, labelKey: "datagen.f.creditScore", en: String(cs.score), ar: toArabicDigits(cs.score) });
         out.push({ key: `csband-${i}`, labelKey: "datagen.f.creditBand", en: cs.band, ar: cs.band });
         out.push({ key: `gpac-${i}`, labelKey: "datagen.f.gpaConverted", en: String(gpac.converted), ar: toArabicDigits(gpac.converted) });
@@ -2601,7 +3847,2604 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         const tcyc = generateTestCycle();
         out.push({ key: `tcyc-${i}`, labelKey: "datagen.f.testCycle", en: `${tcyc.id} (${tcyc.scope.en})`, ar: `${tcyc.id} (${tcyc.scope.ar})` });
       }
-    }
+      } else if (cat === "finance") {
+        for (let i = 0; i < n; i++) {
+          const sq = generateStockQuote();
+          const acct = generateBankAccountFull(countryObj);
+          const pf = generatePortfolioSnap();
+          const loan = generateLoanOffer(countryObj);
+          const pol = generateInsurancePolicyFull(countryObj);
+          const clm = generateInsuranceClaimFull();
+          const fx = generateFxQuote();
+          const cp = generateCryptoPortfolio();
+          const tx = generateBankTransaction(countryObj);
+          const bon = generateBonusPayout(countryObj);
+          const wt = generateWireTransfer(countryObj);
+          const si = generateSavingInterest();
+          const sl = generateSpendingLimit(countryObj);
+          const einv = generateEInvoiceUuid();
+          const gold = generateGoldPrice();
+          const silv = generateSilverPrice();
+          const exh = generateExchangeHouse();
+          out.push({ key: `fsym-${i}`, labelKey: "datagen.f.stockSymbol", en: `${sq.symbol} ${sq.nameEn}`, ar: `${sq.symbol} ${sq.nameAr}` });
+          out.push({ key: `fpr-${i}`, labelKey: "datagen.f.stockPrice", en: sq.priceEn, ar: sq.priceAr });
+          out.push({ key: `fch-${i}`, labelKey: "datagen.f.stockChange", en: sq.change.en, ar: sq.change.ar });
+          out.push({ key: `fbk-${i}`, labelKey: "datagen.f.bankName", en: acct.bankEn, ar: acct.bankAr });
+          out.push({ key: `fac-${i}`, labelKey: "datagen.f.bankAccount", en: acct.account, ar: toArabicDigits(acct.account) });
+          out.push({ key: `fib-${i}`, labelKey: "datagen.f.iban", en: acct.iban, ar: acct.iban });
+          out.push({ key: `fpf-${i}`, labelKey: "datagen.f.portfolio", en: pf.en, ar: pf.ar });
+          out.push({ key: `fln-${i}`, labelKey: "datagen.f.loanAmount", en: loan.amountEn, ar: loan.amountAr });
+          out.push({ key: `flm-${i}`, labelKey: "datagen.f.loanMonthly", en: `${loan.monthlyEn} @${loan.rate}`, ar: `${loan.monthlyAr} @${toArabicDigits(loan.rate)}` });
+          out.push({ key: `fpol-${i}`, labelKey: "datagen.f.insurancePolicy", en: `${pol.policy} ${pol.typeEn}`, ar: `${pol.policy} ${pol.typeAr}` });
+          out.push({ key: `fprem-${i}`, labelKey: "datagen.f.insurancePremium", en: pol.premiumEn, ar: pol.premiumAr });
+          out.push({ key: `fclm-${i}`, labelKey: "datagen.f.insuranceClaim", en: `${clm.id} ${clm.status.en} ${clm.amountEn}`, ar: `${clm.id} ${clm.status.ar} ${clm.amountAr}` });
+          out.push({ key: `ffx-${i}`, labelKey: "datagen.f.fxQuote", en: `${fx.pair} ${fx.bid}/${fx.ask}`, ar: `${fx.pair} ${fx.bid}/${fx.ask}` });
+          out.push({ key: `fcry-${i}`, labelKey: "datagen.f.cryptoHolding", en: `${cp.coinEn} ${cp.balance} = ${cp.valueEn}`, ar: `${cp.coinAr} ${cp.balance} = ${cp.valueAr}` });
+          out.push({ key: `ftx-${i}`, labelKey: "datagen.f.bankTransaction", en: `${tx.id} ${tx.type.en} ${tx.amountEn}`, ar: `${tx.id} ${tx.type.ar} ${tx.amountAr}` });
+          out.push({ key: `fbon-${i}`, labelKey: "datagen.f.bonusPayout", en: bon.en, ar: bon.ar });
+          out.push({ key: `fwt-${i}`, labelKey: "datagen.f.wireTransfer", en: `${wt.ref} ${wt.amountEn} (${wt.status.en})`, ar: `${wt.ref} ${wt.amountAr} (${wt.status.ar})` });
+          out.push({ key: `fsi-${i}`, labelKey: "datagen.f.savingInterest", en: si.en, ar: si.ar });
+          out.push({ key: `fsl-${i}`, labelKey: "datagen.f.spendingLimit", en: sl.en, ar: sl.ar });
+          out.push({ key: `feinv-${i}`, labelKey: "datagen.f.eInvoice", en: `${einv.uuid} #${einv.hash.slice(0, 12)}`, ar: `${einv.uuid} #${einv.hash.slice(0, 12)}` });
+          out.push({ key: `fgld-${i}`, labelKey: "datagen.f.goldPrice", en: gold.gramEn, ar: gold.gramAr });
+          out.push({ key: `fslv-${i}`, labelKey: "datagen.f.silverPrice", en: silv.en, ar: silv.ar });
+          out.push({ key: `fexh-${i}`, labelKey: "datagen.f.exchangeHouse", en: exh.en, ar: exh.ar });
+          const tprod = generateProduct(countryObj);
+          const rfd = generatePosRefund(generateOrderNo(), tprod.price, tprod.priceAr);
+          const pen = generatePensionQuote();
+          const tak = generateTakafulQuote();
+          out.push({ key: `fref-${i}`, labelKey: "datagen.f.posRefund", en: rfd.en, ar: rfd.ar });
+          out.push({ key: `fpen-${i}`, labelKey: "datagen.f.pensionQuote", en: pen.en, ar: pen.ar });
+          out.push({ key: `ftak-${i}`, labelKey: "datagen.f.takafulQuote", en: tak.en, ar: tak.ar });
+        }
+      } else if (cat === "auto") {
+        for (let i = 0; i < n; i++) {
+          const car = generateCarMakeModel();
+          const trim = generateCarTrimLevel();
+          const paint = generateCarPaint();
+          const feat = generateCarFeaturePack();
+          const svc = generateServiceBooking();
+          const pkg = generateServicePackageFull();
+          const oil = generateOilSpecFull();
+          const tire = generateTireSpecFull();
+          const fuel = generateFuelFillFull(countryObj);
+          const toll = generateTollTicket();
+          const park = generateParkingTicketFull();
+          const acc = generateAccidentSummary();
+          const test = generateDrivingTestSlot();
+          const ins = generateCarInsuranceQuote();
+          const loan = generateCarLoanQuote();
+          const insp = generateInspectionResult();
+          const mil = generateMileageLogFull();
+          const fleet = generateFleetTag();
+          const chg = generateChargingSession();
+          out.push({ key: `acar-${i}`, labelKey: "datagen.f.carModel", en: `${car.makeEn} ${car.year}`, ar: `${car.makeAr} ${toArabicDigits(car.year)}` });
+          out.push({ key: `aplate-${i}`, labelKey: "datagen.f.plate", en: car.plate, ar: car.plate });
+          out.push({ key: `atrim-${i}`, labelKey: "datagen.f.carTrim", en: trim.en, ar: trim.ar });
+          out.push({ key: `apaint-${i}`, labelKey: "datagen.f.carPaint", en: paint.en, ar: paint.ar });
+          out.push({ key: `afeat-${i}`, labelKey: "datagen.f.carFeatures", en: feat.en, ar: feat.ar });
+          out.push({ key: `asvc-${i}`, labelKey: "datagen.f.serviceBooking", en: `${svc.order} ${svc.serviceEn} ${svc.date}`, ar: `${svc.order} ${svc.serviceAr} ${toArabicDigits(svc.date)}` });
+          out.push({ key: `apkg-${i}`, labelKey: "datagen.f.servicePackage", en: pkg.en, ar: pkg.ar });
+          out.push({ key: `aoil-${i}`, labelKey: "datagen.f.oilSpec", en: oil.en, ar: oil.ar });
+          out.push({ key: `atire-${i}`, labelKey: "datagen.f.tireSpec", en: tire.en, ar: tire.ar });
+          out.push({ key: `afuel-${i}`, labelKey: "datagen.f.fuelFill", en: `${fuel.litres} = ${fuel.amountEn}`, ar: `${fuel.litres} = ${fuel.amountAr}` });
+          out.push({ key: `atoll-${i}`, labelKey: "datagen.f.tollTicket", en: `${toll.gateEn} ${toll.feeEn}`, ar: `${toll.gateAr} ${toll.feeAr}` });
+          out.push({ key: `apark-${i}`, labelKey: "datagen.f.parkingTicket", en: `${park.zone} ${park.hours} ${park.feeEn}`, ar: `${park.zone} ${park.hours} ${park.feeAr}` });
+          out.push({ key: `aacc-${i}`, labelKey: "datagen.f.accidentSummary", en: acc.en, ar: acc.ar });
+          out.push({ key: `atest-${i}`, labelKey: "datagen.f.drivingTest", en: test.en, ar: test.ar });
+          out.push({ key: `ains-${i}`, labelKey: "datagen.f.carInsurance", en: `${ins.policy} ${ins.premiumEn}`, ar: `${ins.policy} ${ins.premiumAr}` });
+          out.push({ key: `aln-${i}`, labelKey: "datagen.f.carLoan", en: `${loan.downEn}, ${loan.monthlyEn}`, ar: `${loan.downAr}، ${loan.monthlyAr}` });
+          out.push({ key: `ainsp-${i}`, labelKey: "datagen.f.inspectionResult", en: insp.en, ar: insp.ar });
+          out.push({ key: `amil-${i}`, labelKey: "datagen.f.mileageLog", en: mil.en, ar: mil.ar });
+          out.push({ key: `afl-${i}`, labelKey: "datagen.f.fleetTag", en: `${fleet.fleetNo} ${fleet.plate}`, ar: `${fleet.fleetNo} ${fleet.plate}` });
+          out.push({ key: `achg-${i}`, labelKey: "datagen.f.chargingSession", en: `${chg.kwh} = ${chg.amountEn}`, ar: `${chg.kwh} = ${chg.amountAr}` });
+          const pl = generatePlace(cc);
+          const trip = generateTripLogFull(pl.city.en, pl.city.ar);
+          out.push({ key: `atrip-${i}`, labelKey: "datagen.f.tripLog", en: trip.en, ar: trip.ar });
+        }
+      } else if (cat === "estate") {
+        for (let i = 0; i < n; i++) {
+          const pt = generatePropertyTypeFull();
+          const lst = generatePropertyListing(countryObj);
+          const rent = generateRentalOfferFull(countryObj);
+          const mtg = generateMortgageQuoteFull();
+          const dp = generateDownPaymentFull();
+          const deed = generateTitleDeedFull();
+          const fee = generateBrokerFeeFull();
+          const view = generateViewingSlot();
+          const comp = generateGatedCommunity();
+          const fac = generateEstateFacility();
+          const snag = generateSnagItem();
+          const keys = generateKeysHandover();
+          const incr = generateRentIncrease();
+          const vac = generateVacatingNotice();
+          const val = generateValuationFull();
+          const off = generateOffPlanOffer();
+          const pre = generatePreApproval();
+          const land = generateLandPlotFull();
+          const off2 = generateOfficeUnit();
+          const ret = generateRetailUnit();
+          out.push({ key: `ept-${i}`, labelKey: "datagen.f.propertyType", en: pt.en, ar: pt.ar });
+          out.push({ key: `elst-${i}`, labelKey: "datagen.f.propertyListing", en: `${lst.titleEn} — ${lst.priceEn}`, ar: `${lst.titleAr} — ${lst.priceAr}` });
+          out.push({ key: `erent-${i}`, labelKey: "datagen.f.rentalOffer", en: `${rent.monthlyEn} (${rent.duration.en})`, ar: `${rent.monthlyAr} (${rent.duration.ar})` });
+          out.push({ key: `emtg-${i}`, labelKey: "datagen.f.mortgageQuote", en: `${mtg.principalEn} ${mtg.rate} ${mtg.years} → ${mtg.monthlyEn}`, ar: `${mtg.principalAr} ${toArabicDigits(mtg.rate)} ${toArabicDigits(mtg.years)} ← ${mtg.monthlyAr}` });
+          out.push({ key: `edp-${i}`, labelKey: "datagen.f.downPayment", en: dp.en, ar: dp.ar });
+          out.push({ key: `edeed-${i}`, labelKey: "datagen.f.titleDeed", en: `${deed.deed} ${deed.districtEn}`, ar: `${deed.deed} ${deed.districtAr}` });
+          out.push({ key: `efee-${i}`, labelKey: "datagen.f.brokerFee", en: fee.en, ar: fee.ar });
+          out.push({ key: `eview-${i}`, labelKey: "datagen.f.viewingSlot", en: view.en, ar: view.ar });
+          out.push({ key: `ecomp-${i}`, labelKey: "datagen.f.gatedCommunity", en: comp.en, ar: comp.ar });
+          out.push({ key: `efac-${i}`, labelKey: "datagen.f.estateFacility", en: fac.en, ar: fac.ar });
+          out.push({ key: `esnag-${i}`, labelKey: "datagen.f.snagItem", en: snag.en, ar: snag.ar });
+          out.push({ key: `ekeys-${i}`, labelKey: "datagen.f.keysHandover", en: keys.en, ar: keys.ar });
+          out.push({ key: `eincr-${i}`, labelKey: "datagen.f.rentIncrease", en: incr.en, ar: incr.ar });
+          out.push({ key: `evac-${i}`, labelKey: "datagen.f.vacatingNotice", en: vac.en, ar: vac.ar });
+          out.push({ key: `eval-${i}`, labelKey: "datagen.f.valuation", en: val.en, ar: val.ar });
+          out.push({ key: `eoff-${i}`, labelKey: "datagen.f.offPlanOffer", en: off.en, ar: off.ar });
+          out.push({ key: `epre-${i}`, labelKey: "datagen.f.preApproval", en: pre.en, ar: pre.ar });
+          out.push({ key: `eland-${i}`, labelKey: "datagen.f.landPlot", en: `${land.area} — ${land.priceEn}`, ar: `${land.area} — ${land.priceAr}` });
+          out.push({ key: `eoff2-${i}`, labelKey: "datagen.f.officeUnit", en: off2.en, ar: off2.ar });
+          out.push({ key: `eret-${i}`, labelKey: "datagen.f.retailUnit", en: ret.en, ar: ret.ar });
+        }
+      } else if (cat === "hr") {
+        for (let i = 0; i < n; i++) {
+          const p = generatePerson(g);
+          const dept = generateDepartment();
+          const file = generateEmployeeFile(dept.en, dept.ar);
+          const joffer = generateJobOfferFull(undefined, undefined, countryObj);
+          const iv = generateInterviewSlotFull();
+          const onb = generateOnboardingTask();
+          const perf = generatePerformanceRating();
+          const promo = generatePromotionLetter();
+          const plc = generatePlace(cc);
+          const tr = generateTransferOrder(plc.city.en, plc.city.ar);
+          const htr = generateHrTraining();
+          const ts = generateTimesheetFull();
+          const ros = generateShiftRosterFull();
+          const lv = generateLeaveRequestFull();
+          const ot = generateOvertimeApproval();
+          const pg = generatePayGradeFull();
+          const bl = generateBonusLetter();
+          const cn = generateCounselingNote();
+          const ex = generateExitClearance();
+          const ref = generateReferenceLetterFull(p.fullEn, p.fullAr);
+          const hc = generateHeadcountSnap();
+          const ret = generateRetentionBonus();
+          const ls = generateLongService();
+          out.push({ key: `hfile-${i}`, labelKey: "datagen.f.employeeFile", en: `${file.id} ${file.gradeEn} @${file.deptEn}`, ar: `${file.id} ${file.gradeAr} @${file.deptAr}` });
+          out.push({ key: `hoffer-${i}`, labelKey: "datagen.f.jobOffer", en: `${joffer.titleEn} ${joffer.salaryEn} join ${joffer.joinDate}`, ar: `${joffer.titleAr} ${joffer.salaryAr} التحاق ${toArabicDigits(joffer.joinDate)}` });
+          out.push({ key: `hiv-${i}`, labelKey: "datagen.f.interviewSlot", en: iv.en, ar: iv.ar });
+          out.push({ key: `honb-${i}`, labelKey: "datagen.f.onboardingTask", en: onb.en, ar: onb.ar });
+          out.push({ key: `hperf-${i}`, labelKey: "datagen.f.performanceRating", en: perf.en, ar: perf.ar });
+          out.push({ key: `hpromo-${i}`, labelKey: "datagen.f.promotionLetter", en: promo.en, ar: promo.ar });
+          out.push({ key: `htr-${i}`, labelKey: "datagen.f.transferOrder", en: tr.en, ar: tr.ar });
+          out.push({ key: `hhtr-${i}`, labelKey: "datagen.f.hrTraining", en: htr.en, ar: htr.ar });
+          out.push({ key: `hts-${i}`, labelKey: "datagen.f.timesheet", en: `${ts.week} ${ts.hours}`, ar: `${ts.week} ${toArabicDigits(ts.hours)}` });
+          out.push({ key: `hros-${i}`, labelKey: "datagen.f.shiftRoster", en: ros.en, ar: ros.ar });
+          out.push({ key: `hlv-${i}`, labelKey: "datagen.f.leaveRequest", en: `${lv.type.en} ${lv.days} (${lv.status.en})`, ar: `${lv.type.ar} ${toArabicDigits(lv.days)} (${lv.status.ar})` });
+          out.push({ key: `hot-${i}`, labelKey: "datagen.f.overtimeApproval", en: ot.en, ar: ot.ar });
+          out.push({ key: `hpg-${i}`, labelKey: "datagen.f.payGrade", en: pg.en, ar: pg.ar });
+          out.push({ key: `hbl-${i}`, labelKey: "datagen.f.bonusLetter", en: bl.en, ar: bl.ar });
+          out.push({ key: `hcn-${i}`, labelKey: "datagen.f.counselingNote", en: cn.en, ar: cn.ar });
+          out.push({ key: `hex-${i}`, labelKey: "datagen.f.exitClearance", en: ex.en, ar: ex.ar });
+          out.push({ key: `href-${i}`, labelKey: "datagen.f.referenceLetter", en: ref.en, ar: ref.ar });
+          out.push({ key: `hhc-${i}`, labelKey: "datagen.f.headcount", en: hc.en, ar: hc.ar });
+          out.push({ key: `hret-${i}`, labelKey: "datagen.f.retentionBonus", en: ret.en, ar: ret.ar });
+          out.push({ key: `hls-${i}`, labelKey: "datagen.f.longService", en: ls.en, ar: ls.ar });
+        }
+      } else if (cat === "gov") {
+        for (let i = 0; i < n; i++) {
+          const ag = generateGovAgency();
+          const nf = generateGovNafath();
+          const ab = generateGovAbsherService();
+          const mq = generateGovMuqeemVisa();
+          const nj = generateGovNajizCase();
+          const tw = generateGovTawakkalnaPass();
+          const sh = generateGovSehatyAppointment();
+          const bl = generateGovBaladyLicense();
+          const sb = generateGovSaberCertificate();
+          const tr = generateGovTrafficObjection();
+          const hj = generateGovHajjPermit();
+          const um = generateGovUmrahSlot();
+          const zp = generateGovZatcaPhase();
+          const et = generateGovEtimadTender();
+          const qw = generateGovQiwaContract();
+          const go = generateGovGosiSalary();
+          const nq = generateGovNitaqat();
+          const mm = generateGovMumaris();
+          const se = generateGovSehaSickLeave();
+          const cf = generateGovClearanceForm();
+          out.push({ key: `gag-${i}`, labelKey: "datagen.f.govAgency", en: ag.en, ar: ag.ar });
+          out.push({ key: `gnf-${i}`, labelKey: "datagen.f.nafathCode", en: `${nf.requestNo} code ${nf.code}`, ar: `${nf.requestNo} رمز ${toArabicDigits(nf.code)}` });
+          out.push({ key: `gab-${i}`, labelKey: "datagen.f.absherService", en: ab.en, ar: ab.ar });
+          out.push({ key: `gmq-${i}`, labelKey: "datagen.f.muqeemVisa", en: `${mq.visa} ${mq.professionEn}`, ar: `${mq.visa} ${mq.professionAr}` });
+          out.push({ key: `gnj-${i}`, labelKey: "datagen.f.najizCase", en: `${nj.caseNo} ${nj.typeEn} (${nj.status.en})`, ar: `${nj.caseNo} ${nj.typeAr} (${nj.status.ar})` });
+          out.push({ key: `gtw-${i}`, labelKey: "datagen.f.tawakkalnaPass", en: `${tw.passId} ${tw.status.en}`, ar: `${tw.passId} ${tw.status.ar}` });
+          out.push({ key: `gsh-${i}`, labelKey: "datagen.f.sehatyAppointment", en: `${sh.clinicEn} ${sh.date} ${sh.time}`, ar: `${sh.clinicAr} ${toArabicDigits(sh.date)} ${toArabicDigits(sh.time)}` });
+          out.push({ key: `gbl-${i}`, labelKey: "datagen.f.baladyLicense", en: `${bl.license} ${bl.typeEn} till ${bl.expiry}`, ar: `${bl.license} ${bl.typeAr} حتى ${toArabicDigits(bl.expiry)}` });
+          out.push({ key: `gsb-${i}`, labelKey: "datagen.f.saberCertificate", en: `${sb.cert} ${sb.productEn} (${sb.status.en})`, ar: `${sb.cert} ${sb.productAr} (${sb.status.ar})` });
+          out.push({ key: `gtr-${i}`, labelKey: "datagen.f.trafficObjection", en: `${tr.ticket} ${tr.status.en}`, ar: `${tr.ticket} ${tr.status.ar}` });
+          out.push({ key: `ghj-${i}`, labelKey: "datagen.f.hajjPermit", en: `${hj.permit} ${hj.packageEn} (${hj.status.en})`, ar: `${hj.permit} ${hj.packageAr} (${hj.status.ar})` });
+          out.push({ key: `gum-${i}`, labelKey: "datagen.f.umrahSlot", en: um.en, ar: um.ar });
+          out.push({ key: `gzp-${i}`, labelKey: "datagen.f.zatcaPhase", en: zp.en, ar: zp.ar });
+          out.push({ key: `get-${i}`, labelKey: "datagen.f.etimadTender", en: `${et.tenderNo} ${et.agencyEn} due ${et.deadline}`, ar: `${et.tenderNo} ${et.agencyAr} حتى ${toArabicDigits(et.deadline)}` });
+          out.push({ key: `gqw-${i}`, labelKey: "datagen.f.qiwaContract", en: `${qw.contractNo} ${qw.status.en}`, ar: `${qw.contractNo} ${qw.status.ar}` });
+          out.push({ key: `ggo-${i}`, labelKey: "datagen.f.gosiSalary", en: `${go.months} ${go.amountEn}`, ar: `${toArabicDigits(go.months)} ${go.amountAr}` });
+          out.push({ key: `gnq-${i}`, labelKey: "datagen.f.nitaqat", en: nq.en, ar: nq.ar });
+          out.push({ key: `gmm-${i}`, labelKey: "datagen.f.mumarisGrade", en: mm.en, ar: mm.ar });
+          out.push({ key: `gse-${i}`, labelKey: "datagen.f.sehaSickLeave", en: `${se.reportNo} ${se.days} (${se.status.en})`, ar: `${se.reportNo} ${toArabicDigits(se.days)} (${se.status.ar})` });
+          out.push({ key: `gcf-${i}`, labelKey: "datagen.f.clearanceForm", en: cf.en, ar: cf.ar });
+        }
+      } else if (cat === "food") {
+        for (let i = 0; i < n; i++) {
+          const r = generateFoodRestaurant();
+          const d = generateFoodDish(countryObj);
+          const cu = generateFoodCuisine();
+          const combo = generateFoodMenuCombo();
+          const ord = generateFoodOrder(countryObj);
+          const drv = generateFoodDriver();
+          const tb = generateFoodTableBooking();
+          const cafe = generateFoodCafeOrder();
+          const nut = generateFoodNutrition();
+          const alg = generateFoodAllergenTag();
+          const v = generateFoodVoucher();
+          const loy = generateFoodLoyaltyMeal();
+          const fee = generateFoodDeliveryFee(countryObj);
+          const prep = generateFoodPrepTime();
+          const rate = generateFoodRating();
+          const inv = generateFoodInvoice2(countryObj);
+          const pl = generatePlace(cc);
+          const br = generateFoodBranch(pl.city.en, pl.city.ar);
+          const banner = generateFoodPromoBanner();
+          const close = generateFoodClosingShift();
+          const comp = generateFoodComplaint();
+          out.push({ key: `frest-${i}`, labelKey: "datagen.f.restaurant", en: `${r.nameEn} (${r.cuisineEn}) ★${r.rating}`, ar: `${r.nameAr} (${r.cuisineAr}) ★${toArabicDigits(r.rating)}` });
+          out.push({ key: `fdish-${i}`, labelKey: "datagen.f.dish", en: `${d.dishEn} ${d.priceEn}`, ar: `${d.dishAr} ${d.priceAr}` });
+          out.push({ key: `fcui-${i}`, labelKey: "datagen.f.cuisine", en: cu.en, ar: cu.ar });
+          out.push({ key: `fcombo-${i}`, labelKey: "datagen.f.menuCombo", en: combo.en, ar: combo.ar });
+          out.push({ key: `ford-${i}`, labelKey: "datagen.f.foodOrder", en: `${ord.orderNo} ${ord.items} ${ord.totalEn} (${ord.eta.en})`, ar: `${ord.orderNo} ${toArabicDigits(ord.items)} ${ord.totalAr} (${ord.eta.ar})` });
+          out.push({ key: `fdrv-${i}`, labelKey: "datagen.f.deliveryDriver", en: `${drv.nameEn} ${drv.bike} ${drv.etaMin}`, ar: `${drv.nameAr} ${drv.bike} ${toArabicDigits(drv.etaMin)}` });
+          out.push({ key: `ftb-${i}`, labelKey: "datagen.f.tableBooking", en: `${tb.table} ${tb.guests} ${tb.slot}`, ar: `${tb.table} ${toArabicDigits(tb.guests)} ${toArabicDigits(tb.slot)}` });
+          out.push({ key: `fcafe-${i}`, labelKey: "datagen.f.cafeOrder", en: cafe.en, ar: cafe.ar });
+          out.push({ key: `fnut-${i}`, labelKey: "datagen.f.nutrition", en: `${nut.kcal}, ${nut.protein}, ${nut.carbs}`, ar: `${toArabicDigits(nut.kcal)}، ${toArabicDigits(nut.protein)}، ${toArabicDigits(nut.carbs)}` });
+          out.push({ key: `falg-${i}`, labelKey: "datagen.f.allergenTag", en: alg.en, ar: alg.ar });
+          out.push({ key: `fvch-${i}`, labelKey: "datagen.f.foodVoucher", en: `${v.code} ${v.pct}`, ar: `${v.code} ${toArabicDigits(v.pct)}` });
+          out.push({ key: `floy-${i}`, labelKey: "datagen.f.loyaltyMeal", en: loy.en, ar: loy.ar });
+          out.push({ key: `ffee-${i}`, labelKey: "datagen.f.deliveryFee2", en: `${fee.feeEn} (${fee.freeAboveEn})`, ar: `${fee.feeAr} (${fee.freeAboveAr})` });
+          out.push({ key: `fprep-${i}`, labelKey: "datagen.f.prepTime", en: prep.en, ar: prep.ar });
+          out.push({ key: `frate-${i}`, labelKey: "datagen.f.foodRating", en: rate.en, ar: rate.ar });
+          out.push({ key: `finv-${i}`, labelKey: "datagen.f.foodInvoice", en: `${inv.inv} ${inv.totalEn}`, ar: `${inv.inv} ${inv.totalAr}` });
+          out.push({ key: `fbr-${i}`, labelKey: "datagen.f.foodBranch", en: br.en, ar: br.ar });
+          out.push({ key: `fban-${i}`, labelKey: "datagen.f.promoBanner", en: banner.en, ar: banner.ar });
+          out.push({ key: `fclose-${i}`, labelKey: "datagen.f.closingShift", en: close.en, ar: close.ar });
+          out.push({ key: `fcomp-${i}`, labelKey: "datagen.f.foodComplaint", en: comp.en, ar: comp.ar });
+        }
+      } else if (cat === "shop") {
+        for (let i = 0; i < n; i++) {
+          const cart = generateShopCart(countryObj);
+          const step = generateShopCheckoutStep();
+          const cp = generateShopCoupon();
+          const rl = generateShopReturnLabel();
+          const gw = generateShopGiftWrap();
+          const rv = generateShopReview();
+          const wl = generateShopWishlist();
+          const pm = generateShopPriceMatch();
+          const fs = generateShopFlashSale();
+          const bd = generateShopBundle();
+          const sl = generateShopShippingLabel();
+          const pp = generateShopPickupPoint();
+          const sc = generateShopStoreCard(countryObj);
+          const mem = generateShopMembership();
+          const inv = generateShopInvoice(countryObj);
+          const tprod = generateProduct(countryObj);
+          const rf = generateShopRefund(generateOrderNo(), tprod.price, tprod.priceAr);
+          const bo = generateShopBackorder();
+          const rs = generateShopRestock();
+          const live = generateShopLiveOffer();
+          const seller = generateShopSeller();
+          out.push({ key: `scart-${i}`, labelKey: "datagen.f.shopCart", en: `${cart.items} = ${cart.subtotalEn}`, ar: `${toArabicDigits(cart.items)} = ${cart.subtotalAr}` });
+          out.push({ key: `sstep-${i}`, labelKey: "datagen.f.checkoutStep", en: step.en, ar: step.ar });
+          out.push({ key: `scp-${i}`, labelKey: "datagen.f.shopCoupon", en: `${cp.code} ${cp.pct}`, ar: `${cp.code} ${toArabicDigits(cp.pct)}` });
+          out.push({ key: `srl-${i}`, labelKey: "datagen.f.returnLabel", en: `${rl.rma} via ${rl.courierEn}`, ar: `${rl.rma} عبر ${rl.courierAr}` });
+          out.push({ key: `sgw-${i}`, labelKey: "datagen.f.giftWrap", en: gw.en, ar: gw.ar });
+          out.push({ key: `srv-${i}`, labelKey: "datagen.f.shopReview", en: rv.en, ar: rv.ar });
+          out.push({ key: `swl-${i}`, labelKey: "datagen.f.wishlist", en: wl.en, ar: wl.ar });
+          out.push({ key: `spm-${i}`, labelKey: "datagen.f.priceMatch", en: pm.en, ar: pm.ar });
+          out.push({ key: `sfs-${i}`, labelKey: "datagen.f.flashSale", en: `${fs.endsIn.en} ${fs.discount}`, ar: `${fs.endsIn.ar} ${toArabicDigits(fs.discount)}` });
+          out.push({ key: `sbd-${i}`, labelKey: "datagen.f.bundleOffer", en: bd.en, ar: bd.ar });
+          out.push({ key: `ssl-${i}`, labelKey: "datagen.f.shippingLabel", en: `${sl.tracking} ${sl.courierEn}`, ar: `${sl.tracking} ${sl.courierAr}` });
+          out.push({ key: `spp-${i}`, labelKey: "datagen.f.pickupPoint", en: pp.en, ar: pp.ar });
+          out.push({ key: `ssc-${i}`, labelKey: "datagen.f.storeCard", en: `${sc.storeEn} ${sc.points}`, ar: `${sc.storeAr} ${toArabicDigits(sc.points)}` });
+          out.push({ key: `smem-${i}`, labelKey: "datagen.f.shopMembership", en: `${mem.tierEn} till ${mem.expiry}`, ar: `${mem.tierAr} حتى ${toArabicDigits(mem.expiry)}` });
+          out.push({ key: `sinv-${i}`, labelKey: "datagen.f.shopInvoice", en: `${inv.inv} ${inv.totalEn}`, ar: `${inv.inv} ${inv.totalAr}` });
+          out.push({ key: `srf-${i}`, labelKey: "datagen.f.shopRefund", en: rf.en, ar: rf.ar });
+          out.push({ key: `sbo-${i}`, labelKey: "datagen.f.backorder", en: bo.en, ar: bo.ar });
+          out.push({ key: `srs-${i}`, labelKey: "datagen.f.restock", en: rs.en, ar: rs.ar });
+          out.push({ key: `slive-${i}`, labelKey: "datagen.f.liveOffer", en: live.en, ar: live.ar });
+          out.push({ key: `ssel-${i}`, labelKey: "datagen.f.seller", en: `${seller.shopEn} ★${seller.rating}`, ar: `${seller.shopAr} ★${toArabicDigits(seller.rating)}` });
+        }
+      } else if (cat === "tech") {
+        for (let i = 0; i < n; i++) {
+          const sv = generateTechServer();
+          const dp = generateTechDeploy();
+          const repo = generateTechRepo();
+          const tok = generateTechServiceToken();
+          const ticket = generateTechOpsTicket();
+          const up = generateTechUptime();
+          const bk = generateTechBackup();
+          const cron = generateTechScheduledTask();
+          const ff = generateTechFeatureFlag();
+          const eb = generateTechErrorBudget();
+          const oc = generateTechOnCall();
+          const sp = generateTechStatusPage();
+          const db = generateTechDbCluster();
+          const cache = generateTechCacheStats();
+          const qd = generateTechQueueDepth();
+          const lat = generateTechLatency();
+          const cert = generateTechCertExpiry();
+          const vpn = generateTechVpnProfile();
+          const rel = generateTechReleaseTrain();
+          const rb = generateTechRollback();
+          out.push({ key: `tsrv-${i}`, labelKey: "datagen.f.techServer", en: `${sv.host} ${sv.env.en} (${sv.status.en})`, ar: `${sv.host} ${sv.env.ar} (${sv.status.ar})` });
+          out.push({ key: `tdp-${i}`, labelKey: "datagen.f.techDeploy", en: `${dp.version} → ${dp.env.en} (${dp.status.en})`, ar: `${dp.version} ← ${dp.env.ar} (${dp.status.ar})` });
+          out.push({ key: `trepo-${i}`, labelKey: "datagen.f.techRepo", en: `${repo.repo}:${repo.branch} (${repo.commits})`, ar: `${repo.repo}:${repo.branch} (${toArabicDigits(repo.commits)})` });
+          out.push({ key: `ttok-${i}`, labelKey: "datagen.f.serviceToken", en: `${tok.service} ${tok.token}`, ar: `${tok.service} ${tok.token}` });
+          out.push({ key: `ttick-${i}`, labelKey: "datagen.f.opsTicket", en: `${ticket.id} ${ticket.severity.en} (${ticket.status.en})`, ar: `${ticket.id} ${ticket.severity.ar} (${ticket.status.ar})` });
+          out.push({ key: `tup-${i}`, labelKey: "datagen.f.techUptime", en: up.en, ar: up.ar });
+          out.push({ key: `tbk-${i}`, labelKey: "datagen.f.techBackup", en: `${bk.job} ${bk.size} (${bk.status.en})`, ar: `${bk.job} ${bk.size} (${bk.status.ar})` });
+          out.push({ key: `tcron-${i}`, labelKey: "datagen.f.scheduledTask", en: `${cron.cron} ${cron.taskEn}`, ar: `${cron.cron} ${cron.taskAr}` });
+          out.push({ key: `tff-${i}`, labelKey: "datagen.f.featureFlag", en: `${ff.flag} ${ff.state.en}`, ar: `${ff.flag} ${ff.state.ar}` });
+          out.push({ key: `teb-${i}`, labelKey: "datagen.f.errorBudget", en: eb.en, ar: eb.ar });
+          out.push({ key: `toc-${i}`, labelKey: "datagen.f.onCall", en: `${oc.whoEn} ${oc.shift}`, ar: `${oc.whoAr} ${toArabicDigits(oc.shift)}` });
+          out.push({ key: `tsp-${i}`, labelKey: "datagen.f.statusPage", en: sp.en, ar: sp.ar });
+          out.push({ key: `tdb-${i}`, labelKey: "datagen.f.dbCluster", en: `${db.cluster} ${db.role} ${db.lag}`, ar: `${db.cluster} ${db.role} ${db.lag}` });
+          out.push({ key: `tcache-${i}`, labelKey: "datagen.f.cacheStats", en: cache.en, ar: cache.ar });
+          out.push({ key: `tq-${i}`, labelKey: "datagen.f.queueDepth", en: qd.en, ar: qd.ar });
+          out.push({ key: `tlat-${i}`, labelKey: "datagen.f.techLatency", en: lat.en, ar: lat.ar });
+          out.push({ key: `tcert-${i}`, labelKey: "datagen.f.certExpiry", en: `${cert.domain} ${cert.days}`, ar: `${cert.domain} ${toArabicDigits(cert.days)}` });
+          out.push({ key: `tvpn-${i}`, labelKey: "datagen.f.vpnProfile", en: `${vpn.profile} ${vpn.protocol.en}`, ar: `${vpn.profile} ${vpn.protocol.ar}` });
+          out.push({ key: `trel-${i}`, labelKey: "datagen.f.releaseTrain", en: `${rel.train} ${rel.date} (${rel.scope.en})`, ar: `${rel.train} ${toArabicDigits(rel.date)} (${rel.scope.ar})` });
+          out.push({ key: `trb-${i}`, labelKey: "datagen.f.techRollback", en: rb.en, ar: rb.ar });
+        }
+      } else if (cat === "telecom") {
+        for (let i = 0; i < n; i++) {
+          const op = generateTelOperator();
+          const plan = generateTelPlan(countryObj);
+          const sim = generateTelSim(countryObj);
+          const rc = generateTelRecharge(countryObj);
+          const use = generateTelDataUsage();
+          const roam = generateTelRoaming();
+          const bill = generateTelBill(countryObj);
+          const spd = generateTelSpeedTest();
+          const cov = generateTelCoverage();
+          const esim = generateTelEsim();
+          const mnp = generateTelPorting();
+          const fam = generateTelFamilyLine();
+          const b2b = generateTelBusinessBundle();
+          const dev = generateTelDeviceInstallment();
+          const payg = generateTelPayAsYouGo();
+          const intl = generateTelInternationalCall();
+          const sms = generateTelSmsPack();
+          const cc2 = generateTelCustomerCare();
+          const store = generateTelStoreVisit();
+          const out2 = generateTelOutage();
+          out.push({ key: `top-${i}`, labelKey: "datagen.f.telecomOperator", en: op.en, ar: op.ar });
+          out.push({ key: `tpl-${i}`, labelKey: "datagen.f.telecomPlan", en: `${plan.nameEn} ${plan.dataEn} ${plan.priceEn}`, ar: `${plan.nameAr} ${plan.dataAr} ${plan.priceAr}` });
+          out.push({ key: `tsim-${i}`, labelKey: "datagen.f.simCard", en: sim.msisdn, ar: toArabicDigits(sim.msisdn) });
+          out.push({ key: `ticcid-${i}`, labelKey: "datagen.f.simIccid", en: sim.iccid, ar: sim.iccid });
+          out.push({ key: `trc-${i}`, labelKey: "datagen.f.rechargeVoucher", en: `${rc.voucher} ${rc.amountEn}`, ar: `${rc.voucher} ${rc.amountAr}` });
+          out.push({ key: `tuse-${i}`, labelKey: "datagen.f.dataUsage", en: use.en, ar: use.ar });
+          out.push({ key: `troam-${i}`, labelKey: "datagen.f.roamingRate", en: `${roam.countryEn} ${roam.rateEn} (${roam.status.en})`, ar: `${roam.countryAr} ${roam.rateAr} (${roam.status.ar})` });
+          out.push({ key: `tbill-${i}`, labelKey: "datagen.f.telecomBill", en: `${bill.account} ${bill.amountEn} due ${bill.due}`, ar: `${bill.account} ${bill.amountAr} حتى ${toArabicDigits(bill.due)}` });
+          out.push({ key: `tspd-${i}`, labelKey: "datagen.f.speedTest", en: `${spd.down}↓ ${spd.up}↑ ${spd.ping}`, ar: `${toArabicDigits(spd.down)}↓ ${toArabicDigits(spd.up)}↑ ${toArabicDigits(spd.ping)}` });
+          out.push({ key: `tcov-${i}`, labelKey: "datagen.f.coverageQuality", en: cov.en, ar: cov.ar });
+          out.push({ key: `tesim-${i}`, labelKey: "datagen.f.esimStatus", en: `${esim.eid.slice(0, 12)}… ${esim.status.en}`, ar: `${esim.eid.slice(0, 12)}… ${esim.status.ar}` });
+          out.push({ key: `tmnp-${i}`, labelKey: "datagen.f.numberPorting", en: `${mnp.requestNo} ${mnp.status.en}`, ar: `${mnp.requestNo} ${mnp.status.ar}` });
+          out.push({ key: `tfam-${i}`, labelKey: "datagen.f.familyLine", en: fam.en, ar: fam.ar });
+          out.push({ key: `tb2b-${i}`, labelKey: "datagen.f.businessBundle", en: b2b.en, ar: b2b.ar });
+          out.push({ key: `tdev-${i}`, labelKey: "datagen.f.deviceInstallment", en: `${dev.deviceEn} ${dev.monthlyEn} ${dev.months}`, ar: `${dev.deviceAr} ${dev.monthlyAr} ${toArabicDigits(dev.months)}` });
+          out.push({ key: `tpayg-${i}`, labelKey: "datagen.f.payAsYouGo", en: payg.en, ar: payg.ar });
+          out.push({ key: `tintl-${i}`, labelKey: "datagen.f.intlCallRate", en: `${intl.destEn} ${intl.rateEn}`, ar: `${intl.destAr} ${intl.rateAr}` });
+          out.push({ key: `tsms-${i}`, labelKey: "datagen.f.smsPack", en: sms.en, ar: sms.ar });
+          out.push({ key: `tcc-${i}`, labelKey: "datagen.f.careTicket", en: `${cc2.ticket} ${cc2.status.en}`, ar: `${cc2.ticket} ${cc2.status.ar}` });
+          out.push({ key: `tstore-${i}`, labelKey: "datagen.f.storeVisit", en: store.en, ar: store.ar });
+          out.push({ key: `tout-${i}`, labelKey: "datagen.f.networkOutage", en: out2.en, ar: out2.ar });
+        }
+      } else if (cat === "sports") {
+        for (let i = 0; i < n; i++) {
+          const club = generateSportClub();
+          const league = generateSportLeague();
+          const m = generateSportMatch();
+          const st = generateSportStadium();
+          const tix = generateSportTicket(countryObj);
+          const season = generateSportSeason();
+          const player = generateSportPlayer();
+          const pos = generateSportPosition();
+          const score = generateSportScore();
+          const rank = generateSportTableRank();
+          const tr = generateSportTransfer(countryObj);
+          const inj = generateSportInjury();
+          const trn = generateSportTraining();
+          const fan = generateSportFanId();
+          const gym = generateSportGymPlan(countryObj);
+          const mara = generateSportMarathon();
+          const padel = generateSportPadelBooking();
+          const golf = generateSportGolfTee();
+          const eq = generateSportEquestrian();
+          const fan2 = generateSportFantasyTeam();
+          out.push({ key: `sclub-${i}`, labelKey: "datagen.f.sportsClub", en: `${club.clubEn} (${club.cityEn})`, ar: `${club.clubAr} (${club.cityAr})` });
+          out.push({ key: `sleague-${i}`, labelKey: "datagen.f.sportsLeague", en: league.en, ar: league.ar });
+          out.push({ key: `smatch-${i}`, labelKey: "datagen.f.matchFixture", en: `${m.homeEn} vs ${m.awayEn} ${m.date} @${m.stadiumEn}`, ar: `${m.homeAr} ضد ${m.awayAr} ${toArabicDigits(m.date)} @${m.stadiumAr}` });
+          out.push({ key: `sstad-${i}`, labelKey: "datagen.f.stadium", en: `${st.nameEn} ${st.capacity}`, ar: `${st.nameAr} ${toArabicDigits(st.capacity)}` });
+          out.push({ key: `stix-${i}`, labelKey: "datagen.f.matchTicket", en: `${tix.match} ${tix.seat} ${tix.priceEn}`, ar: `${tix.match} ${tix.seat} ${tix.priceAr}` });
+          out.push({ key: `sseason-${i}`, labelKey: "datagen.f.sportsSeason", en: season.en, ar: season.ar });
+          out.push({ key: `splayer-${i}`, labelKey: "datagen.f.player", en: `${player.nameEn} #${player.number} ${player.positionEn}`, ar: `${player.nameAr} #${toArabicDigits(player.number)} ${player.positionAr}` });
+          out.push({ key: `spos-${i}`, labelKey: "datagen.f.playerPosition", en: pos.en, ar: pos.ar });
+          out.push({ key: `sscore-${i}`, labelKey: "datagen.f.matchScore", en: `${score.home}-${score.away} (${score.status.en})`, ar: `${toArabicDigits(score.home)}-${toArabicDigits(score.away)} (${score.status.ar})` });
+          out.push({ key: `srank-${i}`, labelKey: "datagen.f.tableRank", en: `${rank.clubEn} ${rank.pts} ${rank.gd}`, ar: `${rank.clubAr} ${toArabicDigits(rank.pts)} ${rank.gd}` });
+          out.push({ key: `strans-${i}`, labelKey: "datagen.f.playerTransfer", en: `${tr.playerEn}: ${tr.fromEn}→${tr.toEn} ${tr.feeEn}`, ar: `${tr.playerAr}: ${tr.fromAr}←${tr.toAr} ${tr.feeAr}` });
+          out.push({ key: `sinj-${i}`, labelKey: "datagen.f.injuryStatus", en: inj.en, ar: inj.ar });
+          out.push({ key: `strn-${i}`, labelKey: "datagen.f.trainingSession", en: trn.en, ar: trn.ar });
+          out.push({ key: `sfan-${i}`, labelKey: "datagen.f.fanId", en: `${fan.memberNo} ${fan.tierEn}`, ar: `${fan.memberNo} ${fan.tierAr}` });
+          out.push({ key: `sgym-${i}`, labelKey: "datagen.f.gymPlan", en: `${gym.planEn} ${gym.priceEn}`, ar: `${gym.planAr} ${gym.priceAr}` });
+          out.push({ key: `smara-${i}`, labelKey: "datagen.f.marathonEvent", en: `${mara.eventEn} ${mara.distance} ${mara.date}`, ar: `${mara.eventAr} ${mara.distance} ${toArabicDigits(mara.date)}` });
+          out.push({ key: `spadel-${i}`, labelKey: "datagen.f.padelBooking", en: `${padel.court} ${padel.slot}`, ar: `${padel.court} ${toArabicDigits(padel.slot)}` });
+          out.push({ key: `sgolf-${i}`, labelKey: "datagen.f.golfTee", en: `${golf.courseEn} ${golf.slot}`, ar: `${golf.courseAr} ${toArabicDigits(golf.slot)}` });
+          out.push({ key: `seq-${i}`, labelKey: "datagen.f.equestrianEvent", en: eq.en, ar: eq.ar });
+          out.push({ key: `sfan2-${i}`, labelKey: "datagen.f.fantasyTeam", en: fan2.en, ar: fan2.ar });
+        }
+      } else if (cat === "media") {
+        for (let i = 0; i < n; i++) {
+          const ch = generateMediaChannel();
+          const show = generateMediaShow();
+          const mov = generateMediaMovie();
+          const cin = generateMediaCinema();
+          const tix = generateMediaCinemaTicket(countryObj);
+          const season = generateMediaSeasonEvent();
+          const con = generateMediaConcert();
+          const pod = generateMediaPodcast();
+          const plan = generateMediaStreamPlan(countryObj);
+          const sub = generateMediaSubscription();
+          const ad = generateMediaAdSlot(countryObj);
+          const rate = generateMediaRating();
+          const sub2 = generateMediaSubtitle();
+          const dub = generateMediaDubbing();
+          const pr = generateMediaPressRelease();
+          const iv = generateMediaInterview();
+          const fest = generateMediaFestival();
+          const fair = generateMediaBookFair();
+          const game = generateMediaGamingEvent();
+          const fw = generateMediaFireworks();
+          out.push({ key: `mch-${i}`, labelKey: "datagen.f.mediaChannel", en: ch.en, ar: ch.ar });
+          out.push({ key: `mshow-${i}`, labelKey: "datagen.f.mediaShow", en: `${show.titleEn} (${show.genreEn}) ${show.time}`, ar: `${show.titleAr} (${show.genreAr}) ${toArabicDigits(show.time)}` });
+          out.push({ key: `mmov-${i}`, labelKey: "datagen.f.mediaMovie", en: `${mov.titleEn} ${mov.rating} ${mov.duration}`, ar: `${mov.titleAr} ${mov.rating} ${toArabicDigits(mov.duration)}` });
+          out.push({ key: `mcin-${i}`, labelKey: "datagen.f.cinemaHall", en: `${cin.mallEn} ${cin.screen} ${cin.slot}`, ar: `${cin.mallAr} ${cin.screen} ${toArabicDigits(cin.slot)}` });
+          out.push({ key: `mtix-${i}`, labelKey: "datagen.f.cinemaTicket", en: `${tix.eventEn} ${tix.seat} ${tix.priceEn}`, ar: `${tix.eventAr} ${tix.seat} ${tix.priceAr}` });
+          out.push({ key: `mseason-${i}`, labelKey: "datagen.f.seasonEvent", en: season.en, ar: season.ar });
+          out.push({ key: `mcon-${i}`, labelKey: "datagen.f.concert", en: `${con.artistEn} @${con.venueEn} ${con.date}`, ar: `${con.artistAr} @${con.venueAr} ${toArabicDigits(con.date)}` });
+          out.push({ key: `mpod-${i}`, labelKey: "datagen.f.podcast", en: `${pod.showEn} ${pod.episode} (${pod.duration})`, ar: `${pod.showAr} ${toArabicDigits(pod.episode)} (${toArabicDigits(pod.duration)})` });
+          out.push({ key: `mplan-${i}`, labelKey: "datagen.f.streamPlan", en: `${plan.planEn} ${plan.priceEn} ${plan.screens}`, ar: `${plan.planAr} ${plan.priceAr} ${toArabicDigits(plan.screens)}` });
+          out.push({ key: `msub-${i}`, labelKey: "datagen.f.streamSubscription", en: `${sub.serviceEn} renews ${sub.renewal}`, ar: `${sub.serviceAr} يتجدد ${toArabicDigits(sub.renewal)}` });
+          out.push({ key: `mad-${i}`, labelKey: "datagen.f.adSlot", en: `${ad.slot} ${ad.priceEn}`, ar: `${ad.slot} ${ad.priceAr}` });
+          out.push({ key: `mrate-${i}`, labelKey: "datagen.f.mediaRating", en: rate.en, ar: rate.ar });
+          out.push({ key: `msub2-${i}`, labelKey: "datagen.f.subtitleTrack", en: sub2.en, ar: sub2.ar });
+          out.push({ key: `mdub-${i}`, labelKey: "datagen.f.dubTrack", en: dub.en, ar: dub.ar });
+          out.push({ key: `mpr-${i}`, labelKey: "datagen.f.pressRelease", en: pr.en, ar: pr.ar });
+          out.push({ key: `miv-${i}`, labelKey: "datagen.f.mediaInterview", en: iv.en, ar: iv.ar });
+          out.push({ key: `mfest-${i}`, labelKey: "datagen.f.filmFestival", en: fest.en, ar: fest.ar });
+          out.push({ key: `mbook-${i}`, labelKey: "datagen.f.bookFair", en: fair.en, ar: fair.ar });
+          out.push({ key: `mgame-${i}`, labelKey: "datagen.f.gamingEvent", en: game.en, ar: game.ar });
+          out.push({ key: `mfw-${i}`, labelKey: "datagen.f.fireworksShow", en: fw.en, ar: fw.ar });
+        }
+      } else if (cat === "energy") {
+        for (let i = 0; i < n; i++) {
+          const prov = generateEnergyProvider();
+          const bill = generateEnergyBill(countryObj);
+          const meter = generateEnergyMeter();
+          const tariff = generateEnergyTariff();
+          const outg = generateEnergyOutage();
+          const solar = generateEnergySolarQuote();
+          const tip = generateEnergySavingTip();
+          const ev = generateEnergyEvTariff();
+          const fuel = generateEnergyFuelStation();
+          const diesel = generateEnergyDieselOrder(countryObj);
+          const tanker = generateEnergyWaterTanker(countryObj);
+          const desal = generateEnergyDesalPlant();
+          const carbon = generateEnergyCarbonFootprint();
+          const green = generateEnergyGreenCert();
+          const insp = generateEnergyInspection();
+          const conn = generateEnergyConnectionFee(countryObj);
+          const disc = generateEnergyDisconnection();
+          const rec = generateEnergyReconnection();
+          const alert = generateEnergyConsumptionAlert();
+          const peak = generateEnergyPeakHour();
+          out.push({ key: `eprov-${i}`, labelKey: "datagen.f.energyProvider", en: prov.en, ar: prov.ar });
+          out.push({ key: `ebill-${i}`, labelKey: "datagen.f.energyBill", en: `${bill.account} ${bill.amountEn} ${bill.consumption} due ${bill.due}`, ar: `${bill.account} ${bill.amountAr} ${toArabicDigits(bill.consumption)} حتى ${toArabicDigits(bill.due)}` });
+          out.push({ key: `emeter-${i}`, labelKey: "datagen.f.energyMeter", en: `${meter.meterNo} ${meter.type.en} ${meter.reading}`, ar: `${meter.meterNo} ${meter.type.ar} ${toArabicDigits(meter.reading)}` });
+          out.push({ key: `etar-${i}`, labelKey: "datagen.f.energyTariff", en: tariff.en, ar: tariff.ar });
+          out.push({ key: `eout-${i}`, labelKey: "datagen.f.energyOutage", en: outg.en, ar: outg.ar });
+          out.push({ key: `esol-${i}`, labelKey: "datagen.f.solarQuote", en: `${solar.kw} ${solar.priceEn} (${solar.payback.en})`, ar: `${solar.kw} ${solar.priceAr} (${solar.payback.ar})` });
+          out.push({ key: `etip-${i}`, labelKey: "datagen.f.savingTip", en: tip.en, ar: tip.ar });
+          out.push({ key: `eev-${i}`, labelKey: "datagen.f.evTariff", en: ev.en, ar: ev.ar });
+          out.push({ key: `efuel-${i}`, labelKey: "datagen.f.fuelStation", en: `${fuel.stationEn} ${fuel.fuel} ${fuel.priceEn}`, ar: `${fuel.stationAr} ${fuel.fuel} ${fuel.priceAr}` });
+          out.push({ key: `edies-${i}`, labelKey: "datagen.f.dieselOrder", en: `${diesel.litres} = ${diesel.amountEn}`, ar: `${diesel.litres} = ${diesel.amountAr}` });
+          out.push({ key: `etank-${i}`, labelKey: "datagen.f.waterTanker", en: `${tanker.size} ${tanker.priceEn} (${tanker.eta.en})`, ar: `${tanker.size} ${tanker.priceAr} (${tanker.eta.ar})` });
+          out.push({ key: `edesal-${i}`, labelKey: "datagen.f.desalPlant", en: desal.en, ar: desal.ar });
+          out.push({ key: `ecarb-${i}`, labelKey: "datagen.f.carbonFootprint", en: carbon.en, ar: carbon.ar });
+          out.push({ key: `egreen-${i}`, labelKey: "datagen.f.greenCert", en: green.en, ar: green.ar });
+          out.push({ key: `einsp-${i}`, labelKey: "datagen.f.energyInspection", en: insp.en, ar: insp.ar });
+          out.push({ key: `econn-${i}`, labelKey: "datagen.f.connectionFee", en: `${conn.feeEn} (${conn.days})`, ar: `${conn.feeAr} (${toArabicDigits(conn.days)})` });
+          out.push({ key: `edisc-${i}`, labelKey: "datagen.f.disconnectionNotice", en: disc.en, ar: disc.ar });
+          out.push({ key: `erec-${i}`, labelKey: "datagen.f.reconnection", en: rec.en, ar: rec.ar });
+          out.push({ key: `ealert-${i}`, labelKey: "datagen.f.consumptionAlert", en: alert.en, ar: alert.ar });
+          out.push({ key: `epeak-${i}`, labelKey: "datagen.f.peakHours", en: peak.en, ar: peak.ar });
+        }
+      } else if (cat === "logistics") {
+        for (let i = 0; i < n; i++) {
+          const sh = generateLogisticsShipment();
+          const wh = generateLogisticsWarehouse();
+          const truck = generateLogisticsFleetTruck();
+          const cold = generateLogisticsColdChain();
+          const duty = generateLogisticsCustomsDuty(countryObj);
+          const lm = generateLogisticsLastMile();
+          const plt = generateLogisticsPallet();
+          const fork = generateLogisticsForklift();
+          const stop = generateLogisticsRouteStop();
+          const delay = generateLogisticsDelayReason();
+          const pod = generateLogisticsProofOfDelivery();
+          const fr = generateLogisticsFreightQuote(countryObj);
+          const seal = generateLogisticsContainerSeal();
+          const slot = generateLogisticsPortSlot();
+          const att = generateLogisticsDeliveryAttempt();
+          const rto = generateLogisticsReturnToOrigin();
+          const kpi = generateLogisticsKpi();
+          const shift = generateLogisticsDriverShift();
+          const fuel = generateLogisticsFuelCard(countryObj);
+          const gp = generateLogisticsGatePass();
+          out.push({ key: `lsh-${i}`, labelKey: "datagen.f.logisticsShipment", en: `${sh.tracking} ${sh.status.en} ETA ${sh.eta}`, ar: `${sh.tracking} ${sh.status.ar} الوصول ${toArabicDigits(sh.eta)}` });
+          out.push({ key: `lwh-${i}`, labelKey: "datagen.f.warehouse", en: `${wh.code} ${wh.cityEn} (${wh.capacity.en})`, ar: `${wh.code} ${wh.cityAr} (${wh.capacity.ar})` });
+          out.push({ key: `ltr-${i}`, labelKey: "datagen.f.fleetTruck", en: `${truck.plate} ${truck.driverEn} (${truck.status.en})`, ar: `${truck.plate} ${truck.driverAr} (${truck.status.ar})` });
+          out.push({ key: `lcc-${i}`, labelKey: "datagen.f.coldChain", en: cold.en, ar: cold.ar });
+          out.push({ key: `lcd-${i}`, labelKey: "datagen.f.customsDuty", en: `${duty.amountEn} (${duty.status.en})`, ar: `${duty.amountAr} (${duty.status.ar})` });
+          out.push({ key: `llm-${i}`, labelKey: "datagen.f.lastMile", en: `${lm.stop} ${lm.window} (${lm.proof.en})`, ar: `${lm.stop} ${lm.window} (${lm.proof.ar})` });
+          out.push({ key: `lplt-${i}`, labelKey: "datagen.f.pallet", en: `${plt.id} ${plt.weight} ${plt.location}`, ar: `${plt.id} ${toArabicDigits(plt.weight)} ${plt.location}` });
+          out.push({ key: `lfork-${i}`, labelKey: "datagen.f.forklift", en: fork.en, ar: fork.ar });
+          out.push({ key: `lstop-${i}`, labelKey: "datagen.f.routeStop", en: `${stop.seq} ${stop.addressEn} ${stop.eta}`, ar: `${stop.seq} ${stop.addressAr} ${toArabicDigits(stop.eta)}` });
+          out.push({ key: `ldly-${i}`, labelKey: "datagen.f.delayReason", en: delay.en, ar: delay.ar });
+          out.push({ key: `lpod-${i}`, labelKey: "datagen.f.pod", en: `${pod.pod} ${pod.signerEn} ${pod.time}`, ar: `${pod.pod} ${pod.signerAr} ${toArabicDigits(pod.time)}` });
+          out.push({ key: `lfr-${i}`, labelKey: "datagen.f.freightQuote", en: `${fr.lane} ${fr.amountEn} ${fr.transit}`, ar: `${fr.lane} ${fr.amountAr} ${toArabicDigits(fr.transit)}` });
+          out.push({ key: `lseal-${i}`, labelKey: "datagen.f.containerSeal", en: `${seal.container} ${seal.seal} (${seal.status.en})`, ar: `${seal.container} ${seal.seal} (${seal.status.ar})` });
+          out.push({ key: `lport-${i}`, labelKey: "datagen.f.portSlot", en: slot.en, ar: slot.ar });
+          out.push({ key: `latt-${i}`, labelKey: "datagen.f.deliveryAttempt", en: att.en, ar: att.ar });
+          out.push({ key: `lrto-${i}`, labelKey: "datagen.f.returnToOrigin", en: `${rto.rma} (${rto.reason.en})`, ar: `${rto.rma} (${rto.reason.ar})` });
+          out.push({ key: `lkpi-${i}`, labelKey: "datagen.f.logisticsKpi", en: kpi.en, ar: kpi.ar });
+          out.push({ key: `lshift-${i}`, labelKey: "datagen.f.driverShift", en: shift.en, ar: shift.ar });
+          out.push({ key: `lfuel-${i}`, labelKey: "datagen.f.fuelCard", en: `${fuel.card} ${fuel.balanceEn}`, ar: `${fuel.card} ${fuel.balanceAr}` });
+          out.push({ key: `lgp-${i}`, labelKey: "datagen.f.gatePass", en: `${gp.pass} till ${gp.validTill} (${gp.status.en})`, ar: `${gp.pass} حتى ${toArabicDigits(gp.validTill)} (${gp.status.ar})` });
+        }
+      } else if (cat === "construction") {
+        for (let i = 0; i < n; i++) {
+          const site = generateConstructionSite();
+          const perm = generateConstructionPermit();
+          const crane = generateConstructionCrane();
+          const safe = generateConstructionSafety();
+          const conc = generateConstructionConcrete();
+          const insp = generateConstructionInspection2();
+          const man = generateConstructionManpower();
+          const eq = generateConstructionEquipment();
+          const mat = generateConstructionMaterial();
+          const prog = generateConstructionProgress();
+          const snag = generateConstructionSnag2();
+          const ho = generateConstructionHandover2();
+          const tbt = generateConstructionToolbox();
+          const heat = generateConstructionHeatIndex();
+          const surv = generateConstructionSurveyPoint();
+          const vo = generateConstructionVariation();
+          const dpr = generateConstructionDailyReport();
+          const tag = generateConstructionScaffoldTag();
+          const lift = generateConstructionLiftPlan();
+          const sd = generateConstructionShopDrawing();
+          out.push({ key: `csite-${i}`, labelKey: "datagen.f.constructionSite", en: `${site.nameEn} (${site.cityEn}) ${site.phase.en}`, ar: `${site.nameAr} (${site.cityAr}) ${site.phase.ar}` });
+          out.push({ key: `cperm-${i}`, labelKey: "datagen.f.constructionPermit", en: `${perm.permit} ${perm.typeEn} till ${perm.expiry}`, ar: `${perm.permit} ${perm.typeAr} حتى ${toArabicDigits(perm.expiry)}` });
+          out.push({ key: `ccrane-${i}`, labelKey: "datagen.f.craneStatus", en: `${crane.id} ${crane.height} (${crane.status.en})`, ar: `${crane.id} ${toArabicDigits(crane.height)} (${crane.status.ar})` });
+          out.push({ key: `csafe-${i}`, labelKey: "datagen.f.safetyBrief", en: safe.en, ar: safe.ar });
+          out.push({ key: `cconc-${i}`, labelKey: "datagen.f.concretePour", en: `${conc.mix} slump ${conc.slump} ${conc.pourDate}`, ar: `${conc.mix} هبوط ${toArabicDigits(conc.slump)} ${toArabicDigits(conc.pourDate)}` });
+          out.push({ key: `cinsp-${i}`, labelKey: "datagen.f.siteInspection", en: `${insp.report} ${insp.result.en}`, ar: `${insp.report} ${insp.result.ar}` });
+          out.push({ key: `cman-${i}`, labelKey: "datagen.f.siteManpower", en: man.en, ar: man.ar });
+          out.push({ key: `ceq-${i}`, labelKey: "datagen.f.siteEquipment", en: `${eq.id} ${eq.typeEn} ${eq.hours}`, ar: `${eq.id} ${eq.typeAr} ${toArabicDigits(eq.hours)}` });
+          out.push({ key: `cmat-${i}`, labelKey: "datagen.f.siteMaterial", en: `${mat.materialEn} ${mat.qty} ${mat.batch}`, ar: `${mat.materialAr} ${toArabicDigits(mat.qty)} ${mat.batch}` });
+          out.push({ key: `cprog-${i}`, labelKey: "datagen.f.siteProgress", en: prog.en, ar: prog.ar });
+          out.push({ key: `csnag-${i}`, labelKey: "datagen.f.siteSnag", en: `${snag.id} ${snag.trade.en} (${snag.status.en})`, ar: `${snag.id} ${snag.trade.ar} (${snag.status.ar})` });
+          out.push({ key: `cho-${i}`, labelKey: "datagen.f.sectionHandover", en: ho.en, ar: ho.ar });
+          out.push({ key: `ctbt-${i}`, labelKey: "datagen.f.toolboxTalk", en: tbt.en, ar: tbt.ar });
+          out.push({ key: `cheat-${i}`, labelKey: "datagen.f.heatIndex", en: heat.en, ar: heat.ar });
+          out.push({ key: `csurv-${i}`, labelKey: "datagen.f.surveyPoint", en: `${surv.point} ${surv.level}`, ar: `${surv.point} ${surv.level}` });
+          out.push({ key: `cvo-${i}`, labelKey: "datagen.f.variationOrder", en: `${vo.vo} ${vo.amountEn} (${vo.status.en})`, ar: `${vo.vo} ${vo.amountAr} (${vo.status.ar})` });
+          out.push({ key: `cdpr-${i}`, labelKey: "datagen.f.dailyReport", en: `${dpr.date} ${dpr.workers}, ${dpr.equipment}`, ar: `${toArabicDigits(dpr.date)} ${toArabicDigits(dpr.workers)}، ${toArabicDigits(dpr.equipment)}` });
+          out.push({ key: `ctag-${i}`, labelKey: "datagen.f.scaffoldTag", en: tag.en, ar: tag.ar });
+          out.push({ key: `clift-${i}`, labelKey: "datagen.f.liftPlan", en: `${lift.lift} ${lift.weight} ${lift.crane}`, ar: `${lift.lift} ${lift.weight} ${lift.crane}` });
+          out.push({ key: `csd-${i}`, labelKey: "datagen.f.shopDrawing", en: `${sd.drawing} ${sd.rev} (${sd.status.en})`, ar: `${sd.drawing} ${sd.rev} (${sd.status.ar})` });
+        }
+      } else if (cat === "hospitality") {
+        for (let i = 0; i < n; i++) {
+          const bk = generateHospitalityBooking();
+          const ci = generateHospitalityCheckin();
+          const room = generateHospitalityRoom();
+          const am = generateHospitalityAmenity();
+          const rs = generateHospitalityRoomService();
+          const cc2 = generateHospitalityConcierge();
+          const hk = generateHospitalityHousekeeping();
+          const lnd = generateHospitalityLaundry();
+          const mb = generateHospitalityMinibar();
+          const folio = generateHospitalityFolio(countryObj);
+          const co = generateHospitalityCheckout();
+          const loy = generateHospitalityLoyaltyStay();
+          const ev = generateHospitalityEventBooking();
+          const spa = generateHospitalitySpaSlot();
+          const air = generateHospitalityAirportPickup();
+          const fb = generateHospitalityGuestFeedback();
+          const lf = generateHospitalityLostFound();
+          const wu = generateHospitalityWakeUp();
+          const ns = generateHospitalityNoShow();
+          const bid = generateHospitalityUpgradeBid();
+          out.push({ key: `hbk-${i}`, labelKey: "datagen.f.hotelBooking", en: `${bk.confirmation} ${bk.hotelEn} ${bk.nights}`, ar: `${bk.confirmation} ${bk.hotelAr} ${toArabicDigits(bk.nights)}` });
+          out.push({ key: `hci-${i}`, labelKey: "datagen.f.hotelCheckin", en: ci.en, ar: ci.ar });
+          out.push({ key: `hroom-${i}`, labelKey: "datagen.f.hotelRoom", en: `${room.room} ${room.typeEn} (${room.viewEn})`, ar: `${room.room} ${room.typeAr} (${room.viewAr})` });
+          out.push({ key: `ham-${i}`, labelKey: "datagen.f.hotelAmenity", en: am.en, ar: am.ar });
+          out.push({ key: `hrs-${i}`, labelKey: "datagen.f.roomService", en: `${rs.order} ${rs.itemEn} ${rs.eta}`, ar: `${rs.order} ${rs.itemAr} ${toArabicDigits(rs.eta)}` });
+          out.push({ key: `hcc-${i}`, labelKey: "datagen.f.concierge", en: cc2.en, ar: cc2.ar });
+          out.push({ key: `hhk-${i}`, labelKey: "datagen.f.housekeeping", en: hk.en, ar: hk.ar });
+          out.push({ key: `hlnd-${i}`, labelKey: "datagen.f.laundryBag", en: `${lnd.bag} ${lnd.pieces} ready ${lnd.readyBy}`, ar: `${lnd.bag} ${toArabicDigits(lnd.pieces)} جاهز ${toArabicDigits(lnd.readyBy)}` });
+          out.push({ key: `hmb-${i}`, labelKey: "datagen.f.minibar", en: mb.en, ar: mb.ar });
+          out.push({ key: `hfolio-${i}`, labelKey: "datagen.f.hotelFolio", en: `${folio.folio} ${folio.totalEn} (${folio.nights})`, ar: `${folio.folio} ${folio.totalAr} (${toArabicDigits(folio.nights)})` });
+          out.push({ key: `hco-${i}`, labelKey: "datagen.f.hotelCheckout", en: co.en, ar: co.ar });
+          out.push({ key: `hloy-${i}`, labelKey: "datagen.f.loyaltyStay", en: loy.en, ar: loy.ar });
+          out.push({ key: `hev-${i}`, labelKey: "datagen.f.eventBooking", en: `${ev.hallEn} ${ev.guests} ${ev.date}`, ar: `${ev.hallAr} ${toArabicDigits(ev.guests)} ${toArabicDigits(ev.date)}` });
+          out.push({ key: `hspa-${i}`, labelKey: "datagen.f.spaSlot", en: `${spa.treatmentEn} ${spa.slot}`, ar: `${spa.treatmentAr} ${toArabicDigits(spa.slot)}` });
+          out.push({ key: `hair-${i}`, labelKey: "datagen.f.airportPickup", en: `${air.flight} ${air.driverEn} [${air.signboard}]`, ar: `${air.flight} ${air.driverAr} [${air.signboard}]` });
+          out.push({ key: `hfb-${i}`, labelKey: "datagen.f.guestFeedback", en: fb.en, ar: fb.ar });
+          out.push({ key: `hlf-${i}`, labelKey: "datagen.f.lostFound", en: `${lf.tag} ${lf.itemEn} (${lf.status.en})`, ar: `${lf.tag} ${lf.itemAr} (${lf.status.ar})` });
+          out.push({ key: `hwu-${i}`, labelKey: "datagen.f.wakeUpCall", en: wu.en, ar: wu.ar });
+          out.push({ key: `hns-${i}`, labelKey: "datagen.f.hotelNoShow", en: ns.en, ar: ns.ar });
+          out.push({ key: `hbid-${i}`, labelKey: "datagen.f.upgradeBid", en: bid.en, ar: bid.ar });
+        }
+      } else if (cat === "agriculture") {
+        for (let i = 0; i < n; i++) {
+          const farm = generateAgriFarm();
+          const dt = generateAgriDateHarvest();
+          const crop = generateAgriCrop();
+          const live = generateAgriLivestock();
+          const irr = generateAgriIrrigation();
+          const soil = generateAgriSoilTest();
+          const ws = generateAgriWeatherStation();
+          const pest = generateAgriPesticide();
+          const fert = generateAgriFertilizer();
+          const milk = generateAgriMilkYield();
+          const honey = generateAgriHoneyBatch();
+          const olive = generateAgriOliveOil();
+          const gh = generateAgriGreenhouse();
+          const aqua = generateAgriAquaculture();
+          const poul = generateAgriPoultryBatch();
+          const feed = generateAgriFeedRation();
+          const mkt = generateAgriMarketPrice();
+          const sub = generateAgriSubsidy();
+          const drone = generateAgriDroneSpray();
+          const well = generateAgriWellLevel();
+          out.push({ key: `afarm-${i}`, labelKey: "datagen.f.farm", en: `${farm.nameEn} (${farm.regionEn}) ${farm.area}`, ar: `${farm.nameAr} (${farm.regionAr}) ${toArabicDigits(farm.area)}` });
+          out.push({ key: `adt-${i}`, labelKey: "datagen.f.dateHarvest", en: `${dt.varietyEn} ${dt.qty} (${dt.grade.en})`, ar: `${dt.varietyAr} ${toArabicDigits(dt.qty)} (${dt.grade.ar})` });
+          out.push({ key: `acrop-${i}`, labelKey: "datagen.f.cropPlot", en: crop.en, ar: crop.ar });
+          out.push({ key: `alive-${i}`, labelKey: "datagen.f.livestock", en: `${live.head} ${live.type.en} (${live.vet.en})`, ar: `${toArabicDigits(live.head)} ${live.type.ar} (${live.vet.ar})` });
+          out.push({ key: `airr-${i}`, labelKey: "datagen.f.irrigation", en: irr.en, ar: irr.ar });
+          out.push({ key: `asoil-${i}`, labelKey: "datagen.f.soilTest", en: `pH ${soil.ph}, EC ${soil.ec} (${soil.status.en})`, ar: `حموضة ${toArabicDigits(soil.ph)}، ملوحة ${toArabicDigits(soil.ec)} (${soil.status.ar})` });
+          out.push({ key: `aws-${i}`, labelKey: "datagen.f.weatherStation", en: `${ws.temp}, ${ws.humidity}, ${ws.wind}`, ar: `${toArabicDigits(ws.temp)}، ${toArabicDigits(ws.humidity)}، ${toArabicDigits(ws.wind)}` });
+          out.push({ key: `apest-${i}`, labelKey: "datagen.f.pesticideDose", en: `${pest.product} ${pest.dose} PHI ${pest.phi}`, ar: `${pest.product} ${pest.dose} فترة أمان ${toArabicDigits(pest.phi)}` });
+          out.push({ key: `afert-${i}`, labelKey: "datagen.f.fertilizerRate", en: `${fert.product} ${fert.rate}`, ar: `${fert.product} ${toArabicDigits(fert.rate)}` });
+          out.push({ key: `amilk-${i}`, labelKey: "datagen.f.milkYield", en: milk.en, ar: milk.ar });
+          out.push({ key: `ahoney-${i}`, labelKey: "datagen.f.honeyBatch", en: `${honey.typeEn} ${honey.kg} (${honey.grade.en})`, ar: `${honey.typeAr} ${toArabicDigits(honey.kg)} (${honey.grade.ar})` });
+          out.push({ key: `aolive-${i}`, labelKey: "datagen.f.oliveOil", en: olive.en, ar: olive.ar });
+          out.push({ key: `agh-${i}`, labelKey: "datagen.f.greenhouse", en: `${gh.house} ${gh.cropEn} ${gh.temp}`, ar: `${gh.house} ${gh.cropAr} ${toArabicDigits(gh.temp)}` });
+          out.push({ key: `aaqua-${i}`, labelKey: "datagen.f.aquaculture", en: aqua.en, ar: aqua.ar });
+          out.push({ key: `apoul-${i}`, labelKey: "datagen.f.poultryBatch", en: `${poul.batch} ${poul.birds} birds (${poul.mortality})`, ar: `${poul.batch} ${toArabicDigits(poul.birds)} طير (${toArabicDigits(poul.mortality)})` });
+          out.push({ key: `afeed-${i}`, labelKey: "datagen.f.feedRation", en: feed.en, ar: feed.ar });
+          out.push({ key: `amkt-${i}`, labelKey: "datagen.f.marketPrice", en: `${mkt.commodityEn} ${mkt.priceEn}`, ar: `${mkt.commodityAr} ${mkt.priceAr}` });
+          out.push({ key: `asub-${i}`, labelKey: "datagen.f.ruralSubsidy", en: sub.en, ar: sub.ar });
+          out.push({ key: `adrone-${i}`, labelKey: "datagen.f.droneSpray", en: `${drone.drone} ${drone.hectares} (${drone.status.en})`, ar: `${drone.drone} ${toArabicDigits(drone.hectares)} (${drone.status.ar})` });
+          out.push({ key: `awell-${i}`, labelKey: "datagen.f.wellLevel", en: well.en, ar: well.ar });
+        }
+      } else if (cat === "legal") {
+        for (let i = 0; i < n; i++) {
+          const c = generateLegalContract(countryObj);
+          const poa = generateLegalPowerOfAttorney();
+          const h = generateLegalCourtHearing();
+          const arb = generateLegalArbitration();
+          const not = generateLegalNotarySlot();
+          const will = generateLegalWill();
+          const tm = generateLegalTrademark();
+          const lease = generateLegalLeaseDispute();
+          const lab = generateLegalLaborCase();
+          const comp = generateLegalComplianceCheck();
+          const fine = generateLegalFine(countryObj);
+          const ap = generateLegalAppeal();
+          const med = generateLegalMediation();
+          const tr = generateLegalTranslation();
+          const ret = generateLegalRetainer();
+          const op = generateLegalOpinion();
+          const dd = generateLegalDueDiligence();
+          const esc = generateLegalEscrow(countryObj);
+          const lia = generateLegalLiability();
+          const pack = generateLegalStartupPack();
+          out.push({ key: `lgc-${i}`, labelKey: "datagen.f.legalContract", en: `${c.no} ${c.typeEn} ${c.valueEn} (${c.status.en})`, ar: `${c.no} ${c.typeAr} ${c.valueAr} (${c.status.ar})` });
+          out.push({ key: `lpoa-${i}`, labelKey: "datagen.f.powerOfAttorney", en: `${poa.no}: ${poa.principalEn} → ${poa.agentEn} (${poa.scope.en})`, ar: `${poa.no}: ${poa.principalAr} ← ${poa.agentAr} (${poa.scope.ar})` });
+          out.push({ key: `lch-${i}`, labelKey: "datagen.f.courtHearing", en: `${h.caseNo} ${h.courtEn} ${h.date} (${h.status.en})`, ar: `${h.caseNo} ${h.courtAr} ${toArabicDigits(h.date)} (${h.status.ar})` });
+          out.push({ key: `larb-${i}`, labelKey: "datagen.f.arbitration", en: `${arb.case} ${arb.centerEn} (${arb.status.en})`, ar: `${arb.case} ${arb.centerAr} (${arb.status.ar})` });
+          out.push({ key: `lnot-${i}`, labelKey: "datagen.f.notarySlot", en: not.en, ar: not.ar });
+          out.push({ key: `lwill-${i}`, labelKey: "datagen.f.willDeed", en: `${will.no} ${will.witnesses} (${will.status.en})`, ar: `${will.no} ${toArabicDigits(will.witnesses)} (${will.status.ar})` });
+          out.push({ key: `ltm-${i}`, labelKey: "datagen.f.trademark", en: `${tm.mark} ${tm.class} (${tm.status.en})`, ar: `${tm.mark} ${tm.class} (${tm.status.ar})` });
+          out.push({ key: `lls-${i}`, labelKey: "datagen.f.leaseDispute", en: lease.en, ar: lease.ar });
+          out.push({ key: `llab-${i}`, labelKey: "datagen.f.laborCase", en: `${lab.caseNo} ${lab.claimEn} (${lab.status.en})`, ar: `${lab.caseNo} ${lab.claimAr} (${lab.status.ar})` });
+          out.push({ key: `lcomp-${i}`, labelKey: "datagen.f.complianceCheck", en: comp.en, ar: comp.ar });
+          out.push({ key: `lfine-${i}`, labelKey: "datagen.f.legalFine", en: `${fine.violationEn} ${fine.amountEn} due ${fine.due}`, ar: `${fine.violationAr} ${fine.amountAr} حتى ${toArabicDigits(fine.due)}` });
+          out.push({ key: `lap-${i}`, labelKey: "datagen.f.appeal", en: `${ap.appealNo} ${ap.status.en}`, ar: `${ap.appealNo} ${ap.status.ar}` });
+          out.push({ key: `lmed-${i}`, labelKey: "datagen.f.mediation", en: med.en, ar: med.ar });
+          out.push({ key: `ltr-${i}`, labelKey: "datagen.f.legalTranslation", en: `${tr.docEn} ${tr.pages} = ${tr.priceEn}`, ar: `${tr.docAr} ${toArabicDigits(tr.pages)} = ${tr.priceAr}` });
+          out.push({ key: `lret-${i}`, labelKey: "datagen.f.legalRetainer", en: `${ret.firmEn} ${ret.hours} @${ret.rateEn}`, ar: `${ret.firmAr} ${toArabicDigits(ret.hours)} @${ret.rateAr}` });
+          out.push({ key: `lop-${i}`, labelKey: "datagen.f.legalOpinion", en: op.en, ar: op.ar });
+          out.push({ key: `ldd-${i}`, labelKey: "datagen.f.dueDiligence", en: dd.en, ar: dd.ar });
+          out.push({ key: `lesc-${i}`, labelKey: "datagen.f.escrow", en: `${esc.ref} ${esc.amountEn} (${esc.status.en})`, ar: `${esc.ref} ${esc.amountAr} (${esc.status.ar})` });
+          out.push({ key: `llia-${i}`, labelKey: "datagen.f.liabilityCover", en: lia.en, ar: lia.ar });
+          out.push({ key: `lpack-${i}`, labelKey: "datagen.f.startupPack", en: pack.en, ar: pack.ar });
+        }
+      } else if (cat === "weather") {
+        for (let i = 0; i < n; i++) {
+          const now = generateWeatherNow();
+          const fc = generateWeatherForecast();
+          const dust = generateWeatherDustAlert();
+          const heat = generateWeatherHeatWarning();
+          const rain = generateWeatherRainChance();
+          const hum = generateWeatherHumidity();
+          const wind = generateWeatherWind();
+          const vis = generateWeatherVisibility();
+          const aqi = generateWeatherAqi();
+          const uv = generateWeatherUvIndex();
+          const sun = generateWeatherSunriseSunset();
+          const sea = generateWeatherSeaState();
+          const storm = generateWeatherSandstorm();
+          const fog = generateWeatherFog();
+          const week = generateWeatherWeekly();
+          const hist = generateWeatherHistorical();
+          const lvl = generateWeatherAlertLevel();
+          const cloth = generateWeatherClothing();
+          const wash = generateWeatherCarWash();
+          const dust2 = generateWeatherPrayerDust();
+          out.push({ key: `wnow-${i}`, labelKey: "datagen.f.weatherNow", en: `${now.temp}, ${now.humidity}, ${now.wind} — ${now.condition.en}`, ar: `${toArabicDigits(now.temp)}، ${toArabicDigits(now.humidity)}، ${toArabicDigits(now.wind)} — ${now.condition.ar}` });
+          out.push({ key: `wfc-${i}`, labelKey: "datagen.f.weatherForecast", en: `${fc.day}: ${fc.high}/${fc.low} ${fc.condition.en}`, ar: `${toArabicDigits(fc.day)}: ${toArabicDigits(fc.high)}/${toArabicDigits(fc.low)} ${fc.condition.ar}` });
+          out.push({ key: `wdust-${i}`, labelKey: "datagen.f.dustAlert", en: dust.en, ar: dust.ar });
+          out.push({ key: `wheat-${i}`, labelKey: "datagen.f.heatWarning", en: heat.en, ar: heat.ar });
+          out.push({ key: `wrain-${i}`, labelKey: "datagen.f.rainChance", en: rain.en, ar: rain.ar });
+          out.push({ key: `whum-${i}`, labelKey: "datagen.f.humidity", en: hum.en, ar: hum.ar });
+          out.push({ key: `wwind-${i}`, labelKey: "datagen.f.wind", en: `${wind.speed} ${wind.dir.en}`, ar: `${toArabicDigits(wind.speed)} ${wind.dir.ar}` });
+          out.push({ key: `wvis-${i}`, labelKey: "datagen.f.visibility", en: vis.en, ar: vis.ar });
+          out.push({ key: `waqi-${i}`, labelKey: "datagen.f.airQuality", en: `${aqi.index} (${aqi.level.en})`, ar: `${aqi.index} (${aqi.level.ar})` });
+          out.push({ key: `wuv-${i}`, labelKey: "datagen.f.uvIndex", en: uv.en, ar: uv.ar });
+          out.push({ key: `wsun-${i}`, labelKey: "datagen.f.sunTimes", en: sun.en, ar: sun.ar });
+          out.push({ key: `wsea-${i}`, labelKey: "datagen.f.seaState", en: sea.en, ar: sea.ar });
+          out.push({ key: `wstorm-${i}`, labelKey: "datagen.f.sandstorm", en: storm.en, ar: storm.ar });
+          out.push({ key: `wfog-${i}`, labelKey: "datagen.f.fogAdvisory", en: fog.en, ar: fog.ar });
+          out.push({ key: `wweek-${i}`, labelKey: "datagen.f.weeklyOutlook", en: week.en, ar: week.ar });
+          out.push({ key: `whist-${i}`, labelKey: "datagen.f.historicalWeather", en: hist.en, ar: hist.ar });
+          out.push({ key: `wlvl-${i}`, labelKey: "datagen.f.alertLevel", en: lvl.en, ar: lvl.ar });
+          out.push({ key: `wcloth-${i}`, labelKey: "datagen.f.whatToWear", en: cloth.en, ar: cloth.ar });
+          out.push({ key: `wwash-${i}`, labelKey: "datagen.f.carWashAdvice", en: wash.en, ar: wash.ar });
+          out.push({ key: `wpray-${i}`, labelKey: "datagen.f.dustPrayerNote", en: dust2.en, ar: dust2.ar });
+        }
+      } else if (cat === "emergency") {
+        for (let i = 0; i < n; i++) {
+          const call = generateEmergencyCall();
+          const dsp = generateEmergencyDispatch();
+          const amb = generateEmergencyAmbulance();
+          const fire = generateEmergencyFireReport();
+          const pol = generateEmergencyPoliceReport();
+          const bed = generateEmergencyHospitalBed();
+          const blood = generateEmergencyBloodRequest();
+          const sh = generateEmergencyShelter();
+          const evac = generateEmergencyEvacRoute();
+          const drill = generateEmergencyDrill();
+          const card = generateEmergencyCard();
+          const fa = generateEmergencyFirstAid();
+          const pois = generateEmergencyPoisonHotline();
+          const road = generateEmergencyRoadside();
+          const black = generateEmergencyBlackout();
+          const flood = generateEmergencyFloodWatch();
+          const trem = generateEmergencyTremor();
+          const lost = generateEmergencyLostChild();
+          const pet = generateEmergencyPetRescue();
+          const vol = generateEmergencyVolunteerShift();
+          out.push({ key: `ecall-${i}`, labelKey: "datagen.f.emergencyNumber", en: `${call.number} ${call.service.en} (${call.priority.en})`, ar: `${call.number} ${call.service.ar} (${call.priority.ar})` });
+          out.push({ key: `edsp-${i}`, labelKey: "datagen.f.dispatchStatus", en: `${dsp.unit} ETA ${dsp.eta} (${dsp.status.en})`, ar: `${dsp.unit} الوصول ${toArabicDigits(dsp.eta)} (${dsp.status.ar})` });
+          out.push({ key: `eamb-${i}`, labelKey: "datagen.f.ambulance", en: `${amb.plate} ${amb.crew} ETA ${amb.eta}`, ar: `${amb.plate} ${toArabicDigits(amb.crew)} الوصول ${toArabicDigits(amb.eta)}` });
+          out.push({ key: `efire-${i}`, labelKey: "datagen.f.fireReport", en: `${fire.station} ${fire.trucks} (${fire.status.en})`, ar: `${fire.station} ${toArabicDigits(fire.trucks)} (${fire.status.ar})` });
+          out.push({ key: `epol-${i}`, labelKey: "datagen.f.policeReport", en: `${pol.reportNo} ${pol.districtEn} (${pol.status.en})`, ar: `${pol.reportNo} ${pol.districtAr} (${pol.status.ar})` });
+          out.push({ key: `ebed-${i}`, labelKey: "datagen.f.hospitalBeds", en: `${bed.hospitalEn}: ${bed.available}/${bed.total}`, ar: `${bed.hospitalAr}: ${toArabicDigits(bed.available)}/${toArabicDigits(bed.total)}` });
+          out.push({ key: `eblood-${i}`, labelKey: "datagen.f.bloodRequest", en: `${blood.group} ${blood.units} (${blood.urgency.en})`, ar: `${blood.group} ${toArabicDigits(blood.units)} (${blood.urgency.ar})` });
+          out.push({ key: `esh-${i}`, labelKey: "datagen.f.evacShelter", en: `${sh.centerEn} ${sh.occupied}/${sh.capacity}`, ar: `${sh.centerAr} ${toArabicDigits(sh.occupied)}/${toArabicDigits(sh.capacity)}` });
+          out.push({ key: `eevac-${i}`, labelKey: "datagen.f.evacRoute", en: evac.en, ar: evac.ar });
+          out.push({ key: `edrill-${i}`, labelKey: "datagen.f.emergencyDrill", en: `${drill.typeEn} ${drill.date} @${drill.siteEn}`, ar: `${drill.typeAr} ${toArabicDigits(drill.date)} @${drill.siteAr}` });
+          out.push({ key: `ecard-${i}`, labelKey: "datagen.f.emergencyCard", en: `${card.nameEn} (${card.relationEn}) ${card.phone}`, ar: `${card.nameAr} (${card.relationAr}) ${toArabicDigits(card.phone)}` });
+          out.push({ key: `efa-${i}`, labelKey: "datagen.f.firstAidKit", en: fa.en, ar: fa.ar });
+          out.push({ key: `epois-${i}`, labelKey: "datagen.f.poisonHotline", en: pois.en, ar: pois.ar });
+          out.push({ key: `eroad-${i}`, labelKey: "datagen.f.roadsideHelp", en: `${road.ticket} ${road.service.en} ETA ${road.eta}`, ar: `${road.ticket} ${road.service.ar} الوصول ${toArabicDigits(road.eta)}` });
+          out.push({ key: `eblack-${i}`, labelKey: "datagen.f.blackoutStatus", en: black.en, ar: black.ar });
+          out.push({ key: `eflood-${i}`, labelKey: "datagen.f.floodWatch", en: flood.en, ar: flood.ar });
+          out.push({ key: `etrem-${i}`, labelKey: "datagen.f.tremorReport", en: trem.en, ar: trem.ar });
+          out.push({ key: `elost-${i}`, labelKey: "datagen.f.missingChild", en: `${lost.alertId} ${lost.areaEn} (${lost.status.en})`, ar: `${lost.alertId} ${lost.areaAr} (${lost.status.ar})` });
+          out.push({ key: `epet-${i}`, labelKey: "datagen.f.petRescue", en: `${pet.caseId} ${pet.animal.en} (${pet.status.en})`, ar: `${pet.caseId} ${pet.animal.ar} (${pet.status.ar})` });
+          out.push({ key: `evol-${i}`, labelKey: "datagen.f.volunteerShift", en: `${vol.orgEn} ${vol.slot} (${vol.role.en})`, ar: `${vol.orgAr} ${toArabicDigits(vol.slot)} (${vol.role.ar})` });
+        }
+      } else if (cat === "transport") {
+        for (let i = 0; i < n; i++) {
+          const line = generateTransportMetroLine();
+          const stn = generateTransportMetroStation();
+          const tix = generateTransportMetroTicket(countryObj);
+          const card = generateTransportMetroCard(countryObj);
+          const bus = generateTransportBusRoute();
+          const stop = generateTransportBusStop();
+          const ride = generateTransportRidehail(countryObj);
+          const meter = generateTransportTaxiMeter(countryObj);
+          const hrm = generateTransportHaramainTrain(countryObj);
+          const sap = generateTransportSaptcoTrip();
+          const pool = generateTransportCarpool(countryObj);
+          const scoot = generateTransportScooterRental(countryObj);
+          const park = generateTransportParkingApp(countryObj);
+          const cong = generateTransportCongestion();
+          const det = generateTransportDetour();
+          const rest = generateTransportRestStop();
+          const lug = generateTransportLuggage();
+          const lost = generateTransportLostTicket();
+          const pass = generateTransportMonthlyPass(countryObj);
+          const stu = generateTransportStudentDiscount();
+          out.push({ key: `tline-${i}`, labelKey: "datagen.f.metroLine", en: `${line.line} (${line.color.en}) ${line.status.en}`, ar: `${line.line} (${line.color.ar}) ${line.status.ar}` });
+          out.push({ key: `tstn-${i}`, labelKey: "datagen.f.metroStation", en: `${stn.stationEn} ${stn.line} ${stn.exit}`, ar: `${stn.stationAr} ${stn.line} ${toArabicDigits(stn.exit)}` });
+          out.push({ key: `ttix-${i}`, labelKey: "datagen.f.metroTicket", en: `${tix.fromEn}→${tix.toEn} ${tix.priceEn}`, ar: `${tix.fromAr}←${tix.toAr} ${tix.priceAr}` });
+          out.push({ key: `tcard-${i}`, labelKey: "datagen.f.metroCard", en: `${card.cardNo} ${card.balanceEn}`, ar: `${card.cardNo} ${card.balanceAr}` });
+          out.push({ key: `tbus-${i}`, labelKey: "datagen.f.busRoute", en: `${bus.route} ${bus.fromEn}→${bus.toEn} ${bus.frequency}`, ar: `${bus.route} ${bus.fromAr}←${bus.toAr} ${toArabicDigits(bus.frequency)}` });
+          out.push({ key: `tstop-${i}`, labelKey: "datagen.f.busStop", en: stop.en, ar: stop.ar });
+          out.push({ key: `tride-${i}`, labelKey: "datagen.f.ridehailTrip", en: `${ride.trip} ${ride.driverEn} ${ride.car} ${ride.fareEn} ETA ${ride.eta}`, ar: `${ride.trip} ${ride.driverAr} ${ride.car} ${ride.fareAr} الوصول ${toArabicDigits(ride.eta)}` });
+          out.push({ key: `tmeter-${i}`, labelKey: "datagen.f.taxiMeter", en: `Flag ${meter.flagfallEn} + ${meter.perKmEn} = ${meter.totalEn}`, ar: `فتح ${meter.flagfallAr} + ${meter.perKmAr} = ${meter.totalAr}` });
+          out.push({ key: `thrm-${i}`, labelKey: "datagen.f.haramainSeat", en: `${hrm.pnr} ${hrm.fromEn}→${hrm.toEn} ${hrm.seat} ${hrm.priceEn}`, ar: `${hrm.pnr} ${hrm.fromAr}←${hrm.toAr} ${hrm.seat} ${hrm.priceAr}` });
+          out.push({ key: `tsap-${i}`, labelKey: "datagen.f.saptcoTrip", en: `${sap.tripNo} ${sap.fromEn}→${sap.toEn} seat ${sap.seat}`, ar: `${sap.tripNo} ${sap.fromAr}←${sap.toAr} مقعد ${toArabicDigits(sap.seat)}` });
+          out.push({ key: `tpool-${i}`, labelKey: "datagen.f.carpoolSeat", en: `${pool.seats} ${pool.fromEn}→${pool.toEn} ${pool.priceEn}`, ar: `${toArabicDigits(pool.seats)} ${pool.fromAr}←${pool.toAr} ${pool.priceAr}` });
+          out.push({ key: `tscoot-${i}`, labelKey: "datagen.f.scooterRental", en: `${scoot.scooter} ${scoot.minutes} = ${scoot.priceEn}`, ar: `${scoot.scooter} ${scoot.minutes} = ${scoot.priceAr}` });
+          out.push({ key: `tpark-${i}`, labelKey: "datagen.f.parkingApp", en: `${park.zone} ${park.hours} = ${park.feeEn}`, ar: `${park.zone} ${park.hours} = ${park.feeAr}` });
+          out.push({ key: `tcong-${i}`, labelKey: "datagen.f.congestion", en: cong.en, ar: cong.ar });
+          out.push({ key: `tdet-${i}`, labelKey: "datagen.f.detour", en: det.en, ar: det.ar });
+          out.push({ key: `trest-${i}`, labelKey: "datagen.f.restStop", en: rest.en, ar: rest.ar });
+          out.push({ key: `tlug-${i}`, labelKey: "datagen.f.luggageTag", en: `${lug.tag} ${lug.weight} (${lug.status.en})`, ar: `${lug.tag} ${toArabicDigits(lug.weight)} (${lug.status.ar})` });
+          out.push({ key: `tlost-${i}`, labelKey: "datagen.f.lostTicket", en: `${lost.ticket} ${lost.itemEn} (${lost.status.en})`, ar: `${lost.ticket} ${lost.itemAr} (${lost.status.ar})` });
+          out.push({ key: `tpass-${i}`, labelKey: "datagen.f.monthlyPass", en: `${pass.pass} ${pass.priceEn} ${pass.zones}`, ar: `${pass.pass} ${pass.priceAr} ${pass.zones}` });
+          out.push({ key: `tstu-${i}`, labelKey: "datagen.f.studentFare", en: stu.en, ar: stu.ar });
+        }
+      } else if (cat === "worship") {
+        for (let i = 0; i < n; i++) {
+          const mq = generateWorshipMosque();
+          const iq = generateWorshipIqama();
+          const kh = generateWorshipSermon();
+          const fast = generateWorshipRamadanFast();
+          const tar = generateWorshipTaraweeh();
+          const eid = generateWorshipEidPrayer();
+          const zf = generateWorshipZakatFitr();
+          const um = generateWorshipUmrahPrep();
+          const hj = generateWorshipHajjRitual();
+          const qc = generateWorshipQuranCircle();
+          const db = generateWorshipDonationBox();
+          const vol = generateWorshipMosqueVolunteer();
+          const jn = generateWorshipFuneralPrayer();
+          const nk = generateWorshipNikah();
+          const nm = generateWorshipNewMuslim();
+          const ift = generateWorshipCharityIftar();
+          const itk = generateWorshipItikaf();
+          const qym = generateWorshipQiyamSlot();
+          const ze = generateWorshipZakatEligible();
+          const eg = generateWorshipEidGift();
+          out.push({ key: `wmos-${i}`, labelKey: "datagen.f.mosque", en: `${mq.nameEn} (${mq.districtEn}) ${mq.distance}`, ar: `${mq.nameAr} (${mq.districtAr}) ${toArabicDigits(mq.distance)}` });
+          out.push({ key: `wiq-${i}`, labelKey: "datagen.f.iqamaGap", en: `${iq.prayerEn} ${iq.athan} +${iq.gapMin}`, ar: `${iq.prayerAr} ${toArabicDigits(iq.athan)} +${toArabicDigits(iq.gapMin)}` });
+          out.push({ key: `wkh-${i}`, labelKey: "datagen.f.sermonTopic", en: `${kh.topicEn} — ${kh.sheikhEn} (${kh.duration})`, ar: `${kh.topicAr} — ${kh.sheikhAr} (${toArabicDigits(kh.duration)})` });
+          out.push({ key: `wfast-${i}`, labelKey: "datagen.f.fastingWindow", en: `Sahoor ${fast.suhoor} → Iftar ${fast.iftar} (${fast.fastingHours})`, ar: `سحور ${toArabicDigits(fast.suhoor)} ← إفطار ${toArabicDigits(fast.iftar)} (${toArabicDigits(fast.fastingHours)})` });
+          out.push({ key: `wtar-${i}`, labelKey: "datagen.f.taraweeh", en: `${tar.mosqueEn} ${tar.rakahs} (${tar.juz})`, ar: `${tar.mosqueAr} ${toArabicDigits(tar.rakahs)} (${toArabicDigits(tar.juz)})` });
+          out.push({ key: `weid-${i}`, labelKey: "datagen.f.eidPrayer", en: `${eid.eidEn} @${eid.musallaEn} ${eid.time}`, ar: `${eid.eidAr} @${eid.musallaAr} ${toArabicDigits(eid.time)}` });
+          out.push({ key: `wzf-${i}`, labelKey: "datagen.f.zakatFitr", en: `${zf.perPersonEn} × ${zf.family} = ${zf.totalEn}`, ar: `${zf.perPersonAr} × ${toArabicDigits(zf.family)} = ${zf.totalAr}` });
+          out.push({ key: `wum-${i}`, labelKey: "datagen.f.umrahChecklist", en: um.en, ar: um.ar });
+          out.push({ key: `whj-${i}`, labelKey: "datagen.f.hajjDay", en: hj.en, ar: hj.ar });
+          out.push({ key: `wqc-${i}`, labelKey: "datagen.f.quranCircle", en: `${qc.surahEn} ${qc.verses} (${qc.schedule.en})`, ar: `${qc.surahAr} ${toArabicDigits(qc.verses)} (${qc.schedule.ar})` });
+          out.push({ key: `wdb-${i}`, labelKey: "datagen.f.mosqueDonation", en: db.en, ar: db.ar });
+          out.push({ key: `wvol-${i}`, labelKey: "datagen.f.mosqueVolunteer", en: vol.en, ar: vol.ar });
+          out.push({ key: `wjn-${i}`, labelKey: "datagen.f.funeralPrayer", en: jn.en, ar: jn.ar });
+          out.push({ key: `wnk-${i}`, labelKey: "datagen.f.nikahContract", en: `${nk.officiantEn}, mahr ${nk.mahrEn}, ${nk.witnesses}`, ar: `${nk.officiantAr}، مهر ${nk.mahrAr}، شاهدان` });
+          out.push({ key: `wnm-${i}`, labelKey: "datagen.f.newMuslimPack", en: nm.en, ar: nm.ar });
+          out.push({ key: `wift-${i}`, labelKey: "datagen.f.charityIftar", en: `${ift.meals} @${ift.mosqueEn} (${ift.sponsorEn})`, ar: `${toArabicDigits(ift.meals)} @${ift.mosqueAr} (${ift.sponsorAr})` });
+          out.push({ key: `witk-${i}`, labelKey: "datagen.f.itikaf", en: itk.en, ar: itk.ar });
+          out.push({ key: `wqym-${i}`, labelKey: "datagen.f.qiyamSlot", en: qym.en, ar: qym.ar });
+          out.push({ key: `wze-${i}`, labelKey: "datagen.f.zakatChannels", en: ze.en, ar: ze.ar });
+          out.push({ key: `weg-${i}`, labelKey: "datagen.f.eidGift", en: `${eg.amountEn} for ${eg.recipients}`, ar: `${eg.amountAr} لـ${toArabicDigits(eg.recipients)}` });
+        }
+      } else if (cat === "pets") {
+        for (let i = 0; i < n; i++) {
+          const prof = generatePetFullProfile();
+          const breed = generatePetBreed();
+          const vet = generatePetVetVisit(countryObj);
+          const card = generatePetVaccineCard();
+          const groom = generatePetGrooming(countryObj);
+          const board = generatePetBoarding(countryObj);
+          const adopt = generatePetAdoption(countryObj);
+          const chip = generatePetMicrochip();
+          const pol = generatePetPolicy(countryObj);
+          const food = generatePetFood(countryObj);
+          const toy = generatePetToy();
+          const cls = generatePetTrainingClass();
+          const walk = generatePetWalker(countryObj);
+          const sit = generatePetSitter();
+          const lost = generatePetLostPoster();
+          const found = generatePetFoundReport();
+          const crate = generatePetTravelCrate();
+          const score = generatePetHealthScore();
+          const bday = generatePetBirthday();
+          const tag = generatePetNameTag();
+          out.push({ key: `ppet-${i}`, labelKey: "datagen.f.petProfile", en: `${prof.nameEn} ${prof.typeEn} ${prof.breedEn} ${prof.age} ${prof.weight}`, ar: `${prof.nameAr} ${prof.typeAr} ${prof.breedAr} ${toArabicDigits(prof.age)} ${toArabicDigits(prof.weight)}` });
+          out.push({ key: `pbreed-${i}`, labelKey: "datagen.f.petBreed", en: breed.en, ar: breed.ar });
+          out.push({ key: `pvet-${i}`, labelKey: "datagen.f.vetVisit", en: `${vet.clinicEn} ${vet.date} ${vet.vaccineEn} ${vet.priceEn}`, ar: `${vet.clinicAr} ${toArabicDigits(vet.date)} ${vet.vaccineAr} ${vet.priceAr}` });
+          out.push({ key: `pvcard-${i}`, labelKey: "datagen.f.vaccineCard", en: `${card.petEn} ${card.vaccineEn} due ${card.due}`, ar: `${card.petAr} ${card.vaccineAr} تستحق ${toArabicDigits(card.due)}` });
+          out.push({ key: `pgroom-${i}`, labelKey: "datagen.f.grooming", en: `${groom.serviceEn} ${groom.priceEn} (${groom.duration})`, ar: `${groom.serviceAr} ${groom.priceAr} (${toArabicDigits(groom.duration)})` });
+          out.push({ key: `pboard-${i}`, labelKey: "datagen.f.boarding", en: `${board.facilityEn} ${board.nights} = ${board.priceEn}`, ar: `${board.facilityAr} ${toArabicDigits(board.nights)} = ${board.priceAr}` });
+          out.push({ key: `padopt-${i}`, labelKey: "datagen.f.adoption", en: `${adopt.shelterEn} ${adopt.feeEn} (${adopt.status.en})`, ar: `${adopt.shelterAr} ${adopt.feeAr} (${adopt.status.ar})` });
+          out.push({ key: `pchip-${i}`, labelKey: "datagen.f.microchip", en: `${chip.chipNo} (${chip.status.en})`, ar: `${chip.chipNo} (${chip.status.ar})` });
+          out.push({ key: `ppol-${i}`, labelKey: "datagen.f.petPolicy", en: `${pol.policy} ${pol.premiumEn}`, ar: `${pol.policy} ${pol.premiumAr}` });
+          out.push({ key: `pfood-${i}`, labelKey: "datagen.f.petFood", en: `${food.brandEn} ${food.kg} = ${food.priceEn}`, ar: `${food.brandAr} ${food.kg} = ${food.priceAr}` });
+          out.push({ key: `ptoy-${i}`, labelKey: "datagen.f.petToy", en: toy.en, ar: toy.ar });
+          out.push({ key: `pcls-${i}`, labelKey: "datagen.f.trainingClass", en: cls.en, ar: cls.ar });
+          out.push({ key: `pwalk-${i}`, labelKey: "datagen.f.dogWalker", en: `${walk.walkerEn} ${walk.slots} ${walk.priceEn}`, ar: `${walk.walkerAr} ${walk.slots} ${walk.priceAr}` });
+          out.push({ key: `psit-${i}`, labelKey: "datagen.f.petSitter", en: sit.en, ar: sit.ar });
+          out.push({ key: `plost-${i}`, labelKey: "datagen.f.lostPoster", en: `${lost.petEn} @${lost.areaEn} reward ${lost.rewardEn}`, ar: `${lost.petAr} @${lost.areaAr} مكافأة ${lost.rewardAr}` });
+          out.push({ key: `pfound-${i}`, labelKey: "datagen.f.foundReport", en: `${found.reportNo} ${found.shelterEn} (${found.status.en})`, ar: `${found.reportNo} ${found.shelterAr} (${found.status.ar})` });
+          out.push({ key: `pcrate-${i}`, labelKey: "datagen.f.travelCrate", en: `${crate.size} ${crate.airline.en} ${crate.feeEn}`, ar: `${crate.size} ${crate.airline.ar} ${crate.feeAr}` });
+          out.push({ key: `pscore-${i}`, labelKey: "datagen.f.petHealthScore", en: score.en, ar: score.ar });
+          out.push({ key: `pbday-${i}`, labelKey: "datagen.f.gotchaDay", en: bday.en, ar: bday.ar });
+          out.push({ key: `ptag-${i}`, labelKey: "datagen.f.petTag", en: `${tag.name} ${tag.qr} ${tag.phone}`, ar: `${tag.name} ${tag.qr} ${toArabicDigits(tag.phone)}` });
+        }
+      } else if (cat === "beauty") {
+        for (let i = 0; i < n; i++) {
+          const salon = generateBeautySalon();
+          const svc = generateBeautyService(countryObj);
+          const sty = generateBeautyStylist();
+          const appt = generateBeautyAppointment();
+          const pack = generateBeautyPackage(countryObj);
+          const card = generateBeautyCard();
+          const prod = generateBeautyProduct(countryObj);
+          const shade = generateBeautyShadeMatch();
+          const dye = generateBeautyDye();
+          const nails = generateBeautyNails();
+          const laser = generateBeautyLaserSession(countryObj);
+          const facial = generateBeautyFacial();
+          const spa = generateBeautySpaDay(countryObj);
+          const cut = generateBeautyBarberCut();
+          const beard = generateBeautyBeardTrim();
+          const henna = generateBeautyHenna();
+          const bridal = generateBeautyBridalTrial(countryObj);
+          const fb = generateBeautyFeedback();
+          const loy = generateBeautyLoyaltyOffer();
+          const ns = generateBeautyNoShowPolicy();
+          out.push({ key: `bsalon-${i}`, labelKey: "datagen.f.salon", en: `${salon.nameEn} (${salon.districtEn}) ★${salon.rating}`, ar: `${salon.nameAr} (${salon.districtAr}) ★${toArabicDigits(salon.rating)}` });
+          out.push({ key: `bsvc-${i}`, labelKey: "datagen.f.salonService", en: `${svc.serviceEn} ${svc.priceEn} (${svc.duration})`, ar: `${svc.serviceAr} ${svc.priceAr} (${toArabicDigits(svc.duration)})` });
+          out.push({ key: `bsty-${i}`, labelKey: "datagen.f.stylist", en: `${sty.nameEn} — ${sty.specialtyEn} ★${sty.rating}`, ar: `${sty.nameAr} — ${sty.specialtyAr} ★${toArabicDigits(sty.rating)}` });
+          out.push({ key: `bappt-${i}`, labelKey: "datagen.f.salonAppointment", en: `${appt.serviceEn} ${appt.date} ${appt.slot} (${appt.chair})`, ar: `${appt.serviceAr} ${toArabicDigits(appt.date)} ${toArabicDigits(appt.slot)} (${appt.chair})` });
+          out.push({ key: `bpack-${i}`, labelKey: "datagen.f.salonPackage", en: `${pack.sessions} = ${pack.priceEn} (${pack.validity.en})`, ar: `${toArabicDigits(pack.sessions)} = ${pack.priceAr} (${pack.validity.ar})` });
+          out.push({ key: `bcard-${i}`, labelKey: "datagen.f.salonCard", en: `${card.tierEn} ${card.points} till ${card.expiry}`, ar: `${card.tierAr} ${toArabicDigits(card.points)} حتى ${toArabicDigits(card.expiry)}` });
+          out.push({ key: `bprod-${i}`, labelKey: "datagen.f.salonProduct", en: `${prod.brandEn} ${prod.itemEn} ${prod.priceEn}`, ar: `${prod.brandAr} ${prod.itemAr} ${prod.priceAr}` });
+          out.push({ key: `bshade-${i}`, labelKey: "datagen.f.shadeMatch", en: shade.en, ar: shade.ar });
+          out.push({ key: `bdye-${i}`, labelKey: "datagen.f.hairDye", en: dye.en, ar: dye.ar });
+          out.push({ key: `bnails-${i}`, labelKey: "datagen.f.nailSet", en: nails.en, ar: nails.ar });
+          out.push({ key: `blaser-${i}`, labelKey: "datagen.f.laserSession", en: `${laser.areaEn} ${laser.shots} ${laser.priceEn}`, ar: `${laser.areaAr} ${toArabicDigits(laser.shots)} ${laser.priceAr}` });
+          out.push({ key: `bfacial-${i}`, labelKey: "datagen.f.facial", en: facial.en, ar: facial.ar });
+          out.push({ key: `bspa-${i}`, labelKey: "datagen.f.spaDay", en: `${spa.packageEn} ${spa.priceEn} (${spa.duration})`, ar: `${spa.packageAr} ${spa.priceAr} (${spa.duration})` });
+          out.push({ key: `bcut-${i}`, labelKey: "datagen.f.barberCut", en: cut.en, ar: cut.ar });
+          out.push({ key: `bbeard-${i}`, labelKey: "datagen.f.beardTrim", en: beard.en, ar: beard.ar });
+          out.push({ key: `bhenna-${i}`, labelKey: "datagen.f.henna", en: henna.en, ar: henna.ar });
+          out.push({ key: `bbridal-${i}`, labelKey: "datagen.f.bridalTrial", en: `${bridal.trialEn} → ${bridal.wedding} = ${bridal.priceEn}`, ar: `${bridal.trialAr} ← ${toArabicDigits(bridal.wedding)} = ${bridal.priceAr}` });
+          out.push({ key: `bfb-${i}`, labelKey: "datagen.f.salonFeedback", en: fb.en, ar: fb.ar });
+          out.push({ key: `bloy-${i}`, labelKey: "datagen.f.salonLoyalty", en: loy.en, ar: loy.ar });
+          out.push({ key: `bns-${i}`, labelKey: "datagen.f.salonNoShow", en: ns.en, ar: ns.ar });
+        }
+      } else if (cat === "charity") {
+        for (let i = 0; i < n; i++) {
+          const camp = generateCharityCampaign(countryObj);
+          const prj = generateCharityEhsanProject();
+          const dn = generateCharityDonation(countryObj);
+          const basket = generateCharityFoodBasket(countryObj);
+          const iftar = generateCharityIftarMeal();
+          const orph = generateCharityOrphanSponsor(countryObj);
+          const blood = generateCharityBloodDrive();
+          const vol = generateCharityVolunteerHours();
+          const clothes = generateCharityClothesBank();
+          const zch = generateCharityZakatChannel();
+          const waqf = generateCharityWaqf(countryObj);
+          const saq = generateCharityWaterSawaqia();
+          const bag = generateCharitySchoolBag(countryObj);
+          const kit = generateCharityWinterKit(countryObj);
+          const eid = generateCharityEidClothing(countryObj);
+          const med = generateCharityMedicalAid(countryObj);
+          const debt = generateCharityDebtRelief(countryObj);
+          const mosq = generateCharityMosqueBuild(countryObj);
+          const thx = generateCharityThankYou();
+          const imp = generateCharityImpactReport();
+          out.push({ key: `ccamp-${i}`, labelKey: "datagen.f.charityCampaign", en: `${camp.nameEn} @${camp.orgEn}: ${camp.raisedEn}/${camp.goalEn}`, ar: `${camp.nameAr} @${camp.orgAr}: ${camp.raisedAr}/${camp.goalAr}` });
+          out.push({ key: `cehsan-${i}`, labelKey: "datagen.f.ehsanProject", en: `${prj.projectNo} ${prj.typeEn} → ${prj.targetEn}`, ar: `${prj.projectNo} ${prj.typeAr} ← ${prj.targetAr}` });
+          out.push({ key: `cdn-${i}`, labelKey: "datagen.f.donationReceipt", en: `${dn.receipt} ${dn.amountEn} via ${dn.method.en}`, ar: `${dn.receipt} ${dn.amountAr} عبر ${dn.method.ar}` });
+          out.push({ key: `cbasket-${i}`, labelKey: "datagen.f.foodBasket", en: `${basket.items} for ${basket.families} = ${basket.priceEn}`, ar: `${toArabicDigits(basket.items)} لـ${toArabicDigits(basket.families)} = ${basket.priceAr}` });
+          out.push({ key: `ciftar-${i}`, labelKey: "datagen.f.iftarSponsor", en: `${iftar.meals} @${iftar.mosqueEn} (${iftar.sponsorEn})`, ar: `${toArabicDigits(iftar.meals)} @${iftar.mosqueAr} (${iftar.sponsorAr})` });
+          out.push({ key: `coph-${i}`, labelKey: "datagen.f.orphanSponsor", en: `${orph.orphanNo} ${orph.monthlyEn} ${orph.duration.en}`, ar: `${orph.orphanNo} ${orph.monthlyAr} ${orph.duration.ar}` });
+          out.push({ key: `cblood-${i}`, labelKey: "datagen.f.bloodDrive", en: `${blood.locationEn} ${blood.date} (${blood.slots})`, ar: `${blood.locationAr} ${toArabicDigits(blood.date)} (${toArabicDigits(blood.slots)})` });
+          out.push({ key: `cvol-${i}`, labelKey: "datagen.f.volunteerHours", en: `${vol.hours} @${vol.orgEn} (${vol.certificate.en})`, ar: `${toArabicDigits(vol.hours)} @${vol.orgAr} (${vol.certificate.ar})` });
+          out.push({ key: `cclothes-${i}`, labelKey: "datagen.f.clothesBank", en: `${clothes.bag} ${clothes.pieces} @${clothes.branchEn}`, ar: `${clothes.bag} ${toArabicDigits(clothes.pieces)} @${clothes.branchAr}` });
+          out.push({ key: `czch-${i}`, labelKey: "datagen.f.zakatChannel", en: zch.en, ar: zch.ar });
+          out.push({ key: `cwaqf-${i}`, labelKey: "datagen.f.waqfShare", en: `${waqf.assetEn} ${waqf.yieldEn} → ${waqf.purposeEn}`, ar: `${waqf.assetAr} ${waqf.yieldAr} ← ${waqf.purposeAr}` });
+          out.push({ key: `csaq-${i}`, labelKey: "datagen.f.waterSaqia", en: `${saq.tanks} @${saq.locationEn} (${saq.sponsorEn})`, ar: `${toArabicDigits(saq.tanks)} @${saq.locationAr} (${saq.sponsorAr})` });
+          out.push({ key: `csbag-${i}`, labelKey: "datagen.f.schoolBag", en: `${bag.bags} ${bag.grade.en} = ${bag.priceEn}`, ar: `${toArabicDigits(bag.bags)} ${bag.grade.ar} = ${bag.priceAr}` });
+          out.push({ key: `cwkit-${i}`, labelKey: "datagen.f.winterKit", en: `${kit.blankets} + ${kit.jackets} = ${kit.priceEn}`, ar: `${toArabicDigits(kit.blankets)} + ${toArabicDigits(kit.jackets)} = ${kit.priceAr}` });
+          out.push({ key: `ceid-${i}`, labelKey: "datagen.f.eidClothing", en: `${eid.kids} × ${eid.amountEn}`, ar: `${toArabicDigits(eid.kids)} × ${eid.amountAr}` });
+          out.push({ key: `cmed-${i}`, labelKey: "datagen.f.medicalAid", en: `${med.caseNo} ${med.amountEn} @${med.hospitalEn}`, ar: `${med.caseNo} ${med.amountAr} @${med.hospitalAr}` });
+          out.push({ key: `cdebt-${i}`, labelKey: "datagen.f.debtRelief", en: `${debt.caseNo} ${debt.amountEn} (${debt.status.en})`, ar: `${debt.caseNo} ${debt.amountAr} (${debt.status.ar})` });
+          out.push({ key: `cmosq-${i}`, labelKey: "datagen.f.mosqueBuild", en: `${mosq.phaseEn}: ${mosq.raisedEn}/${mosq.targetEn}`, ar: `${mosq.phaseAr}: ${mosq.raisedAr}/${mosq.targetAr}` });
+          out.push({ key: `cthx-${i}`, labelKey: "datagen.f.thankYouNote", en: thx.en, ar: thx.ar });
+          out.push({ key: `cimp-${i}`, labelKey: "datagen.f.impactReport", en: `${imp.families} families, ${imp.meals} meals, ${imp.waterLitres}`, ar: `${toArabicDigits(imp.families)} أسرة، ${toArabicDigits(imp.meals)} وجبة، ${toArabicDigits(imp.waterLitres)}` });
+        }
+      } else if (cat === "culture") {
+        for (let i = 0; i < n; i++) {
+          const fest = generateCultureFestival();
+          const site = generateCultureHeritageSite();
+          const dress = generateCultureTraditionalDress();
+          const craft = generateCultureCraft();
+          const dish = generateCultureDishHeritage();
+          const dance = generateCultureDance();
+          const mus = generateCultureMuseumSlot();
+          const po = generateCulturePoetryNight();
+          const cal = generateCultureCalligraphy();
+          const song = generateCultureNationalSong();
+          const flag = generateCultureFlagDay();
+          const camel = generateCultureCamelRace();
+          const fal = generateCultureFalconAuction();
+          const dt = generateCultureDateSeason();
+          const souq = generateCultureSouq();
+          const hosp = generateCultureHospitalityRitual();
+          const eid = generateCultureEidCustom();
+          const wed = generateCultureWeddingRitual();
+          const hen = generateCultureHennaNight();
+          const tale = generateCultureFolkTale();
+          out.push({ key: `cfest-${i}`, labelKey: "datagen.f.cultureFestival", en: fest.en, ar: fest.ar });
+          out.push({ key: `csite-${i}`, labelKey: "datagen.f.heritageSite", en: `${site.siteEn} (${site.cityEn}) ${site.ticketEn}`, ar: `${site.siteAr} (${site.cityAr}) ${site.ticketAr}` });
+          out.push({ key: `cdress-${i}`, labelKey: "datagen.f.traditionalDress", en: dress.en, ar: dress.ar });
+          out.push({ key: `ccraft-${i}`, labelKey: "datagen.f.handicraft", en: `${craft.craftEn} ${craft.priceEn} (${craft.madeIn.en})`, ar: `${craft.craftAr} ${craft.priceAr} (${craft.madeIn.ar})` });
+          out.push({ key: `cdish-${i}`, labelKey: "datagen.f.heritageDish", en: dish.en, ar: dish.ar });
+          out.push({ key: `cdance-${i}`, labelKey: "datagen.f.folkDance", en: dance.en, ar: dance.ar });
+          out.push({ key: `cmus-${i}`, labelKey: "datagen.f.museumSlot", en: `${mus.museumEn} ${mus.slot} ${mus.ticketEn}`, ar: `${mus.museumAr} ${toArabicDigits(mus.slot)} ${mus.ticketAr}` });
+          out.push({ key: `cpo-${i}`, labelKey: "datagen.f.poetryNight", en: `${po.poetEn} @${po.venueEn} ${po.date}`, ar: `${po.poetAr} @${po.venueAr} ${toArabicDigits(po.date)}` });
+          out.push({ key: `ccal-${i}`, labelKey: "datagen.f.calligraphy", en: cal.en, ar: cal.ar });
+          out.push({ key: `csong-${i}`, labelKey: "datagen.f.nationalSong", en: song.en, ar: song.ar });
+          out.push({ key: `cflag-${i}`, labelKey: "datagen.f.flagDay", en: flag.en, ar: flag.ar });
+          out.push({ key: `ccamel-${i}`, labelKey: "datagen.f.camelRace", en: `${camel.camel} ${camel.trackEn} prize ${camel.prizeEn}`, ar: `${camel.camel} ${camel.trackAr} جائزة ${camel.prizeAr}` });
+          out.push({ key: `cfal-${i}`, labelKey: "datagen.f.falconBid", en: `${fal.falconEn} bid ${fal.bidEn}`, ar: `${fal.falconAr} مزايدة ${fal.bidAr}` });
+          out.push({ key: `cdt-${i}`, labelKey: "datagen.f.dateSeason", en: dt.en, ar: dt.ar });
+          out.push({ key: `csouq-${i}`, labelKey: "datagen.f.souqHaggle", en: `${souq.souqEn} (${souq.haggle.en})`, ar: `${souq.souqAr} (${souq.haggle.ar})` });
+          out.push({ key: `chosp-${i}`, labelKey: "datagen.f.hospitalityRitual", en: hosp.en, ar: hosp.ar });
+          out.push({ key: `ceid-${i}`, labelKey: "datagen.f.eidCustom", en: eid.en, ar: eid.ar });
+          out.push({ key: `cwed-${i}`, labelKey: "datagen.f.weddingNights", en: `${wed.nights} @${wed.venueEn} ${wed.guests}`, ar: `${toArabicDigits(wed.nights)} @${wed.venueAr} ${toArabicDigits(wed.guests)}` });
+          out.push({ key: `chen-${i}`, labelKey: "datagen.f.hennaNight", en: hen.en, ar: hen.ar });
+          out.push({ key: `ctale-${i}`, labelKey: "datagen.f.folkTale", en: tale.en, ar: tale.ar });
+        }
+      } else if (cat === "environment") {
+        for (let i = 0; i < n; i++) {
+          const tree = generateEnvTreePlanting();
+          const rec = generateEnvRecyclingPickup();
+          const sort = generateEnvWasteSorting();
+          const wat = generateEnvWaterSaving();
+          const air = generateEnvAirAction();
+          const beach = generateEnvBeachCleanup();
+          const desert = generateEnvDesertCleanup();
+          const comp = generateEnvCompostBin();
+          const solar = generateEnvSolarHomeCheck();
+          const ev = generateEnvEvChargerMap();
+          const co = generateEnvCarbonOffset();
+          const com = generateEnvGreenCommute();
+          const paper = generateEnvPaperlessBill();
+          const barrel = generateEnvRainBarrel();
+          const nat = generateEnvNativePlants();
+          const wild = generateEnvWildlifeSighting();
+          const pat = generateEnvRangerPatrol();
+          const gard = generateEnvSchoolGarden();
+          const mang = generateEnvMangrovePlanting();
+          const plas = generateEnvPlasticFree();
+          out.push({ key: `etree-${i}`, labelKey: "datagen.f.treePlanting", en: `${tree.trees} @${tree.siteEn} (${tree.survival.en})`, ar: `${toArabicDigits(tree.trees)} @${tree.siteAr} (${tree.survival.ar})` });
+          out.push({ key: `erec-${i}`, labelKey: "datagen.f.recyclingPickup", en: `${rec.materialEn} ${rec.kg} ${rec.slot}`, ar: `${rec.materialAr} ${toArabicDigits(rec.kg)} ${toArabicDigits(rec.slot)}` });
+          out.push({ key: `esort-${i}`, labelKey: "datagen.f.wasteSorting", en: sort.en, ar: sort.ar });
+          out.push({ key: `ewat-${i}`, labelKey: "datagen.f.waterSaving", en: wat.en, ar: wat.ar });
+          out.push({ key: `eair-${i}`, labelKey: "datagen.f.airAction", en: air.en, ar: air.ar });
+          out.push({ key: `ebeach-${i}`, labelKey: "datagen.f.beachCleanup", en: `${beach.beachEn}: ${beach.volunteers}, ${beach.kg}`, ar: `${beach.beachAr}: ${toArabicDigits(beach.volunteers)}، ${toArabicDigits(beach.kg)}` });
+          out.push({ key: `edesert-${i}`, labelKey: "datagen.f.desertCleanup", en: desert.en, ar: desert.ar });
+          out.push({ key: `ecomp-${i}`, labelKey: "datagen.f.compostBin", en: comp.en, ar: comp.ar });
+          out.push({ key: `esol-${i}`, labelKey: "datagen.f.solarHomeCheck", en: solar.en, ar: solar.ar });
+          out.push({ key: `eev-${i}`, labelKey: "datagen.f.evChargerMap", en: ev.en, ar: ev.ar });
+          out.push({ key: `eco-${i}`, labelKey: "datagen.f.carbonOffset", en: `${co.tons} = ${co.priceEn}`, ar: `${co.tons} = ${co.priceAr}` });
+          out.push({ key: `ecom-${i}`, labelKey: "datagen.f.greenCommute", en: com.en, ar: com.ar });
+          out.push({ key: `epaper-${i}`, labelKey: "datagen.f.paperlessBill", en: paper.en, ar: paper.ar });
+          out.push({ key: `ebar-${i}`, labelKey: "datagen.f.rainBarrel", en: barrel.en, ar: barrel.ar });
+          out.push({ key: `enat-${i}`, labelKey: "datagen.f.nativePlants", en: nat.en, ar: nat.ar });
+          out.push({ key: `ewild-${i}`, labelKey: "datagen.f.wildlifeSighting", en: wild.en, ar: wild.ar });
+          out.push({ key: `epat-${i}`, labelKey: "datagen.f.rangerPatrol", en: pat.en, ar: pat.ar });
+          out.push({ key: `egard-${i}`, labelKey: "datagen.f.schoolGarden", en: gard.en, ar: gard.ar });
+          out.push({ key: `emang-${i}`, labelKey: "datagen.f.mangrovePlanting", en: mang.en, ar: mang.ar });
+          out.push({ key: `eplas-${i}`, labelKey: "datagen.f.plasticFree", en: plas.en, ar: plas.ar });
+        }
+      } else if (cat === "freelance") {
+        for (let i = 0; i < n; i++) {
+          const gig = generateFreelanceGig();
+          const con = generateFreelanceContract();
+          const ms = generateFreelanceMilestone();
+          const pay = generateFreelancePayout(countryObj);
+          const rate = generateFreelanceRating();
+          const prop = generateFreelanceProposal();
+          const fee = generateFreelancePlatformFee();
+          const fb = generateFreelanceClientFeedback();
+          const dsp = generateFreelanceDispute();
+          const pf = generateFreelancePortfolioPiece();
+          const tst = generateFreelanceSkillTest();
+          const av = generateFreelanceAvailability();
+          const ret = generateFreelanceRetainerPack();
+          const ref = generateFreelanceReferralBonus(countryObj);
+          const inv = generateFreelanceTaxInvoice2(countryObj);
+          const te = generateFreelanceTimeEntry();
+          const nda = generateFreelanceNdaPack();
+          const kick = generateFreelanceOnboardingCall();
+          const ho = generateFreelanceHandoverDoc();
+          const rep = generateFreelanceRepeatClient();
+          out.push({ key: `fgig-${i}`, labelKey: "datagen.f.gigPost", en: `${gig.titleEn} ${gig.budgetEn} (${gig.bids})`, ar: `${gig.titleAr} ${gig.budgetAr} (${toArabicDigits(gig.bids)})` });
+          out.push({ key: `fcon-${i}`, labelKey: "datagen.f.freelanceContract", en: `${con.contract} ${con.clientEn} ${con.valueEn} (${con.status.en})`, ar: `${con.contract} ${con.clientAr} ${con.valueAr} (${con.status.ar})` });
+          out.push({ key: `fms-${i}`, labelKey: "datagen.f.milestone", en: `${ms.milestone} due ${ms.due} ${ms.amountEn} (${ms.status.en})`, ar: `${ms.milestone} حتى ${toArabicDigits(ms.due)} ${ms.amountAr} (${ms.status.ar})` });
+          out.push({ key: `fpay-${i}`, labelKey: "datagen.f.freelancePayout", en: `${pay.payout} ${pay.amountEn} ETA ${pay.eta}`, ar: `${pay.payout} ${pay.amountAr} الوصول ${toArabicDigits(pay.eta)}` });
+          out.push({ key: `frate-${i}`, labelKey: "datagen.f.freelancerRating", en: rate.en, ar: rate.ar });
+          out.push({ key: `fprop-${i}`, labelKey: "datagen.f.proposal", en: prop.en, ar: prop.ar });
+          out.push({ key: `ffee-${i}`, labelKey: "datagen.f.platformFee", en: fee.en, ar: fee.ar });
+          out.push({ key: `ffb-${i}`, labelKey: "datagen.f.clientFeedback", en: fb.en, ar: fb.ar });
+          out.push({ key: `fdsp-${i}`, labelKey: "datagen.f.gigDispute", en: `${dsp.case} ${dsp.reason.en} (${dsp.status.en})`, ar: `${dsp.case} ${dsp.reason.ar} (${dsp.status.ar})` });
+          out.push({ key: `fpf-${i}`, labelKey: "datagen.f.portfolioPiece", en: pf.en, ar: pf.ar });
+          out.push({ key: `ftst-${i}`, labelKey: "datagen.f.skillTest", en: tst.en, ar: tst.ar });
+          out.push({ key: `fav-${i}`, labelKey: "datagen.f.availability", en: av.en, ar: av.ar });
+          out.push({ key: `fret-${i}`, labelKey: "datagen.f.retainerPack", en: `${ret.hours} = ${ret.priceEn} (${ret.validity.en})`, ar: `${toArabicDigits(ret.hours)} = ${ret.priceAr} (${ret.validity.ar})` });
+          out.push({ key: `fref-${i}`, labelKey: "datagen.f.referralBonus", en: `${ref.bonusEn} for ${ref.friend}`, ar: `${ref.bonusAr} لـ${ref.friend}` });
+          out.push({ key: `finv-${i}`, labelKey: "datagen.f.freelanceInvoice", en: `${inv.inv} VAT ${inv.vatEn} total ${inv.totalEn}`, ar: `${inv.inv} ضريبة ${inv.vatAr} إجمالي ${inv.totalAr}` });
+          out.push({ key: `fte-${i}`, labelKey: "datagen.f.timeEntry", en: `${te.task} ${te.hours} @${te.rateEn}`, ar: `${te.task} ${toArabicDigits(te.hours)} @${te.rateAr}` });
+          out.push({ key: `fnda-${i}`, labelKey: "datagen.f.ndaPack", en: nda.en, ar: nda.ar });
+          out.push({ key: `fkick-${i}`, labelKey: "datagen.f.kickoffCall", en: kick.en, ar: kick.ar });
+          out.push({ key: `fho-${i}`, labelKey: "datagen.f.handoverDoc", en: ho.en, ar: ho.ar });
+          out.push({ key: `frep-${i}`, labelKey: "datagen.f.repeatClient", en: rep.en, ar: rep.ar });
+        }
+      } else if (cat === "insurance") {
+        for (let i = 0; i < n; i++) {
+          const mot = generateInsuranceMotorQuote(countryObj);
+          const hl = generateInsuranceHealthQuote(countryObj);
+          const tr = generateInsuranceTravelQuote(countryObj);
+          const life = generateInsuranceLifeQuote(countryObj);
+          const cl = generateInsuranceClaimStatus();
+          const ncb = generateInsuranceNoClaimBonus();
+          const ded = generateInsuranceDeductibleWaiver();
+          const road = generateInsuranceRoadsideAddOn();
+          const tk = generateInsuranceTakafulCertificate();
+          const ren = generateInsuranceRenewalReminder();
+          const cmp = generateInsurancePolicyComparison();
+          const exc = generateInsuranceExclusion();
+          const doc = generateInsuranceClaimDocument();
+          const sur = generateInsuranceSurveyorSlot();
+          const salv = generateInsuranceSalvageTitle();
+          const fin = generateInsurancePremiumFinance();
+          const fam = generateInsuranceFamilyAddOn();
+          const pet = generateInsurancePetAddOn2(countryObj);
+          const cov = generateInsuranceTravelCovid();
+          const ap = generateInsuranceClaimAppeal();
+          out.push({ key: `imot-${i}`, labelKey: "datagen.f.motorQuote", en: `${mot.policy} ${mot.premiumEn} (ded ${mot.deductibleEn})`, ar: `${mot.policy} ${mot.premiumAr} (تحمل ${mot.deductibleAr})` });
+          out.push({ key: `ihl-${i}`, labelKey: "datagen.f.healthQuote", en: `${hl.planEn} ${hl.premiumEn} (${hl.network.en})`, ar: `${hl.planAr} ${hl.premiumAr} (${hl.network.ar})` });
+          out.push({ key: `itr-${i}`, labelKey: "datagen.f.travelQuote", en: `${tr.tripEn} ${tr.days} ${tr.premiumEn}`, ar: `${tr.tripAr} ${toArabicDigits(tr.days)} ${tr.premiumAr}` });
+          out.push({ key: `ilife-${i}`, labelKey: "datagen.f.lifeQuote", en: `${life.coverEn} ${life.premiumEn} ${life.term}`, ar: `${life.coverAr} ${life.premiumAr} ${toArabicDigits(life.term)}` });
+          out.push({ key: `icl-${i}`, labelKey: "datagen.f.claimStatus", en: `${cl.claim} ${cl.status.en} ${cl.payoutEn}`, ar: `${cl.claim} ${cl.status.ar} ${cl.payoutAr}` });
+          out.push({ key: `incb-${i}`, labelKey: "datagen.f.noClaimBonus", en: ncb.en, ar: ncb.ar });
+          out.push({ key: `ided-${i}`, labelKey: "datagen.f.deductibleWaiver", en: ded.en, ar: ded.ar });
+          out.push({ key: `iroad-${i}`, labelKey: "datagen.f.roadsideAddon", en: road.en, ar: road.ar });
+          out.push({ key: `itkf-${i}`, labelKey: "datagen.f.takafulCert", en: `${tk.cert} ${tk.fundEn} (${tk.status.en})`, ar: `${tk.cert} ${tk.fundAr} (${tk.status.ar})` });
+          out.push({ key: `iren-${i}`, labelKey: "datagen.f.renewalReminder", en: ren.en, ar: ren.ar });
+          out.push({ key: `icmp-${i}`, labelKey: "datagen.f.policyComparison", en: cmp.en, ar: cmp.ar });
+          out.push({ key: `iexc-${i}`, labelKey: "datagen.f.exclusionClause", en: exc.en, ar: exc.ar });
+          out.push({ key: `idoc-${i}`, labelKey: "datagen.f.claimDocuments", en: doc.en, ar: doc.ar });
+          out.push({ key: `isur-${i}`, labelKey: "datagen.f.surveyorSlot", en: sur.en, ar: sur.ar });
+          out.push({ key: `isalv-${i}`, labelKey: "datagen.f.salvageTitle", en: salv.en, ar: salv.ar });
+          out.push({ key: `ifin-${i}`, labelKey: "datagen.f.premiumFinance", en: `${fin.downEn} then ${fin.emiEn}`, ar: `${fin.downAr} ثم ${fin.emiAr}` });
+          out.push({ key: `ifam-${i}`, labelKey: "datagen.f.familyAddon", en: fam.en, ar: fam.ar });
+          out.push({ key: `ipet-${i}`, labelKey: "datagen.f.petRider", en: `${pet.rider} ${pet.premiumEn}`, ar: `${pet.rider} ${pet.premiumAr}` });
+          out.push({ key: `icov-${i}`, labelKey: "datagen.f.travelCovidCover", en: cov.en, ar: cov.ar });
+          out.push({ key: `iap-${i}`, labelKey: "datagen.f.claimAppeal", en: ap.en, ar: ap.ar });
+        }
+      } else if (cat === "space") {
+        for (let i = 0; i < n; i++) {
+          const ag = generateSpaceAgency();
+          const astro = generateSpaceAstronaut();
+          const ms = generateSpaceMission();
+          const sat = generateSpaceSatellite();
+          const ln = generateSpaceLaunch();
+          const pass = generateSpaceStationPass();
+          const suit = generateSpaceSuitCheck();
+          const exp = generateSpaceExperiment();
+          const gs = generateSpaceGroundStation();
+          const deb = generateSpaceDebrisAlert();
+          const sw = generateSpaceSolarWeather();
+          const tm = generateSpaceTelemetry();
+          const cd = generateSpaceCountdown();
+          const rec = generateSpaceRecoveryZone();
+          const crew = generateSpaceCrewRotation();
+          const pay = generateSpacePayload();
+          const orb = generateSpaceOrbit();
+          const fr = generateSpaceFrequency();
+          const out2 = generateSpaceOutreach();
+          const ana = generateSpaceAnalogMission();
+          out.push({ key: `sag-${i}`, labelKey: "datagen.f.spaceAgency", en: ag.en, ar: ag.ar });
+          out.push({ key: `sast-${i}`, labelKey: "datagen.f.astronaut", en: `${astro.nameEn} ${astro.mission} (${astro.status.en})`, ar: `${astro.nameAr} ${astro.mission} (${astro.status.ar})` });
+          out.push({ key: `smsn-${i}`, labelKey: "datagen.f.spaceMission", en: `${ms.mission} ${ms.vehicle.en} ${ms.launchDate} (${ms.status.en})`, ar: `${ms.mission} ${ms.vehicle.ar} ${toArabicDigits(ms.launchDate)} (${ms.status.ar})` });
+          out.push({ key: `ssat-${i}`, labelKey: "datagen.f.satellite", en: `${sat.name} ${sat.orbit.en} (${sat.purpose.en})`, ar: `${sat.name} ${sat.orbit.ar} (${sat.purpose.ar})` });
+          out.push({ key: `sln-${i}`, labelKey: "datagen.f.launchWindow", en: `${ln.window} ${ln.siteEn} (${ln.weather.en})`, ar: `${toArabicDigits(ln.window)} ${ln.siteAr} (${ln.weather.ar})` });
+          out.push({ key: `spass-${i}`, labelKey: "datagen.f.stationPass", en: pass.en, ar: pass.ar });
+          out.push({ key: `ssuit-${i}`, labelKey: "datagen.f.suitCheck", en: suit.en, ar: suit.ar });
+          out.push({ key: `sexp-${i}`, labelKey: "datagen.f.spaceExperiment", en: `${exp.id} ${exp.titleEn} (${exp.status.en})`, ar: `${exp.id} ${exp.titleAr} (${exp.status.ar})` });
+          out.push({ key: `sgs-${i}`, labelKey: "datagen.f.groundStation", en: `${gs.stationEn} ${gs.passMin} ${gs.signal.en}`, ar: `${gs.stationAr} ${toArabicDigits(gs.passMin)} ${toArabicDigits(gs.signal.en)}` });
+          out.push({ key: `sdeb-${i}`, labelKey: "datagen.f.debrisAlert", en: deb.en, ar: deb.ar });
+          out.push({ key: `ssw-${i}`, labelKey: "datagen.f.solarWeather", en: sw.en, ar: sw.ar });
+          out.push({ key: `stm-${i}`, labelKey: "datagen.f.telemetry", en: `${tm.downlink} / ${tm.battery} / ${tm.temp}`, ar: `${tm.downlink} / ${toArabicDigits(tm.battery)} / ${toArabicDigits(tm.temp)}` });
+          out.push({ key: `scd-${i}`, labelKey: "datagen.f.countdown", en: cd.en, ar: cd.ar });
+          out.push({ key: `srec-${i}`, labelKey: "datagen.f.recoveryZone", en: rec.en, ar: rec.ar });
+          out.push({ key: `screw-${i}`, labelKey: "datagen.f.crewRotation", en: crew.en, ar: crew.ar });
+          out.push({ key: `spay-${i}`, labelKey: "datagen.f.payloadSlot", en: `${pay.mass} ${pay.slot} (${pay.status.en})`, ar: `${pay.mass} ${pay.slot} (${pay.status.ar})` });
+          out.push({ key: `sorb-${i}`, labelKey: "datagen.f.orbit", en: orb.en, ar: orb.ar });
+          out.push({ key: `sfr-${i}`, labelKey: "datagen.f.downlinkFreq", en: fr.en, ar: fr.ar });
+          out.push({ key: `sout-${i}`, labelKey: "datagen.f.spaceOutreach", en: out2.en, ar: out2.ar });
+          out.push({ key: `sana-${i}`, labelKey: "datagen.f.analogMission", en: ana.en, ar: ana.ar });
+        }
+      } else if (cat === "oilgas") {
+        for (let i = 0; i < n; i++) {
+          const rig = generateOilRig();
+          const well = generateOilWell();
+          const barrel = generateOilBarrelPrice();
+          const run = generateOilRefineryRun();
+          const pipe = generateOilPipeline();
+          const tank = generateOilTankFarm();
+          const shp = generateOilShipment();
+          const flare = generateOilFlare();
+          const drill = generateOilSafetyDrill2();
+          const ptw = generateOilPermitToWork();
+          const assay = generateOilLabAssay();
+          const term = generateOilExportTerminal();
+          const opec = generateOilOpecNote();
+          const fq = generateOilFuelQuality();
+          const h2s = generateOilH2SReading();
+          const wo = generateOilWorkover();
+          const sd = generateOilShutdown();
+          const spill = generateOilSpillDrill();
+          const prov = generateOilMeterProving();
+          const log = generateOilShiftLog();
+          out.push({ key: `orig-${i}`, labelKey: "datagen.f.oilRig", en: `${rig.rig} ${rig.fieldEn} (${rig.status.en})`, ar: `${rig.rig} ${rig.fieldAr} (${rig.status.ar})` });
+          out.push({ key: `owell-${i}`, labelKey: "datagen.f.oilWell", en: `${well.well} ${well.depth} @${well.rate}`, ar: `${well.well} ${toArabicDigits(well.depth)} @${toArabicDigits(well.rate)}` });
+          out.push({ key: `obar-${i}`, labelKey: "datagen.f.barrelPrice", en: `${barrel.benchmark} ${barrel.price} (${barrel.change.en})`, ar: `${barrel.benchmark} ${barrel.price} (${barrel.change.ar})` });
+          out.push({ key: `orun-${i}`, labelKey: "datagen.f.refineryRun", en: `${run.unit} ${run.crude} (${run.utilization.en})`, ar: `${run.unit} ${run.crude} (${run.utilization.ar})` });
+          out.push({ key: `opipe-${i}`, labelKey: "datagen.f.pipelineFlow", en: `${pipe.line} ${pipe.flow} ${pipe.pressure}`, ar: `${pipe.line} ${toArabicDigits(pipe.flow)} ${toArabicDigits(pipe.pressure)}` });
+          out.push({ key: `otank-${i}`, labelKey: "datagen.f.tankLevel", en: `${tank.tank} ${tank.level} ${tank.product.en}`, ar: `${tank.tank} ${toArabicDigits(tank.level)} ${tank.product.ar}` });
+          out.push({ key: `oshp-${i}`, labelKey: "datagen.f.oilShipment", en: `${shp.vesselEn} ${shp.cargo} ${shp.destination.en}`, ar: `${shp.vesselAr} ${shp.cargo} ${shp.destination.ar}` });
+          out.push({ key: `oflr-${i}`, labelKey: "datagen.f.flareStatus", en: flare.en, ar: flare.ar });
+          out.push({ key: `odrill-${i}`, labelKey: "datagen.f.h2sDrill", en: drill.en, ar: drill.ar });
+          out.push({ key: `optw-${i}`, labelKey: "datagen.f.workPermit", en: `${ptw.permit} ${ptw.type.en} till ${ptw.expiry}`, ar: `${ptw.permit} ${ptw.type.ar} حتى ${toArabicDigits(ptw.expiry)}` });
+          out.push({ key: `oassay-${i}`, labelKey: "datagen.f.crudeAssay", en: `${assay.sample} ${assay.api} S=${assay.sulfur}`, ar: `${assay.sample} ${toArabicDigits(assay.api)} كبريت=${toArabicDigits(assay.sulfur)}` });
+          out.push({ key: `oterm-${i}`, labelKey: "datagen.f.exportTerminal", en: term.en, ar: term.ar });
+          out.push({ key: `oopec-${i}`, labelKey: "datagen.f.opecNote", en: opec.en, ar: opec.ar });
+          out.push({ key: `ofq-${i}`, labelKey: "datagen.f.fuelQuality", en: fq.en, ar: fq.ar });
+          out.push({ key: `oh2s-${i}`, labelKey: "datagen.f.h2sReading", en: h2s.en, ar: h2s.ar });
+          out.push({ key: `owo-${i}`, labelKey: "datagen.f.workover", en: wo.en, ar: wo.ar });
+          out.push({ key: `osd-${i}`, labelKey: "datagen.f.turnaround", en: sd.en, ar: sd.ar });
+          out.push({ key: `ospill-${i}`, labelKey: "datagen.f.spillDrill", en: spill.en, ar: spill.ar });
+          out.push({ key: `oprov-${i}`, labelKey: "datagen.f.meterProving", en: prov.en, ar: prov.ar });
+          out.push({ key: `olog-${i}`, labelKey: "datagen.f.shiftLog", en: log.en, ar: log.ar });
+        }
+      } else if (cat === "cyber") {
+        for (let i = 0; i < n; i++) {
+          const al = generateCyberAlert();
+          const ti = generateCyberAlertTitle();
+          const ph = generateCyberPhishing();
+          const fw = generateCyberFirewallRule();
+          const vuln = generateCyberVuln();
+          const pt = generateCyberPentestFinding();
+          const soc = generateCyberSocShift();
+          const cs = generateCyberCase();
+          const intel = generateCyberThreatIntel();
+          const mal = generateCyberMalwareHash();
+          const pwd = generateCyberPasswordAudit();
+          const mfa = generateCyberMfaChallenge();
+          const vpn = generateCyberVpnLog();
+          const bak = generateCyberBackupVerify();
+          const patch = generateCyberPatchWindow();
+          const tt = generateCyberTabletop();
+          const bnty = generateCyberBounty();
+          const quiz = generateCyberAwarenessQuiz();
+          const honey = generateCyberHoneypot();
+          const dark = generateCyberDarkWebMention();
+          out.push({ key: `calt-${i}`, labelKey: "datagen.f.cyberAlert", en: `${al.id} ${al.severity.en} (${al.status.en})`, ar: `${al.id} ${al.severity.ar} (${al.status.ar})` });
+          out.push({ key: `cti-${i}`, labelKey: "datagen.f.alertTitle", en: ti.en, ar: ti.ar });
+          out.push({ key: `cph-${i}`, labelKey: "datagen.f.phishingSample", en: `${ph.subjectEn} → ${ph.verdict.en}`, ar: `${ph.subjectAr} ← ${ph.verdict.ar}` });
+          out.push({ key: `cfw-${i}`, labelKey: "datagen.f.firewallRule", en: `${fw.rule} [${fw.action.en}] ${fw.hits} hits`, ar: `${fw.rule} [${fw.action.ar}] ${toArabicDigits(fw.hits)} إصابة` });
+          out.push({ key: `cvuln-${i}`, labelKey: "datagen.f.cveEntry", en: `${vuln.cve} CVSS ${vuln.cvss} ${vuln.asset} SLA ${vuln.sla}`, ar: `${vuln.cve} CVSS ${toArabicDigits(vuln.cvss)} ${vuln.asset} اتفاقية ${toArabicDigits(vuln.sla)}` });
+          out.push({ key: `cpt-${i}`, labelKey: "datagen.f.pentestFinding", en: `${pt.id} ${pt.titleEn} (${pt.risk.en})`, ar: `${pt.id} ${pt.titleAr} (${pt.risk.ar})` });
+          out.push({ key: `csoc-${i}`, labelKey: "datagen.f.socShift", en: soc.en, ar: soc.ar });
+          out.push({ key: `ccs-${i}`, labelKey: "datagen.f.cyberCase", en: `${cs.id} ${cs.severity.en} (${cs.status.en})`, ar: `${cs.id} ${cs.severity.ar} (${cs.status.ar})` });
+          out.push({ key: `cintel-${i}`, labelKey: "datagen.f.threatIntel", en: intel.en, ar: intel.ar });
+          out.push({ key: `cmal-${i}`, labelKey: "datagen.f.malwareHash", en: `${mal.sha.slice(0, 16)}… ${mal.family.en} (${mal.verdict.en})`, ar: `${mal.sha.slice(0, 16)}… ${mal.family.ar} (${mal.verdict.ar})` });
+          out.push({ key: `cpwd-${i}`, labelKey: "datagen.f.passwordAudit", en: pwd.en, ar: pwd.ar });
+          out.push({ key: `cmfa-${i}`, labelKey: "datagen.f.mfaChallenge", en: mfa.en, ar: mfa.ar });
+          out.push({ key: `cvpn-${i}`, labelKey: "datagen.f.vpnLog", en: `${vpn.user} ${vpn.ip} (${vpn.result.en})`, ar: `${vpn.user} ${vpn.ip} (${vpn.result.ar})` });
+          out.push({ key: `cbak-${i}`, labelKey: "datagen.f.backupVerify", en: bak.en, ar: bak.ar });
+          out.push({ key: `cpat-${i}`, labelKey: "datagen.f.patchWindow", en: patch.en, ar: patch.ar });
+          out.push({ key: `ctt-${i}`, labelKey: "datagen.f.tabletopEx", en: tt.en, ar: tt.ar });
+          out.push({ key: `cbnty-${i}`, labelKey: "datagen.f.bugBounty", en: `${bnty.report} ${bnty.severity.en} ${bnty.bountyEn}`, ar: `${bnty.report} ${bnty.severity.ar} ${bnty.bountyAr}` });
+          out.push({ key: `cquiz-${i}`, labelKey: "datagen.f.awarenessQuiz", en: quiz.en, ar: quiz.ar });
+          out.push({ key: `choney-${i}`, labelKey: "datagen.f.honeypot", en: honey.en, ar: honey.ar });
+          out.push({ key: `cdark-${i}`, labelKey: "datagen.f.darkWeb", en: dark.en, ar: dark.ar });
+          const comp = generateCyberComplianceControl();
+          out.push({ key: `ccomp-${i}`, labelKey: "datagen.f.complianceControl", en: comp.en, ar: comp.ar });
+        }
+      } else if (cat === "census") {
+        for (let i = 0; i < n; i++) {
+          const hh = generateCensusHousehold();
+          const pop = generateCensusPopulation();
+          const pyr = generateCensusAgePyramid();
+          const dist = generateCensusDistrictPop();
+          const lf = generateCensusLaborForce();
+          const hu = generateCensusHousingUnit();
+          const mig = generateCensusMigration();
+          const fert = generateCensusFertility();
+          const le = generateCensusLifeExpectancy();
+          const acc = generateCensusAccessibilityNeed();
+          const size = generateCensusHouseholdSize();
+          const dwell = generateCensusDwellingType();
+          const ten = generateCensusTenure();
+          const inc = generateCensusIncomeBand();
+          const lang = generateCensusLanguageAtHome();
+          const dig = generateCensusDigitalAccess();
+          const head = generateCensusHouseholdHead();
+          const dep = generateCensusDependencyRatio();
+          const urb = generateCensusUrbanRural();
+          const night = generateCensusNightPopulation();
+          out.push({ key: `nhh-${i}`, labelKey: "datagen.f.household", en: `${hh.id} ${hh.size}, head ${hh.headEn}`, ar: `${hh.id} ${toArabicDigits(hh.size)}، رب ${hh.headAr}` });
+          out.push({ key: `npop-${i}`, labelKey: "datagen.f.population", en: pop.en, ar: pop.ar });
+          out.push({ key: `npyr-${i}`, labelKey: "datagen.f.agePyramid", en: pyr.en, ar: pyr.ar });
+          out.push({ key: `ndist-${i}`, labelKey: "datagen.f.districtPop", en: `${dist.districtEn}: ${dist.pop}`, ar: `${dist.districtAr}: ${toArabicDigits(dist.pop)}` });
+          out.push({ key: `nlf-${i}`, labelKey: "datagen.f.laborForce", en: lf.en, ar: lf.ar });
+          out.push({ key: `nhu-${i}`, labelKey: "datagen.f.housingMix", en: hu.en, ar: hu.ar });
+          out.push({ key: `nmig-${i}`, labelKey: "datagen.f.netMigration", en: mig.en, ar: mig.ar });
+          out.push({ key: `nfert-${i}`, labelKey: "datagen.f.fertilityRate", en: fert.en, ar: fert.ar });
+          out.push({ key: `nle-${i}`, labelKey: "datagen.f.lifeExpectancy", en: le.en, ar: le.ar });
+          out.push({ key: `nacc-${i}`, labelKey: "datagen.f.accessibilityNeed", en: acc.en, ar: acc.ar });
+          out.push({ key: `nsize-${i}`, labelKey: "datagen.f.avgHouseholdSize", en: size.en, ar: size.ar });
+          out.push({ key: `ndwell-${i}`, labelKey: "datagen.f.tenureMix", en: dwell.en, ar: dwell.ar });
+          out.push({ key: `nten-${i}`, labelKey: "datagen.f.medianTenure", en: ten.en, ar: ten.ar });
+          out.push({ key: `ninc-${i}`, labelKey: "datagen.f.incomeBands", en: inc.en, ar: inc.ar });
+          out.push({ key: `nlang-${i}`, labelKey: "datagen.f.homeLanguage", en: lang.en, ar: lang.ar });
+          out.push({ key: `ndig-${i}`, labelKey: "datagen.f.digitalAccess", en: dig.en, ar: dig.ar });
+          out.push({ key: `nhead-${i}`, labelKey: "datagen.f.householdHead", en: head.en, ar: head.ar });
+          out.push({ key: `ndep-${i}`, labelKey: "datagen.f.dependencyRatio", en: dep.en, ar: dep.ar });
+          out.push({ key: `nurb-${i}`, labelKey: "datagen.f.urbanRural", en: urb.en, ar: urb.ar });
+          out.push({ key: `nnight-${i}`, labelKey: "datagen.f.nightPopulation", en: night.en, ar: night.ar });
+        }
+      } else if (cat === "parenting") {
+        for (let i = 0; i < n; i++) {
+          const baby = generateParentBabyProfile();
+          const ms = generateParentMilestone();
+          const im = generateParentImmunization();
+          const dc = generateParentDaycare(countryObj);
+          const pu = generateParentSchoolPickup();
+          const bus = generateParentSchoolBus();
+          const lb = generateParentLunchbox();
+          const bed = generateParentBedtime();
+          const scr = generateParentScreenTime();
+          const play = generateParentPlaydate();
+          const gc = generateParentGrowthChart();
+          const teeth = generateParentTeething();
+          const potty = generateParentPottyTraining();
+          const note = generateParentTeacherNote();
+          const all = generateParentAllowance(countryObj);
+          const auth = generateParentPickupAuth();
+          const alg = generateParentAllergyPlan();
+          const sleep = generateParentSleepover();
+          const bday = generateParentBirthdayParty();
+          const tooth = generateParentLostTooth();
+          out.push({ key: `pbaby-${i}`, labelKey: "datagen.f.babyProfile", en: `${baby.nameEn} ${baby.dob} (${baby.gender.en})`, ar: `${baby.nameAr} ${toArabicDigits(baby.dob)} (${baby.gender.ar})` });
+          out.push({ key: `pms-${i}`, labelKey: "datagen.f.milestone", en: ms.en, ar: ms.ar });
+          out.push({ key: `pim-${i}`, labelKey: "datagen.f.immunization", en: `${im.vaccineEn} due ${im.due} @${im.clinicEn}`, ar: `${im.vaccineAr} تستحق ${toArabicDigits(im.due)} @${im.clinicAr}` });
+          out.push({ key: `pdc-${i}`, labelKey: "datagen.f.daycare", en: `${dc.centerEn} ${dc.hours} ${dc.feeEn}`, ar: `${dc.centerAr} ${dc.hours} ${dc.feeAr}` });
+          out.push({ key: `ppu-${i}`, labelKey: "datagen.f.schoolPickup", en: `${pu.childEn} ← ${pu.guardianEn} OTP ${pu.otp}`, ar: `${pu.childAr} ← ${pu.guardianAr} رمز ${toArabicDigits(pu.otp)}` });
+          out.push({ key: `pbus-${i}`, labelKey: "datagen.f.schoolBus", en: `${bus.route} ${bus.stopEn} ${bus.eta}`, ar: `${bus.route} ${bus.stopAr} ${toArabicDigits(bus.eta)}` });
+          out.push({ key: `plb-${i}`, labelKey: "datagen.f.lunchbox", en: lb.en, ar: lb.ar });
+          out.push({ key: `pbed-${i}`, labelKey: "datagen.f.bedtime", en: bed.en, ar: bed.ar });
+          out.push({ key: `pscr-${i}`, labelKey: "datagen.f.screenTime", en: scr.en, ar: scr.ar });
+          out.push({ key: `pplay-${i}`, labelKey: "datagen.f.playdate", en: `${play.friendEn} ${play.date} @${play.venueEn}`, ar: `${play.friendAr} ${toArabicDigits(play.date)} @${play.venueAr}` });
+          out.push({ key: `pgc-${i}`, labelKey: "datagen.f.growthChart", en: `${gc.height}, ${gc.weight} (${gc.percentile})`, ar: `${toArabicDigits(gc.height)}، ${toArabicDigits(gc.weight)} (${gc.percentile})` });
+          out.push({ key: `pteeth-${i}`, labelKey: "datagen.f.teething", en: teeth.en, ar: teeth.ar });
+          out.push({ key: `ppotty-${i}`, labelKey: "datagen.f.pottyTraining", en: potty.en, ar: potty.ar });
+          out.push({ key: `pnote-${i}`, labelKey: "datagen.f.teacherNote", en: note.en, ar: note.ar });
+          out.push({ key: `pall-${i}`, labelKey: "datagen.f.allowance", en: `${all.amountEn} for ${all.choreEn}`, ar: `${all.amountAr} مقابل ${all.choreAr}` });
+          out.push({ key: `pauth-${i}`, labelKey: "datagen.f.pickupAuth", en: `${auth.authorizedEn} (${auth.relationEn}) ID…${auth.idLast4}`, ar: `${auth.authorizedAr} (${auth.relationAr}) هوية…${toArabicDigits(auth.idLast4)}` });
+          out.push({ key: `palg-${i}`, labelKey: "datagen.f.allergyPlan", en: `${alg.allergenEn}: ${alg.action.en} (${alg.epiPen.en})`, ar: `${alg.allergenAr}: ${alg.action.ar} (${alg.epiPen.ar})` });
+          out.push({ key: `psleep-${i}`, labelKey: "datagen.f.sleepover", en: `@${sleep.hostEn} ${sleep.date} pickup ${sleep.pickup}`, ar: `@${sleep.hostAr} ${toArabicDigits(sleep.date)} استلام ${toArabicDigits(sleep.pickup)}` });
+          out.push({ key: `pbday-${i}`, labelKey: "datagen.f.birthdayParty", en: `${bday.themeEn} ${bday.guests} @${bday.venueEn}`, ar: `${bday.themeAr} ${toArabicDigits(bday.guests)} @${bday.venueAr}` });
+          out.push({ key: `ptooth-${i}`, labelKey: "datagen.f.lostTooth", en: tooth.en, ar: tooth.ar });
+        }
+      } else if (cat === "senior") {
+        for (let i = 0; i < n; i++) {
+          const prof = generateSeniorProfile();
+          const hv = generateSeniorHomeVisit();
+          const med = generateSeniorMedication();
+          const cv = generateSeniorClinicVisit();
+          const phys = generateSeniorPhysio();
+          const meal = generateSeniorMealPlan();
+          const fall = generateSeniorFallRisk();
+          const aid = generateSeniorWalkerAid();
+          const safe = generateSeniorHomeSafety();
+          const comp = generateSeniorCompanionVisit();
+          const day = generateSeniorDayCenter();
+          const pen = generateSeniorPensionPay(countryObj);
+          const clm = generateSeniorHealthClaim();
+          const ride = generateSeniorTransportRide(countryObj);
+          const gro = generateSeniorGroceryHelp();
+          const rem = generateSeniorMedicationReminder();
+          const sos = generateSeniorEmergencyButton();
+          const fam = generateSeniorFamilyVisit();
+          const mem = generateSeniorMemoryGame();
+          const pray = generateSeniorPrayerHelp();
+          out.push({ key: `sprof-${i}`, labelKey: "datagen.f.seniorProfile", en: `${prof.nameEn} ${prof.age} (${prof.conditions.en}) c/o ${prof.caregiverEn}`, ar: `${prof.nameAr} ${toArabicDigits(prof.age)} (${prof.conditions.ar}) بإشراف ${prof.caregiverAr}` });
+          out.push({ key: `shv-${i}`, labelKey: "datagen.f.homeVisit", en: `${hv.nurseEn} ${hv.date} (${hv.vitals.en})`, ar: `${hv.nurseAr} ${toArabicDigits(hv.date)} (${hv.vitals.ar})` });
+          out.push({ key: `smed-${i}`, labelKey: "datagen.f.medication", en: `${med.drugEn} ${med.dose} (${med.schedule.en})`, ar: `${med.drugAr} ${med.dose} (${med.schedule.ar})` });
+          out.push({ key: `scv-${i}`, labelKey: "datagen.f.clinicVisit", en: `${cv.specialtyEn} ${cv.date} (${cv.transport.en})`, ar: `${cv.specialtyAr} ${toArabicDigits(cv.date)} (${cv.transport.ar})` });
+          out.push({ key: `sphys-${i}`, labelKey: "datagen.f.physioSession", en: `${phys.session}: ${phys.goal.en} ${phys.progress.en}`, ar: `${phys.session}: ${phys.goal.ar} ${phys.progress.ar}` });
+          out.push({ key: `smeal-${i}`, labelKey: "datagen.f.seniorMeal", en: meal.en, ar: meal.ar });
+          out.push({ key: `sfall-${i}`, labelKey: "datagen.f.fallRisk", en: fall.en, ar: fall.ar });
+          out.push({ key: `said-${i}`, labelKey: "datagen.f.walkingAid", en: `${aid.aidEn} fitted ${aid.fitted} (${aid.status.en})`, ar: `${aid.aidAr} ضبط ${toArabicDigits(aid.fitted)} (${aid.status.ar})` });
+          out.push({ key: `ssafe-${i}`, labelKey: "datagen.f.homeSafety", en: safe.en, ar: safe.ar });
+          out.push({ key: `scomp-${i}`, labelKey: "datagen.f.companionVisit", en: `${comp.volunteerEn} ${comp.hours} (${comp.activity.en})`, ar: `${comp.volunteerAr} ${toArabicDigits(comp.hours)} (${comp.activity.ar})` });
+          out.push({ key: `sday-${i}`, labelKey: "datagen.f.dayCenter", en: `${day.centerEn} ${day.slot} (${day.transport.en})`, ar: `${day.centerAr} ${toArabicDigits(day.slot)} (${day.transport.ar})` });
+          out.push({ key: `spen-${i}`, labelKey: "datagen.f.pensionPay", en: `${pen.amountEn} ${pen.date} ${pen.bankEn}`, ar: `${pen.amountAr} ${toArabicDigits(pen.date)} ${pen.bankAr}` });
+          out.push({ key: `sclm-${i}`, labelKey: "datagen.f.seniorClaim", en: `${clm.claim} ${clm.amountEn} (${clm.status.en})`, ar: `${clm.claim} ${clm.amountAr} (${clm.status.ar})` });
+          out.push({ key: `sride-${i}`, labelKey: "datagen.f.seniorRide", en: `${ride.fromEn}→${ride.toEn} ${ride.escort.en} ${ride.priceEn}`, ar: `${ride.fromAr}←${ride.toAr} ${ride.escort.ar} ${ride.priceAr}` });
+          out.push({ key: `sgro-${i}`, labelKey: "datagen.f.groceryHelp", en: `${gro.list} — ${gro.volunteerEn} ETA ${gro.eta}`, ar: `${toArabicDigits(gro.list)} — ${gro.volunteerAr} الوصول ${toArabicDigits(gro.eta)}` });
+          out.push({ key: `srem-${i}`, labelKey: "datagen.f.medReminder", en: rem.en, ar: rem.ar });
+          out.push({ key: `ssos-${i}`, labelKey: "datagen.f.emergencyButton", en: `${sos.device} ${sos.battery} (${sos.test.en})`, ar: `${sos.device} ${toArabicDigits(sos.battery)} (${sos.test.ar})` });
+          out.push({ key: `sfam-${i}`, labelKey: "datagen.f.familyVisit", en: `${fam.visitorEn} ${fam.date} (${fam.duration})`, ar: `${fam.visitorAr} ${toArabicDigits(fam.date)} (${toArabicDigits(fam.duration)})` });
+          out.push({ key: `smem-${i}`, labelKey: "datagen.f.memoryGame", en: mem.en, ar: mem.ar });
+          out.push({ key: `spray-${i}`, labelKey: "datagen.f.prayerHelp", en: pray.en, ar: pray.ar });
+        }
+      } else if (cat === "accessibility") {
+        for (let i = 0; i < n; i++) {
+          const sr = generateA11yScreenReader();
+          const cr = generateA11yContrastRatio();
+          const trap = generateA11yKeyboardTrap();
+          const fo = generateA11yFocusOrder();
+          const alt = generateA11yAltText();
+          const cc = generateA11yCaptionCheck();
+          const cb = generateA11yColorBlindSafe();
+          const fs = generateA11yFontScale();
+          const tt = generateA11yTouchTarget();
+          const fl = generateA11yFormLabel();
+          const err = generateA11yErrorAnnouncement();
+          const skip = generateA11ySkipLink();
+          const lm = generateA11yLandmarkAudit();
+          const hd = generateA11yHeadingOrder();
+          const mo = generateA11yMotionReduce();
+          const to = generateA11yTimeoutExtend();
+          const lang = generateA11yLanguageTag();
+          const vid = generateA11yVideoTranscript();
+          const pdf = generateA11yPdfTag();
+          const hap = generateA11yHapticFeedback();
+          out.push({ key: `asr-${i}`, labelKey: "datagen.f.screenReader", en: sr.en, ar: sr.ar });
+          out.push({ key: `acr-${i}`, labelKey: "datagen.f.contrastRatio", en: `${cr.ratio} (${cr.verdict.en})`, ar: `${cr.ratio} (${cr.verdict.ar})` });
+          out.push({ key: `atrap-${i}`, labelKey: "datagen.f.keyboardTrap", en: trap.en, ar: trap.ar });
+          out.push({ key: `afo-${i}`, labelKey: "datagen.f.focusOrder", en: `${fo.elements} → ${fo.result.en}`, ar: `${fo.elements} ← ${fo.result.ar}` });
+          out.push({ key: `aalt-${i}`, labelKey: "datagen.f.altText", en: `${alt.image}: ${alt.altEn} (${alt.verdict.en})`, ar: `${alt.image}: ${alt.altAr} (${alt.verdict.ar})` });
+          out.push({ key: `acc-${i}`, labelKey: "datagen.f.captionCheck", en: cc.en, ar: cc.ar });
+          out.push({ key: `acb-${i}`, labelKey: "datagen.f.colorBlindSafe", en: cb.en, ar: cb.ar });
+          out.push({ key: `afs-${i}`, labelKey: "datagen.f.fontScale", en: fs.en, ar: fs.ar });
+          out.push({ key: `att-${i}`, labelKey: "datagen.f.touchTarget", en: `${tt.size} (${tt.verdict.en})`, ar: `${tt.size} (${tt.verdict.ar})` });
+          out.push({ key: `afl-${i}`, labelKey: "datagen.f.formLabel", en: fl.en, ar: fl.ar });
+          out.push({ key: `aerr-${i}`, labelKey: "datagen.f.errorAnnouncement", en: err.en, ar: err.ar });
+          out.push({ key: `askip-${i}`, labelKey: "datagen.f.skipLink", en: skip.en, ar: skip.ar });
+          out.push({ key: `alm-${i}`, labelKey: "datagen.f.landmarkAudit", en: lm.en, ar: lm.ar });
+          out.push({ key: `ahd-${i}`, labelKey: "datagen.f.headingOrder", en: hd.en, ar: hd.ar });
+          out.push({ key: `amo-${i}`, labelKey: "datagen.f.motionReduce", en: mo.en, ar: mo.ar });
+          out.push({ key: `ato-${i}`, labelKey: "datagen.f.timeoutExtend", en: to.en, ar: to.ar });
+          out.push({ key: `alang-${i}`, labelKey: "datagen.f.languageTag", en: lang.en, ar: lang.ar });
+          out.push({ key: `avid-${i}`, labelKey: "datagen.f.videoTranscript", en: vid.en, ar: vid.ar });
+          out.push({ key: `apdf-${i}`, labelKey: "datagen.f.pdfTags", en: pdf.en, ar: pdf.ar });
+          out.push({ key: `ahap-${i}`, labelKey: "datagen.f.hapticFeedback", en: hap.en, ar: hap.ar });
+        }
+      } else if (cat === "mining") {
+        for (let i = 0; i < n; i++) {
+          const site = generateMineSite();
+          const com = generateMineCommodityPrice();
+          const assay = generateMineAssay();
+          const hole = generateMineDrillHole();
+          const blast = generateMineBlastPlan();
+          const ind = generateMineSafetyInduction();
+          const ppe = generateMinePpeCheck();
+          const vent = generateMineVentilation();
+          const dew = generateMineDewatering();
+          const truck = generateMineHaulTruck();
+          const crush = generateMineCrusherRun();
+          const tail = generateMineTailingsDam();
+          const rehab = generateMineRehabilitation();
+          const lic = generateMineLicense();
+          const roy = generateMineRoyalty(countryObj);
+          const fund = generateMineCommunityFund(countryObj);
+          const wat = generateMineWaterUse();
+          const en = generateMineEnergyUse();
+          const inc = generateMineIncident();
+          const ho = generateMineShiftHandover();
+          out.push({ key: `msite-${i}`, labelKey: "datagen.f.mineSite", en: `${site.nameEn} ${site.mineralEn} (${site.regionEn})`, ar: `${site.nameAr} ${site.mineralAr} (${site.regionAr})` });
+          out.push({ key: `mcom-${i}`, labelKey: "datagen.f.commodityPrice", en: `${com.mineral} ${com.price} (${com.change.en})`, ar: `${com.mineral} ${com.price} (${com.change.ar})` });
+          out.push({ key: `massay-${i}`, labelKey: "datagen.f.mineAssay", en: `${assay.sample} ${assay.grade} @${assay.labEn}`, ar: `${assay.sample} ${toArabicDigits(assay.grade)} @${assay.labAr}` });
+          out.push({ key: `mdh-${i}`, labelKey: "datagen.f.drillHole", en: `${hole.hole} ${hole.depth} rec ${hole.recovery}`, ar: `${hole.hole} ${toArabicDigits(hole.depth)} استرجاع ${toArabicDigits(hole.recovery)}` });
+          out.push({ key: `mblast-${i}`, labelKey: "datagen.f.blastPlan", en: `${blast.blast} ${blast.holes} ${blast.date} (${blast.status.en})`, ar: `${blast.blast} ${toArabicDigits(blast.holes)} ${toArabicDigits(blast.date)} (${blast.status.ar})` });
+          out.push({ key: `mind-${i}`, labelKey: "datagen.f.mineInduction", en: ind.en, ar: ind.ar });
+          out.push({ key: `mppe-${i}`, labelKey: "datagen.f.ppeCheck", en: ppe.en, ar: ppe.ar });
+          out.push({ key: `mvent-${i}`, labelKey: "datagen.f.ventilation", en: `${vent.level} ${vent.airflow} ${vent.gas.en}`, ar: `${vent.level} ${toArabicDigits(vent.airflow)} ${vent.gas.ar}` });
+          out.push({ key: `mdew-${i}`, labelKey: "datagen.f.dewatering", en: `${dew.pumps} ${dew.level} (${dew.status.en})`, ar: `${toArabicDigits(dew.pumps)} ${toArabicDigits(dew.level)} (${dew.status.ar})` });
+          out.push({ key: `mhaul-${i}`, labelKey: "datagen.f.haulTruck", en: `${truck.truck} ${truck.load} / ${truck.cycle}`, ar: `${truck.truck} ${toArabicDigits(truck.load)} / ${toArabicDigits(truck.cycle)}` });
+          out.push({ key: `mcrush-${i}`, labelKey: "datagen.f.crusherRun", en: `${crush.throughput} ${crush.setting} (${crush.status.en})`, ar: `${toArabicDigits(crush.throughput)} ${crush.setting} (${crush.status.ar})` });
+          out.push({ key: `mtail-${i}`, labelKey: "datagen.f.tailingsDam", en: `${tail.level} freeboard ${tail.freeboard} (${tail.inspection.en})`, ar: `${toArabicDigits(tail.level)} خلوص ${toArabicDigits(tail.freeboard)} (${tail.inspection.ar})` });
+          out.push({ key: `mrehab-${i}`, labelKey: "datagen.f.rehabilitation", en: `${rehab.hectares} ${rehab.seedlings} seedlings (${rehab.status.en})`, ar: `${toArabicDigits(rehab.hectares)} ${toArabicDigits(rehab.seedlings)} شتلة (${rehab.status.ar})` });
+          out.push({ key: `mlic-${i}`, labelKey: "datagen.f.miningLicense", en: `${lic.license} ${lic.mineralEn} till ${lic.expiry}`, ar: `${lic.license} ${lic.mineralAr} حتى ${toArabicDigits(lic.expiry)}` });
+          out.push({ key: `mroy-${i}`, labelKey: "datagen.f.miningRoyalty", en: `${roy.amountEn} ${roy.quarter} (${roy.status.en})`, ar: `${roy.amountAr} ${roy.quarter} (${roy.status.ar})` });
+          out.push({ key: `mfund-${i}`, labelKey: "datagen.f.communityFund", en: `${fund.villageEn} ${fund.amountEn} → ${fund.project.en}`, ar: `${fund.villageAr} ${fund.amountAr} ← ${fund.project.ar}` });
+          out.push({ key: `mwat-${i}`, labelKey: "datagen.f.mineWater", en: `${wat.m3} ${wat.recycledPct} (${wat.status.en})`, ar: `${toArabicDigits(wat.m3)} ${toArabicDigits(wat.recycledPct)} (${wat.status.ar})` });
+          out.push({ key: `men-${i}`, labelKey: "datagen.f.mineEnergy", en: `${en.mwh} ${en.intensity} (${en.status.en})`, ar: `${toArabicDigits(en.mwh)} ${toArabicDigits(en.intensity)} (${en.status.ar})` });
+          out.push({ key: `minc-${i}`, labelKey: "datagen.f.mineIncident", en: `${inc.type.en} ${inc.lostTime} (${inc.status.en})`, ar: `${inc.type.ar} ${inc.lostTime} (${inc.status.ar})` });
+          out.push({ key: `mho-${i}`, labelKey: "datagen.f.shiftHandover", en: `${ho.shift} ${ho.tonnes} — ${ho.issues.en}`, ar: `${ho.shift} ${toArabicDigits(ho.tonnes)} — ${ho.issues.ar}` });
+        }
+      } else if (cat === "gaming") {
+        for (let i = 0; i < n; i++) {
+          const pl = generateGamePlayer();
+          const title = generateGameTitleFull();
+          const tour = generateGameTournament(countryObj);
+          const lobby = generateGameLobby();
+          const lb = generateGameLeaderboard();
+          const skin = generateGameSkin(countryObj);
+          const bp = generateGameBattlePass(countryObj);
+          const clan = generateGameClan();
+          const stream = generateGameStream();
+          const ping = generateGamePing();
+          const patch = generateGamePatchNotes();
+          const ac = generateGameAntiCheat();
+          const quest = generateGameQuest();
+          const ach = generateGameAchievement();
+          const bat = generateGameControllerBattery();
+          const cafe = generateGameCafeBooking(countryObj);
+          const tryout = generateGameTeamTryout();
+          const cast = generateGameCasterDesk();
+          const prize = generateGamePrizePayout(countryObj);
+          const meet = generateGameFanMeetup();
+          out.push({ key: `gplayer-${i}`, labelKey: "datagen.f.gamerTag", en: `${pl.tag} ${pl.level} (${pl.rank.en})`, ar: `${pl.tag} ${toArabicDigits(pl.level)} (${pl.rank.ar})` });
+          out.push({ key: `gtitle-${i}`, labelKey: "datagen.f.gameTitle", en: `${title.titleEn} (${title.genreEn}) ${title.rating}`, ar: `${title.titleAr} (${title.genreAr}) ${title.rating}` });
+          out.push({ key: `gtour-${i}`, labelKey: "datagen.f.tournament", en: `${tour.nameEn} ${tour.game} ${tour.prizeEn} ${tour.date}`, ar: `${tour.nameAr} ${tour.game} ${tour.prizeAr} ${toArabicDigits(tour.date)}` });
+          out.push({ key: `globby-${i}`, labelKey: "datagen.f.gameLobby", en: `${lobby.lobbyId} ${lobby.players} (${lobby.mode.en})`, ar: `${lobby.lobbyId} ${toArabicDigits(lobby.players)} (${lobby.mode.ar})` });
+          out.push({ key: `glb-${i}`, labelKey: "datagen.f.leaderboard", en: `${lb.rank} ${lb.player} ${lb.score}`, ar: `${lb.rank} ${lb.player} ${toArabicDigits(lb.score)}` });
+          out.push({ key: `gskin-${i}`, labelKey: "datagen.f.gameSkin", en: `${skin.skin} ${skin.rarity.en} ${skin.priceEn}`, ar: `${skin.skin} ${skin.rarity.ar} ${skin.priceAr}` });
+          out.push({ key: `gbp-${i}`, labelKey: "datagen.f.battlePass", en: `${bp.season} ${bp.tier} ${bp.priceEn}`, ar: `${bp.season} ${toArabicDigits(bp.tier)} ${bp.priceAr}` });
+          out.push({ key: `gclan-${i}`, labelKey: "datagen.f.gameClan", en: `${clan.tag} ${clan.members} members, ${clan.wins} wins`, ar: `${clan.tag} ${toArabicDigits(clan.members)} عضو، ${toArabicDigits(clan.wins)} فوزًا` });
+          out.push({ key: `gstream-${i}`, labelKey: "datagen.f.gameStream", en: `${stream.streamer} ${stream.viewers} watching ${stream.game}`, ar: `${stream.streamer} ${toArabicDigits(stream.viewers)} يشاهد ${stream.game}` });
+          out.push({ key: `gping-${i}`, labelKey: "datagen.f.gamePing", en: `${ping.ms} @${ping.server.en} (${ping.verdict.en})`, ar: `${toArabicDigits(ping.ms)} @${ping.server.ar} (${ping.verdict.ar})` });
+          out.push({ key: `gpatch-${i}`, labelKey: "datagen.f.patchNotes", en: patch.en, ar: patch.ar });
+          out.push({ key: `gac-${i}`, labelKey: "datagen.f.antiCheat", en: ac.en, ar: ac.ar });
+          out.push({ key: `gquest-${i}`, labelKey: "datagen.f.gameQuest", en: `${quest.quest} → ${quest.rewardEn} till ${quest.expiry}`, ar: `${quest.quest} ← ${quest.rewardAr} حتى ${toArabicDigits(quest.expiry)}` });
+          out.push({ key: `gach-${i}`, labelKey: "datagen.f.achievement", en: ach.en, ar: ach.ar });
+          out.push({ key: `gbat-${i}`, labelKey: "datagen.f.controllerBattery", en: bat.en, ar: bat.ar });
+          out.push({ key: `gcafe-${i}`, labelKey: "datagen.f.gamingCafe", en: `${cafe.cafeEn} ${cafe.hours} = ${cafe.priceEn}`, ar: `${cafe.cafeAr} ${cafe.hours} = ${cafe.priceAr}` });
+          out.push({ key: `gtry-${i}`, labelKey: "datagen.f.teamTryout", en: `${tryout.teamEn} ${tryout.role.en} ${tryout.date}`, ar: `${tryout.teamAr} ${tryout.role.ar} ${toArabicDigits(tryout.date)}` });
+          out.push({ key: `gcast-${i}`, labelKey: "datagen.f.casterDesk", en: `${cast.casterEn}: ${cast.match} (${cast.language.en})`, ar: `${cast.casterAr}: ${cast.match} (${cast.language.ar})` });
+          out.push({ key: `gprize-${i}`, labelKey: "datagen.f.prizePayout", en: `${prize.place} ${prize.amountEn} (${prize.tax.en})`, ar: `${prize.place} ${prize.amountAr} (${prize.tax.ar})` });
+          out.push({ key: `gmeet-${i}`, labelKey: "datagen.f.fanMeetup", en: `${meet.eventEn} @${meet.venueEn} ${meet.date}`, ar: `${meet.eventAr} @${meet.venueAr} ${toArabicDigits(meet.date)}` });
+        }
+      } else if (cat === "parks") {
+        for (let i = 0; i < n; i++) {
+          const v = generateParkVisit();
+          const jog = generateParkJoggingTrack();
+          const pic = generateParkPicnicPermit();
+          const pg = generateParkPlayground();
+          const dog = generateParkDogArea();
+          const bbq = generateParkBbqSpot(countryObj);
+          const bike = generateParkBikeRental(countryObj);
+          const boat = generateParkLakeBoats(countryObj);
+          const mov = generateParkMovieNight();
+          const fit = generateParkFitnessClass();
+          const vol = generateParkVolunteerCleanup();
+          const kiosk = generateParkInfoKiosk();
+          const pray = generateParkPrayerArea();
+          const truck = generateParkFoodTruck();
+          const night = generateParkNightLighting();
+          const patrol = generateParkSafetyPatrol();
+          const pass = generateParkSeasonPass(countryObj);
+          const photo = generateParkPhotographyPermit(countryObj);
+          const a11y = generateParkAccessibilityRoute();
+          const wx = generateParkWeatherClosure();
+          out.push({ key: `pvisit-${i}`, labelKey: "datagen.f.parkVisit", en: `${v.parkEn} ${v.gate} ${v.ticketEn}`, ar: `${v.parkAr} ${v.gate} ${v.ticketAr}` });
+          out.push({ key: `pjog-${i}`, labelKey: "datagen.f.joggingTrack", en: `${jog.parkEn} ${jog.distance} best ${jog.bestTime}`, ar: `${jog.parkAr} ${jog.distance} أفضل ${toArabicDigits(jog.bestTime)}` });
+          out.push({ key: `ppic-${i}`, labelKey: "datagen.f.picnicPermit", en: `${pic.permit} ${pic.zoneEn} ${pic.date}`, ar: `${pic.permit} ${pic.zoneAr} ${toArabicDigits(pic.date)}` });
+          out.push({ key: `ppg-${i}`, labelKey: "datagen.f.playground", en: pg.en, ar: pg.ar });
+          out.push({ key: `pdog-${i}`, labelKey: "datagen.f.dogArea", en: dog.en, ar: dog.ar });
+          out.push({ key: `pbbq-${i}`, labelKey: "datagen.f.bbqSpot", en: `${bbq.spot} ${bbq.charcoalAllowed.en} ${bbq.feeEn}`, ar: `${bbq.spot} ${bbq.charcoalAllowed.ar} ${bbq.feeAr}` });
+          out.push({ key: `pbike-${i}`, labelKey: "datagen.f.parkBike", en: `${bike.bike} ${bike.hours} = ${bike.priceEn}`, ar: `${bike.bike} ${bike.hours} = ${bike.priceAr}` });
+          out.push({ key: `pboat-${i}`, labelKey: "datagen.f.lakeBoats", en: `${boat.boat} ${boat.minutes} = ${boat.priceEn}`, ar: `${boat.boat} ${boat.minutes} = ${boat.priceAr}` });
+          out.push({ key: `pmov-${i}`, labelKey: "datagen.f.movieNight", en: `${mov.filmEn} ${mov.date} (${mov.screen})`, ar: `${mov.filmAr} ${toArabicDigits(mov.date)} (${mov.screen})` });
+          out.push({ key: `pfit-${i}`, labelKey: "datagen.f.fitnessClass", en: `${fit.classEn} — ${fit.trainerEn} ${fit.slot}`, ar: `${fit.classAr} — ${fit.trainerAr} ${toArabicDigits(fit.slot)}` });
+          out.push({ key: `pvol-${i}`, labelKey: "datagen.f.parkCleanup", en: `${vol.orgEn}: ${vol.bags} ${vol.date}`, ar: `${vol.orgAr}: ${toArabicDigits(vol.bags)} ${toArabicDigits(vol.date)}` });
+          out.push({ key: `pkiosk-${i}`, labelKey: "datagen.f.infoKiosk", en: kiosk.en, ar: kiosk.ar });
+          out.push({ key: `ppray-${i}`, labelKey: "datagen.f.parkPrayerArea", en: pray.en, ar: pray.ar });
+          out.push({ key: `ptruck-${i}`, labelKey: "datagen.f.foodTruck", en: `${truck.truckEn} ${truck.cuisineEn} wait ${truck.queue}`, ar: `${truck.truckAr} ${truck.cuisineAr} انتظار ${toArabicDigits(truck.queue)}` });
+          out.push({ key: `pnight-${i}`, labelKey: "datagen.f.nightLighting", en: night.en, ar: night.ar });
+          out.push({ key: `ppatrol-${i}`, labelKey: "datagen.f.safetyPatrol", en: patrol.en, ar: patrol.ar });
+          out.push({ key: `ppass-${i}`, labelKey: "datagen.f.parkPass", en: `${pass.pass} ${pass.priceEn} (${pass.zones})`, ar: `${pass.pass} ${pass.priceAr} (${pass.zones})` });
+          out.push({ key: `pphoto-${i}`, labelKey: "datagen.f.photoPermit", en: `${photo.permit} ${photo.droneAllowed.en} ${photo.feeEn}`, ar: `${photo.permit} ${photo.droneAllowed.ar} ${photo.feeAr}` });
+          out.push({ key: `pa11y-${i}`, labelKey: "datagen.f.stepFreeTrail", en: a11y.en, ar: a11y.ar });
+          out.push({ key: `pwx-${i}`, labelKey: "datagen.f.parkClosure", en: wx.en, ar: wx.ar });
+        }
+      } else if (cat === "libraries") {
+        for (let i = 0; i < n; i++) {
+          const br = generateLibraryBranch();
+          const card = generateLibraryMemberCard();
+          const co = generateLibraryCheckout();
+          const od = generateLibraryOverdue(countryObj);
+          const room = generateLibraryStudyRoom();
+          const story = generateLibraryStorytime();
+          const req = generateLibraryBookRequest();
+          const eb = generateLibraryEbookLicense();
+          const arch = generateLibraryArchiveVisit();
+          const prn = generateLibraryPrinting(countryObj);
+          const club = generateLibraryCodingClub();
+          const exh = generateLibraryExhibition();
+          const vol = generateLibraryVolunteerShelf();
+          const dn = generateLibraryDonationBox();
+          const late = generateLibraryLateReturn();
+          const il = generateLibraryInterloan();
+          const kiosk = generateLibraryDigitalKiosk();
+          const ch = generateLibraryReadingChallenge();
+          const desk = generateLibraryAccessibilityDesk();
+          const close = generateLibraryClosingNotice();
+          out.push({ key: `lbr-${i}`, labelKey: "datagen.f.libraryBranch", en: `${br.branchEn} (${br.districtEn}) ${br.hours}`, ar: `${br.branchAr} (${br.districtAr}) ${br.hours}` });
+          out.push({ key: `lcard-${i}`, labelKey: "datagen.f.libraryCard", en: `${card.cardNo} ${card.tier} till ${card.expiry}`, ar: `${card.cardNo} ${card.tier} حتى ${toArabicDigits(card.expiry)}` });
+          out.push({ key: `lco-${i}`, labelKey: "datagen.f.bookCheckout", en: `${co.titleEn} due ${co.due} (${co.renewals})`, ar: `${co.titleAr} تستحق ${toArabicDigits(co.due)} (${toArabicDigits(co.renewals)})` });
+          out.push({ key: `lod-${i}`, labelKey: "datagen.f.overdueFine", en: `${od.days} = ${od.fineEn}`, ar: `${toArabicDigits(od.days)} = ${od.fineAr}` });
+          out.push({ key: `lroom-${i}`, labelKey: "datagen.f.studyRoom", en: `${room.room} ${room.slot} (${room.seats})`, ar: `${room.room} ${toArabicDigits(room.slot)} (${toArabicDigits(room.seats)})` });
+          out.push({ key: `lstory-${i}`, labelKey: "datagen.f.storytime", en: story.en, ar: story.ar });
+          out.push({ key: `lreq-${i}`, labelKey: "datagen.f.bookRequest", en: `${req.titleEn} — ${req.author} (${req.status.en})`, ar: `${req.titleAr} — ${req.author} (${req.status.ar})` });
+          out.push({ key: `leb-${i}`, labelKey: "datagen.f.ebookLicense", en: `${eb.title} ${eb.concurrent} till ${eb.expiry}`, ar: `${eb.title} ${toArabicDigits(eb.concurrent)} حتى ${toArabicDigits(eb.expiry)}` });
+          out.push({ key: `larch-${i}`, labelKey: "datagen.f.archiveVisit", en: `${arch.box} ${arch.date} (${arch.purpose.en})`, ar: `${arch.box} ${toArabicDigits(arch.date)} (${arch.purpose.ar})` });
+          out.push({ key: `lprn-${i}`, labelKey: "datagen.f.printJob", en: `${prn.pages} = ${prn.priceEn} @${prn.printer}`, ar: `${toArabicDigits(prn.pages)} = ${prn.priceAr} @${prn.printer}` });
+          out.push({ key: `lclub-${i}`, labelKey: "datagen.f.codingClub", en: `${club.level} — ${club.coachEn} ${club.slot}`, ar: `${club.level} — ${club.coachAr} ${toArabicDigits(club.slot)}` });
+          out.push({ key: `lexh-${i}`, labelKey: "datagen.f.exhibition", en: `${exh.themeEn} @${exh.hall} ${exh.dates}`, ar: `${exh.themeAr} @${exh.hall} ${toArabicDigits(exh.dates)}` });
+          out.push({ key: `lvol-${i}`, labelKey: "datagen.f.shelfVolunteer", en: `${vol.shelf} ${vol.hours} @${vol.orgEn}`, ar: `${vol.shelf} ${toArabicDigits(vol.hours)} @${vol.orgAr}` });
+          out.push({ key: `ldn-${i}`, labelKey: "datagen.f.donationBox", en: `${dn.books} (${dn.condition.en}) ${dn.receipt}`, ar: `${toArabicDigits(dn.books)} (${dn.condition.ar}) ${dn.receipt}` });
+          out.push({ key: `llate-${i}`, labelKey: "datagen.f.lateReturn", en: `${late.title} ${late.daysLate} = ${late.fineEn}`, ar: `${late.title} ${toArabicDigits(late.daysLate)} = ${late.fineAr}` });
+          out.push({ key: `lil-${i}`, labelKey: "datagen.f.interloan", en: `${il.fromLib}→${il.toLib} ETA ${il.eta}`, ar: `${il.fromLib}←${il.toLib} الوصول ${toArabicDigits(il.eta)}` });
+          out.push({ key: `lkiosk-${i}`, labelKey: "datagen.f.catalogSearch", en: kiosk.en, ar: kiosk.ar });
+          out.push({ key: `lch-${i}`, labelKey: "datagen.f.readingChallenge", en: `${ch.books} → ${ch.badge.en} ${ch.progress}`, ar: `${toArabicDigits(ch.books)} ← ${ch.badge.ar} ${toArabicDigits(ch.progress)}` });
+          out.push({ key: `ldesk-${i}`, labelKey: "datagen.f.accessDesk", en: desk.en, ar: desk.ar });
+          out.push({ key: `lclose-${i}`, labelKey: "datagen.f.libraryHours", en: close.en, ar: close.ar });
+        }
+      } else if (cat === "postal") {
+        for (let i = 0; i < n; i++) {
+          const ws = generatePostalWaselAddress();
+          const box = generatePostalPoBoxRenewal(countryObj);
+          const par = generatePostalParcel();
+          const ems = generatePostalEms(countryObj);
+          const lock = generatePostalLocker();
+          const stamp = generatePostalStamp();
+          const hold = generatePostalCustomsHold(countryObj);
+          const redir = generatePostalRedirection(countryObj);
+          const cod = generatePostalCodCollection(countryObj);
+          const rts = generatePostalReturnToSender();
+          const bulk = generatePostalBulkMail(countryObj);
+          const phil = generatePostalPhilatelyPack(countryObj);
+          const pop = generatePostalProofOfPosting();
+          const ins = generatePostalInsuranceCover(countryObj);
+          const frag = generatePostalFragileHandling();
+          const hol = generatePostalHolidaySurcharge();
+          const lost = generatePostalLostInquiry();
+          const otp = generatePostalDeliveryOtp();
+          const queue = generatePostalBranchQueue();
+          const sat = generatePostalSaturdayDelivery();
+          out.push({ key: `pw-${i}`, labelKey: "datagen.f.waselAddress", en: `${ws.shortCode} ${ws.qr} (${ws.verified.en})`, ar: `${ws.shortCode} ${ws.qr} (${ws.verified.ar})` });
+          out.push({ key: `pbox-${i}`, labelKey: "datagen.f.poboxRenewal", en: `${box.box} till ${box.expiry} ${box.feeEn}`, ar: `${box.box} حتى ${toArabicDigits(box.expiry)} ${box.feeAr}` });
+          out.push({ key: `ppar-${i}`, labelKey: "datagen.f.postalParcel", en: `${par.tracking} ${par.weight} (${par.status.en})`, ar: `${par.tracking} ${toArabicDigits(par.weight)} (${par.status.ar})` });
+          out.push({ key: `pems-${i}`, labelKey: "datagen.f.emsParcel", en: `${ems.emsNo} →${ems.destEn} ETA ${ems.eta} ${ems.priceEn}`, ar: `${ems.emsNo} ←${ems.destAr} الوصول ${toArabicDigits(ems.eta)} ${ems.priceAr}` });
+          out.push({ key: `plock-${i}`, labelKey: "datagen.f.parcelLocker", en: `${lock.locker} code ${lock.code} till ${lock.expiry}`, ar: `${lock.locker} رمز ${lock.code} حتى ${toArabicDigits(lock.expiry)}` });
+          out.push({ key: `pstamp-${i}`, labelKey: "datagen.f.postageStamp", en: `${stamp.denomination} — ${stamp.themeEn}`, ar: `${stamp.denomination} — ${stamp.themeAr}` });
+          out.push({ key: `phold-${i}`, labelKey: "datagen.f.customsHold", en: `${hold.parcel} ${hold.reason.en} ${hold.feeEn}`, ar: `${hold.parcel} ${hold.reason.ar} ${hold.feeAr}` });
+          out.push({ key: `predir-${i}`, labelKey: "datagen.f.mailRedirection", en: `${redir.fromEn}→${redir.toEn} ${redir.feeEn}`, ar: `${redir.fromAr}←${redir.toAr} ${redir.feeAr}` });
+          out.push({ key: `pcod-${i}`, labelKey: "datagen.f.codCollection", en: `${cod.order} ${cod.amountEn} via ${cod.courierEn}`, ar: `${cod.order} ${cod.amountAr} عبر ${cod.courierAr}` });
+          out.push({ key: `prts-${i}`, labelKey: "datagen.f.returnToSender", en: `${rts.parcel} ${rts.reason.en} (${rts.status.en})`, ar: `${rts.parcel} ${rts.reason.ar} (${rts.status.ar})` });
+          out.push({ key: `pbulk-${i}`, labelKey: "datagen.f.bulkMail", en: `${bulk.pieces} pcs ${bulk.discount} off = ${bulk.totalEn}`, ar: `${toArabicDigits(bulk.pieces)} قطعة خصم ${toArabicDigits(bulk.discount)} = ${bulk.totalAr}` });
+          out.push({ key: `pphil-${i}`, labelKey: "datagen.f.philatelyPack", en: `${phil.year} ${phil.stamps} = ${phil.priceEn}`, ar: `${phil.year} ${toArabicDigits(phil.stamps)} = ${phil.priceAr}` });
+          out.push({ key: `ppop-${i}`, labelKey: "datagen.f.proofOfPosting", en: `${pop.receipt} ${pop.date} @${pop.branchEn}`, ar: `${pop.receipt} ${toArabicDigits(pop.date)} @${pop.branchAr}` });
+          out.push({ key: `pins-${i}`, labelKey: "datagen.f.parcelInsurance", en: `${ins.parcel} cover ${ins.coverEn} +${ins.premiumEn}`, ar: `${ins.parcel} تغطية ${ins.coverAr} +${ins.premiumAr}` });
+          out.push({ key: `pfrag-${i}`, labelKey: "datagen.f.fragileHandling", en: frag.en, ar: frag.ar });
+          out.push({ key: `phol-${i}`, labelKey: "datagen.f.holidaySurcharge", en: hol.en, ar: hol.ar });
+          out.push({ key: `plost-${i}`, labelKey: "datagen.f.lostInquiry", en: `${lost.claim} ${lost.status.en} ${lost.refundEn}`, ar: `${lost.claim} ${lost.status.ar} ${lost.refundAr}` });
+          out.push({ key: `potp-${i}`, labelKey: "datagen.f.deliveryOtp", en: `${otp.otp} ${otp.courierEn} ${otp.stop}`, ar: `${toArabicDigits(otp.otp)} ${otp.courierAr} ${otp.stop}` });
+          out.push({ key: `pqueue-${i}`, labelKey: "datagen.f.branchQueue", en: `${queue.branchEn} ${queue.token} ~${queue.waitMin}`, ar: `${queue.branchAr} ${queue.token} ~${toArabicDigits(queue.waitMin)}` });
+          out.push({ key: `psat-${i}`, labelKey: "datagen.f.saturdayDelivery", en: sat.en, ar: sat.ar });
+        }
+      } else if (cat === "language") {
+        for (let i = 0; i < n; i++) {
+          const course = generateLangCourse(countryObj);
+          const place = generateLangPlacement();
+          const tut = generateLangTutorSession(countryObj);
+          const vocab = generateLangVocabSet();
+          const club = generateLangSpeakingClub();
+          const ielts = generateLangIeltsSlot(countryObj);
+          const step = generateLangStepExam();
+          const cert = generateLangCertificate();
+          const partner = generateLangExchangePartner();
+          const phon = generateLangKidsPhonics();
+          const biz = generateLangBusinessEnglish(countryObj);
+          const khat = generateLangKhatCourse(countryObj);
+          const shadow = generateLangSubtitlePractice();
+          const pron = generateLangPronunciationScore();
+          const deck = generateLangFlashcardDeck();
+          const mock = generateLangMockTest();
+          const streak = generateLangStudyStreak();
+          const pen = generateLangPenpal();
+          const rem = generateLangExamReminder();
+          const rep = generateLangProgressReport();
+          out.push({ key: `lcrs-${i}`, labelKey: "datagen.f.langCourse", en: `${course.lang.en} ${course.level} @${course.providerEn} ${course.duration} = ${course.priceEn}`, ar: `${course.lang.ar} ${course.level} @${course.providerAr} ${toArabicDigits(course.duration)} = ${course.priceAr}` });
+          out.push({ key: `lplc-${i}`, labelKey: "datagen.f.placementTest", en: `${place.test} ${place.level} ${place.date}`, ar: `${place.test} ${place.level} ${toArabicDigits(place.date)}` });
+          out.push({ key: `ltut-${i}`, labelKey: "datagen.f.tutorSession", en: `${tut.tutorEn} ${tut.lang.en} ${tut.slot} ${tut.priceEn}`, ar: `${tut.tutorAr} ${tut.lang.ar} ${toArabicDigits(tut.slot)} ${tut.priceAr}` });
+          out.push({ key: `lvoc-${i}`, labelKey: "datagen.f.vocabSet", en: `${vocab.set}: ${vocab.words} (${vocab.mastered} mastered)`, ar: `${vocab.set}: ${toArabicDigits(vocab.words)} (${toArabicDigits(vocab.mastered)} متقن)` });
+          out.push({ key: `lclub-${i}`, labelKey: "datagen.f.speakingClub", en: `${club.club} ${club.day} ${club.level}`, ar: `${club.club} ${toArabicDigits(club.day)} ${club.level}` });
+          out.push({ key: `lielts-${i}`, labelKey: "datagen.f.ieltsSlot", en: `${ielts.module} ${ielts.date} @${ielts.centerEn} ${ielts.feeEn}`, ar: `${ielts.module} ${toArabicDigits(ielts.date)} @${ielts.centerAr} ${ielts.feeAr}` });
+          out.push({ key: `lstep-${i}`, labelKey: "datagen.f.stepExam", en: `${step.exam} ${step.date} → ${step.score}`, ar: `${step.exam} ${toArabicDigits(step.date)} ← ${toArabicDigits(step.score)}` });
+          out.push({ key: `lcert-${i}`, labelKey: "datagen.f.langCertificate", en: `${cert.cert} ${cert.level} till ${cert.expiry}`, ar: `${cert.cert} ${cert.level} حتى ${toArabicDigits(cert.expiry)}` });
+          out.push({ key: `lex-${i}`, labelKey: "datagen.f.exchangePartner", en: `${partner.partnerEn} ${partner.langs} ${partner.slot}`, ar: `${partner.partnerAr} ${partner.langs} ${toArabicDigits(partner.slot)}` });
+          out.push({ key: `lphon-${i}`, labelKey: "datagen.f.phonicsLevel", en: `${phon.level} ${phon.book} ${phon.progress}`, ar: `${phon.level} ${phon.book} ${toArabicDigits(phon.progress)}` });
+          out.push({ key: `lbiz-${i}`, labelKey: "datagen.f.businessEnglish", en: `${biz.module} ${biz.meetings} = ${biz.priceEn}`, ar: `${biz.module} ${toArabicDigits(biz.meetings)} = ${biz.priceAr}` });
+          out.push({ key: `lkhat-${i}`, labelKey: "datagen.f.khatCourse", en: `${khat.script.en} ${khat.weeks} = ${khat.priceEn}`, ar: `${khat.script.ar} ${toArabicDigits(khat.weeks)} = ${khat.priceAr}` });
+          out.push({ key: `lshadow-${i}`, labelKey: "datagen.f.shadowing", en: shadow.en, ar: shadow.ar });
+          out.push({ key: `lpron-${i}`, labelKey: "datagen.f.pronunciation", en: `${pron.word.trim()} ${pron.score} (${pron.tip.en})`, ar: `${pron.word.trim()} ${toArabicDigits(pron.score)} (${pron.tip.ar})` });
+          out.push({ key: `ldeck-${i}`, labelKey: "datagen.f.flashcardDeck", en: `${deck.deck}: ${deck.cards} (${deck.mastered} done)`, ar: `${deck.deck}: ${toArabicDigits(deck.cards)} (${toArabicDigits(deck.mastered)} منجز)` });
+          out.push({ key: `lmock-${i}`, labelKey: "datagen.f.mockTest", en: `${mock.test} → ${mock.score} (${mock.band})`, ar: `${mock.test} ← ${toArabicDigits(mock.score)} (${mock.band})` });
+          out.push({ key: `lstreak-${i}`, labelKey: "datagen.f.studyStreak", en: `${streak.days} ${streak.xp} XP (${streak.league.en})`, ar: `${toArabicDigits(streak.days)} ${toArabicDigits(streak.xp)} نقطة (${streak.league.ar})` });
+          out.push({ key: `lpen-${i}`, labelKey: "datagen.f.penpal", en: `${pen.countryEn} ${pen.langs} since ${pen.since}`, ar: `${pen.countryAr} ${pen.langs} منذ ${toArabicDigits(pen.since)}` });
+          out.push({ key: `lrem-${i}`, labelKey: "datagen.f.examReminder", en: rem.en, ar: rem.ar });
+          out.push({ key: `lrep-${i}`, labelKey: "datagen.f.progressReport", en: `${rep.levelFrom}→${rep.levelTo} ${rep.hours} — ${rep.tutorNote.en}`, ar: `${rep.levelFrom}←${rep.levelTo} ${toArabicDigits(rep.hours)} — ${rep.tutorNote.ar}` });
+        }
+      } else if (cat === "wellness") {
+        for (let i = 0; i < n; i++) {
+          const chk = generateWellnessCheckin();
+          const br = generateWellnessBreathing();
+          const med = generateWellnessMeditation();
+          const slp = generateWellnessSleepHygiene();
+          const grat = generateWellnessGratitude();
+          const walk = generateWellnessWalk();
+          const jour = generateWellnessJournalPrompt();
+          const th = generateWellnessTherapySession(countryObj);
+          const grp = generateWellnessSupportGroup();
+          const stress = generateWellnessStressScale();
+          const brk = generateWellnessBreakReminder();
+          const hyd = generateWellnessHydrationNudge();
+          const detox = generateWellnessDigitalDetox();
+          const kind = generateWellnessKindnessAct();
+          const score = generateWellnessSleepScore();
+          const focus = generateWellnessFocusTimer();
+          const sun = generateWellnessSunlight();
+          const caf = generateWellnessCaffeineCutoff();
+          const week = generateWellnessWeekReview();
+          const help = generateWellnessHelplineCard();
+          out.push({ key: `wchk-${i}`, labelKey: "datagen.f.wellnessCheckin", en: chk.en, ar: chk.ar });
+          out.push({ key: `wbr-${i}`, labelKey: "datagen.f.breathingEx", en: br.en, ar: br.ar });
+          out.push({ key: `wmed-${i}`, labelKey: "datagen.f.meditation", en: `${med.minutes} ${med.guide.en} ×${med.streak}`, ar: `${toArabicDigits(med.minutes)} ${med.guide.ar} ×${toArabicDigits(med.streak)}` });
+          out.push({ key: `wslp-${i}`, labelKey: "datagen.f.sleepHygiene", en: slp.en, ar: slp.ar });
+          out.push({ key: `wgrat-${i}`, labelKey: "datagen.f.gratitude", en: grat.en, ar: grat.ar });
+          out.push({ key: `wwalk-${i}`, labelKey: "datagen.f.wellnessWalk", en: `${walk.minutes} ${walk.steps} steps @${walk.park.en}`, ar: `${toArabicDigits(walk.minutes)} ${toArabicDigits(walk.steps)} خطوة @${walk.park.ar}` });
+          out.push({ key: `wjour-${i}`, labelKey: "datagen.f.journalPrompt", en: jour.en, ar: jour.ar });
+          out.push({ key: `wth-${i}`, labelKey: "datagen.f.therapySession", en: `${th.type.en} ${th.date} ${th.therapistEn} ${th.priceEn}`, ar: `${th.type.ar} ${toArabicDigits(th.date)} ${th.therapistAr} ${th.priceAr}` });
+          out.push({ key: `wgrp-${i}`, labelKey: "datagen.f.supportGroup", en: `${grp.group} ${grp.day} @${grp.venue.en}`, ar: `${grp.group} ${toArabicDigits(grp.day)} @${grp.venue.ar}` });
+          out.push({ key: `wstress-${i}`, labelKey: "datagen.f.stressScale", en: stress.en, ar: stress.ar });
+          out.push({ key: `wbrk-${i}`, labelKey: "datagen.f.breakReminder", en: brk.en, ar: brk.ar });
+          out.push({ key: `whyd-${i}`, labelKey: "datagen.f.hydrationNudge", en: hyd.en, ar: hyd.ar });
+          out.push({ key: `wdetox-${i}`, labelKey: "datagen.f.digitalDetox", en: detox.en, ar: detox.ar });
+          out.push({ key: `wkind-${i}`, labelKey: "datagen.f.kindnessAct", en: kind.en, ar: kind.ar });
+          out.push({ key: `wscore-${i}`, labelKey: "datagen.f.sleepScore", en: `${score.score} debt ${score.debtHrs} (${score.tip.en})`, ar: `${toArabicDigits(score.score)} دين ${toArabicDigits(score.debtHrs)} (${score.tip.ar})` });
+          out.push({ key: `wfocus-${i}`, labelKey: "datagen.f.focusTimer", en: `${focus.technique} ${focus.minutes} ${focus.cycles}`, ar: `${focus.technique} ${focus.minutes} ${toArabicDigits(focus.cycles)}` });
+          out.push({ key: `wsun-${i}`, labelKey: "datagen.f.sunlight", en: sun.en, ar: sun.ar });
+          out.push({ key: `wcaf-${i}`, labelKey: "datagen.f.caffeineCutoff", en: caf.en, ar: caf.ar });
+          out.push({ key: `wweek-${i}`, labelKey: "datagen.f.weekReview", en: `${week.highlights} → ${week.nextIntention.en}`, ar: `${toArabicDigits(week.highlights)} ← ${week.nextIntention.ar}` });
+          out.push({ key: `whelp-${i}`, labelKey: "datagen.f.helplineCard", en: help.en, ar: help.ar });
+        }
+      } else if (cat === "science") {
+        for (let i = 0; i < n; i++) {
+          const smp = generateScienceSample();
+          const plate = generateScienceAssayPlate();
+          const pcr = generateSciencePcrRun();
+          const ngs = generateScienceSequencingBatch();
+          const slide = generateScienceMicroscopeSlide();
+          const surv = generateScienceFieldSurvey();
+          const wat = generateScienceWaterSample();
+          const soil = generateScienceSoilCore();
+          const bal = generateScienceWeatherBalloon();
+          const scope = generateScienceTelescopeSlot();
+          const cit = generateScienceCitizenCount();
+          const safe = generateScienceLabSafety();
+          const chem = generateScienceChemicalInventory();
+          const cal = generateScienceCalibrationDue();
+          const bak = generateScienceDataBackup();
+          const pre = generateSciencePreprint();
+          const rev = generateSciencePeerReview();
+          const grant = generateScienceGrantMilestone();
+          const irb = generateScienceEthicsApproval();
+          const talk = generateScienceOutreachTalk();
+          out.push({ key: `ssmp-${i}`, labelKey: "datagen.f.labSample", en: `${smp.id} ${smp.type.en} ${smp.volume} (${smp.status.en})`, ar: `${smp.id} ${smp.type.ar} ${smp.volume} (${smp.status.ar})` });
+          out.push({ key: `splate-${i}`, labelKey: "datagen.f.assayPlate", en: `${plate.plate} ${plate.wells} (${plate.fill.en})`, ar: `${plate.plate} ${toArabicDigits(plate.wells)} (${plate.fill.ar})` });
+          out.push({ key: `spcr-${i}`, labelKey: "datagen.f.pcrRun", en: `${pcr.cycles} Ct ${pcr.ct} (${pcr.result.en})`, ar: `${pcr.cycles} Ct ${toArabicDigits(pcr.ct)} (${pcr.result.ar})` });
+          out.push({ key: `sngs-${i}`, labelKey: "datagen.f.sequencingBatch", en: `${ngs.samples} ${ngs.coverage} ETA ${ngs.eta}`, ar: `${toArabicDigits(ngs.samples)} ${ngs.coverage} الوصول ${toArabicDigits(ngs.eta)}` });
+          out.push({ key: `sslide-${i}`, labelKey: "datagen.f.microscopeSlide", en: `${slide.stain} ${slide.magnification} (${slide.finding.en})`, ar: `${slide.stain} ${slide.magnification} (${slide.finding.ar})` });
+          out.push({ key: `ssurv-${i}`, labelKey: "datagen.f.fieldSurvey", en: `${surv.siteEn}: ${surv.quadrats}, ${surv.species}`, ar: `${surv.siteAr}: ${toArabicDigits(surv.quadrats)}، ${toArabicDigits(surv.species)}` });
+          out.push({ key: `swat-${i}`, labelKey: "datagen.f.waterSample", en: `pH ${wat.ph}, ${wat.turbidity} @${wat.site.en}`, ar: `حموضة ${toArabicDigits(wat.ph)}، ${toArabicDigits(wat.turbidity)} @${wat.site.ar}` });
+          out.push({ key: `ssoil-${i}`, labelKey: "datagen.f.soilCore", en: `${soil.depth} ${soil.texture.en} ${soil.moisture}`, ar: `${soil.depth} ${soil.texture.ar} ${toArabicDigits(soil.moisture)}` });
+          out.push({ key: `sbal-${i}`, labelKey: "datagen.f.weatherBalloon", en: `${bal.launch} burst ${bal.burstAlt} (${bal.payload})`, ar: `${toArabicDigits(bal.launch)} انفجار ${toArabicDigits(bal.burstAlt)} (${bal.payload})` });
+          out.push({ key: `sscope-${i}`, labelKey: "datagen.f.telescopeSlot", en: `${scope.target} ${scope.scope} ${scope.slot}`, ar: `${scope.target} ${scope.scope} ${toArabicDigits(scope.slot)}` });
+          out.push({ key: `scit-${i}`, labelKey: "datagen.f.citizenCount", en: `${cit.speciesEn} ×${cit.count} @${cit.locationEn}`, ar: `${cit.speciesAr} ×${toArabicDigits(cit.count)} @${cit.locationAr}` });
+          out.push({ key: `ssafe-${i}`, labelKey: "datagen.f.labSafety", en: safe.en, ar: safe.ar });
+          out.push({ key: `schem-${i}`, labelKey: "datagen.f.chemicalStock", en: `${chem.reagent} ${chem.qty} exp ${chem.expiry}`, ar: `${chem.reagent} ${toArabicDigits(chem.qty)} تنتهي ${toArabicDigits(chem.expiry)}` });
+          out.push({ key: `scal-${i}`, labelKey: "datagen.f.calibrationDue", en: `${cal.instrument} due ${cal.due} (${cal.cert})`, ar: `${cal.instrument} تستحق ${toArabicDigits(cal.due)} (${cal.cert})` });
+          out.push({ key: `sbak-${i}`, labelKey: "datagen.f.dataBackup", en: `${bak.dataset} ${bak.size} (${bak.verified.en})`, ar: `${bak.dataset} ${bak.size} (${bak.verified.ar})` });
+          out.push({ key: `spre-${i}`, labelKey: "datagen.f.preprint", en: `${pre.titleEn} ${pre.version} ${pre.doi}`, ar: `${pre.titleAr} ${pre.version} ${pre.doi}` });
+          out.push({ key: `srev-${i}`, labelKey: "datagen.f.peerReview", en: `${rev.manuscript} ${rev.verdict.en} (${rev.rounds})`, ar: `${rev.manuscript} ${rev.verdict.ar} (${rev.rounds})` });
+          out.push({ key: `sgrant-${i}`, labelKey: "datagen.f.grantMilestone", en: `${grant.grant} ${grant.milestone} due ${grant.due} (${grant.status.en})`, ar: `${grant.grant} ${grant.milestone} حتى ${toArabicDigits(grant.due)} (${grant.status.ar})` });
+          out.push({ key: `sirb-${i}`, labelKey: "datagen.f.ethicsApproval", en: `${irb.protocol} ${irb.board.en} till ${irb.expiry}`, ar: `${irb.protocol} ${irb.board.ar} حتى ${toArabicDigits(irb.expiry)}` });
+          out.push({ key: `stalk-${i}`, labelKey: "datagen.f.outreachTalk", en: `${talk.schoolEn}: ${talk.topicEn} ${talk.date}`, ar: `${talk.schoolAr}: ${talk.topicAr} ${toArabicDigits(talk.date)}` });
+        }
+      } else if (cat === "volunteering") {
+        for (let i = 0; i < n; i++) {
+          const opp = generateVolunteerOpportunity();
+          const signup = generateVolunteerSignup();
+          const ngo = generateVolunteerNgo();
+          const bg = generateVolunteerBackgroundCheck();
+          const lead = generateVolunteerTeamLead();
+          const ev = generateVolunteerEventDay();
+          const meal = generateVolunteerMealPack();
+          const clothes = generateVolunteerClothesDrive();
+          const park = generateVolunteerParkWatch();
+          const buddy = generateVolunteerStudyBuddy();
+          const senior = generateVolunteerSeniorVisit();
+          const blood = generateVolunteerBloodAmbassador();
+          const letter = generateVolunteerServiceLetter();
+          const appr = generateVolunteerAppreciation();
+          const onb = generateVolunteerOnboarding();
+          const safe = generateVolunteerSafeguarding();
+          const mil = generateVolunteerMileage(countryObj);
+          const dash = generateVolunteerImpactDashboard();
+          const alum = generateVolunteerAlumni();
+          const rota = generateVolunteerRamadanRota();
+          out.push({ key: `vopp-${i}`, labelKey: "datagen.f.volunteerOpportunity", en: `${opp.titleEn} @${opp.orgEn} ${opp.hours} (${opp.cityEn})`, ar: `${opp.titleAr} @${opp.orgAr} ${toArabicDigits(opp.hours)} (${opp.cityAr})` });
+          out.push({ key: `vsign-${i}`, labelKey: "datagen.f.volunteerSignup", en: `${signup.volunteerEn} → ${signup.opp} ${signup.date} (${signup.status.en})`, ar: `${signup.volunteerAr} ← ${signup.opp} ${toArabicDigits(signup.date)} (${signup.status.ar})` });
+          out.push({ key: `vngo-${i}`, labelKey: "datagen.f.ngoProfile", en: `${ngo.nameEn} (${ngo.focus.en}) ${ngo.license}`, ar: `${ngo.nameAr} (${ngo.focus.ar}) ${ngo.license}` });
+          out.push({ key: `vbg-${i}`, labelKey: "datagen.f.backgroundCheck", en: `${bg.checkId} ${bg.status.en} till ${bg.expiry}`, ar: `${bg.checkId} ${bg.status.ar} حتى ${toArabicDigits(bg.expiry)}` });
+          out.push({ key: `vlead-${i}`, labelKey: "datagen.f.teamLead", en: `${lead.team} — ${lead.leadEn} (${lead.members})`, ar: `${lead.team} — ${lead.leadAr} (${toArabicDigits(lead.members)})` });
+          out.push({ key: `vev-${i}`, labelKey: "datagen.f.volunteerEvent", en: `${ev.eventEn} ${ev.date} ${ev.shift}`, ar: `${ev.eventAr} ${toArabicDigits(ev.date)} ${ev.shift}` });
+          out.push({ key: `vmeal-${i}`, labelKey: "datagen.f.mealPacking", en: `${meal.meals} meals @${meal.kitchenEn} ${meal.slot}`, ar: `${toArabicDigits(meal.meals)} وجبة @${meal.kitchenAr} ${toArabicDigits(meal.slot)}` });
+          out.push({ key: `vclothes-${i}`, labelKey: "datagen.f.clothesDrive2", en: `${clothes.branchEn} ${clothes.bags} ${clothes.date}`, ar: `${clothes.branchAr} ${toArabicDigits(clothes.bags)} ${toArabicDigits(clothes.date)}` });
+          out.push({ key: `vpark-${i}`, labelKey: "datagen.f.parkWatch", en: `${park.parkEn} ${park.slot} (${park.task.en})`, ar: `${park.parkAr} ${toArabicDigits(park.slot)} (${park.task.ar})` });
+          out.push({ key: `vbuddy-${i}`, labelKey: "datagen.f.studyBuddy", en: `${buddy.subject} ${buddy.grade} ${buddy.slot}`, ar: `${buddy.subject} ${buddy.grade} ${toArabicDigits(buddy.slot)}` });
+          out.push({ key: `vsenior-${i}`, labelKey: "datagen.f.seniorVisit2", en: `${senior.visits} visits ${senior.hours} @${senior.centerEn}`, ar: `${toArabicDigits(senior.visits)} زيارات ${toArabicDigits(senior.hours)} @${senior.centerAr}` });
+          out.push({ key: `vblood-${i}`, labelKey: "datagen.f.bloodAmbassador", en: `${blood.driveEn} ${blood.donors} ${blood.date}`, ar: `${blood.driveAr} ${toArabicDigits(blood.donors)} ${toArabicDigits(blood.date)}` });
+          out.push({ key: `vletter-${i}`, labelKey: "datagen.f.serviceLetter", en: `${letter.hours} @${letter.orgEn} (${letter.rating.en})`, ar: `${toArabicDigits(letter.hours)} @${letter.orgAr} (${letter.rating.ar})` });
+          out.push({ key: `vappr-${i}`, labelKey: "datagen.f.appreciationDay", en: appr.en, ar: appr.ar });
+          out.push({ key: `vonb-${i}`, labelKey: "datagen.f.volunteerOnboarding", en: `${onb.module} ${onb.hours} (${onb.quiz})`, ar: `${onb.module} ${toArabicDigits(onb.hours)} (${toArabicDigits(onb.quiz)})` });
+          out.push({ key: `vsafe-${i}`, labelKey: "datagen.f.safeguardingBrief", en: safe.en, ar: safe.ar });
+          out.push({ key: `vmil-${i}`, labelKey: "datagen.f.volunteerMileage", en: `${mil.km} @${mil.rateEn} = ${mil.totalEn}`, ar: `${toArabicDigits(mil.km)} @${mil.rateAr} = ${mil.totalAr}` });
+          out.push({ key: `vdash-${i}`, labelKey: "datagen.f.impactDashboard", en: `${dash.hours}h, ${dash.volunteers} vols, ${dash.meals} meals`, ar: `${toArabicDigits(dash.hours)}س، ${toArabicDigits(dash.volunteers)} متطوعًا، ${toArabicDigits(dash.meals)} وجبة` });
+          out.push({ key: `valum-${i}`, labelKey: "datagen.f.volunteerAlumni", en: alum.en, ar: alum.ar });
+          out.push({ key: `vrota-${i}`, labelKey: "datagen.f.ramadanRota", en: `${rota.tentEn} ${rota.nights} (${rota.imam.en})`, ar: `${rota.tentAr} ${toArabicDigits(rota.nights)} (${rota.imam.ar})` });
+        }
+      } else if (cat === "fashion") {
+        for (let i = 0; i < n; i++) {
+          const ab = generateFashionAbaya(countryObj);
+          const th = generateFashionThobeTailor(countryObj);
+          const hj = generateFashionHijab(countryObj);
+          const sc = generateFashionSizeChart();
+          const alt = generateFashionAlteration(countryObj);
+          const dc = generateFashionDryClean(countryObj);
+          const sty = generateFashionPersonalStylist(countryObj);
+          const look = generateFashionLookbook();
+          const run = generateFashionRunwayShow();
+          const appt = generateFashionBoutiqueAppt();
+          const rent = generateFashionRentalDress(countryObj);
+          const emb = generateFashionEmbroidery(countryObj);
+          const shoe = generateFashionShoeFit();
+          const watch = generateFashionWatchService(countryObj);
+          const perf = generateFashionPerfumeLayering();
+          const gold = generateFashionGoldSouq(countryObj);
+          const bag = generateFashionBagRepair(countryObj);
+          const linen = generateFashionLinenPress();
+          const sale = generateFashionSeasonSale(countryObj);
+          const credit = generateFashionStoreCredit(countryObj);
+          out.push({ key: `fab-${i}`, labelKey: "datagen.f.abaya", en: `${ab.cutEn} ${ab.fabricEn} ${ab.size} ${ab.priceEn}`, ar: `${ab.cutAr} ${ab.fabricAr} ${ab.size} ${ab.priceAr}` });
+          out.push({ key: `fth-${i}`, labelKey: "datagen.f.thobeTailor", en: `${th.fabricEn} ${th.collar.en}/${th.cuffs.en} ${th.priceEn} ${th.days}`, ar: `${th.fabricAr} ${th.collar.ar}/${th.cuffs.ar} ${th.priceAr} ${toArabicDigits(th.days)}` });
+          out.push({ key: `fhj-${i}`, labelKey: "datagen.f.hijab", en: `${hj.styleEn} ${hj.fabricEn} ${hj.priceEn}`, ar: `${hj.styleAr} ${hj.fabricAr} ${hj.priceAr}` });
+          out.push({ key: `fsc-${i}`, labelKey: "datagen.f.sizeChart", en: sc.en, ar: sc.ar });
+          out.push({ key: `falt-${i}`, labelKey: "datagen.f.alteration", en: `${alt.itemEn}: ${alt.fixEn} ${alt.priceEn} ${alt.eta}`, ar: `${alt.itemAr}: ${alt.fixAr} ${alt.priceAr} ${toArabicDigits(alt.eta)}` });
+          out.push({ key: `fdc-${i}`, labelKey: "datagen.f.dryClean", en: `${dc.pieces} = ${dc.priceEn} ready ${dc.ready}`, ar: `${toArabicDigits(dc.pieces)} = ${dc.priceAr} جاهز ${toArabicDigits(dc.ready)}` });
+          out.push({ key: `fsty-${i}`, labelKey: "datagen.f.personalStylist", en: `${sty.stylistEn} ${sty.session} = ${sty.priceEn}`, ar: `${sty.stylistAr} ${sty.session} = ${sty.priceAr}` });
+          out.push({ key: `flook-${i}`, labelKey: "datagen.f.lookbook", en: look.en, ar: look.ar });
+          out.push({ key: `frun-${i}`, labelKey: "datagen.f.runwayShow", en: `${run.showEn} @${run.venueEn} ${run.date}`, ar: `${run.showAr} @${run.venueAr} ${toArabicDigits(run.date)}` });
+          out.push({ key: `fappt-${i}`, labelKey: "datagen.f.boutiqueAppt", en: `${appt.boutiqueEn} ${appt.slot} (${appt.stylistEn})`, ar: `${appt.boutiqueAr} ${toArabicDigits(appt.slot)} (${appt.stylistAr})` });
+          out.push({ key: `frent-${i}`, labelKey: "datagen.f.dressRental", en: `${rent.dress} ${rent.nights} ${rent.priceEn} (${rent.depositEn})`, ar: `${rent.dress} ${rent.nights} ${rent.priceAr} (${rent.depositAr})` });
+          out.push({ key: `femb-${i}`, labelKey: "datagen.f.embroidery", en: `${emb.motifEn} ${emb.threads} ${emb.priceEn}`, ar: `${emb.motifAr} ${emb.threads} ${emb.priceAr}` });
+          out.push({ key: `fshoe-${i}`, labelKey: "datagen.f.shoeFit", en: shoe.en, ar: shoe.ar });
+          out.push({ key: `fwatch-${i}`, labelKey: "datagen.f.watchService", en: `${watch.watch} ${watch.serviceEn} ${watch.priceEn} ${watch.days}`, ar: `${watch.watch} ${watch.serviceAr} ${watch.priceAr} ${toArabicDigits(watch.days)}` });
+          out.push({ key: `fperf-${i}`, labelKey: "datagen.f.perfumeLayering", en: perf.en, ar: perf.ar });
+          out.push({ key: `fgold-${i}`, labelKey: "datagen.f.goldSouq", en: `${gold.gramEn} + ${gold.makingEn}`, ar: `${gold.gramAr} + ${gold.makingAr}` });
+          out.push({ key: `fbag-${i}`, labelKey: "datagen.f.bagRepair", en: `${bag.bag}: ${bag.fixEn} ${bag.priceEn}`, ar: `${bag.bag}: ${bag.fixAr} ${bag.priceAr}` });
+          out.push({ key: `flinen-${i}`, labelKey: "datagen.f.linenPress", en: linen.en, ar: linen.ar });
+          out.push({ key: `fsale-${i}`, labelKey: "datagen.f.seasonSale", en: `${sale.storeEn} ${sale.discount} till ${sale.till}`, ar: `${sale.storeAr} ${toArabicDigits(sale.discount)} حتى ${toArabicDigits(sale.till)}` });
+          out.push({ key: `fcredit-${i}`, labelKey: "datagen.f.storeCredit", en: `${credit.storeEn} ${credit.amountEn} till ${credit.expiry}`, ar: `${credit.storeAr} ${credit.amountAr} حتى ${toArabicDigits(credit.expiry)}` });
+        }
+      } else if (cat === "music") {
+        for (let i = 0; i < n; i++) {
+          const oud = generateMusicOudLesson(countryObj);
+          const band = generateMusicBandBooking(countryObj);
+          const stu = generateMusicStudioSlot(countryObj);
+          const voc = generateMusicVocalCoach();
+          const pass = generateMusicFestivalPass(countryObj);
+          const alb = generateMusicAlbumDrop();
+          const roy = generateMusicStreamingRoyalties(countryObj);
+          const busk = generateMusicBuskingPermit();
+          const rent = generateMusicInstrumentRental(countryObj);
+          const rep = generateMusicRepairShop(countryObj);
+          const choir = generateMusicChoirPractice();
+          const mic = generateMusicOpenMic();
+          const pitch = generateMusicPlaylistPitch();
+          const lic = generateMusicCoverLicense(countryObj);
+          const extra = generateMusicVideoExtra(countryObj);
+          const fan = generateMusicFanClub();
+          const merch = generateMusicMerchDrop(countryObj);
+          const check = generateMusicSoundcheck();
+          const enc = generateMusicEncoreVote();
+          const after = generateMusicAfterparty();
+          out.push({ key: `moud-${i}`, labelKey: "datagen.f.oudLesson", en: `${oud.teacherEn} ${oud.level.en} ${oud.slot} ${oud.priceEn}`, ar: `${oud.teacherAr} ${oud.level.ar} ${toArabicDigits(oud.slot)} ${oud.priceAr}` });
+          out.push({ key: `mband-${i}`, labelKey: "datagen.f.bandBooking", en: `${band.bandEn} ${band.genreEn} ${band.hours} = ${band.priceEn}`, ar: `${band.bandAr} ${band.genreAr} ${band.hours} = ${band.priceAr}` });
+          out.push({ key: `mstu-${i}`, labelKey: "datagen.f.studioSlot", en: `${stu.studio} ${stu.hours} (${stu.engineer.en}) = ${stu.priceEn}`, ar: `${stu.studio} ${stu.hours} (${stu.engineer.ar}) = ${stu.priceAr}` });
+          out.push({ key: `mvoc-${i}`, labelKey: "datagen.f.vocalCoach", en: `${voc.coachEn} ${voc.focus.en} ${voc.slot}`, ar: `${voc.coachAr} ${voc.focus.ar} ${toArabicDigits(voc.slot)}` });
+          out.push({ key: `mpass-${i}`, labelKey: "datagen.f.festivalPass", en: `${pass.festEn} ${pass.tier.en} ${pass.priceEn}`, ar: `${pass.festAr} ${pass.tier.ar} ${pass.priceAr}` });
+          out.push({ key: `malb-${i}`, labelKey: "datagen.f.albumDrop", en: `${alb.titleEn} ${alb.tracks} ${alb.date}`, ar: `${alb.titleAr} ${toArabicDigits(alb.tracks)} ${toArabicDigits(alb.date)}` });
+          out.push({ key: `mroy-${i}`, labelKey: "datagen.f.streamingRoyalties", en: `${roy.streams} streams = ${roy.payoutEn}`, ar: `${toArabicDigits(roy.streams)} استماع = ${roy.payoutAr}` });
+          out.push({ key: `mbusk-${i}`, labelKey: "datagen.f.buskingPermit", en: `${busk.locationEn} ${busk.date} ${busk.feeEn}`, ar: `${busk.locationAr} ${toArabicDigits(busk.date)} ${busk.feeAr}` });
+          out.push({ key: `mrent-${i}`, labelKey: "datagen.f.instrumentRental", en: `${rent.instrumentEn} ${rent.days} = ${rent.priceEn}`, ar: `${rent.instrumentAr} ${rent.days} = ${rent.priceAr}` });
+          out.push({ key: `mrep-${i}`, labelKey: "datagen.f.instrumentRepair", en: `${rep.instrument}: ${rep.fixEn} ${rep.priceEn} ${rep.eta}`, ar: `${rep.instrument}: ${rep.fixAr} ${rep.priceAr} ${toArabicDigits(rep.eta)}` });
+          out.push({ key: `mchoir-${i}`, labelKey: "datagen.f.choirPractice", en: `${choir.choirEn} ${choir.day} @${choir.venueEn}`, ar: `${choir.choirAr} ${toArabicDigits(choir.day)} @${choir.venueAr}` });
+          out.push({ key: `mmic-${i}`, labelKey: "datagen.f.openMic", en: `${mic.venueEn} ${mic.slot} (${mic.signups})`, ar: `${mic.venueAr} ${toArabicDigits(mic.slot)} (${toArabicDigits(mic.signups)})` });
+          out.push({ key: `mpitch-${i}`, labelKey: "datagen.f.playlistPitch", en: pitch.en, ar: pitch.ar });
+          out.push({ key: `mlic-${i}`, labelKey: "datagen.f.coverLicense", en: `${lic.song} ${lic.feeEn} (${lic.status.en})`, ar: `${lic.song} ${lic.feeAr} (${lic.status.ar})` });
+          out.push({ key: `mextra-${i}`, labelKey: "datagen.f.videoExtra", en: `${extra.scene} ${extra.callTime} ${extra.payEn}`, ar: `${extra.scene} ${toArabicDigits(extra.callTime)} ${extra.payAr}` });
+          out.push({ key: `mfan-${i}`, labelKey: "datagen.f.fanClub", en: `${fan.club} ${fan.members} (${fan.perks.en})`, ar: `${fan.club} ${toArabicDigits(fan.members)} (${fan.perks.ar})` });
+          out.push({ key: `mmerch-${i}`, labelKey: "datagen.f.bandMerch", en: `${merch.itemEn} ${merch.sizes} = ${merch.priceEn}`, ar: `${merch.itemAr} ${merch.sizes} = ${merch.priceAr}` });
+          out.push({ key: `mcheck-${i}`, labelKey: "datagen.f.soundcheck", en: `${check.venueEn} ${check.time} (${check.duration})`, ar: `${check.venueAr} ${toArabicDigits(check.time)} (${check.duration})` });
+          out.push({ key: `menc-${i}`, labelKey: "datagen.f.encoreVote", en: enc.en, ar: enc.ar });
+          out.push({ key: `mafter-${i}`, labelKey: "datagen.f.afterparty", en: `${after.venueEn} ${after.djEn} ${after.entryEn}`, ar: `${after.venueAr} ${after.djAr} ${after.entryAr}` });
+        }
+      } else if (cat === "film") {
+        for (let i = 0; i < n; i++) {
+          const sc = generateFilmScript();
+          const day = generateFilmShootDay();
+          const cs = generateFilmCallSheet();
+          const loc = generateFilmLocationPermit(countryObj);
+          const cast = generateFilmCastingCall(countryObj);
+          const ext = generateFilmExtraBooking(countryObj);
+          const eq = generateFilmEquipmentRental(countryObj);
+          const aer = generateFilmAerialUnit(countryObj);
+          const edit = generateFilmEditSuite();
+          const grade = generateFilmColorGrade();
+          const sub = generateFilmSubtitleOrder(countryObj);
+          const dub = generateFilmDubSession();
+          const key = generateFilmPosterKeyart();
+          const tr = generateFilmTrailerCut();
+          const fest = generateFilmFestivalSubmission(countryObj);
+          const prem = generateFilmPremiereInvite();
+          const junk = generateFilmPressJunket();
+          const bo = generateFilmBoxOffice(countryObj);
+          const deal = generateFilmStreamingDeal(countryObj);
+          const wrap = generateFilmWrapParty();
+          out.push({ key: `fsc-${i}`, labelKey: "datagen.f.script", en: `${sc.titleEn} ${sc.pages} ${sc.draft} (${sc.status.en})`, ar: `${sc.titleAr} ${toArabicDigits(sc.pages)} ${sc.draft} (${sc.status.ar})` });
+          out.push({ key: `fday-${i}`, labelKey: "datagen.f.shootDay", en: `${day.day} ${day.scenes} @${day.locationEn} call ${day.callTime}`, ar: `${day.day} ${day.scenes} @${day.locationAr} حضور ${day.callTime}` });
+          out.push({ key: `fcs-${i}`, labelKey: "datagen.f.callSheet", en: `${cs.callNo} ${cs.crew} @${cs.locationEn} ${cs.date}`, ar: `${cs.callNo} ${toArabicDigits(cs.crew)} @${cs.locationAr} ${toArabicDigits(cs.date)}` });
+          out.push({ key: `floc-${i}`, labelKey: "datagen.f.locationPermit", en: `${loc.locationEn} ${loc.date} ${loc.feeEn}`, ar: `${loc.locationAr} ${toArabicDigits(loc.date)} ${loc.feeAr}` });
+          out.push({ key: `fcast-${i}`, labelKey: "datagen.f.castingCall", en: `${cast.roleEn} ${cast.age} ${cast.payEn} ${cast.date}`, ar: `${cast.roleAr} ${toArabicDigits(cast.age)} ${cast.payAr} ${toArabicDigits(cast.date)}` });
+          out.push({ key: `fext-${i}`, labelKey: "datagen.f.extraBooking", en: `${ext.scene} ${ext.count} @${ext.payEn}`, ar: `${ext.scene} ${toArabicDigits(ext.count)} @${ext.payAr}` });
+          out.push({ key: `feq-${i}`, labelKey: "datagen.f.equipmentRental", en: `${eq.kit} ${eq.days} = ${eq.priceEn}`, ar: `${eq.kit} ${eq.days} = ${eq.priceAr}` });
+          out.push({ key: `faer-${i}`, labelKey: "datagen.f.aerialUnit", en: `${aer.drone} ${aer.pilot.en} ${aer.permit} ${aer.feeEn}`, ar: `${aer.drone} ${aer.pilot.ar} ${aer.permit} ${aer.feeAr}` });
+          out.push({ key: `fedit-${i}`, labelKey: "datagen.f.editSuite", en: `${edit.suite} ${edit.hours} — ${edit.editorEn}`, ar: `${edit.suite} ${toArabicDigits(edit.hours)} — ${edit.editorAr}` });
+          out.push({ key: `fgrade-${i}`, labelKey: "datagen.f.colorGrade", en: grade.en, ar: grade.ar });
+          out.push({ key: `fsub-${i}`, labelKey: "datagen.f.subtitleOrder", en: `${sub.minutes} ${sub.langs} = ${sub.priceEn} due ${sub.due}`, ar: `${toArabicDigits(sub.minutes)} ${sub.langs} = ${sub.priceAr} حتى ${toArabicDigits(sub.due)}` });
+          out.push({ key: `fdub-${i}`, labelKey: "datagen.f.dubSession", en: `${dub.studio} ${dub.hours} — ${dub.directorEn}`, ar: `${dub.studio} ${dub.hours} — ${dub.directorAr}` });
+          out.push({ key: `fkey-${i}`, labelKey: "datagen.f.keyArt", en: `${key.size} ${key.designerEn} (${key.rounds})`, ar: `${key.size} ${key.designerAr} (${key.rounds})` });
+          out.push({ key: `ftr-${i}`, labelKey: "datagen.f.trailerCut", en: `${tr.cutdown} ${tr.duration} due ${tr.due}`, ar: `${tr.cutdown} ${tr.duration} حتى ${toArabicDigits(tr.due)}` });
+          out.push({ key: `ffest-${i}`, labelKey: "datagen.f.festivalSubmission", en: `${fest.festivalEn} ${fest.feeEn} by ${fest.deadline} (${fest.status.en})`, ar: `${fest.festivalAr} ${fest.feeAr} بحلول ${toArabicDigits(fest.deadline)} (${fest.status.ar})` });
+          out.push({ key: `fprem-${i}`, labelKey: "datagen.f.premiereInvite", en: `${prem.filmEn} @${prem.venueEn} ${prem.date} ${prem.seat}`, ar: `${prem.filmAr} @${prem.venueAr} ${toArabicDigits(prem.date)} ${prem.seat}` });
+          out.push({ key: `fjunk-${i}`, labelKey: "datagen.f.pressJunket", en: `${junk.junket}: ${junk.outletEn} ${junk.slot}`, ar: `${junk.junket}: ${junk.outletAr} ${toArabicDigits(junk.slot)}` });
+          out.push({ key: `fbo-${i}`, labelKey: "datagen.f.boxOffice", en: `${bo.weekend}: ${bo.admissions} → ${bo.grossEn}`, ar: `${toArabicDigits(bo.weekend)}: ${toArabicDigits(bo.admissions)} ← ${bo.grossAr}` });
+          out.push({ key: `fdeal-${i}`, labelKey: "datagen.f.streamingDeal", en: `${deal.platformEn} ${deal.window} ${deal.feeEn}`, ar: `${deal.platformAr} ${deal.window} ${deal.feeAr}` });
+          out.push({ key: `fwrap-${i}`, labelKey: "datagen.f.wrapParty", en: `${wrap.venueEn} ${wrap.date} (${wrap.guests})`, ar: `${wrap.venueAr} ${toArabicDigits(wrap.date)} (${toArabicDigits(wrap.guests)})` });
+        }
+      } else if (cat === "photography") {
+        for (let i = 0; i < n; i++) {
+          const sess = generatePhotoSession(countryObj);
+          const stu = generatePhotoStudioRental(countryObj);
+          const prn = generatePhotoPrints(countryObj);
+          const alb = generatePhotoAlbum(countryObj);
+          const aer = generatePhotoAerialPermit(countryObj);
+          const booth = generatePhotoPassportBooth(countryObj);
+          const prod = generatePhotoProductShoot(countryObj);
+          const food = generatePhotoFoodShoot(countryObj);
+          const re = generatePhotoRealEstateShoot(countryObj);
+          const car = generatePhotoCarShoot(countryObj);
+          const nb = generatePhotoNewbornShoot(countryObj);
+          const grad = generatePhotoGraduationShoot(countryObj);
+          const gal = generatePhotoSportsGallery();
+          const exh = generatePhotoExhibitionPrint(countryObj);
+          const vault = generatePhotoBackupVault();
+          const cull = generatePhotoCulling();
+          const ret = generatePhotoRetouchPack(countryObj);
+          const ws = generatePhotoWorkshopSeat(countryObj);
+          const rel = generatePhotoModelRelease(countryObj);
+          const sun = generatePhotoSunsetSlot();
+          out.push({ key: `psess-${i}`, labelKey: "datagen.f.photoSession", en: `${sess.typeEn} — ${sess.photographerEn} ${sess.duration} = ${sess.priceEn}`, ar: `${sess.typeAr} — ${sess.photographerAr} ${sess.duration} = ${sess.priceAr}` });
+          out.push({ key: `pstu-${i}`, labelKey: "datagen.f.studioRental", en: `${stu.studio} ${stu.hours} = ${stu.priceEn} (${stu.backdrop.en})`, ar: `${stu.studio} ${stu.hours} = ${stu.priceAr} (${stu.backdrop.ar})` });
+          out.push({ key: `pprn-${i}`, labelKey: "datagen.f.photoPrints", en: `${prn.size} ×${prn.qty} ${prn.finish.en} = ${prn.priceEn}`, ar: `${prn.size} ×${toArabicDigits(prn.qty)} ${prn.finish.ar} = ${prn.priceAr}` });
+          out.push({ key: `palb-${i}`, labelKey: "datagen.f.photoAlbum", en: `${alb.pages} ${alb.cover.en} = ${alb.priceEn}`, ar: `${toArabicDigits(alb.pages)} ${alb.cover.ar} = ${alb.priceAr}` });
+          out.push({ key: `paer-${i}`, labelKey: "datagen.f.aerialPermit", en: `${aer.areaEn} ${aer.date} ${aer.feeEn} (${aer.status.en})`, ar: `${aer.areaAr} ${toArabicDigits(aer.date)} ${aer.feeAr} (${aer.status.ar})` });
+          out.push({ key: `pbooth-${i}`, labelKey: "datagen.f.passportBooth", en: `${booth.photos} = ${booth.priceEn} wait ${booth.waitMin}`, ar: `${booth.photos} = ${booth.priceAr} انتظار ${toArabicDigits(booth.waitMin)}` });
+          out.push({ key: `pprod-${i}`, labelKey: "datagen.f.productShoot", en: `${prod.skus} → ${prod.shots} = ${prod.priceEn} (${prod.turnaround})`, ar: `${prod.skus} ← ${prod.shots} = ${prod.priceAr} (${prod.turnaround})` });
+          out.push({ key: `pfood-${i}`, labelKey: "datagen.f.foodShoot", en: `${food.dishes} dishes + ${food.stylist.en} = ${food.priceEn}`, ar: `${toArabicDigits(food.dishes)} أطباق + ${food.stylist.ar} = ${food.priceAr}` });
+          out.push({ key: `pre-${i}`, labelKey: "datagen.f.realEstateShoot", en: `${re.beds} ${re.drone.en} = ${re.priceEn} (${re.delivery})`, ar: `${re.beds} ${re.drone.ar} = ${re.priceAr} (${re.delivery})` });
+          out.push({ key: `pcar-${i}`, labelKey: "datagen.f.carShoot", en: `${car.car} @${car.locationEn} ${car.goldenHour} = ${car.priceEn}`, ar: `${car.car} @${car.locationAr} ${car.goldenHour} = ${car.priceAr}` });
+          out.push({ key: `pnb-${i}`, labelKey: "datagen.f.newbornShoot", en: `${nb.ageDays} ${nb.wraps} wraps = ${nb.priceEn}`, ar: `${toArabicDigits(nb.ageDays)} ${toArabicDigits(nb.wraps)} لفات = ${nb.priceAr}` });
+          out.push({ key: `pgrad-${i}`, labelKey: "datagen.f.gradShoot", en: `${grad.gown} @${grad.campusEn} = ${grad.priceEn} + ${grad.prints}`, ar: `${grad.gown} @${grad.campusAr} = ${grad.priceAr} + ${toArabicDigits(grad.prints)}` });
+          out.push({ key: `pgal-${i}`, labelKey: "datagen.f.sportsGallery", en: `${gal.match}: ${gal.shots} (${gal.delivery})`, ar: `${gal.match}: ${toArabicDigits(gal.shots)} (${gal.delivery})` });
+          out.push({ key: `pexh-${i}`, labelKey: "datagen.f.exhibitionPrint", en: `${exh.print} ${exh.edition} = ${exh.priceEn}`, ar: `${exh.print} ${exh.edition} = ${exh.priceAr}` });
+          out.push({ key: `pvault-${i}`, labelKey: "datagen.f.backupVault", en: `${vault.tb} ${vault.copies} (${vault.verified.en})`, ar: `${vault.tb} ${vault.copies} (${vault.verified.ar})` });
+          out.push({ key: `pcull-${i}`, labelKey: "datagen.f.culling", en: `${cull.shots} → ${cull.keepers} (${cull.turnaround})`, ar: `${toArabicDigits(cull.shots)} ← ${toArabicDigits(cull.keepers)} (${cull.turnaround})` });
+          out.push({ key: `pret-${i}`, labelKey: "datagen.f.retouchPack", en: `${ret.images} imgs ${ret.revisions} = ${ret.priceEn}`, ar: `${toArabicDigits(ret.images)} صور ${ret.revisions} = ${ret.priceAr}` });
+          out.push({ key: `pws-${i}`, labelKey: "datagen.f.photoWorkshop", en: `${ws.topic} — ${ws.coachEn} ${ws.slot} = ${ws.priceEn}`, ar: `${ws.topic} — ${ws.coachAr} ${toArabicDigits(ws.slot)} = ${ws.priceAr}` });
+          out.push({ key: `prel-${i}`, labelKey: "datagen.f.modelRelease", en: `${rel.modelEn} ${rel.usage.en} ${rel.feeEn} (${rel.signed.en})`, ar: `${rel.modelAr} ${rel.usage.ar} ${rel.feeAr} (${rel.signed.ar})` });
+          out.push({ key: `psun-${i}`, labelKey: "datagen.f.sunsetSlot", en: `${sun.locationEn} ${sun.goldenHour} (${sun.crowd.en})`, ar: `${sun.locationAr} ${sun.goldenHour} (${sun.crowd.ar})` });
+        }
+      } else if (cat === "publishing") {
+        for (let i = 0; i < n; i++) {
+          const ms = generatePublishManuscript();
+          const isbn = generatePublishIsbnRequest();
+          const run = generatePublishPrintRun(countryObj);
+          const roy = generatePublishRoyalty(countryObj);
+          const ed = generatePublishEditingRound();
+          const cov = generatePublishCoverBrief();
+          const ch = generatePublishChapter();
+          const tr = generatePublishTranslationRights(countryObj);
+          const ev = generatePublishLaunchEvent();
+          const rank = generatePublishBestsellerRank();
+          const quote = generatePublishReviewQuote();
+          const lib = generatePublishLibraryOrder();
+          const eb = generatePublishEbookPrice(countryObj);
+          const ab = generatePublishAudiobook();
+          const rep = generatePublishReprint();
+          const ret = generatePublishReturns(countryObj);
+          const fair = generatePublishFairSlot();
+          const sch = generatePublishSchoolAdoption();
+          const dmca = generatePublishPiracyTakedown();
+          const tour = generatePublishAuthorTour();
+          out.push({ key: `pms-${i}`, labelKey: "datagen.f.manuscript", en: `${ms.titleEn} — ${ms.authorEn} ${ms.words} (${ms.status.en})`, ar: `${ms.titleAr} — ${ms.authorAr} ${toArabicDigits(ms.words)} (${ms.status.ar})` });
+          out.push({ key: `pisbn-${i}`, labelKey: "datagen.f.isbnRequest", en: `${isbn.titleEn} ${isbn.isbn} @${isbn.publisherEn} (${isbn.status.en})`, ar: `${isbn.titleAr} ${isbn.isbn} @${isbn.publisherAr} (${isbn.status.ar})` });
+          out.push({ key: `prun-${i}`, labelKey: "datagen.f.printRun", en: `${run.copies} @${run.printerEn} ${run.costEn} ETA ${run.eta}`, ar: `${toArabicDigits(run.copies)} @${run.printerAr} ${run.costAr} الوصول ${toArabicDigits(run.eta)}` });
+          out.push({ key: `proy-${i}`, labelKey: "datagen.f.royaltyStatement", en: `${roy.rate} × ${roy.copiesSold} = ${roy.payoutEn}`, ar: `${toArabicDigits(roy.rate)} × ${toArabicDigits(roy.copiesSold)} = ${roy.payoutAr}` });
+          out.push({ key: `ped-${i}`, labelKey: "datagen.f.editingRound", en: `${ed.round} ${ed.editorEn} due ${ed.due} (${ed.status.en})`, ar: `${ed.round} ${ed.editorAr} حتى ${toArabicDigits(ed.due)} (${ed.status.ar})` });
+          out.push({ key: `pcov-${i}`, labelKey: "datagen.f.coverBrief", en: `${cov.conceptEn} — ${cov.designerEn} ${cov.due}`, ar: `${cov.conceptAr} — ${cov.designerAr} ${toArabicDigits(cov.due)}` });
+          out.push({ key: `pch-${i}`, labelKey: "datagen.f.chapter", en: `${ch.no}: ${ch.titleEn} (${ch.words})`, ar: `${ch.no}: ${ch.titleAr} (${toArabicDigits(ch.words)})` });
+          out.push({ key: `ptr-${i}`, labelKey: "datagen.f.translationRights", en: `${tr.lang.en} @${tr.publisherEn} adv ${tr.advanceEn}`, ar: `${tr.lang.ar} @${tr.publisherAr} مقدم ${tr.advanceAr}` });
+          out.push({ key: `pev-${i}`, labelKey: "datagen.f.launchEvent", en: `${ev.venueEn} ${ev.date} (${ev.guests})`, ar: `${ev.venueAr} ${toArabicDigits(ev.date)} (${toArabicDigits(ev.guests)})` });
+          out.push({ key: `prank-${i}`, labelKey: "datagen.f.bestsellerRank", en: `${rank.list} ${rank.rank} (${rank.weeks})`, ar: `${rank.list} ${rank.rank} (${toArabicDigits(rank.weeks)})` });
+          out.push({ key: `pquote-${i}`, labelKey: "datagen.f.reviewQuote", en: quote.en, ar: quote.ar });
+          out.push({ key: `plib-${i}`, labelKey: "datagen.f.libraryOrder", en: `${lib.copies} @${lib.libraryEn} ${lib.discount} off`, ar: `${toArabicDigits(lib.copies)} @${lib.libraryAr} خصم ${toArabicDigits(lib.discount)}` });
+          out.push({ key: `peb-${i}`, labelKey: "datagen.f.ebookPrice", en: `${eb.listEn} → ${eb.saleEn}`, ar: `${eb.listAr} ← ${eb.saleAr}` });
+          out.push({ key: `pab-${i}`, labelKey: "datagen.f.audiobook", en: `${ab.narratorEn} ${ab.hours} @${ab.studio}`, ar: `${ab.narratorAr} ${ab.hours} @${ab.studio}` });
+          out.push({ key: `prep-${i}`, labelKey: "datagen.f.reprint", en: `${rep.edition} ${rep.fixes} ×${rep.qty}`, ar: `${rep.edition} ${toArabicDigits(rep.fixes)} ×${toArabicDigits(rep.qty)}` });
+          out.push({ key: `pret-${i}`, labelKey: "datagen.f.bookReturns", en: `${ret.copies} ${ret.reason.en} credit ${ret.creditEn}`, ar: `${toArabicDigits(ret.copies)} ${ret.reason.ar} دائن ${ret.creditAr}` });
+          out.push({ key: `pfair-${i}`, labelKey: "datagen.f.fairSlot", en: `${fair.fairEn} ${fair.booth} ${fair.dates}`, ar: `${fair.fairAr} ${fair.booth} ${toArabicDigits(fair.dates)}` });
+          out.push({ key: `psch-${i}`, labelKey: "datagen.f.schoolAdoption", en: `${sch.title} ${sch.schools} ×${sch.copies}`, ar: `${sch.title} ${toArabicDigits(sch.schools)} ×${toArabicDigits(sch.copies)}` });
+          out.push({ key: `pdmca-${i}`, labelKey: "datagen.f.piracyTakedown", en: `${dmca.link} @${dmca.host.en} (${dmca.status.en})`, ar: `${dmca.link} @${dmca.host.ar} (${dmca.status.ar})` });
+          out.push({ key: `ptour-${i}`, labelKey: "datagen.f.authorTour", en: `${tour.cities} ${tour.dates} (${tour.escort.en})`, ar: `${tour.cities} ${toArabicDigits(tour.dates)} (${tour.escort.ar})` });
+        }
+      } else if (cat === "marketing") {
+        for (let i = 0; i < n; i++) {
+          const camp = generateMarketingCampaign(countryObj);
+          const brief = generateMarketingBrief();
+          const persona = generateMarketingPersona();
+          const cal = generateMarketingContentCalendar();
+          const kw = generateMarketingSeoKeyword();
+          const adg = generateMarketingAdGroup(countryObj);
+          const drip = generateMarketingEmailDrip();
+          const ab = generateMarketingLandingTest();
+          const inf = generateMarketingInfluencerDeal(countryObj);
+          const blast = generateMarketingPromoBlast();
+          const web = generateMarketingWebinar();
+          const surv = generateMarketingSurveyBlast();
+          const fg = generateMarketingFocusGroup();
+          const bb = generateMarketingBillboard(countryObj);
+          const radio = generateMarketingRadioSpot(countryObj);
+          const sms = generateMarketingSmsBlast(countryObj);
+          const ref = generateMarketingReferralProgram(countryObj);
+          const audit = generateMarketingBrandAudit();
+          const watch = generateMarketingCompetitorWatch();
+          const rep = generateMarketingMonthlyReport(countryObj);
+          out.push({ key: `mcamp-${i}`, labelKey: "datagen.f.campaign", en: `${camp.nameEn} [${camp.channel.en}] ${camp.budgetEn} ${camp.dates}`, ar: `${camp.nameAr} [${camp.channel.ar}] ${camp.budgetAr} ${toArabicDigits(camp.dates)}` });
+          out.push({ key: `mbrief-${i}`, labelKey: "datagen.f.creativeBrief", en: `${brief.objective.en} / ${brief.audience} / ${brief.kpi.en}`, ar: `${brief.objective.ar} / ${brief.audience} / ${brief.kpi.ar}` });
+          out.push({ key: `mpers-${i}`, labelKey: "datagen.f.persona", en: `${persona.nameEn} ${persona.age} — ${persona.pain.en} via ${persona.channel.en}`, ar: `${persona.nameAr} ${toArabicDigits(persona.age)} — ${persona.pain.ar} عبر ${persona.channel.ar}` });
+          out.push({ key: `mcal-${i}`, labelKey: "datagen.f.contentCalendar", en: `${cal.week}: ${cal.posts} (${cal.themes.en})`, ar: `${cal.week}: ${toArabicDigits(cal.posts)} (${cal.themes.ar})` });
+          out.push({ key: `mkw-${i}`, labelKey: "datagen.f.seoKeyword", en: `${kw.keyword} ${kw.volume} KD ${kw.difficulty}`, ar: `${kw.keyword} ${toArabicDigits(kw.volume)} صعوبة ${toArabicDigits(kw.difficulty)}` });
+          out.push({ key: `madg-${i}`, labelKey: "datagen.f.adGroup", en: `${adg.adgroup} ${adg.cpcEn} CTR ${adg.ctr}`, ar: `${adg.adgroup} ${adg.cpcAr} نسبة ${toArabicDigits(adg.ctr)}` });
+          out.push({ key: `mdrip-${i}`, labelKey: "datagen.f.emailDrip", en: `${drip.step}: ${drip.subject.en} (${drip.openRate} open)`, ar: `${drip.step}: ${drip.subject.ar} (${toArabicDigits(drip.openRate)} فتح)` });
+          out.push({ key: `mab-${i}`, labelKey: "datagen.f.landingTest", en: `${ab.variant} ${ab.convRate} (${ab.winner.en})`, ar: `${ab.variant} ${toArabicDigits(ab.convRate)} (${ab.winner.ar})` });
+          out.push({ key: `minf-${i}`, labelKey: "datagen.f.influencerDeal", en: `${inf.handle} ${inf.followers} ${inf.feeEn} (${inf.deliverable.en})`, ar: `${inf.handle} ${toArabicDigits(inf.followers)} ${inf.feeAr} (${inf.deliverable.ar})` });
+          out.push({ key: `mblast-${i}`, labelKey: "datagen.f.promoBlast", en: `${blast.code} ${blast.discount} till ${blast.ends}`, ar: `${blast.code} ${toArabicDigits(blast.discount)} حتى ${toArabicDigits(blast.ends)}` });
+          out.push({ key: `mweb-${i}`, labelKey: "datagen.f.webinar", en: `${web.titleEn} ${web.date} (${web.registrants} reg)`, ar: `${web.titleAr} ${toArabicDigits(web.date)} (${toArabicDigits(web.registrants)} مسجل)` });
+          out.push({ key: `msurv-${i}`, labelKey: "datagen.f.surveyBlast", en: `${surv.responses} resp. ${surv.incentive.en} by ${surv.closeDate}`, ar: `${toArabicDigits(surv.responses)} رد. ${surv.incentive.ar} بحلول ${toArabicDigits(surv.closeDate)}` });
+          out.push({ key: `mfg-${i}`, labelKey: "datagen.f.focusGroup", en: `${fg.segment} @${fg.venueEn} ${fg.date} ${fg.incentiveEn}`, ar: `${fg.segment} @${fg.venueAr} ${toArabicDigits(fg.date)} ${fg.incentiveAr}` });
+          out.push({ key: `mbb-${i}`, labelKey: "datagen.f.billboard", en: `${bb.locationEn} ${bb.weeks} ${bb.priceEn} (${bb.impressions} imp)`, ar: `${bb.locationAr} ${bb.weeks} ${bb.priceAr} (${toArabicDigits(bb.impressions)} ظهور)` });
+          out.push({ key: `mradio-${i}`, labelKey: "datagen.f.radioSpot", en: `${radio.station} ${radio.secs}×${radio.plays} = ${radio.priceEn}`, ar: `${radio.station} ${radio.secs}×${toArabicDigits(radio.plays)} = ${radio.priceAr}` });
+          out.push({ key: `msms-${i}`, labelKey: "datagen.f.smsBlast", en: `${sms.segments} segs ${sms.chars}ch = ${sms.costEn} ETA ${sms.eta}`, ar: `${toArabicDigits(sms.segments)} شريحة ${sms.chars}حرف = ${sms.costAr} الوصول ${toArabicDigits(sms.eta)}` });
+          out.push({ key: `mref-${i}`, labelKey: "datagen.f.referralProgram", en: `${ref.rewardEn}/${ref.threshold} → ${ref.payout.en}`, ar: `${ref.rewardAr}/${ref.threshold} ← ${ref.payout.ar}` });
+          out.push({ key: `maudit-${i}`, labelKey: "datagen.f.brandAudit", en: `${audit.score} — ${audit.gaps} (${audit.priority.en})`, ar: `${toArabicDigits(audit.score)} — ${toArabicDigits(audit.gaps)} (${audit.priority.ar})` });
+          out.push({ key: `mwatch-${i}`, labelKey: "datagen.f.competitorWatch", en: `${watch.brand}: ${watch.move.en} (${watch.impact.en})`, ar: `${watch.brand}: ${watch.move.ar} (${watch.impact.ar})` });
+          out.push({ key: `mrep-${i}`, labelKey: "datagen.f.monthlyReport", en: `${rep.spendEn} → ${rep.leads} leads ROAS ${rep.roas}`, ar: `${rep.spendAr} ← ${toArabicDigits(rep.leads)} عميل ROAS ${toArabicDigits(rep.roas)}` });
+        }
+      } else if (cat === "support") {
+        for (let i = 0; i < n; i++) {
+          const tix = generateSupportTicket();
+          const sla = generateSupportSlaClock();
+          const csat = generateSupportCsat();
+          const esc = generateSupportEscalation();
+          const macro = generateSupportMacroReply();
+          const kb = generateSupportKnowledgeArticle();
+          const chat = generateSupportLiveChat();
+          const cb = generateSupportCallback();
+          const ref = generateSupportRefundApproval(countryObj);
+          const war = generateSupportWarrantyCheck();
+          const rma = generateSupportRmaLabel();
+          const out2 = generateSupportOutageNotice();
+          const upd = generateSupportStatusUpdate();
+          const churn = generateSupportChurnRisk();
+          const qa = generateSupportQaReview();
+          const coach = generateSupportCoachingTip();
+          const ah = generateSupportAfterHours();
+          const lang = generateSupportLanguageLine();
+          const vip = generateSupportVipQueue();
+          const surv = generateSupportClosureSurvey();
+          out.push({ key: `stix-${i}`, labelKey: "datagen.f.supportTicket", en: `${tix.id} ${tix.channel.en} ${tix.priority.en} (${tix.status.en})`, ar: `${tix.id} ${tix.channel.ar} ${tix.priority.ar} (${tix.status.ar})` });
+          out.push({ key: `ssla-${i}`, labelKey: "datagen.f.slaClock", en: `Breach in ${sla.breachIn} [${sla.policy}] ${sla.status.en}`, ar: `الخرق خلال ${toArabicDigits(sla.breachIn)} [${sla.policy}] ${sla.status.ar}` });
+          out.push({ key: `scsat-${i}`, labelKey: "datagen.f.csatScore", en: `${csat.score} "${csat.comment.en}" — ${csat.agentEn}`, ar: `${toArabicDigits(csat.score)} "${csat.comment.ar}" — ${csat.agentAr}` });
+          out.push({ key: `sesc-${i}`, labelKey: "datagen.f.escalation", en: `${esc.ticket} ${esc.from}→${esc.to} (${esc.reason.en})`, ar: `${esc.ticket} ${esc.from}←${esc.to} (${esc.reason.ar})` });
+          out.push({ key: `smacro-${i}`, labelKey: "datagen.f.macroReply", en: macro.en, ar: macro.ar });
+          out.push({ key: `skb-${i}`, labelKey: "datagen.f.knowledgeArticle", en: `${kb.titleEn} ${kb.views} views ${kb.helpfulPct} helpful`, ar: `${kb.titleAr} ${toArabicDigits(kb.views)} مشاهدة ${toArabicDigits(kb.helpfulPct)} مفيد` });
+          out.push({ key: `schat-${i}`, labelKey: "datagen.f.liveChat", en: `${chat.queue} wait ${chat.waitMin} — ${chat.agentEn}`, ar: `${toArabicDigits(chat.queue)} انتظار ${toArabicDigits(chat.waitMin)} — ${chat.agentAr}` });
+          out.push({ key: `scb-${i}`, labelKey: "datagen.f.callback", en: `${cb.ticket} ${cb.number} ${cb.slot} (${cb.status.en})`, ar: `${cb.ticket} ${toArabicDigits(cb.number)} ${toArabicDigits(cb.slot)} (${cb.status.ar})` });
+          out.push({ key: `sref-${i}`, labelKey: "datagen.f.refundApproval", en: `${ref.ticket} ${ref.amountEn} by ${ref.approverEn} (${ref.status.en})`, ar: `${ref.ticket} ${ref.amountAr} بواسطة ${ref.approverAr} (${ref.status.ar})` });
+          out.push({ key: `swar-${i}`, labelKey: "datagen.f.warrantyCheck", en: `${war.serial} till ${war.validTill} (${war.coverage.en})`, ar: `${war.serial} حتى ${toArabicDigits(war.validTill)} (${war.coverage.ar})` });
+          out.push({ key: `srma-${i}`, labelKey: "datagen.f.rmaLabel", en: `${rma.rma} via ${rma.courierEn} ETA ${rma.eta}`, ar: `${rma.rma} عبر ${rma.courierAr} الوصول ${toArabicDigits(rma.eta)}` });
+          out.push({ key: `sout-${i}`, labelKey: "datagen.f.outageNotice", en: out2.en, ar: out2.ar });
+          out.push({ key: `supd-${i}`, labelKey: "datagen.f.statusUpdate", en: `${upd.ticket} ${upd.ageHrs} — ${upd.update.en}`, ar: `${upd.ticket} ${toArabicDigits(upd.ageHrs)} — ${upd.update.ar}` });
+          out.push({ key: `schurn-${i}`, labelKey: "datagen.f.churnRisk", en: `${churn.account} ${churn.health.en} → ${churn.action.en}`, ar: `${churn.account} ${churn.health.ar} ← ${churn.action.ar}` });
+          out.push({ key: `sqa-${i}`, labelKey: "datagen.f.qaReview", en: `${qa.ticket} ${qa.score} — ${qa.feedback.en}`, ar: `${qa.ticket} ${toArabicDigits(qa.score)} — ${qa.feedback.ar}` });
+          out.push({ key: `scoach-${i}`, labelKey: "datagen.f.coachingTip", en: coach.en, ar: coach.ar });
+          out.push({ key: `sah-${i}`, labelKey: "datagen.f.afterHours", en: ah.en, ar: ah.ar });
+          out.push({ key: `slang-${i}`, labelKey: "datagen.f.languageLine", en: `${lang.lang.en} wait ${lang.waitMin} (${lang.interpreter})`, ar: `${lang.lang.ar} انتظار ${toArabicDigits(lang.waitMin)} (${lang.interpreter})` });
+          out.push({ key: `svip-${i}`, labelKey: "datagen.f.vipQueue", en: `${vip.tier} SLA ${vip.sla} — ${vip.agentEn}`, ar: `${vip.tier} اتفاقية ${vip.sla} — ${vip.agentAr}` });
+          out.push({ key: `ssurv-${i}`, labelKey: "datagen.f.closureSurvey", en: `${surv.ticket} ${surv.rating} "${surv.comment.en}"`, ar: `${surv.ticket} ${toArabicDigits(surv.rating)} "${surv.comment.ar}"` });
+        }
+      } else if (cat === "crypto") {
+        for (let i = 0; i < n; i++) {
+          const w = generateCryptoWallet();
+          const qr = generateCryptoAddressQr();
+          const gas = generateCryptoGasQuote();
+          const sw = generateCryptoSwapQuote();
+          const br = generateCryptoBridgeTransfer();
+          const st = generateCryptoStakingPosition();
+          const air = generateCryptoAirdrop();
+          const nft = generateCryptoNftMint();
+          const list = generateCryptoNftListing();
+          const kyc = generateCryptoKycTier();
+          const dep = generateCryptoDepositTag();
+          const wd = generateCryptoWithdrawal();
+          const led = generateCryptoLedgerBackup();
+          const hw = generateCryptoHardwareWallet();
+          const dap = generateCryptoDappConnection();
+          const allow = generateCryptoAllowanceRevoke();
+          const tax = generateCryptoTaxLot(countryObj);
+          const scam = generateCryptoScamFlag();
+          const faucet = generateCryptoTestnetFaucet();
+          const node = generateCryptoNodeStatus();
+          out.push({ key: `cwal-${i}`, labelKey: "datagen.f.cryptoWallet", en: `${w.address.slice(0, 10)}… ${w.chain} ${w.balance}`, ar: `${w.address.slice(0, 10)}… ${w.chain} ${w.balance}` });
+          out.push({ key: `cqr-${i}`, labelKey: "datagen.f.addressQr", en: `${qr.address.slice(0, 10)}… ${qr.qr} (${qr.chain})`, ar: `${qr.address.slice(0, 10)}… ${qr.qr} (${qr.chain})` });
+          out.push({ key: `cgas-${i}`, labelKey: "datagen.f.gasQuote", en: `${gas.chain} ${gas.gwei} ≈ ${gas.feeEn}`, ar: `${gas.chain} ${toArabicDigits(gas.gwei)} ≈ ${gas.feeAr}` });
+          out.push({ key: `cswap-${i}`, labelKey: "datagen.f.swapQuote", en: `${sw.pair} @${sw.rate} slip ${sw.slippage} ETA ${sw.eta}`, ar: `${sw.pair} @${sw.rate} انزلاق ${toArabicDigits(sw.slippage)} الوصول ${toArabicDigits(sw.eta)}` });
+          out.push({ key: `cbr-${i}`, labelKey: "datagen.f.bridgeTransfer", en: `${br.from}→${br.to} ${br.amount} ETA ${br.eta} (${br.status.en})`, ar: `${br.from}←${br.to} ${br.amount} الوصول ${toArabicDigits(br.eta)} (${br.status.ar})` });
+          out.push({ key: `cstake-${i}`, labelKey: "datagen.f.stakingPosition", en: `${st.asset} ${st.apy} ${st.rewardsEn} lock ${st.lock}`, ar: `${st.asset} ${toArabicDigits(st.apy)} ${st.rewardsAr} قفل ${st.lock}` });
+          out.push({ key: `cair-${i}`, labelKey: "datagen.f.airdrop", en: `${air.token} ${air.amount} (${air.eligible.en}) claim by ${air.claimBy}`, ar: `${air.token} ${toArabicDigits(air.amount)} (${air.eligible.ar}) استلم بحلول ${toArabicDigits(air.claimBy)}` });
+          out.push({ key: `cnft-${i}`, labelKey: "datagen.f.nftMint", en: `${nft.collection} ${nft.tokenId} ${nft.priceEn} roy ${nft.royalty}`, ar: `${nft.collection} ${nft.tokenId} ${nft.priceAr} حقوق ${toArabicDigits(nft.royalty)}` });
+          out.push({ key: `clist-${i}`, labelKey: "datagen.f.nftListing", en: `${list.marketplace} floor ${list.floorEn} last ${list.lastSaleEn}`, ar: `${list.marketplace} أدنى ${list.floorAr} آخر ${list.lastSaleAr}` });
+          out.push({ key: `ckyc-${i}`, labelKey: "datagen.f.kycTier", en: `${kyc.tier} ${kyc.limitEn} (${kyc.status.en})`, ar: `${kyc.tier} ${kyc.limitAr} (${kyc.status.ar})` });
+          out.push({ key: `cdep-${i}`, labelKey: "datagen.f.depositTag", en: `Tag ${dep.tag} memo ${dep.memo} (${dep.verified.en})`, ar: `وسم ${toArabicDigits(dep.tag)} مذكرة ${dep.memo} (${dep.verified.ar})` });
+          out.push({ key: `cwd-${i}`, labelKey: "datagen.f.withdrawal", en: `${wd.txid.slice(0, 10)}… ${wd.amount} fee ${wd.networkFee} ETA ${wd.eta} (${wd.status.en})`, ar: `${wd.txid.slice(0, 10)}… ${wd.amount} رسوم ${wd.networkFee} الوصول ${toArabicDigits(wd.eta)} (${wd.status.ar})` });
+          out.push({ key: `cled-${i}`, labelKey: "datagen.f.ledgerBackup", en: `${led.words} (${led.verified.en}) ${led.storedAt.en}`, ar: `${led.words} (${led.verified.ar}) ${led.storedAt.ar}` });
+          out.push({ key: `chw-${i}`, labelKey: "datagen.f.hardwareWallet", en: `${hw.model} ${hw.firmware} (${hw.status.en})`, ar: `${hw.model} ${hw.firmware} (${hw.status.ar})` });
+          out.push({ key: `cdap-${i}`, labelKey: "datagen.f.dappConnection", en: `${dap.dapp} @${dap.chain} (${dap.permissions.en})`, ar: `${dap.dapp} @${dap.chain} (${dap.permissions.ar})` });
+          out.push({ key: `callow-${i}`, labelKey: "datagen.f.allowanceRevoke", en: `${allow.spender.slice(0, 10)}… ${allow.token} (${allow.status.en})`, ar: `${allow.spender.slice(0, 10)}… ${allow.token} (${allow.status.ar})` });
+          out.push({ key: `ctax-${i}`, labelKey: "datagen.f.taxLot", en: `${tax.qty} cost ${tax.costBasisEn} → ${tax.proceedsEn}`, ar: `${tax.qty} تكلفة ${tax.costBasisAr} ← ${tax.proceedsAr}` });
+          out.push({ key: `cscam-${i}`, labelKey: "datagen.f.scamFlag", en: scam.en, ar: scam.ar });
+          out.push({ key: `cfaucet-${i}`, labelKey: "datagen.f.testnetFaucet", en: `${faucet.chain} ${faucet.amount} ${faucet.txid.slice(0, 10)}… (${faucet.cooldown})`, ar: `${faucet.chain} ${faucet.amount} ${faucet.txid.slice(0, 10)}… (${faucet.cooldown})` });
+          out.push({ key: `cnode-${i}`, labelKey: "datagen.f.nodeStatus", en: `${node.client} ${node.peers} peers ${node.syncPct} (${node.status.en})`, ar: `${node.client} ${toArabicDigits(node.peers)} نظير ${toArabicDigits(node.syncPct)} (${node.status.ar})` });
+        }
+      } else if (cat === "recipes") {
+        for (let i = 0; i < n; i++) {
+          const card = generateRecipeCard();
+          const ing = generateRecipeIngredients();
+          const step = generateRecipeStep();
+          const scal = generateRecipeServingCalc();
+          const nut = generateRecipeNutritionPerServing();
+          const sub = generateRecipeSubstitution();
+          const shop = generateRecipeShoppingList();
+          const eq = generateRecipeEquipment();
+          const spice = generateRecipeSpiceMix();
+          const left = generateRecipeLeftoverPlan();
+          const label = generateRecipeFreezerLabel();
+          const kid = generateRecipeKidFriendly();
+          const air = generateRecipeAirFryerConvert();
+          const pc = generateRecipePressureCook();
+          const taste = generateRecipeTasteCheck();
+          const plate = generateRecipePlating();
+          const tea = generateRecipeTeaPairing();
+          const ram = generateRecipeRamadanPrep();
+          const fix = generateRecipeFailFix();
+          const rate = generateRecipeRatingCard();
+          out.push({ key: `rcard-${i}`, labelKey: "datagen.f.recipeCard", en: `${card.titleEn} (${card.cuisineEn}) ${card.servings} servings ${card.timeMin}`, ar: `${card.titleAr} (${card.cuisineAr}) ${toArabicDigits(card.servings)} حصص ${toArabicDigits(card.timeMin)}` });
+          out.push({ key: `ring-${i}`, labelKey: "datagen.f.recipeIngredient", en: `${ing.mainEn} ×${ing.qty} ${ing.unit}`, ar: `${ing.mainAr} ×${toArabicDigits(ing.qty)} ${ing.unit}` });
+          out.push({ key: `rstep-${i}`, labelKey: "datagen.f.recipeStep", en: `${step.no}: ${step.textEn} [${step.timer}]`, ar: `${step.no}: ${step.textAr} [${toArabicDigits(step.timer)}]` });
+          out.push({ key: `rscal-${i}`, labelKey: "datagen.f.servingCalc", en: `${scal.servings} @${scal.perPerson} → ${scal.scaledEn}`, ar: `${toArabicDigits(scal.servings)} @${toArabicDigits(scal.perPerson)} ← ${scal.scaledAr}` });
+          out.push({ key: `rnut-${i}`, labelKey: "datagen.f.nutritionServing", en: `${nut.kcal}, ${nut.protein}, ${nut.carbs}`, ar: `${toArabicDigits(nut.kcal)}، ${toArabicDigits(nut.protein)}، ${toArabicDigits(nut.carbs)}` });
+          out.push({ key: `rsub-${i}`, labelKey: "datagen.f.substitution", en: sub.en, ar: sub.ar });
+          out.push({ key: `rshop-${i}`, labelKey: "datagen.f.recipeShopping", en: `${shop.items} @${shop.storeEn} ≈ ${shop.estEn}`, ar: `${toArabicDigits(shop.items)} @${shop.storeAr} ≈ ${shop.estAr}` });
+          out.push({ key: `req-${i}`, labelKey: "datagen.f.recipeEquipment", en: eq.en, ar: eq.ar });
+          out.push({ key: `rspice-${i}`, labelKey: "datagen.f.spiceMix", en: `${spice.mixEn} ${spice.ratio}`, ar: `${spice.mixAr} ${spice.ratio}` });
+          out.push({ key: `rleft-${i}`, labelKey: "datagen.f.leftoverPlan", en: left.en, ar: left.ar });
+          out.push({ key: `rlabel-${i}`, labelKey: "datagen.f.freezerLabel", en: `${label.dish} ${label.date} use by ${label.useBy}`, ar: `${label.dish} ${toArabicDigits(label.date)} تستخدم بحلول ${toArabicDigits(label.useBy)}` });
+          out.push({ key: `rkid-${i}`, labelKey: "datagen.f.kidFriendly", en: kid.en, ar: kid.ar });
+          out.push({ key: `rair-${i}`, labelKey: "datagen.f.airFryerConvert", en: air.en, ar: air.ar });
+          out.push({ key: `rpc-${i}`, labelKey: "datagen.f.pressureCook", en: pc.en, ar: pc.ar });
+          out.push({ key: `rtaste-${i}`, labelKey: "datagen.f.tasteCheck", en: taste.en, ar: taste.ar });
+          out.push({ key: `rplate-${i}`, labelKey: "datagen.f.plating", en: plate.en, ar: plate.ar });
+          out.push({ key: `rtea-${i}`, labelKey: "datagen.f.teaPairing", en: tea.en, ar: tea.ar });
+          out.push({ key: `rram-${i}`, labelKey: "datagen.f.ramadanPrep", en: ram.en, ar: ram.ar });
+          out.push({ key: `rfix-${i}`, labelKey: "datagen.f.failFix", en: fix.en, ar: fix.ar });
+          out.push({ key: `rrate-${i}`, labelKey: "datagen.f.recipeRating", en: `${rate.stars} — ${rate.review.en}`, ar: `${rate.stars} — ${rate.review.ar}` });
+        }
+      } else if (cat === "auctions") {
+        for (let i = 0; i < n; i++) {
+          const lot = generateAuctionLot();
+          const pad = generateAuctionPaddle();
+          const res = generateAuctionReserve();
+          const bid = generateAuctionBid();
+          const ham = generateAuctionHammer();
+          const proxy = generateAuctionProxyBid();
+          const cat2 = generateAuctionCatalogue();
+          const cond = generateAuctionConditionReport();
+          const phone = generateAuctionPhoneBid();
+          const online = generateAuctionOnlineBid();
+          const inv = generateAuctionInvoice2(countryObj);
+          const pay = generateAuctionPaymentDeadline();
+          const ship = generateAuctionShippingQuote(countryObj);
+          const ns = generateAuctionNoSale();
+          const wd = generateAuctionWithdrawal();
+          const appr = generateAuctionBidderApproval();
+          const chat = generateAuctionLiveChat();
+          const sheet = generateAuctionResultSheet();
+          const after = generateAuctionAfterSaleOffer(countryObj);
+          const col = generateAuctionCollectionSlip();
+          out.push({ key: `alot-${i}`, labelKey: "datagen.f.auctionLot", en: `${lot.lot}: ${lot.titleEn} est ${lot.estimateEn}`, ar: `${lot.lot}: ${lot.titleAr} تقدير ${lot.estimateAr}` });
+          out.push({ key: `apad-${i}`, labelKey: "datagen.f.bidderPaddle", en: `${pad.paddle} ${pad.bidderEn} (${pad.approved.en})`, ar: `${pad.paddle} ${pad.bidderAr} (${pad.approved.ar})` });
+          out.push({ key: `ares-${i}`, labelKey: "datagen.f.reservePrice", en: `${res.reserveEn} (${res.status.en})`, ar: `${res.reserveAr} (${res.status.ar})` });
+          out.push({ key: `abid-${i}`, labelKey: "datagen.f.liveBid", en: `${bid.lot} ${bid.amountEn} ${bid.increment} ${bid.timeLeft} left`, ar: `${bid.lot} ${bid.amountAr} ${bid.increment} بقي ${toArabicDigits(bid.timeLeft)}` });
+          out.push({ key: `aham-${i}`, labelKey: "datagen.f.hammerPrice", en: `${ham.lot} hammer ${ham.hammerEn} = ${ham.totalEn}`, ar: `${ham.lot} مطرقة ${ham.hammerAr} = ${ham.totalAr}` });
+          out.push({ key: `aproxy-${i}`, labelKey: "datagen.f.proxyBid", en: `${proxy.maxEn} (${proxy.status.en})`, ar: `${proxy.maxAr} (${proxy.status.ar})` });
+          out.push({ key: `acat-${i}`, labelKey: "datagen.f.auctionCatalogue", en: `${cat2.sale}: ${cat2.lots} lots, viewing ${cat2.viewing}`, ar: `${cat2.sale}: ${toArabicDigits(cat2.lots)} لوطًا، معاينة ${toArabicDigits(cat2.viewing)}` });
+          out.push({ key: `acond-${i}`, labelKey: "datagen.f.conditionReport", en: `${cond.lot} ${cond.grade.en} — ${cond.notes.en}`, ar: `${cond.lot} ${cond.grade.ar} — ${cond.notes.ar}` });
+          out.push({ key: `aphone-${i}`, labelKey: "datagen.f.phoneBid", en: `${phone.desk} ${phone.lot} (${phone.status.en})`, ar: `${phone.desk} ${phone.lot} (${phone.status.ar})` });
+          out.push({ key: `aonline-${i}`, labelKey: "datagen.f.onlineBid", en: `${online.user} ${online.lot} max ${online.maxEn}`, ar: `${online.user} ${online.lot} حد ${online.maxAr}` });
+          out.push({ key: `ainv-${i}`, labelKey: "datagen.f.auctionInvoice", en: `${inv.inv}: hammer ${inv.hammerEn} + fees ${inv.feesEn} = ${inv.totalEn}`, ar: `${inv.inv}: مطرقة ${inv.hammerAr} + رسوم ${inv.feesAr} = ${inv.totalAr}` });
+          out.push({ key: `apay-${i}`, labelKey: "datagen.f.paymentDeadline", en: pay.en, ar: pay.ar });
+          out.push({ key: `aship-${i}`, labelKey: "datagen.f.auctionShipping", en: `${ship.lot} ${ship.method.en} ${ship.priceEn} ETA ${ship.eta}`, ar: `${ship.lot} ${ship.method.ar} ${ship.priceAr} الوصول ${toArabicDigits(ship.eta)}` });
+          out.push({ key: `ans-${i}`, labelKey: "datagen.f.noSale", en: ns.en, ar: ns.ar });
+          out.push({ key: `awd-${i}`, labelKey: "datagen.f.lotWithdrawal", en: `${wd.lot} ${wd.reason.en} fee ${wd.feeEn}`, ar: `${wd.lot} ${wd.reason.ar} رسم ${wd.feeAr}` });
+          out.push({ key: `aappr-${i}`, labelKey: "datagen.f.bidderApproval", en: `${appr.paddle} ${appr.limitEn} (${appr.status.en})`, ar: `${appr.paddle} ${appr.limitAr} (${appr.status.ar})` });
+          out.push({ key: `achat-${i}`, labelKey: "datagen.f.auctionChat", en: chat.en, ar: chat.ar });
+          out.push({ key: `asheet-${i}`, labelKey: "datagen.f.resultSheet", en: `${sheet.sold} sold (${sheet.rate}) top ${sheet.topLot}`, ar: `${toArabicDigits(sheet.sold)} بيع (${toArabicDigits(sheet.rate)}) أعلى ${sheet.topLot}` });
+          out.push({ key: `aafter-${i}`, labelKey: "datagen.f.afterSaleOffer", en: `${after.lot} ${after.offerEn} till ${after.validTill}`, ar: `${after.lot} ${after.offerAr} حتى ${toArabicDigits(after.validTill)}` });
+          out.push({ key: `acol-${i}`, labelKey: "datagen.f.collectionSlip", en: `${col.slip} ${col.lot} (${col.idChecked.en})`, ar: `${col.slip} ${col.lot} (${col.idChecked.ar})` });
+        }
+      } else if (cat === "crafts") {
+        for (let i = 0; i < n; i++) {
+          const prj = generateCraftProject();
+          const mat = generateCraftMaterialList();
+          const ws = generateCraftWorkshopSeat2(countryObj);
+          const job = generateCraft3dPrintJob();
+          const laser = generateCraftLaserCut();
+          const kiln = generateCraftKilnFiring();
+          const glaze = generateCraftGlazeMix();
+          const sew = generateCraftSewingPattern();
+          const knit = generateCraftKnittingOrder();
+          const candle = generateCraftCandleBatch();
+          const soap = generateCraftSoapBatch();
+          const resin = generateCraftResinPour();
+          const loan = generateCraftToolLoan();
+          const swap = generateCraftScrapSwap();
+          const safe = generateCraftSafetyCheck2();
+          const photo = generateCraftPhotoListing();
+          const etsy = generateCraftEtsyFees(countryObj);
+          const queue = generateCraftCommissionQueue();
+          const wrap = generateCraftGiftWrap2();
+          const stall = generateCraftMarketStall(countryObj);
+          out.push({ key: `cprj-${i}`, labelKey: "datagen.f.craftProject", en: `${prj.project}: ${prj.craftEn} (${prj.difficulty.en})`, ar: `${prj.project}: ${prj.craftAr} (${prj.difficulty.ar})` });
+          out.push({ key: `cmat-${i}`, labelKey: "datagen.f.materialList", en: `${mat.board} ${mat.finish.en} ×${mat.qty}`, ar: `${mat.board} ${mat.finish.ar} ×${toArabicDigits(mat.qty)}` });
+          out.push({ key: `cws-${i}`, labelKey: "datagen.f.craftWorkshop", en: `${ws.topic} — ${ws.coachEn} ${ws.slot} = ${ws.priceEn}`, ar: `${ws.topic} — ${ws.coachAr} ${toArabicDigits(ws.slot)} = ${ws.priceAr}` });
+          out.push({ key: `c3d-${i}`, labelKey: "datagen.f.print3dJob", en: `${job.model} ${job.grams} ${job.hours} = ${job.priceEn}`, ar: `${job.model} ${job.grams} ${job.hours} = ${job.priceAr}` });
+          out.push({ key: `claser-${i}`, labelKey: "datagen.f.laserJob", en: `${laser.sheet} ${laser.minutes} = ${laser.priceEn}`, ar: `${laser.sheet} ${laser.minutes} = ${laser.priceAr}` });
+          out.push({ key: `ckiln-${i}`, labelKey: "datagen.f.kilnFiring", en: `${kiln.load} ${kiln.cone} ready ${kiln.ready} (${kiln.result.en})`, ar: `${kiln.load} ${kiln.cone} جاهز ${toArabicDigits(kiln.ready)} (${kiln.result.ar})` });
+          out.push({ key: `cglaze-${i}`, labelKey: "datagen.f.glazeMix", en: glaze.en, ar: glaze.ar });
+          out.push({ key: `csew-${i}`, labelKey: "datagen.f.sewingPattern", en: `${sew.pattern} ${sew.size} ${sew.fabricM}`, ar: `${sew.pattern} ${sew.size} ${sew.fabricM}` });
+          out.push({ key: `cknit-${i}`, labelKey: "datagen.f.knittingOrder", en: `${knit.item} ${knit.yarn} ETA ${knit.eta}`, ar: `${knit.item} ${knit.yarn} الوصول ${toArabicDigits(knit.eta)}` });
+          out.push({ key: `ccandle-${i}`, labelKey: "datagen.f.candleBatch", en: `${candle.scentEn} ×${candle.qty} cure by ${candle.cureBy}`, ar: `${candle.scentAr} ×${toArabicDigits(candle.qty)} تجفيف بحلول ${toArabicDigits(candle.cureBy)}` });
+          out.push({ key: `csoap-${i}`, labelKey: "datagen.f.soapBatch", en: `${soap.base.en} ×${soap.bars} cure by ${soap.cureBy}`, ar: `${soap.base.ar} ×${toArabicDigits(soap.bars)} تجفيف بحلول ${toArabicDigits(soap.cureBy)}` });
+          out.push({ key: `cresin-${i}`, labelKey: "datagen.f.resinPour", en: resin.en, ar: resin.ar });
+          out.push({ key: `cloan-${i}`, labelKey: "datagen.f.toolLoan", en: `${loan.tool} ${loan.days} deposit ${loan.depositEn}`, ar: `${loan.tool} ${loan.days} تأمين ${loan.depositAr}` });
+          out.push({ key: `cswap-${i}`, labelKey: "datagen.f.scrapSwap", en: swap.en, ar: swap.ar });
+          out.push({ key: `csafe-${i}`, labelKey: "datagen.f.makerSafety", en: safe.en, ar: safe.ar });
+          out.push({ key: `cphoto-${i}`, labelKey: "datagen.f.productPhoto", en: `${photo.shots} ${photo.bg.en} = ${photo.priceEn}`, ar: `${toArabicDigits(photo.shots)} ${photo.bg.ar} = ${photo.priceAr}` });
+          out.push({ key: `cetsy-${i}`, labelKey: "datagen.f.marketplaceFees", en: `Sold ${etsy.soldEn} fees ${etsy.feesEn} → ${etsy.payoutEn}`, ar: `بيع ${etsy.soldAr} رسوم ${etsy.feesAr} ← ${etsy.payoutAr}` });
+          out.push({ key: `cqueue-${i}`, labelKey: "datagen.f.commissionQueue", en: `${queue.queue} next ${queue.slot} dep ${queue.depositEn}`, ar: `${toArabicDigits(queue.queue)} التالي ${toArabicDigits(queue.slot)} عربون ${queue.depositAr}` });
+          out.push({ key: `cwrap-${i}`, labelKey: "datagen.f.craftGiftWrap", en: wrap.en, ar: wrap.ar });
+          out.push({ key: `cstall-${i}`, labelKey: "datagen.f.marketStall", en: `${stall.souq} ${stall.table} ${stall.feeEn} ${stall.date}`, ar: `${stall.souq} ${stall.table} ${stall.feeAr} ${toArabicDigits(stall.date)}` });
+        }
+      } else if (cat === "repair") {
+        for (let i = 0; i < n; i++) {
+          const tix = generateRepairTicket();
+          const slot = generateRepairVisitSlot();
+          const dg = generateRepairDiagnosis();
+          const quo = generateRepairQuote(countryObj);
+          const part = generateRepairSparePart();
+          const gas = generateRepairAcGas();
+          const wh = generateRepairWaterHeater();
+          const pcb = generateRepairApplianceBoard();
+          const war = generateRepairWarrantyClaim2();
+          const inv = generateRepairInvoiceSmall(countryObj);
+          const nfnf = generateRepairNoFixNoFee();
+          const fu = generateRepairFollowUp();
+          const pack = generateRepairHandymanPack(countryObj);
+          const pipe = generateRepairEmergencyPipe();
+          const mold = generateRepairMoldTreatment();
+          const pest = generateRepairPestVisit();
+          const filt = generateRepairFilterChange();
+          const cmp = generateRepairQuoteCompare();
+          const loy = generateRepairLoyaltyCard(countryObj);
+          const after = generateRepairAftercare();
+          out.push({ key: `rtix-${i}`, labelKey: "datagen.f.repairTicket", en: `${tix.ticket} ${tix.tradeEn} (${tix.priority.en})`, ar: `${tix.ticket} ${tix.tradeAr} (${tix.priority.ar})` });
+          out.push({ key: `rslot-${i}`, labelKey: "datagen.f.visitSlot", en: `${slot.slot} ${slot.techEn} ${slot.window}`, ar: `${toArabicDigits(slot.slot)} ${slot.techAr} ${slot.window}` });
+          out.push({ key: `rdg-${i}`, labelKey: "datagen.f.repairDiagnosis", en: `${dg.causeEn} ${dg.parts} + ${dg.laborHrs}`, ar: `${dg.causeAr} ${toArabicDigits(dg.parts)} + ${dg.laborHrs}` });
+          out.push({ key: `rquo-${i}`, labelKey: "datagen.f.repairQuote", en: `Visit ${quo.visitEn} + parts ${quo.partsEn} = ${quo.totalEn}`, ar: `زيارة ${quo.visitAr} + قطع ${quo.partsAr} = ${quo.totalAr}` });
+          out.push({ key: `rpart-${i}`, labelKey: "datagen.f.sparePart", en: `${part.part} ${part.sku} [${part.warranty.en}] ${part.stock.en}`, ar: `${part.part} ${part.sku} [${part.warranty.ar}] ${part.stock.ar}` });
+          out.push({ key: `rgas-${i}`, labelKey: "datagen.f.acGasTopup", en: `${gas.psiLow}/${gas.psiHigh} +${gas.addedKg} (${gas.result.en})`, ar: `${toArabicDigits(gas.psiLow)}/${toArabicDigits(gas.psiHigh)} +${gas.addedKg} (${gas.result.ar})` });
+          out.push({ key: `rwh-${i}`, labelKey: "datagen.f.waterHeater", en: wh.en, ar: wh.ar });
+          out.push({ key: `rpcb-${i}`, labelKey: "datagen.f.applianceBoard", en: `${pcb.board} ${pcb.faultEn} → ${pcb.action.en}`, ar: `${pcb.board} ${pcb.faultAr} ← ${pcb.action.ar}` });
+          out.push({ key: `rwar-${i}`, labelKey: "datagen.f.warrantyClaim2", en: `${war.claim} ${war.device} (${war.status.en})`, ar: `${war.claim} ${war.device} (${war.status.ar})` });
+          out.push({ key: `rinv-${i}`, labelKey: "datagen.f.repairInvoice", en: `${inv.inv} labor ${inv.laborEn} = ${inv.totalEn}`, ar: `${inv.inv} عمل ${inv.laborAr} = ${inv.totalAr}` });
+          out.push({ key: `rnfnf-${i}`, labelKey: "datagen.f.noFixNoFee", en: nfnf.en, ar: nfnf.ar });
+          out.push({ key: `rfu-${i}`, labelKey: "datagen.f.followUp2", en: `${fu.ticket} check ${fu.checkIn} rate ${fu.rating}`, ar: `${fu.ticket} تحقق ${toArabicDigits(fu.checkIn)} قيّم ${toArabicDigits(fu.rating)}` });
+          out.push({ key: `rpack-${i}`, labelKey: "datagen.f.handymanPack", en: `${pack.hours} = ${pack.priceEn} (${pack.tasks})`, ar: `${pack.hours} = ${pack.priceAr} (${toArabicDigits(pack.tasks)})` });
+          out.push({ key: `rpipe-${i}`, labelKey: "datagen.f.emergencyPipe", en: pipe.en, ar: pipe.ar });
+          out.push({ key: `rmold-${i}`, labelKey: "datagen.f.moldTreatment", en: `${mold.area} ${mold.product} safe after ${mold.safeAfter}`, ar: `${toArabicDigits(mold.area)} ${mold.product} آمن بعد ${mold.safeAfter}` });
+          out.push({ key: `rpest-${i}`, labelKey: "datagen.f.pestVisit", en: `${pest.pestEn} ${pest.method.en} revisit ${pest.revisit}`, ar: `${pest.pestAr} ${pest.method.ar} إعادة ${toArabicDigits(pest.revisit)}` });
+          out.push({ key: `rfilt-${i}`, labelKey: "datagen.f.filterChange", en: filt.en, ar: filt.ar });
+          out.push({ key: `rcmp-${i}`, labelKey: "datagen.f.quoteCompare", en: `${cmp.quotes}: ${cmp.rangeEn} — ${cmp.advice.en}`, ar: `${toArabicDigits(cmp.quotes)}: ${cmp.rangeAr} — ${cmp.advice.ar}` });
+          out.push({ key: `rloy-${i}`, labelKey: "datagen.f.loyaltyCard2", en: `${loy.stamps} → ${loy.reward.en} till ${loy.expiry}`, ar: `${toArabicDigits(loy.stamps)} ← ${loy.reward.ar} حتى ${toArabicDigits(loy.expiry)}` });
+          out.push({ key: `rafter-${i}`, labelKey: "datagen.f.aftercare", en: after.en, ar: after.ar });
+        }
+      } else if (cat === "surveying") {
+        for (let i = 0; i < n; i++) {
+          const mon = generateSurveyMonument();
+          const par = generateSurveyParcel();
+          const bm = generateSurveyBenchmark();
+          const ts = generateSurveyTotalStation();
+          const gps = generateSurveyGpsSession();
+          const drone = generateSurveyDroneFlight();
+          const lidar = generateSurveyLidarTile();
+          const cont = generateSurveyContourMap();
+          const setb = generateSurveySetbackCheck();
+          const ease = generateSurveyEasement();
+          const ms = generateSurveyMergeSplit();
+          const row = generateSurveyRightOfWay();
+          const fl = generateSurveyFloodZone();
+          const conv = generateSurveyCoordinateConvert();
+          const loop = generateSurveyLevelLoop();
+          const stake = generateSurveyStakeout();
+          const ab = generateSurveyAsBuilt();
+          const gis = generateSurveyGisLayer();
+          const meta = generateSurveyMetadata();
+          const fb = generateSurveyFieldBook();
+          out.push({ key: `svmon-${i}`, labelKey: "datagen.f.surveyMonument", en: `${mon.id} ${mon.type.en} (${mon.condition.en})`, ar: `${mon.id} ${mon.type.ar} (${mon.condition.ar})` });
+          out.push({ key: `svpar-${i}`, labelKey: "datagen.f.surveyParcel", en: `${par.parcelNo} ${par.area} ${par.zoneEn} (${par.ownerType.en})`, ar: `${par.parcelNo} ${toArabicDigits(par.area)} ${par.zoneAr} (${par.ownerType.ar})` });
+          out.push({ key: `svbm-${i}`, labelKey: "datagen.f.benchmark", en: `${bm.bm} ${bm.elevation} (${bm.order})`, ar: `${bm.bm} ${toArabicDigits(bm.elevation)} (${bm.order})` });
+          out.push({ key: `svts-${i}`, labelKey: "datagen.f.totalStation", en: `${ts.setup} → ${ts.backsight} (${ts.check.en})`, ar: `${ts.setup} ← ${ts.backsight} (${ts.check.ar})` });
+          out.push({ key: `svgps-${i}`, labelKey: "datagen.f.gpsSession", en: `${gps.receiver} ${gps.duration} PDOP ${gps.pdop} (${gps.fix.en})`, ar: `${gps.receiver} ${gps.duration} PDOP ${toArabicDigits(gps.pdop)} (${gps.fix.ar})` });
+          out.push({ key: `svdrone-${i}`, labelKey: "datagen.f.droneFlight", en: `${drone.areaHa} GSD ${drone.gsdCm} ${drone.overlap} → ${drone.images} imgs`, ar: `${toArabicDigits(drone.areaHa)} GSD ${toArabicDigits(drone.gsdCm)} ${drone.overlap} ← ${toArabicDigits(drone.images)} صورة` });
+          out.push({ key: `svlidar-${i}`, labelKey: "datagen.f.lidarTile", en: `${lidar.tile} ${lidar.density} ${lidar.accuracy}`, ar: `${lidar.tile} ${toArabicDigits(lidar.density)} ${lidar.accuracy}` });
+          out.push({ key: `svcont-${i}`, labelKey: "datagen.f.contourMap", en: `${cont.interval} ${cont.datum} ${cont.sheet}`, ar: `${cont.interval} ${cont.datum} ${cont.sheet}` });
+          out.push({ key: `svset-${i}`, labelKey: "datagen.f.setbackCheck", en: `${setb.parcel}: req ${setb.requiredM}, got ${setb.actualM} — ${setb.verdict.en}`, ar: `${setb.parcel}: المطلوب ${toArabicDigits(setb.requiredM)}، الموجود ${toArabicDigits(setb.actualM)} — ${setb.verdict.ar}` });
+          out.push({ key: `sease-${i}`, labelKey: "datagen.f.easement", en: `${ease.width} ${ease.purpose.en} (${ease.registered.en})`, ar: `${toArabicDigits(ease.width)} ${ease.purpose.ar} (${ease.registered.ar})` });
+          out.push({ key: `svms-${i}`, labelKey: "datagen.f.mergeSplit", en: `${ms.fromParcels} → ${ms.toParcels} (${ms.deed})`, ar: `${ms.fromParcels} ← ${ms.toParcels} (${ms.deed})` });
+          out.push({ key: `svrow-${i}`, labelKey: "datagen.f.rightOfWay", en: `${row.road} ${row.width} (${row.status.en})`, ar: `${row.road} ${toArabicDigits(row.width)} (${row.status.ar})` });
+          out.push({ key: `svflood-${i}`, labelKey: "datagen.f.floodZone", en: `${fl.zone} BFE ${fl.bfe} — ${fl.insuranceReq.en}`, ar: `${fl.zone} BFE ${toArabicDigits(fl.bfe)} — ${fl.insuranceReq.ar}` });
+          out.push({ key: `svconv-${i}`, labelKey: "datagen.f.coordConvert", en: `${conv.from} → ${conv.to} E${conv.easting} N${conv.northing}`, ar: `${conv.from} ← ${conv.to} E${toArabicDigits(conv.easting)} N${toArabicDigits(conv.northing)}` });
+          out.push({ key: `svloop-${i}`, labelKey: "datagen.f.levelLoop", en: `Misclose ${loop.misclosure} tol ${loop.tolerance} (${loop.verdict.en})`, ar: `الخطأ ${toArabicDigits(loop.misclosure)} المسموح ${loop.tolerance} (${loop.verdict.ar})` });
+          out.push({ key: `svstake-${i}`, labelKey: "datagen.f.stakeout", en: `${stake.points} offset ${stake.offset} tol ${stake.tolerance}`, ar: `${toArabicDigits(stake.points)} إزاحة ${stake.offset} تسامح ${stake.tolerance}` });
+          out.push({ key: `svab-${i}`, labelKey: "datagen.f.asBuilt", en: `${ab.structure} max dev ${ab.deviations} (${ab.status.en})`, ar: `${ab.structure} أقصى انحراف ${toArabicDigits(ab.deviations)} (${ab.status.ar})` });
+          out.push({ key: `svgis-${i}`, labelKey: "datagen.f.gisLayer", en: `${gis.layer}: ${gis.features} feats @${gis.updated}`, ar: `${gis.layer}: ${toArabicDigits(gis.features)} معلم @${toArabicDigits(gis.updated)}` });
+          out.push({ key: `svmeta-${i}`, labelKey: "datagen.f.gisMetadata", en: `${meta.projection} / ${meta.datum} / ${meta.captured}`, ar: `${meta.projection} / ${meta.datum} / ${toArabicDigits(meta.captured)}` });
+          out.push({ key: `svfb-${i}`, labelKey: "datagen.f.fieldBook", en: `${fb.page} ${fb.crew} (${fb.weather.en})`, ar: `${fb.page} ${toArabicDigits(fb.crew)} (${fb.weather.ar})` });
+        }
+      } else if (cat === "procurement") {
+        for (let i = 0; i < n; i++) {
+          const pr = generateProcureRequisition();
+          const rfq = generateProcureRfq();
+          const bid = generateProcureVendorBid(countryObj);
+          const tab = generateProcureBidTab();
+          const lpo = generateProcureLpo(countryObj);
+          const grn = generateProcureGrn();
+          const match = generateProcureThreeWayMatch();
+          const ven = generateProcureVendorOnboard();
+          const fw = generateProcureFramework();
+          const cat2 = generateProcureCatalogItem(countryObj);
+          const spot = generateProcureSpotBuy(countryObj);
+          const save = generateProcureSavings(countryObj);
+          const lt = generateProcureLeadTime();
+          const exp = generateProcureExpediteFee(countryObj);
+          const pen = generateProcurePenalty(countryObj);
+          const ret = generateProcureRetention();
+          const bond = generateProcurePerformanceBond(countryObj);
+          const bl = generateProcureBlacklist();
+          const cube = generateProcureSpendCube(countryObj);
+          const audit = generateProcureAuditTrail();
+          out.push({ key: `ppr-${i}`, labelKey: "datagen.f.requisition", en: `${pr.prNo} ${pr.requesterEn} ${pr.costCenter} (${pr.status.en})`, ar: `${pr.prNo} ${pr.requestAr} ${pr.costCenter} (${pr.status.ar})` });
+          out.push({ key: `prfq-${i}`, labelKey: "datagen.f.rfq", en: `${rfq.rfqNo} ${rfq.items} lines due ${rfq.due} (${rfq.bidders})`, ar: `${rfq.rfqNo} ${toArabicDigits(rfq.items)} بندًا حتى ${toArabicDigits(rfq.due)} (${toArabicDigits(rfq.bidders)})` });
+          out.push({ key: `pbid-${i}`, labelKey: "datagen.f.vendorBid", en: `${bid.vendorEn} ${bid.amountEn} ${bid.leadTime} score ${bid.score}`, ar: `${bid.vendorAr} ${bid.amountAr} ${toArabicDigits(bid.leadTime)} درجة ${toArabicDigits(bid.score)}` });
+          out.push({ key: `ptab-${i}`, labelKey: "datagen.f.bidTab", en: `${tab.rfq}: ${tab.lines} → ${tab.awardedVendor}`, ar: `${tab.rfq}: ${toArabicDigits(tab.lines)} ← ${tab.awardedVendor}` });
+          out.push({ key: `plpo-${i}`, labelKey: "datagen.f.lpo", en: `${lpo.lpoNo} ${lpo.vendorEn} ${lpo.amountEn} dlv ${lpo.delivery}`, ar: `${lpo.lpoNo} ${lpo.vendorAr} ${lpo.amountAr} تسليم ${toArabicDigits(lpo.delivery)}` });
+          out.push({ key: `pgrn-${i}`, labelKey: "datagen.f.grn", en: `${grn.grn} ← ${grn.lpo} ${grn.qtyReceived} (${grn.discrepancy.en})`, ar: `${grn.grn} ← ${grn.lpo} ${toArabicDigits(grn.qtyReceived)} (${grn.discrepancy.ar})` });
+          out.push({ key: `pmatch-${i}`, labelKey: "datagen.f.threeWayMatch", en: `${match.po} + ${match.grn} + ${match.invoice} → ${match.verdict.en}`, ar: `${match.po} + ${match.grn} + ${match.invoice} ← ${match.verdict.ar}` });
+          out.push({ key: `pven-${i}`, labelKey: "datagen.f.vendorOnboard", en: `${ven.vendorEn} CR${ven.cr} ${ven.iban} (${ven.approved.en})`, ar: `${ven.vendorAr} سجل${ven.cr} ${ven.iban} (${ven.approved.ar})` });
+          out.push({ key: `pfw-${i}`, labelKey: "datagen.f.framework", en: `${fw.agreement} ${fw.categories} till ${fw.expiry}`, ar: `${fw.agreement} ${fw.categories} حتى ${toArabicDigits(fw.expiry)}` });
+          out.push({ key: `pcat-${i}`, labelKey: "datagen.f.catalogItem", en: `${cat2.sku} ${cat2.priceEn} MOQ ${cat2.moq}`, ar: `${cat2.sku} ${cat2.priceAr} حد أدنى ${toArabicDigits(cat2.moq)}` });
+          out.push({ key: `pspot-${i}`, labelKey: "datagen.f.spotBuy", en: `${spot.item} ${spot.priceEn} (${spot.justification.en})`, ar: `${spot.item} ${spot.priceAr} (${spot.justification.ar})` });
+          out.push({ key: `psave-${i}`, labelKey: "datagen.f.savings", en: `${save.baselineEn} → ${save.negotiatedEn} (${save.pct} saved)`, ar: `${save.baselineAr} ← ${save.negotiatedAr} (وفر ${toArabicDigits(save.pct)})` });
+          out.push({ key: `plt-${i}`, labelKey: "datagen.f.leadTime", en: `${lt.category}: avg ${lt.avgDays} / SLA ${lt.sla}`, ar: `${lt.category}: متوسط ${toArabicDigits(lt.avgDays)} / اتفاقية ${toArabicDigits(lt.sla)}` });
+          out.push({ key: `pexp-${i}`, labelKey: "datagen.f.expediteFee", en: `${exp.order} ${exp.premiumEn} ETA ${exp.eta}`, ar: `${exp.order} ${exp.premiumAr} الوصول ${toArabicDigits(exp.eta)}` });
+          out.push({ key: `ppen-${i}`, labelKey: "datagen.f.penalty", en: `${pen.delayDays} @${pen.rate} = ${pen.amountEn}`, ar: `${toArabicDigits(pen.delayDays)} @${pen.rate} = ${pen.amountAr}` });
+          out.push({ key: `pret-${i}`, labelKey: "datagen.f.retention", en: `${ret.pct} till ${ret.releaseDate} (${ret.status.en})`, ar: `${toArabicDigits(ret.pct)} حتى ${toArabicDigits(ret.releaseDate)} (${ret.status.ar})` });
+          out.push({ key: `pbond-${i}`, labelKey: "datagen.f.performanceBond", en: `${bond.bondPct} ${bond.bankEn} till ${bond.expiry}`, ar: `${toArabicDigits(bond.bondPct)} ${bond.bankAr} حتى ${toArabicDigits(bond.expiry)}` });
+          out.push({ key: `pbl-${i}`, labelKey: "datagen.f.blacklist", en: `${bl.vendor} (${bl.reason.en}) till ${bl.till}`, ar: `${bl.vendor} (${bl.reason.ar}) حتى ${toArabicDigits(bl.till)}` });
+          out.push({ key: `pcube-${i}`, labelKey: "datagen.f.spendCube", en: `${cube.category}: YTD ${cube.ytdEn} (${cube.budgetPct} of budget)`, ar: `${cube.category}: منذ السنة ${cube.ytdAr} (${toArabicDigits(cube.budgetPct)} من الميزانية)` });
+          out.push({ key: `paudit-${i}`, labelKey: "datagen.f.auditTrail", en: `${audit.doc} ${audit.actorEn} ${audit.action.en} ${audit.time}`, ar: `${audit.doc} ${audit.actorAr} ${audit.action.ar} ${toArabicDigits(audit.time)}` });
+        }
+      } else if (cat === "boardgames") {
+        for (let i = 0; i < n; i++) {
+          const title = generateBoardGameTitle();
+          const cafe = generateBoardGameCafe2(countryObj);
+          const night = generateBoardGameNight2();
+          const tourn = generateBoardGameTourney();
+          const rank = generateBoardGameRanking();
+          const club = generateBoardGameClub2();
+          const shelf = generateBoardGameShelf();
+          const rules = generateBoardGameRulesQuery();
+          const exp = generateBoardGameExpansion2(countryObj);
+          const ks = generateBoardGameKickstarter2();
+          const trade = generateBoardGameTrade();
+          const paint = generateBoardGamePaintCommission(countryObj);
+          const sleeves = generateBoardGameSleeves(countryObj);
+          const timer = generateBoardGameTimer();
+          const sheet = generateBoardGameScoreSheet();
+          const house = generateBoardGameHouseRule();
+          const gift = generateBoardGameGiftPick(countryObj);
+          const snack = generateBoardGameSnack2();
+          const lost = generateBoardGameLostPiece();
+          const photo = generateBoardGameNightPhoto();
+          out.push({ key: `btitle-${i}`, labelKey: "datagen.f.boardGame", en: `${title.titleEn} ${title.players} ${title.minutes} ${title.age}`, ar: `${title.titleAr} ${title.players} ${title.minutes} ${title.age}` });
+          out.push({ key: `bcafe-${i}`, labelKey: "datagen.f.boardGameCafe", en: `${cafe.cafeEn} ${cafe.table} ${cafe.feeEn} ${cafe.slot}`, ar: `${cafe.cafeAr} ${cafe.table} ${cafe.feeAr} ${toArabicDigits(cafe.slot)}` });
+          out.push({ key: `bnight-${i}`, labelKey: "datagen.f.gameNight", en: `${night.group}: ${night.game} ${night.date} (${night.seats})`, ar: `${night.group}: ${night.game} ${toArabicDigits(night.date)} (${toArabicDigits(night.seats)})` });
+          out.push({ key: `btourn-${i}`, labelKey: "datagen.f.boardTourney", en: `${tourn.event}: ${tourn.game} ${tourn.rounds} entry ${tourn.entryFeeEn}`, ar: `${tourn.event}: ${tourn.game} ${tourn.rounds} دخول ${tourn.entryFeeAr}` });
+          out.push({ key: `brank-${i}`, labelKey: "datagen.f.playerRanking", en: `${rank.player} ${rank.elo} @${rank.club}`, ar: `${rank.player} ${toArabicDigits(rank.elo)} @${rank.club}` });
+          out.push({ key: `bclub-${i}`, labelKey: "datagen.f.gameClub", en: `${club.clubEn} ${club.night} (${club.members} members)`, ar: `${club.clubAr} ${toArabicDigits(club.night)} (${toArabicDigits(club.members)} عضو)` });
+          out.push({ key: `bshelf-${i}`, labelKey: "datagen.f.gameShelf", en: `${shelf.titles} titles, ${shelf.available} avail, ${shelf.loanDays} loan`, ar: `${toArabicDigits(shelf.titles)} عنوانًا، ${toArabicDigits(shelf.available)} متاح، إعارة ${shelf.loanDays}` });
+          out.push({ key: `brules-${i}`, labelKey: "datagen.f.rulesQuery", en: rules.en, ar: rules.ar });
+          out.push({ key: `bexp-${i}`, labelKey: "datagen.f.expansion", en: `${exp.base} + ${exp.expansion} = ${exp.priceEn}`, ar: `${exp.base} + ${exp.expansion} = ${exp.priceAr}` });
+          out.push({ key: `bks-${i}`, labelKey: "datagen.f.kickstarter", en: `${ks.pledge} → ${ks.goalEn} by ${ks.backers} backers, ends ${ks.ends}`, ar: `${ks.pledge} ← ${ks.goalAr} بواسطة ${toArabicDigits(ks.backers)} داعم، تنتهي ${toArabicDigits(ks.ends)}` });
+          out.push({ key: `btrade-${i}`, labelKey: "datagen.f.gameTrade", en: `Have ${trade.have} ↔ want ${trade.want} (${trade.condition.en}) @${trade.meetup}`, ar: `لدي ${trade.have} ↔ أريد ${trade.want} (${trade.condition.ar}) @${trade.meetup}` });
+          out.push({ key: `bpaint-${i}`, labelKey: "datagen.f.paintCommission", en: `${paint.minis} minis ${paint.schemeEn} = ${paint.priceEn} ETA ${paint.eta}`, ar: `${toArabicDigits(paint.minis)} مجسمات ${paint.schemeAr} = ${paint.priceAr} الوصول ${toArabicDigits(paint.eta)}` });
+          out.push({ key: `bsleeves-${i}`, labelKey: "datagen.f.cardSleeves", en: `${sleeves.cards} cards = ${sleeves.packs} (${sleeves.priceEn})`, ar: `${toArabicDigits(sleeves.cards)} بطاقة = ${sleeves.packs} (${sleeves.priceAr})` });
+          out.push({ key: `btimer-${i}`, labelKey: "datagen.f.chessTimer", en: `${timer.app} ${timer.increment} ${timer.flagfall}`, ar: `${timer.app} ${timer.increment} ${timer.flagfall}` });
+          out.push({ key: `bsheet-${i}`, labelKey: "datagen.f.scoreSheet", en: `${sheet.game}: ${sheet.winner} ${sheet.margin}`, ar: `${sheet.game}: ${sheet.winner} ${toArabicDigits(sheet.margin)}` });
+          out.push({ key: `bhouse-${i}`, labelKey: "datagen.f.houseRule", en: house.en, ar: house.ar });
+          out.push({ key: `bgift-${i}`, labelKey: "datagen.f.giftPick", en: `For ${gift.recipient}: ${gift.complexity.en} = ${gift.priceEn}`, ar: `لـ${gift.recipient}: ${gift.complexity.ar} = ${gift.priceAr}` });
+          out.push({ key: `bsnack-${i}`, labelKey: "datagen.f.gameSnack", en: snack.en, ar: snack.ar });
+          out.push({ key: `blost-${i}`, labelKey: "datagen.f.lostPiece", en: `${lost.game}: ${lost.piece} → ${lost.replacement.en}`, ar: `${lost.game}: ${lost.piece} ← ${lost.replacement.ar}` });
+          out.push({ key: `bphoto-${i}`, labelKey: "datagen.f.nightPhoto", en: `${photo.shots} shots (${photo.consent.en}) → ${photo.shared}`, ar: `${toArabicDigits(photo.shots)} لقطات (${photo.consent.ar}) ← ${photo.shared}` });
+        }
+      } else if (cat === "dental") {
+        for (let i = 0; i < n; i++) {
+          const chk = generateDentalCheckup();
+          const clean = generateDentalCleaning(countryObj);
+          const xr = generateDentalXray(countryObj);
+          const fill = generateDentalFilling(countryObj);
+          const crown = generateDentalCrown(countryObj);
+          const imp = generateDentalImplantQuote(countryObj);
+          const braces = generateDentalBracesPlan(countryObj);
+          const al = generateDentalAlignerStage();
+          const wh = generateDentalWhitening(countryObj);
+          const ext = generateDentalExtraction();
+          const rc = generateDentalRootCanal(countryObj);
+          const kid = generateDentalKidsVisit();
+          const emg = generateDentalEmergencySlot();
+          const ster = generateDentalSterilization();
+          const lab = generateDentalLabWork();
+          const cons = generateDentalConsent();
+          const pre = generateDentalInsurancePredetermination(countryObj);
+          const rec = generateDentalRecall();
+          const hyg = generateDentalHygienePlan();
+          const second = generateDentalSecondOpinion();
+          out.push({ key: `dchk-${i}`, labelKey: "datagen.f.dentalCheckup", en: `${chk.clinicEn} — ${chk.dentistEn} ${chk.date} (${chk.finding.en})`, ar: `${chk.clinicAr} — ${chk.dentistAr} ${toArabicDigits(chk.date)} (${chk.finding.ar})` });
+          out.push({ key: `dclean-${i}`, labelKey: "datagen.f.cleaning", en: `${clean.session} = ${clean.priceEn} next ${clean.nextDue}`, ar: `${clean.session} = ${clean.priceAr} التالي ${toArabicDigits(clean.nextDue)}` });
+          out.push({ key: `dxr-${i}`, labelKey: "datagen.f.dentalXray", en: `${xr.typeEn} = ${xr.priceEn} (${xr.doseNote.en})`, ar: `${xr.typeAr} = ${xr.priceAr} (${xr.doseNote.ar})` });
+          out.push({ key: `dfill-${i}`, labelKey: "datagen.f.filling", en: `${fill.tooth} ${fill.materialEn} = ${fill.priceEn}`, ar: `${fill.tooth} ${fill.materialAr} = ${fill.priceAr}` });
+          out.push({ key: `dcrown-${i}`, labelKey: "datagen.f.crown", en: `${crown.tooth} ${crown.materialEn} = ${crown.priceEn} (temp ${crown.tempDate})`, ar: `${crown.tooth} ${crown.materialAr} = ${crown.priceAr} (مؤقت ${toArabicDigits(crown.tempDate)})` });
+          out.push({ key: `dimp-${i}`, labelKey: "datagen.f.implantQuote", en: `${imp.implant} ${imp.packageEn} = ${imp.priceEn} (${imp.visits})`, ar: `${imp.implant} ${imp.packageAr} = ${imp.priceAr} (${imp.visits})` });
+          out.push({ key: `dbraces-${i}`, labelKey: "datagen.f.bracesPlan", en: `${braces.typeEn} ${braces.months} = ${braces.priceEn} (${braces.visits})`, ar: `${braces.typeAr} ${toArabicDigits(braces.months)} = ${braces.priceAr} (${braces.visits})` });
+          out.push({ key: `dal-${i}`, labelKey: "datagen.f.alignerStage", en: `${al.stage} ${al.trays} change ${al.changeEvery}, check ${al.checkDate}`, ar: `${al.stage} ${al.trays} تغيير ${al.changeEvery}، مراجعة ${toArabicDigits(al.checkDate)}` });
+          out.push({ key: `dwh-${i}`, labelKey: "datagen.f.whitening", en: `${wh.shadeFrom}→${wh.shadeTo} ${wh.sessions} = ${wh.priceEn}`, ar: `${wh.shadeFrom}←${wh.shadeTo} ${wh.sessions} = ${wh.priceAr}` });
+          out.push({ key: `dext-${i}`, labelKey: "datagen.f.extraction", en: `${ext.tooth} ${ext.difficulty.en} — ${ext.aftercare.en}`, ar: `${ext.tooth} ${ext.difficulty.ar} — ${ext.aftercare.ar}` });
+          out.push({ key: `drc-${i}`, labelKey: "datagen.f.rootCanal", en: `${rc.tooth} ${rc.visits} visits = ${rc.priceEn} (${rc.crownNeeded.en})`, ar: `${rc.tooth} ${toArabicDigits(rc.visits)} زيارات = ${rc.priceAr} (${rc.crownNeeded.ar})` });
+          out.push({ key: `dkid-${i}`, labelKey: "datagen.f.kidsVisit", en: `${kid.childEn} (${kid.cooperation.en}) ${kid.fluoride.en} ${kid.sticker}`, ar: `${kid.childAr} (${kid.cooperation.ar}) ${kid.fluoride.ar} ${kid.sticker}` });
+          out.push({ key: `demg-${i}`, labelKey: "datagen.f.emergencySlot", en: `Pain ${emg.painScore} → ${emg.slot} (${emg.triage.en})`, ar: `ألم ${toArabicDigits(emg.painScore)} ← ${toArabicDigits(emg.slot)} (${emg.triage.ar})` });
+          out.push({ key: `dster-${i}`, labelKey: "datagen.f.sterilization", en: `${ster.pouch} ${ster.indicator.en} till ${ster.expiry}`, ar: `${ster.pouch} ${ster.indicator.ar} حتى ${toArabicDigits(ster.expiry)}` });
+          out.push({ key: `dlab-${i}`, labelKey: "datagen.f.labWork", en: `${lab.crownId} ${lab.shade} @${lab.labEn} due ${lab.due}`, ar: `${lab.crownId} ${lab.shade} @${lab.labAr} حتى ${toArabicDigits(lab.due)}` });
+          out.push({ key: `dcons-${i}`, labelKey: "datagen.f.consent", en: `${cons.procedure.en} / ${cons.risks.en} (${cons.signed.en})`, ar: `${cons.procedure.ar} / ${cons.risks.ar} (${cons.signed.ar})` });
+          out.push({ key: `dpre-${i}`, labelKey: "datagen.f.predetermination", en: `${pre.code}: covered ${pre.coveredEn}, you pay ${pre.patientEn}`, ar: `${pre.code}: المغطى ${pre.coveredAr}، تدفع ${pre.patientAr}` });
+          out.push({ key: `drec-${i}`, labelKey: "datagen.f.recall", en: `${rec.patientEn} every ${rec.intervalMo} due ${rec.due} via ${rec.channel.en}`, ar: `${rec.patientAr} كل ${toArabicDigits(rec.intervalMo)} تستحق ${toArabicDigits(rec.due)} عبر ${rec.channel.ar}` });
+          out.push({ key: `dhyg-${i}`, labelKey: "datagen.f.hygienePlan", en: `${hyg.routine.en} + ${hyg.interdental.en} + ${hyg.fluoride.en}`, ar: `${hyg.routine.ar} + ${hyg.interdental.ar} + ${hyg.fluoride.ar}` });
+          out.push({ key: `dsecond-${i}`, labelKey: "datagen.f.secondOpinion", en: second.en, ar: second.ar });
+        }
+      }
     return out;
     // NOTE: `mode` is intentionally NOT a dep — switching EN/AR/PAIRED only
     // re-renders the same records, it must never regenerate them.

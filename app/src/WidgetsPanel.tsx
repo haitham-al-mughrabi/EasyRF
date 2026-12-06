@@ -1,7 +1,8 @@
 import { Children, cloneElement, createContext, isValidElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { AlarmClock, BarChart3, BookOpen, Bookmark, Bot, CalendarDays, ChevronDown, ChevronUp, Clock3, CloudFog, CloudRainWind, CloudSun, Droplets, Eye, FileText, FlaskConical, Gauge, History, Hourglass, LayoutGrid, ListTodo, MapPin, MessageSquareQuote, Moon, Music, Package, Pause, Pin, Play, ScrollText, Square, StickyNote, Sun, Sunrise, Timer, Trash2, TriangleAlert, Users, VolumeX, Volume2, Wind, Wrench } from "lucide-react";
+import { AlarmClock, BarChart3, BookOpen, Bookmark, Bot, CalendarDays, ChevronDown, ChevronUp, Clock3, CloudFog, CloudRainWind, CloudSun, Copy, Droplets, Eye, FileText, FlaskConical, Gauge, GitBranch, Globe, History, Hourglass, KeyRound, LayoutGrid, ListTodo, MapPin, MessageSquareQuote, Moon, Music, Package, Pause, Pin, Play, ScrollText, Square, StickyNote, Sun, Sunrise, Timer, Trash2, TriangleAlert, Users, VolumeX, Volume2, Wind, Wrench } from "lucide-react";
 import { api } from "./api";
+import { copyFallback } from "./dialog";
 import { useT } from "./i18n";
 import { formatDateTime } from "./format";
 import { stripRootPrefix } from "./paths";
@@ -17,7 +18,9 @@ export type WidgetId =
   | "run" | "git" | "env" | "health" | "tags" | "suites"
   | "clock" | "calc" | "prayer" | "quran" | "focus" | "todos" | "stats"
   | "weather" | "today" | "board" | "countdown"
-  | "notes" | "bookmarks" | "chats";
+  | "notes" | "bookmarks" | "chats"
+  | "runs" | "docs" | "dupes" | "commits"
+  | "calendar" | "worldclock" | "password" | "problems";
 
 export const WIDGET_DEFS: { id: WidgetId; titleKey: string }[] = [
   { id: "run", titleKey: "widgets.lastRun" },
@@ -40,6 +43,14 @@ export const WIDGET_DEFS: { id: WidgetId; titleKey: string }[] = [
   { id: "notes", titleKey: "widgets.notes" },
   { id: "bookmarks", titleKey: "widgets.bookmarks" },
   { id: "chats", titleKey: "widgets.chats" },
+  { id: "runs", titleKey: "widgets.runs" },
+  { id: "docs", titleKey: "widgets.docs" },
+  { id: "dupes", titleKey: "widgets.dupes" },
+  { id: "commits", titleKey: "widgets.commits" },
+  { id: "calendar", titleKey: "widgets.calendar" },
+  { id: "worldclock", titleKey: "widgets.worldclock" },
+  { id: "password", titleKey: "widgets.password" },
+  { id: "problems", titleKey: "widgets.problems" },
 ];
 
 const PRAYERS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"] as const;
@@ -178,7 +189,7 @@ const SUWAR_AR = [
 
 type Reciter = { id: number; name: string; server: string; surahs: number[] };
 
-export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOpenEnv, onOpenRun, refreshKey, onJump }: {
+export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOpenEnv, onOpenRun, refreshKey, onJump, problems }: {
   root: string;
   settings: Settings;
   onSettings: (s: Settings) => void;
@@ -187,6 +198,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
   onOpenRun: () => void;
   refreshKey?: number;
   onJump?: (absPath: string, line: number) => void;
+  problems?: { fileCount: number; projectCount: number; fileName: string };
 }) {
   const { t, lang, numerals, calendar } = useT();
   const prefs = { lang, numerals, calendar };
@@ -195,9 +207,12 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
   type GitSt = { branch: string; ahead: number; behind: number; staged: { path: string }[]; unstaged: { path: string }[]; untracked: string[]; clean: boolean };
   type WData = {
     run?: RunRec | null;
+    runs?: RunRec[];
     git?: GitSt | null;
     env?: { name: string; vars: number; suites: number; log: string } | null;
     health?: { violations: number; undocumented: number; dupes: number } | null;
+    docs?: { kwMissing: number; testMissing: number } | null;
+    dupes?: number | null;
     tags?: { total: number; top: { tag: string; count: number }[] } | null;
     suites?: { total: number; truncated: boolean } | null;
     todos?: { total: number; top: { kind: string; count: number }[] } | null;
@@ -401,15 +416,19 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
     }
   }
 
+  // ---- Recent commits (git log, capped) ----
+  const [commits, setCommits] = useState<{ hash: string; author: string; date: string; message: string }[]>([]);
+
   useEffect(() => {
     if (!root) {
       setData({});
+      setCommits([]);
       return;
     }
     setLoading(true);
     let dead = false;
     void (async () => {
-      const [runs, git, cfg, stats, docs, dupes, tags, suites, todos] = await Promise.allSettled([
+      const [runs, git, cfg, stats, docs, dupes, tags, suites, todos, log] = await Promise.allSettled([
         api.listRuns(root).catch(() => []),
         api.gitStatus(root).catch(() => null),
         api.readProjectConfig(root).catch(() => null),
@@ -419,6 +438,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         api.projectTags(root).catch(() => []),
         api.listRobotSuites(root).catch(() => null),
         api.scanTodos(root).catch(() => []),
+        api.gitLog(root, 5).catch(() => []),
       ]);
       if (dead) return;
       const v = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === "fulfilled" ? r.value : null);
@@ -444,6 +464,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
       } catch { /* keep null */ }
       setData({
         run: runList[0] ?? null,
+        runs: runList.slice(0, 7),
         git: g,
         env,
         health: st && dc ? {
@@ -451,6 +472,11 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
           undocumented: (dc.keywords_missing?.length ?? 0) + (dc.tests_missing?.length ?? 0),
           dupes: dp.length,
         } : null,
+        docs: dc ? {
+          kwMissing: dc.keywords_missing?.length ?? 0,
+          testMissing: dc.tests_missing?.length ?? 0,
+        } : null,
+        dupes: dp.length,
         tags: { total: tg.length, top: [...tg].sort((a, b) => b.count - a.count).slice(0, 5) },
         suites: sq ? { total: sq.files.length, truncated: !!sq.truncated } : null,
         todos: { total: td.length, top: tdTop },
@@ -460,6 +486,8 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
           files: Object.values(stFull.files ?? {}).reduce((a, b) => a + (Number(b) || 0), 0),
         } : null,
       });
+      const cl = (v(log) ?? []) as { hash: string; author: string; date: string; message: string }[];
+      setCommits(cl.filter((x) => x && typeof x.hash === "string").slice(0, 3));
       setLoading(false);
     })();
     return () => { dead = true; };
@@ -497,6 +525,11 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
   function togglePin(id: WidgetId) {
     const next = pinnedIds.includes(id) ? pinnedIds.filter((x) => x !== id) : [...pinnedIds, id].slice(0, 20);
     onSettings({ ...settings, widgets: { ...settings.widgets, pinned: next } });
+  }
+  function commitDate(raw: string): string {
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return raw.slice(0, 16);
+    return formatDateTime(d, prefs);
   }
   const pinCtx: PinCtx = {
     pinned: pinnedIds,
@@ -978,7 +1011,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
 
   // ---- Notes / Bookmarks / AI-chat summaries (local, per project) ----
   type MiniNote = { title: string; body: string; updated: number; link?: string };
-  const [noteSum, setNoteSum] = useState<{ total: number; latest: MiniNote | null }>({ total: 0, latest: null });
+  const [noteSum, setNoteSum] = useState<{ total: number; top: MiniNote[] }>({ total: 0, top: [] });
   const [bmSum, setBmSum] = useState<{ total: number; top: { label: string; file: string; line: number; updated: number }[] }>({ total: 0, top: [] });
   const [chatSum, setChatSum] = useState<{ total: number; latest: { title: string; updated: number; msgs: number } | null }>({ total: 0, latest: null });
   // Re-read the small local indexes periodically (15s bucket) and on demand
@@ -986,7 +1019,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
   const summaryTick = Math.floor(now.getTime() / 15000);
   useEffect(() => {
     if (!root) {
-      setNoteSum({ total: 0, latest: null });
+      setNoteSum({ total: 0, top: [] });
       setBmSum({ total: 0, top: [] });
       setChatSum({ total: 0, latest: null });
       return;
@@ -995,18 +1028,17 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
       const all = JSON.parse(localStorage.getItem("easyrf.notes.v1") ?? "[]");
       const mine = (Array.isArray(all) ? all : []).filter((n: any) => n && n.root === root);
       const sorted = [...mine].sort((a, b) => (Number(b.updated) || 0) - (Number(a.updated) || 0));
-      const l = sorted[0];
       setNoteSum({
         total: mine.length,
-        latest: l ? {
+        top: sorted.slice(0, 3).map((l: any) => ({
           title: String(l.title ?? ""),
           body: String(l.body ?? ""),
           updated: Number(l.updated) || 0,
           link: typeof l.link === "string" && l.link ? l.link : undefined,
-        } : null,
+        })),
       });
     } catch {
-      setNoteSum({ total: 0, latest: null });
+      setNoteSum({ total: 0, top: [] });
     }
     try {
       const all = JSON.parse(localStorage.getItem("easyrf.bookmarks.v1") ?? "{}");
@@ -1039,6 +1071,67 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root, nonce, refreshKey, summaryTick]);
+
+  // ---- Mini calendar (local month grid) ----
+  const [calOff, setCalOff] = useState(0);
+
+  // ---- Password generator (local, crypto-random) ----
+  const PW_KEY = "easyrf.widgets.pass.v1";
+  const [pwLen, setPwLen] = useState(() => {
+    try {
+      const n = Number(JSON.parse(localStorage.getItem(PW_KEY) ?? "{}")?.len);
+      return Number.isInteger(n) && n >= 8 && n <= 64 ? n : 16;
+    } catch {
+      return 16;
+    }
+  });
+  const [pwSym, setPwSym] = useState(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(PW_KEY) ?? "{}")?.sym;
+      return raw == null ? true : !!raw;
+    } catch {
+      return true;
+    }
+  });
+  const [pw, setPw] = useState("");
+  const [pwCopied, setPwCopied] = useState(false);
+  function genPw(len: number = pwLen, sym: boolean = pwSym) {
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    const digits = "0123456789";
+    const symbols = "!@#$%^&*()-_=+[]{};:,.<>?";
+    const pool = letters + digits + (sym ? symbols : "");
+    try {
+      const buf = new Uint32Array(Math.max(8, Math.min(64, len)));
+      crypto.getRandomValues(buf);
+      setPw(Array.from(buf, (n) => pool[n % pool.length]).join(""));
+    } catch {
+      let s = "";
+      for (let i = 0; i < len; i++) s += pool[Math.floor(Math.random() * pool.length)];
+      setPw(s);
+    }
+    setPwCopied(false);
+  }
+  useEffect(() => {
+    genPw();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pwLen, pwSym]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(PW_KEY, JSON.stringify({ len: pwLen, sym: pwSym }));
+    } catch { /* ignore */ }
+  }, [pwLen, pwSym]);
+  const pwBits = (() => {
+    const pool = 52 + 10 + (pwSym ? 26 : 0);
+    return Math.round(pwLen * Math.log2(pool));
+  })();
+  async function copyPw() {
+    if (!pw) return;
+    try {
+      const ok = await copyFallback(pw);
+      setPwCopied(ok);
+      if (ok) setTimeout(() => setPwCopied(false), 1500);
+    } catch { /* ignore */ }
+  }
 
   // ---- Countdown (this machine) ----
   const CD_KEY = "easyrf.widgets.countdown.v1";
@@ -1287,20 +1380,22 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
           ) : (
             <>
               <div style={{ fontSize: 16, fontWeight: 700 }} dir="ltr">{noteSum.total}</div>
-              {noteSum.latest && (
-                <button
-                  className="calc-history-main" style={{ padding: "3px 0" }}
-                  onClick={() => {
-                    const l = noteSum.latest!;
-                    if (l.link && onJump && root) onJump(`${root.replace(/\/$/, "")}/${l.link.replace(/^\/+/, "")}`, 1);
-                    else onFocus("notes");
-                  }}
-                  title={noteSum.latest.title || t("tabs.notes")}
-                >
-                  <code dir="auto">{noteSum.latest.title || noteSum.latest.body.slice(0, 80) || "—"}</code>
-                  {noteSum.latest.updated > 0 && <span className="muted calc-history-ts">{formatDateTime(new Date(noteSum.latest.updated), prefs)}</span>}
-                </button>
-              )}
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 2 }}>
+                {noteSum.top.map((n) => (
+                  <button
+                    key={`${n.updated}-${n.title}`}
+                    className="calc-history-main" style={{ padding: "3px 0" }}
+                    // Open the Notes panel itself: jumping straight to a note's
+                    // linked file errors when that file was moved or deleted
+                    // ("No such file or directory"), so never jump from here.
+                    onClick={() => onFocus("notes")}
+                    title={n.title || t("tabs.notes")}
+                  >
+                    <code dir="auto">{n.title || n.body.slice(0, 80) || "—"}</code>
+                    {n.updated > 0 && <span className="muted calc-history-ts">{formatDateTime(new Date(n.updated), prefs)}</span>}
+                  </button>
+                ))}
+              </div>
             </>
           )}
         </Card>
@@ -1342,6 +1437,182 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
                   </span>
                 </button>
               )}
+            </>
+          )}
+        </Card>
+        )}
+        {vis("runs") && (
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><History size={13} /> {t("widgets.runs")}</span>} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="runs" action={<button onClick={() => onFocus("results")}>{t("tabs.results")}</button>}>
+          {!data.runs?.length ? (
+            <span className="muted" style={{ fontSize: 12 }}>{loading ? "…" : t("widgets.noRuns")}</span>
+          ) : (
+            <>
+              <div dir="ltr" style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                {data.runs.map((x, i) => (
+                  <span
+                    key={`${x.ts}-${i}`}
+                    title={`${x.passed}✓ ${x.failed}✗${x.skipped ? ` ○${x.skipped}` : ""} · ${formatDateTime(new Date(x.ts * 1000), prefs)}`}
+                    style={{ width: 12, height: 12, borderRadius: 4, background: x.failed ? "var(--red)" : "var(--green)", opacity: 1 - i * 0.09 }}
+                  />
+                ))}
+              </div>
+              <div className="muted" style={{ fontSize: 11 }} dir="ltr">
+                {data.runs.filter((x) => !x.failed).length}/{data.runs.length} {t("widgets.runsClean")}
+              </div>
+            </>
+          )}
+        </Card>
+        )}
+        {vis("docs") && (
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><FileText size={13} /> {t("widgets.docs")}</span>} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="docs" action={<button onClick={() => onFocus("docs")}>{t("tabs.docs")}</button>}>
+          {!data.docs ? (
+            <span className="muted" style={{ fontSize: 12 }}>…</span>
+          ) : (
+            <>
+              <div dir="ltr" style={{ fontSize: 16, fontWeight: 700 }}>
+                {(() => {
+                  const total = data.stats?.keywords ?? 0;
+                  if (total <= 0) return `${data.docs!.kwMissing + data.docs!.testMissing}`;
+                  return `${Math.max(0, Math.round((100 * (total - data.docs!.kwMissing)) / total))}%`;
+                })()}
+              </div>
+              <div className="muted" style={{ fontSize: 12 }}>
+                {data.docs.kwMissing + data.docs.testMissing} {t("widgets.docsUndoc")}
+              </div>
+            </>
+          )}
+        </Card>
+        )}
+        {vis("dupes") && (
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Copy size={13} /> {t("widgets.dupes")}</span>} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="dupes" action={<button onClick={() => onFocus("dupes")}>{t("tabs.dupes")}</button>}>
+          {data.dupes == null ? (
+            <span className="muted" style={{ fontSize: 12 }}>…</span>
+          ) : (
+            <>
+              <div dir="ltr" style={{ fontSize: 16, fontWeight: 700, color: data.dupes ? "var(--yellow)" : "var(--green)" }}>{data.dupes}</div>
+              <div className="muted" style={{ fontSize: 12 }}>{t("widgets.dupesBlocks")}</div>
+            </>
+          )}
+        </Card>
+        )}
+        {vis("commits") && (
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><GitBranch size={13} /> {t("widgets.commits")}</span>} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="commits" action={<button onClick={() => onFocus("git")}>{t("tabs.git")}</button>}>
+          {!commits.length ? (
+            <span className="muted" style={{ fontSize: 12 }}>{loading ? "…" : t("widgets.commitsEmpty")}</span>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              {commits.map((c) => (
+                <div key={c.hash} style={{ minWidth: 0 }}>
+                  <div dir="auto" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={c.message}>
+                    <code dir="ltr" className="muted" style={{ fontSize: 10.5 }}>{c.hash.slice(0, 7)}</code>{" "}{c.message || "—"}
+                  </div>
+                  <div className="muted" style={{ fontSize: 10.5 }} dir="auto">{c.author} · {commitDate(c.date)}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+        )}
+        {vis("calendar") && (
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><CalendarDays size={13} /> {t("widgets.calendar")}</span>} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="calendar">
+          {(() => {
+            const base = new Date(now.getFullYear(), now.getMonth() + calOff, 1);
+            const y = base.getFullYear(), m = base.getMonth();
+            let weekStart = 0;
+            try {
+              const loc = new (Intl as any).Locale(lang === "ar" ? "ar" : "en");
+              const fd = Number(loc?.weekInfo?.firstDay);
+              weekStart = Number.isFinite(fd) ? fd % 7 : 0;
+            } catch { weekStart = lang === "ar" ? 6 : 0; }
+            const locale = lang === "ar" ? "ar" : "en";
+            const heads: string[] = [];
+            for (let i = 0; i < 7; i++) heads.push(new Date(2024, 0, 7 + ((weekStart + i) % 7)).toLocaleDateString(locale, { weekday: "short" }));
+            const lead = (new Date(y, m, 1).getDay() - weekStart + 7) % 7;
+            const days = new Date(y, m + 1, 0).getDate();
+            const cells: (number | null)[] = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
+            const isThisMonth = calOff === 0;
+            return (
+              <>
+                <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                  <button onClick={() => setCalOff((o) => o - 1)} aria-label="‹">‹</button>
+                  <strong dir="auto" style={{ fontSize: 12 }}>{base.toLocaleDateString(locale, { month: "long", year: "numeric" })}</strong>
+                  <span className="row" style={{ gap: 2 }}>
+                    <button onClick={() => setCalOff(0)} title={t("widgets.calToday")} style={{ fontSize: 11 }}>•</button>
+                    <button onClick={() => setCalOff((o) => o + 1)} aria-label="›">›</button>
+                  </span>
+                </div>
+                <div dir="ltr" style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 2, textAlign: "center" }}>
+                  {heads.map((h, i) => (<span key={`h${i}`} className="muted" style={{ fontSize: 10 }}>{h}</span>))}
+                  {cells.map((d, i) => (
+                    d == null ? <span key={`b${i}`} /> : (
+                      <span
+                        key={`d${d}`}
+                        style={{
+                          fontSize: 11, padding: "2px 0", borderRadius: 4,
+                          ...(isThisMonth && d === now.getDate() ? { background: "var(--accent)", color: "#fff", fontWeight: 700 } : {}),
+                        }}
+                      >
+                        {d}
+                      </span>
+                    )
+                  ))}
+                </div>
+              </>
+            );
+          })()}
+        </Card>
+        )}
+        {vis("worldclock") && (
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Globe size={13} /> {t("widgets.worldclock")}</span>} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="worldclock">
+          {[
+            { label: t("widgets.wcLocal"), tz: undefined as string | undefined },
+            { label: "UTC", tz: "UTC" },
+            { label: t("widgets.wcRiyadh"), tz: "Asia/Riyadh" },
+          ].map((z) => (
+            <div key={z.label} className="row" style={{ fontSize: 12, justifyContent: "space-between" }}>
+              <span>{z.label}</span>
+              <span dir="ltr" style={{ fontFamily: "var(--mono)", fontVariantNumeric: "tabular-nums" }}>
+                {now.toLocaleTimeString(lang === "ar" ? "ar" : "en", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: !use24, ...(z.tz ? { timeZone: z.tz } : {}) })}
+              </span>
+            </div>
+          ))}
+        </Card>
+        )}
+        {vis("password") && (
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><KeyRound size={13} /> {t("widgets.password")}</span>} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="password" action={<button onClick={() => genPw()} title={t("widgets.passRegen")}>↻</button>}>
+          <div dir="ltr" style={{ fontFamily: "var(--mono)", fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minHeight: 18 }} title={pw}>
+            {pw || "…"}
+          </div>
+          <div className="muted" style={{ fontSize: 10.5 }} dir="ltr">{pwBits} {t("widgets.passBits")}</div>
+          <div className="row wrap" style={{ gap: 6, marginTop: 4 }}>
+            <label className="muted" style={{ fontSize: 11, display: "inline-flex", gap: 4, alignItems: "center" }}>
+              {t("widgets.passLen")}
+              <input
+                type="number" min={8} max={64} value={pwLen}
+                onChange={(e) => setPwLen(Math.min(64, Math.max(8, Math.round(Number(e.target.value) || 16))))}
+                style={{ width: 52, fontSize: 12 }}
+              />
+            </label>
+            <label className="muted" style={{ fontSize: 11, display: "inline-flex", gap: 4, alignItems: "center" }}>
+              <input type="checkbox" checked={pwSym} onChange={(e) => setPwSym(e.target.checked)} /> {t("widgets.passSymbols")}
+            </label>
+          </div>
+          <div className="row" style={{ gap: 4, marginTop: 4 }}>
+            <button onClick={() => genPw()} style={{ fontSize: 12 }}>{t("widgets.passRegen")}</button>
+            <button className="primary" onClick={copyPw} style={{ fontSize: 12 }}>{pwCopied ? `✓ ${t("widgets.passCopied")}` : t("widgets.passCopy")}</button>
+          </div>
+        </Card>
+        )}
+        {vis("problems") && (
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><TriangleAlert size={13} /> {t("widgets.problems")}</span>} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="problems" action={<button onClick={() => onFocus("problems")}>{t("tabs.problems")}</button>}>
+          {!problems || (problems.fileCount === 0 && problems.projectCount === 0) ? (
+            <div style={{ fontSize: 13, color: "var(--green)", fontWeight: 700 }}>✓ {t("widgets.problemsNone")}</div>
+          ) : (
+            <>
+              <div dir="ltr" style={{ fontSize: 16, fontWeight: 700, color: problems.fileCount ? "var(--red)" : "var(--muted)" }}>{problems.fileCount}</div>
+              <div className="muted" style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} dir="auto">
+                {problems.fileName ? stripRootPrefix(root, problems.fileName) : ""} · {problems.projectCount} {t("widgets.problemsTotal")}
+              </div>
             </>
           )}
         </Card>

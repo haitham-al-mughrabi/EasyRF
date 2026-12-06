@@ -325,6 +325,8 @@ export default function App() {
   const [statsNonce, setStatsNonce] = useState(0);
   const [tagFilter, setTagFilter] = useState<{ text: string; nonce: number } | null>(null);
   const [dockMenu, setDockMenu] = useState<{ id: PanelId; x: number; y: number } | null>(null);
+  // Global right-click menu (anywhere without its own menu): show/hide panels per dock.
+  const [anyMenu, setAnyMenu] = useState<{ x: number; y: number } | null>(null);
   const [dragOverZone, setDragOverZone] = useState<DockZone | null>(null);
   const [draggingId, setDraggingId] = useState<PanelId | null>(null);
   const layout: DockLayout = useMemo(() => sanitizeDockLayout(settings.layout), [settings.layout]);
@@ -392,6 +394,41 @@ export default function App() {
     });
   }
 
+  // Double-click a dock tab hides that panel (same as unchecking it in
+  // Settings → Panels). A toast says how to bring it back; restorable via
+  // palette (focusPanel unhides), Settings → Panels → Show all, or move.
+  function hidePanel(id: PanelId) {
+    const curHidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
+    if (curHidden.includes(id)) return;
+    updateSettings({ ...settings, panels: { hidden: [...curHidden, id] as PanelId[] } });
+    showToast(t("dock.hiddenHint", { name: panelTitle(id) }), "info");
+  }
+
+  // Toggle a single panel's visibility (same store as Settings → Panels).
+  function togglePanelHidden(id: PanelId) {
+    const curHidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
+    const next = curHidden.includes(id) ? curHidden.filter((p) => p !== id) : [...curHidden, id];
+    updateSettings({ ...settings, panels: { hidden: next as PanelId[] } });
+  }
+
+  // Right-click anywhere without its own menu → panel show/hide menu.
+  // Skips events already handled (dock tabs, tree, editor tabs, veils) and
+  // native-menu surfaces (inputs, monaco, modals, palette, toasts).
+  useEffect(() => {
+    const onMenu = (e: MouseEvent) => {
+      if (e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (!t || typeof t.closest !== "function") return;
+      if (t.closest("input, textarea, select, [contenteditable], .monaco-editor, .monaco-menu, .modal, .palette, .dock-menu, .dock-menu-veil, .toast-card")) return;
+      e.preventDefault();
+      setDockMenu(null);
+      setTabMenu(null);
+      setAnyMenu({ x: e.clientX, y: e.clientY });
+    };
+    document.addEventListener("contextmenu", onMenu);
+    return () => document.removeEventListener("contextmenu", onMenu);
+  }, []);
+
   function movePanel(id: PanelId, to: DockZone, index?: number) {
     const zones: Record<DockZone, PanelId[]> = {
       left: layout.zones.left.filter((p) => p !== id),
@@ -409,7 +446,7 @@ export default function App() {
       if (zones[z].length && !zones[z].includes(active[z])) active[z] = zones[z][zones[z].length - 1];
     }
     if (zones[to].length) active[to] = id;
-    setLayout({ zones, active, sizes: layout.sizes, hidden: layout.hidden });
+    setLayout({ zones, active, sizes: layout.sizes, hidden: layout.hidden, autoHide: layout.autoHide });
     setDockMenu(null);
     setDragOverZone(null);
   }
@@ -419,7 +456,7 @@ export default function App() {
   }
 
   function toggleDock(zone: DockZone) {
-    setLayout({ ...layout, hidden: { ...layout.hidden, [zone]: !layout.hidden[zone] } });
+    setLayout({ ...layout, hidden: { ...layout.hidden, [zone]: !layout.hidden[zone] }, autoHide: { ...layout.autoHide } });
   }
 
   function dockShowTitle(zone: DockZone): string {
@@ -526,6 +563,35 @@ export default function App() {
     // Re-run when tab order, visibility or the active tab in any zone changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout.zones, layout.active, hiddenPanels]);
+
+  // Auto-hide: when enabled for a dock, a primary click/tap outside that dock
+  // collapses it. Right-clicks never trigger (so the dock menu stays usable),
+  // clicks inside menus/modals/palette never trigger, and the dock you're
+  // interacting with stays open. Restore via rails, shortcuts or palette.
+  useEffect(() => {
+    const anyOn = (["left", "right", "bottom"] as DockZone[]).some((z) => layout.autoHide[z] && !layout.hidden[z]);
+    if (!anyOn) return;
+    const onDown = (e: PointerEvent) => {
+      if (e.button === 2) return;
+      const t = e.target as HTMLElement | null;
+      if (!t || !(t as HTMLElement).closest) return;
+      if (t.closest(".dock-menu, .dock-menu-veil, .modal, .palette, .toast, .toasts")) return;
+      const inside = t.closest("[data-dock]");
+      const keep = inside?.getAttribute("data-dock") as DockZone | null;
+      const next = { ...layout.hidden };
+      let changed = false;
+      for (const z of ["left", "right", "bottom"] as DockZone[]) {
+        if (layout.autoHide[z] && !layout.hidden[z] && z !== keep) {
+          next[z] = true;
+          changed = true;
+        }
+      }
+      if (changed) setLayout({ ...layout, hidden: next });
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout.autoHide, layout.hidden]);
 
   function panelTitle(id: PanelId): string {
     switch (id) {
@@ -3631,7 +3697,7 @@ export default function App() {
       case "dupes": return <DupesPanel root={root} onJump={openAt} />;
       case "health": return <HealthPanel root={root} onFocus={focusPanel} refreshKey={saveSeq} />;
       case "libs": return <LibsPanel root={root} python={settings.robot.python} onInsert={(text) => void onInsert(text)} />;
-      case "widgets": return <WidgetsPanel root={root} settings={settings} onSettings={(s) => updateSettings(s)} onFocus={focusPanel} onOpenEnv={() => setShowEnv(true)} onOpenRun={openRun} refreshKey={saveSeq} onJump={(f, line) => openAt(f, line)} />;
+      case "widgets": return <WidgetsPanel root={root} settings={settings} onSettings={(s) => updateSettings(s)} onFocus={focusPanel} onOpenEnv={() => setShowEnv(true)} onOpenRun={openRun} refreshKey={saveSeq} onJump={(f, line) => openAt(f, line)} problems={{ fileCount: diagnostics.length + rfDiags.length, projectCount: problemsCount, fileName: file ?? "" }} />;
       case "datagen": return <DataGenPanel onInsert={(text) => void onInsert(text)} />;
     }
   }
@@ -3741,7 +3807,8 @@ export default function App() {
             onDragEnd={() => { setDragOverZone(null); setDraggingId(null); }}
             className={`docktab${id === active ? " active" : ""}${draggingId === id ? " dragging" : ""}`}
             onClick={() => focusPanel(id)}
-            title={panelTitle(id)}
+            onDoubleClick={(e) => { e.stopPropagation(); hidePanel(id); }}
+            title={`${panelTitle(id)} — ${t("dock.dblHideHint")}`}
             onContextMenu={(e) => { e.preventDefault(); openDockMenu(id, e.clientX, e.clientY); }}
           >{id === "problems" ? t("tabs.problems") : panelTitle(id)}{id === "problems" && problemsCount > 0 && <span className="dock-count">{problemsCount}</span>}</button>
         ))}
@@ -5228,6 +5295,7 @@ export default function App() {
         ) : (
           <div
             className="explorer dock-resizable"
+            data-dock="left"
             style={{ width: layout.sizes.left }}
             onDragOver={(e) => onDockDragOver(e, "left")}
             onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
@@ -5320,6 +5388,7 @@ export default function App() {
           ) : (
           <div
             className="bottom dock-resizable"
+            data-dock="bottom"
             style={{ height: layout.sizes.bottom }}
             onDragOver={(e) => onDockDragOver(e, "bottom")}
             onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
@@ -5343,6 +5412,7 @@ export default function App() {
         ) : (
         <div
           className="side dock-resizable"
+          data-dock="right"
           style={{ width: layout.sizes.right }}
           onDragOver={(e) => onDockDragOver(e, "right")}
           onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
@@ -5407,6 +5477,39 @@ export default function App() {
             {(["left", "right", "bottom"] as DockZone[]).filter((z) => z !== panelZone(dockMenu.id)).map((z) => (
               <button key={z} onClick={() => movePanel(dockMenu.id, z)}>{zoneLabel(z)}</button>
             ))}
+            <button onClick={() => { hidePanel(dockMenu.id); setDockMenu(null); }}>{t("dock.hidePanel")}</button>
+            <button onClick={() => {
+              const z = panelZone(dockMenu.id);
+              setLayout({ ...layout, autoHide: { ...layout.autoHide, [z]: !layout.autoHide[z] } });
+              setDockMenu(null);
+            }}>{layout.autoHide[panelZone(dockMenu.id)] ? `✓ ${t("dock.autoHide")}` : t("dock.autoHide")}</button>
+          </div>
+        </>
+      )}
+      {anyMenu && (
+        <>
+          <div className="dock-menu-veil" onClick={() => setAnyMenu(null)} onContextMenu={(e) => { e.preventDefault(); setAnyMenu(null); }} />
+          <div
+            className="dock-menu"
+            style={{ left: Math.min(anyMenu.x, window.innerWidth - 280), top: Math.min(anyMenu.y, window.innerHeight - 340), minWidth: 250, maxHeight: "70vh", overflow: "auto" }}
+          >
+            <div className="dock-menu-head">{t("dock.panels")}</div>
+            {(["left", "right", "bottom"] as DockZone[]).map((z) => {
+              const ids = layout.zones[z];
+              const vis = ids.filter((id) => !hiddenPanels.has(id)).length;
+              return (
+                <Fragment key={z}>
+                  <div className="dock-menu-head">{zoneLabel(z)} · {vis}/{ids.length}</div>
+                  {ids.map((id) => (
+                    <button key={id} onClick={() => togglePanelHidden(id)} title={panelTitle(id)}>
+                      <span style={{ width: 18, flex: "none" }}>{hiddenPanels.has(id) ? "☐" : "✓"}</span>
+                      <span style={{ flex: 1 }}>{panelTitle(id)}</span>
+                    </button>
+                  ))}
+                </Fragment>
+              );
+            })}
+            <button onClick={() => updateSettings({ ...settings, panels: { hidden: [] as PanelId[] } })}><b>{t("settings.panelsShowAll")}</b></button>
           </div>
         </>
       )}

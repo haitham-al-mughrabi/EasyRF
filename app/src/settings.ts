@@ -49,6 +49,8 @@ export type DockLayout = {
   active: Record<DockZone, PanelId>;
   sizes: { left: number; right: number; bottom: number };
   hidden: Record<DockZone, boolean>;
+  /** Collapse the dock when interaction moves elsewhere (opt-in per dock). */
+  autoHide: Record<DockZone, boolean>;
 };
 
 export const ALL_PANELS: PanelId[] = [
@@ -66,6 +68,7 @@ export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   active: { left: "explorer", right: "keywords", bottom: "results" },
   sizes: { left: 284, right: 348, bottom: 238 },
   hidden: { left: false, right: false, bottom: false },
+  autoHide: { left: false, right: false, bottom: false },
 };
 
 const clampSize = (v: unknown, lo: number, hi: number, fb: number) =>
@@ -106,7 +109,12 @@ export function sanitizeDockLayout(raw: unknown): DockLayout {
     right: (r.hidden as any)?.right === true,
     bottom: (r.hidden as any)?.bottom === true,
   };
-  return { zones, active, sizes, hidden };
+  const autoHide = {
+    left: (r.autoHide as any)?.left === true,
+    right: (r.autoHide as any)?.right === true,
+    bottom: (r.autoHide as any)?.bottom === true,
+  };
+  return { zones, active, sizes, hidden, autoHide };
 }
 
 export type StatusBarSettings = {

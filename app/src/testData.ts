@@ -159,6 +159,21 @@ const MALE_FIRST: PersonName[] = [
   { en: "Udai", ar: "عدي", gender: "m" },
   { en: "Ghassan", ar: "غسان", gender: "m" },
   { en: "Mazen", ar: "مازن", gender: "m" },
+  { en: "Abdulrahman", ar: "عبدالرحمن", gender: "m" },
+  { en: "Saud", ar: "سعود", gender: "m" },
+  { en: "Talal", ar: "طلال", gender: "m" },
+  { en: "Badr", ar: "بدر", gender: "m" },
+  { en: "Hossam", ar: "حسام", gender: "m" },
+  { en: "Ehab", ar: "إيهاب", gender: "m" },
+  { en: "Othman", ar: "عثمان", gender: "m" },
+  { en: "Saleh", ar: "صالح", gender: "m" },
+  { en: "Jamal", ar: "جمال", gender: "m" },
+  { en: "Faris", ar: "فارس", gender: "m" },
+  { en: "Hani", ar: "هاني", gender: "m" },
+  { en: "Fawaz", ar: "فواز", gender: "m" },
+  { en: "Majdi", ar: "مجدي", gender: "m" },
+  { en: "Rashad", ar: "رشاد", gender: "m" },
+  { en: "Sami", ar: "سامي", gender: "m" },
 ];
 
 const FEMALE_FIRST: PersonName[] = [
@@ -210,6 +225,19 @@ const FEMALE_FIRST: PersonName[] = [
   { en: "Jory", ar: "جوري", gender: "f" },
   { en: "Tala", ar: "تالا", gender: "f" },
   { en: "Sidra", ar: "سدرة", gender: "f" },
+  { en: "Aya", ar: "آية", gender: "f" },
+  { en: "Salwa", ar: "سلوى", gender: "f" },
+  { en: "Marwa", ar: "مروة", gender: "f" },
+  { en: "Hanan", ar: "حنان", gender: "f" },
+  { en: "Ola", ar: "علا", gender: "f" },
+  { en: "Nisreen", ar: "نسرين", gender: "f" },
+  { en: "Asma", ar: "أسماء", gender: "f" },
+  { en: "Kawthar", ar: "كوثر", gender: "f" },
+  { en: "Mounira", ar: "منيرة", gender: "f" },
+  { en: "Jamila", ar: "جميلة", gender: "f" },
+  { en: "Samira", ar: "سميرة", gender: "f" },
+  { en: "Latifa", ar: "لطيفة", gender: "f" },
+  { en: "Najwa", ar: "نجوى", gender: "f" },
 ];
 
 const LAST_NAMES: FamilyName[] = [
@@ -255,6 +283,16 @@ const LAST_NAMES: FamilyName[] = [
   { en: "Benali", ar: "بن علي" },
   { en: "Trabelsi", ar: "الطرابلسي" },
   { en: "Al-Ajmi", ar: "العجمي" },
+  { en: "Al-Rashidi", ar: "الرشيدي" },
+  { en: "Al-Sharari", ar: "الشراري" },
+  { en: "Al-Bakr", ar: "البكر" },
+  { en: "Al-Fahad", ar: "الفهد" },
+  { en: "Al-Khatib", ar: "الخطيب" },
+  { en: "Al-Shenawy", ar: "الشناوي" },
+  { en: "Khan", ar: "خان" },
+  { en: "Patel", ar: "باتيل" },
+  { en: "Diallo", ar: "ديالو" },
+  { en: "Al-Amoudi", ar: "العمودي" },
 ];
 
 // ------------------------------------------------------------- countries
@@ -398,6 +436,45 @@ export const COUNTRIES: Country[] = [
       { en: "Zahle", ar: "زحلة", lat: 33.85, lng: 35.9 },
     ],
   },
+  {
+    en: "Turkey", ar: "تركيا", code: "TR", alpha3: "TUR", phone: "+90", currency: "TRY", timezone: "Europe/Istanbul",
+    natM: { en: "Turkish", ar: "تركي" }, natF: { en: "Turkish", ar: "تركية" },
+    cities: [
+      { en: "Istanbul", ar: "إسطنبول", lat: 41.0082, lng: 28.9784 },
+      { en: "Ankara", ar: "أنقرة", lat: 39.9334, lng: 32.8597 },
+      { en: "Izmir", ar: "إزمير", lat: 38.4237, lng: 27.1428 },
+      { en: "Antalya", ar: "أنطاليا", lat: 36.8841, lng: 30.7056 },
+    ],
+  },
+  {
+    en: "Pakistan", ar: "باكستان", code: "PK", alpha3: "PAK", phone: "+92", currency: "PKR", timezone: "Asia/Karachi",
+    natM: { en: "Pakistani", ar: "باكستاني" }, natF: { en: "Pakistani", ar: "باكستانية" },
+    cities: [
+      { en: "Karachi", ar: "كراتشي", lat: 24.8607, lng: 67.0011 },
+      { en: "Lahore", ar: "لاهور", lat: 31.5204, lng: 74.3587 },
+      { en: "Islamabad", ar: "إسلام آباد", lat: 33.6844, lng: 73.0479 },
+      { en: "Faisalabad", ar: "فيصل آباد", lat: 31.4187, lng: 73.0791 },
+    ],
+  },
+  {
+    en: "India", ar: "الهند", code: "IN", alpha3: "IND", phone: "+91", currency: "INR", timezone: "Asia/Kolkata",
+    natM: { en: "Indian", ar: "هندي" }, natF: { en: "Indian", ar: "هندية" },
+    cities: [
+      { en: "Mumbai", ar: "مومباي", lat: 19.076, lng: 72.8777 },
+      { en: "Delhi", ar: "دلهي", lat: 28.7041, lng: 77.1025 },
+      { en: "Hyderabad", ar: "حيدر آباد", lat: 17.385, lng: 78.4867 },
+      { en: "Bengaluru", ar: "بنغالور", lat: 12.9716, lng: 77.5946 },
+    ],
+  },
+  {
+    en: "Philippines", ar: "الفلبين", code: "PH", alpha3: "PHL", phone: "+63", currency: "PHP", timezone: "Asia/Manila",
+    natM: { en: "Filipino", ar: "فلبيني" }, natF: { en: "Filipino", ar: "فلبينية" },
+    cities: [
+      { en: "Manila", ar: "مانيلا", lat: 14.5995, lng: 120.9842 },
+      { en: "Cebu", ar: "سيبو", lat: 10.3157, lng: 123.8854 },
+      { en: "Davao", ar: "دافاو", lat: 7.1907, lng: 125.4553 },
+    ],
+  },
 ];
 
 const STREETS: Street[] = [
@@ -417,6 +494,14 @@ const STREETS: Street[] = [
   { en: "Industrial City Road", ar: "طريق المدينة الصناعية" },
   { en: "Ring Road", ar: "الطريق الدائري" },
   { en: "Palestine Street", ar: "شارع فلسطين" },
+  { en: "King Salman Road", ar: "طريق الملك سلمان" },
+  { en: "Prince Turki Road", ar: "طريق الأمير تركي" },
+  { en: "Makkah Road", ar: "طريق مكة" },
+  { en: "Northern Ring", ar: "الدائري الشمالي" },
+  { en: "Tahlia Street", ar: "شارع التحلية" },
+  { en: "Hira Street", ar: "شارع حراء" },
+  { en: "Khobar Corniche", ar: "كورنيش الخبر" },
+  { en: "Lusail Street", ar: "شارع لوسيل" },
 ];
 
 const JOBS: JobTitle[] = [
@@ -450,6 +535,18 @@ const JOBS: JobTitle[] = [
   { en: "Baker", ar: "خباز" },
   { en: "Barber", ar: "حلاق" },
   { en: "Real Estate Agent", ar: "وسيط عقاري" },
+  { en: "DevOps Engineer", ar: "مهندس ديف أوبس" },
+  { en: "Mobile Developer", ar: "مطور تطبيقات" },
+  { en: "Business Analyst", ar: "محلل أعمال" },
+  { en: "Marketing Specialist", ar: "أخصائي تسويق" },
+  { en: "Logistics Coordinator", ar: "منسق لوجستيات" },
+  { en: "Procurement Officer", ar: "موظف مشتريات" },
+  { en: "Receptionist", ar: "موظف استقبال" },
+  { en: "Translator", ar: "مترجم" },
+  { en: "Video Editor", ar: "محرر فيديو" },
+  { en: "Social Media Manager", ar: "مدير تواصل اجتماعي" },
+  { en: "Safety Officer", ar: "مسؤول سلامة" },
+  { en: "Warehouse Keeper", ar: "أمين مستودع" },
 ];
 
 const COMPANIES: Company[] = [
@@ -475,6 +572,16 @@ const COMPANIES: Company[] = [
   { en: "Al Othaim", ar: "العثيم" },
   { en: "Lulu", ar: "لولو" },
   { en: "Noon", ar: "نون" },
+  { en: "STC Pay", ar: "إس تي سي باي" },
+  { en: "HungerStation", ar: "هنقرستيشن" },
+  { en: "Jahez", ar: "جاهز" },
+  { en: "Sary", ar: "ساري" },
+  { en: "Tamara", ar: "تمارا" },
+  { en: "Tabby", ar: "تابي" },
+  { en: "NEOM", ar: "نيوم" },
+  { en: "Elm", ar: "عِلم" },
+  { en: "Tawuniya", ar: "التعاونية" },
+  { en: "Red Sea Global", ar: "البحر الأحمر الدولية" },
 ];
 
 const LOREM_EN = [
@@ -611,6 +718,10 @@ export function generatePhone(country: Country): string {
     case "AE": return `+971 5${pick(["0", "2", "5", "6"])} ${int(100, 999)} ${int(1000, 9999)}`;
     case "JO": return `+962 7${pick(["7", "8", "9"])} ${int(100, 999)} ${int(1000, 9999)}`;
     case "KW": return `+965 ${pick(["5", "6", "9"])}${int(10, 99)}${int(100, 999)}${int(0, 9)}`;
+    case "TR": return `+90 5${pick(["3", "4", "5"])}${int(10, 99)} ${int(100, 999)} ${int(10, 99)}${int(10, 99)}`;
+    case "PK": return `+92 3${pick(["0", "1", "2", "4"])}${int(10, 99)} ${int(1000, 9999)}${int(0, 9)}${int(0, 9)}`;
+    case "IN": return `+91 ${pick(["7", "8", "9"])}${int(10, 99)}${int(100, 999)} ${int(100, 999)}${int(0, 9)}`;
+    case "PH": return `+63 9${pick(["1", "2", "3", "5"])}${int(10, 99)} ${int(100, 999)} ${int(100, 999)}`;
     default: return `${country.phone} ${int(100, 999)} ${int(100, 999)} ${int(1000, 9999)}`;
   }
 }
@@ -709,6 +820,7 @@ export function arabicCurrency(code: string): string {
   const m: Record<string, string> = {
     SAR: "ر.س", EGP: "ج.م", AED: "د.إ", JOD: "د.أ", MAD: "د.م.",
     KWD: "د.ك", QAR: "ر.ق", BHD: "د.ب", OMR: "ر.ع.", TND: "د.ت", DZD: "د.ج", LBP: "ل.ل",
+    TRY: "ل.ت", PKR: "ر.ب", INR: "ر.هـ", PHP: "بيسو",
   };
   return m[code] ?? code;
 }
@@ -1197,6 +1309,17 @@ const PRODUCTS: Product[] = [
   { name: { en: "Detergent 2kg", ar: "منظف ٢كغ" }, skuPrefix: "BT", min: 30, max: 80, currency: "SAR" },
   { name: { en: "Oats 750g", ar: "شوفان ٧٥٠غ" }, skuPrefix: "GR", min: 18, max: 50, currency: "SAR" },
   { name: { en: "Chips Family Pack", ar: "شيبس عائلي" }, skuPrefix: "FD", min: 15, max: 45, currency: "SAR" },
+  { name: { en: "Air Fryer 5L", ar: "قلاية هوائية ٥ لتر" }, skuPrefix: "EL", min: 350, max: 900, currency: "SAR" },
+  { name: { en: "Electric Scooter", ar: "سكوتر كهربائي" }, skuPrefix: "EL", min: 900, max: 2500, currency: "SAR" },
+  { name: { en: "Baby Lotion 500ml", ar: "لوشن أطفال ٥٠٠مل" }, skuPrefix: "BT", min: 25, max: 70, currency: "SAR" },
+  { name: { en: "Protein Powder 1kg", ar: "بروتين ١كغ" }, skuPrefix: "HL", min: 120, max: 350, currency: "SAR" },
+  { name: { en: "Yoga Mat", ar: "سجادة يوغا" }, skuPrefix: "SP", min: 60, max: 220, currency: "SAR" },
+  { name: { en: "Car Vacuum", ar: "مكنسة سيارة" }, skuPrefix: "AU", min: 80, max: 300, currency: "SAR" },
+  { name: { en: "LED Desk Lamp", ar: "مصباح مكتب LED" }, skuPrefix: "EL", min: 70, max: 260, currency: "SAR" },
+  { name: { en: "Turkish Coffee 250g", ar: "قهوة تركية ٢٥٠غ" }, skuPrefix: "FD", min: 20, max: 55, currency: "TRY" },
+  { name: { en: "Biryani Masala 100g", ar: "بهارات برياني ١٠٠غ" }, skuPrefix: "FD", min: 8, max: 25, currency: "PKR" },
+  { name: { en: "Mango Pulp 850g", ar: "لب مانجو ٨٥٠غ" }, skuPrefix: "FD", min: 15, max: 40, currency: "INR" },
+  { name: { en: "Dried Mango 200g", ar: "مانجو مجفف ٢٠٠غ" }, skuPrefix: "FD", min: 25, max: 60, currency: "PHP" },
 ];
 export interface PricedProduct {
   name: Paired;
@@ -5025,7 +5148,7 @@ const CURRENCY_DECIMALS: Record<string, number> = {
 };
 const CURRENCY_NUMERIC: Record<string, number> = {
   SAR: 682, AED: 784, KWD: 414, BHD: 48, QAR: 634, OMR: 512, JOD: 400, EGP: 818,
-  USD: 840, EUR: 978, GBP: 826, JPY: 392, INR: 356, PKR: 586, PHP: 608,
+  USD: 840, EUR: 978, GBP: 826, JPY: 392, INR: 356, PKR: 586, PHP: 608, TRY: 949,
 };
 /** ISO 4217 minor-unit digits. */
 export function getCurrencyDecimals(currency: string): number {
@@ -8285,3 +8408,10290 @@ export function generateAdmissionNote(): Paired {
     ar: "تم التنويم للملاحظة لليلة واحدة.",
   };
 }
+
+// ============================================================ wave 22: finance
+// Banking / investments / insurance / payments. All paired EN ⇄ AR from one draw.
+
+const STOCK_SYMBOLS = [
+  { sym: "1120", en: "Al Rajhi", ar: "الراجحي" },
+  { sym: "2010", en: "SABIC", ar: "سابك" },
+  { sym: "2222", en: "Aramco", ar: "أرامكو" },
+  { sym: "7010", en: "STC", ar: "إس تي سي" },
+  { sym: "1180", en: "Alinma", ar: "الإنماء" },
+  { sym: "4003", en: "Extra", ar: "إكسترا" },
+  { sym: "6007", en: "Tawuniya", ar: "التعاونية" },
+  { sym: "7203", en: "Elm", ar: "عِلم" },
+];
+
+export function generateStockQuote(): { symbol: string; nameEn: string; nameAr: string; priceEn: string; priceAr: string; change: Paired } {
+  const s = pick(STOCK_SYMBOLS);
+  const price = 10 + R() * 290;
+  const chg = (R() - 0.45) * 6;
+  const sign = chg >= 0 ? "+" : "";
+  return {
+    symbol: s.sym, nameEn: s.en, nameAr: s.ar,
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+    change: { en: `${sign}${chg.toFixed(2)}%`, ar: `${sign}${toArabicDigits(chg.toFixed(2))}٪` },
+  };
+}
+
+export function generateBankAccountFull(country?: Country): { bankEn: string; bankAr: string; account: string; iban: string } {
+  const c = country ?? pick(COUNTRIES);
+  const bank = pick([
+    { en: "Al Rajhi Bank", ar: "مصرف الراجحي" },
+    { en: "Saudi National Bank", ar: "البنك الأهلي السعودي" },
+    { en: "Riyad Bank", ar: "بنك الرياض" },
+    { en: "Emirates NBD", ar: "الإمارات دبي الوطني" },
+    { en: "National Bank of Egypt", ar: "البنك الأهلي المصري" },
+  ]);
+  return { bankEn: bank.en, bankAr: bank.ar, account: generateAccountNo(), iban: generateIban(c.code) };
+}
+
+export function generatePortfolioSnap(): Paired {
+  const n = int(2, 8);
+  const pct = ((R() - 0.3) * 12).toFixed(1);
+  const up = Number(pct) >= 0;
+  return {
+    en: `${n} holdings ${up ? "▲" : "▼"} ${pct}%`,
+    ar: `${toArabicDigits(String(n))} أصول ${up ? "▲" : "▼"} ${toArabicDigits(pct)}٪`,
+  };
+}
+
+export function generateLoanOffer(country?: Country): { amountEn: string; amountAr: string; months: string; rate: string; monthlyEn: string; monthlyAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amount = int(20, 500) * 1000;
+  const months = pick([12, 24, 36, 48, 60]);
+  const rate = pick(["4.5", "5.25", "6.0", "7.5"]);
+  const monthly = amount * (1 + (Number(rate) / 100) * (months / 12)) / months;
+  return {
+    amountEn: `${moneyFmt(amount)} ${c.currency}`, amountAr: moneyAr(amount, c.currency),
+    months: String(months), rate: `${rate}%`,
+    monthlyEn: `${moneyFmt(monthly)} ${c.currency}/mo`, monthlyAr: `${moneyAr(monthly, c.currency)}/شهرياً`,
+  };
+}
+
+const INS_TYPES: Paired[] = [
+  { en: "Motor Comprehensive", ar: "شامل للمركبات" },
+  { en: "Health Class A", ar: "صحي فئة أ" },
+  { en: "Travel Plus", ar: "سفر بلس" },
+  { en: "Home Contents", ar: "محتويات المنزل" },
+  { en: "Life Takaful", ar: "تكافل حياة" },
+];
+
+export function generateInsurancePolicyFull(country?: Country): { policy: string; typeEn: string; typeAr: string; premiumEn: string; premiumAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const t = pick(INS_TYPES);
+  const prem = int(800, 9000);
+  return {
+    policy: `POL-${new Date().getFullYear()}-${String(int(100000, 999999))}`,
+    typeEn: t.en, typeAr: t.ar,
+    premiumEn: `${moneyFmt(prem)} ${c.currency}/yr`, premiumAr: `${moneyAr(prem, c.currency)}/سنوياً`,
+  };
+}
+
+export function generateInsuranceClaimFull(): { id: string; status: Paired; amountEn: string; amountAr: string } {
+  const amt = int(500, 60000);
+  return {
+    id: `CLM-${String(int(100000, 999999))}`,
+    status: pick([{ en: "Approved", ar: "معتمد" }, { en: "Under review", ar: "قيد المراجعة" }, { en: "Settled", ar: "تمت التسوية" }]),
+    amountEn: `${moneyFmt(amt)} SAR`, amountAr: moneyAr(amt, "SAR"),
+  };
+}
+
+export function generateFxQuote(): { pair: string; bid: string; ask: string } {
+  const pair = pick(["SAR/USD", "SAR/EUR", "SAR/AED", "SAR/EGP", "SAR/INR", "SAR/PKR", "USD/INR", "EUR/TRY"]);
+  const mid = 0.2 + R() * 4;
+  const spread = mid * 0.002;
+  return { pair, bid: (mid - spread).toFixed(4), ask: (mid + spread).toFixed(4) };
+}
+
+const CRYPTO_COINS = [
+  { en: "Bitcoin", ar: "بيتكوين", sym: "BTC" },
+  { en: "Ethereum", ar: "إيثيريوم", sym: "ETH" },
+  { en: "Solana", ar: "سولانا", sym: "SOL" },
+  { en: "Tether", ar: "تيثر", sym: "USDT" },
+];
+
+export function generateCryptoPortfolio(): { coinEn: string; coinAr: string; balance: string; valueEn: string; valueAr: string } {
+  const c = pick(CRYPTO_COINS);
+  const bal = (R() * 5).toFixed(4);
+  const val = int(500, 120000);
+  return {
+    coinEn: `${c.en} (${c.sym})`, coinAr: `${c.ar} (${c.sym})`, balance: bal,
+    valueEn: `$${moneyFmt(val)}`, valueAr: `${toArabicDigits(moneyFmt(val))} $`,
+  };
+}
+
+export function generateBankTransaction(country?: Country): { id: string; type: Paired; amountEn: string; amountAr: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(10, 50000) + R();
+  return {
+    id: `TXN-${String(int(10000000, 99999999))}`,
+    type: pick([{ en: "SADAD bill", ar: "فاتورة سداد" }, { en: "mPOS purchase", ar: "شراء نقاط بيع" }, { en: "Salary credit", ar: "إيداع راتب" }, { en: "ATM withdrawal", ar: "سحب صراف" }]),
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    status: pick([{ en: "Posted", ar: "مقيد" }, { en: "Pending", ar: "معلق" }]),
+  };
+}
+
+export function generateBonusPayout(country?: Country): Paired {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(1000, 30000);
+  return { en: `Bonus ${moneyFmt(amt)} ${c.currency}`, ar: `مكافأة ${moneyAr(amt, c.currency)}` };
+}
+
+export function generateWireTransfer(country?: Country): { ref: string; amountEn: string; amountAr: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(1000, 200000);
+  return {
+    ref: `WT-${String(int(100000, 999999))}`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    status: pick([{ en: "Released", ar: "مفرج عنه" }, { en: "On hold (compliance)", ar: "موقوف (امتثال)" }]),
+  };
+}
+
+export function generateSavingInterest(): Paired {
+  const pct = (1 + R() * 4).toFixed(2);
+  return { en: `${pct}% p.a. profit`, ar: `ربح سنوي ${toArabicDigits(pct)}٪` };
+}
+
+export function generateSpendingLimit(country?: Country): Paired {
+  const c = country ?? pick(COUNTRIES);
+  const lim = int(5, 100) * 1000;
+  return { en: `Daily limit ${moneyFmt(lim)} ${c.currency}`, ar: `حد يومي ${moneyAr(lim, c.currency)}` };
+}
+
+export function generateEInvoiceUuid(): { uuid: string; hash: string } {
+  return { uuid: generateUuid(), hash: generateHex(32).toUpperCase() };
+}
+
+export function generatePosRefund(orderNo: string, totalEn: string, totalAr: string): Paired {
+  return {
+    en: `Refund ${orderNo} ${totalEn} to original card`,
+    ar: `استرداد ${orderNo} ${totalAr} للبطاقة الأصلية`,
+  };
+}
+
+export function generatePensionQuote(): Paired {
+  const y = int(5, 30);
+  const amt = int(200, 4000);
+  return {
+    en: `${y}y plan, ${moneyFmt(amt)} SAR/mo`,
+    ar: `خطة ${toArabicDigits(String(y))} سنوات، ${moneyAr(amt, "SAR")}/شهرياً`,
+  };
+}
+
+export function generateTakafulQuote(): Paired {
+  const cover = int(100, 1000) * 1000;
+  return {
+    en: `Cover ${moneyFmt(cover)} SAR, from ${moneyFmt(cover / 400)}/yr`,
+    ar: `تغطية ${moneyAr(cover, "SAR")}، من ${moneyAr(cover / 400, "SAR")}/سنوياً`,
+  };
+}
+
+export function generateGoldPrice(): { gramEn: string; gramAr: string; ounceEn: string; ounceAr: string } {
+  const g = 240 + R() * 60;
+  const oz = g * 31.1035;
+  return {
+    gramEn: `${moneyFmt(g)} SAR/g`, gramAr: `${moneyAr(g, "SAR")}/غ`,
+    ounceEn: `${moneyFmt(oz)} SAR/oz`, ounceAr: `${moneyAr(oz, "SAR")}/أونصة`,
+  };
+}
+
+export function generateSilverPrice(): Paired {
+  const g = 3 + R() * 2;
+  return { en: `${moneyFmt(g)} SAR/g`, ar: `${moneyAr(g, "SAR")}/غ` };
+}
+
+export function generateExchangeHouse(): Paired {
+  return pick([
+    { en: "Al Rajhi Exchange — best rate", ar: "تحويلات الراجحي — أفضل سعر" },
+    { en: "Western Union agent", ar: "وكيل ويسترن يونيون" },
+    { en: "MoneyGram counter", ar: "شباك موني جرام" },
+  ]);
+}
+
+// ============================================================ wave 22: auto
+// Vehicles / service / driving. One paired record per row.
+
+const AUTO_MAKES = [
+  { en: "Toyota Land Cruiser", ar: "تويوتا لاندكروزر" },
+  { en: "Toyota Camry", ar: "تويوتا كامري" },
+  { en: "Hyundai Sonata", ar: "هيونداي سوناتا" },
+  { en: "Kia K5", ar: "كيا K5" },
+  { en: "Nissan Patrol", ar: "نيسان باترول" },
+  { en: "Ford Explorer", ar: "فورد إكسبلورر" },
+  { en: "Chevrolet Tahoe", ar: "شفروليه تاهو" },
+  { en: "Lexus LX", ar: "لكزس LX" },
+  { en: "Tesla Model 3", ar: "تسلا موديل 3" },
+  { en: "BYD Atto 3", ar: "بي واي دي أتو 3" },
+];
+
+export function generateCarMakeModel(): { makeEn: string; makeAr: string; year: string; plate: string } {
+  const m = pick(AUTO_MAKES);
+  return { makeEn: m.en, makeAr: m.ar, year: String(int(2018, 2026)), plate: generateLicensePlate() };
+}
+
+export function generateCarTrimLevel(): Paired {
+  return pick([
+    { en: "GX", ar: "جي إكس" }, { en: "VX", ar: "في إكس" }, { en: "VXR", ar: "في إكس آر" },
+    { en: "Full Option", ar: "فل أوبشن" }, { en: "Standard", ar: "ستاندر" },
+  ]);
+}
+
+export function generateCarPaint(): Paired {
+  return pick([
+    { en: "Pearl White", ar: "أبيض لؤلؤي" }, { en: "Onyx Black", ar: "أسود أونيكس" },
+    { en: "Silver Metallic", ar: "فضي معدني" }, { en: "Desert Beige", ar: "بيج صحراوي" },
+  ]);
+}
+
+export function generateCarFeaturePack(): Paired {
+  return pick([
+    { en: "360 camera + radar", ar: "كاميرا ٣٦٠ + رادار" },
+    { en: "Leather + sunroof", ar: "جلد + فتحة سقف" },
+    { en: "7 seats + rear AC", ar: "٧ مقاعد + تكييف خلفي" },
+  ]);
+}
+
+export function generateServiceBooking(): { order: string; serviceEn: string; serviceAr: string; date: string } {
+  return {
+    order: `SVC-${String(int(10000, 99999))}`,
+    serviceEn: pick(["10k service", "Brake pads", "AC gas refill", "Battery check"]) as string,
+    serviceAr: pick(["صيانة ١٠ آلاف", "فحمات فرامل", "تعبئة فريون", "فحص بطارية"]) as string,
+    date: todayISO(int(1, 30)),
+  };
+}
+
+export function generateServicePackageFull(): Paired {
+  return pick([
+    { en: "Minor (oil + filter)", ar: "صغرى (زيت + فلتر)" },
+    { en: "Major (60k km)", ar: "كبرى (٦٠ ألف كم)" },
+    { en: "AC + detailing", ar: "تكييف + تلميع" },
+  ]);
+}
+
+export function generateOilSpecFull(): Paired {
+  return pick([
+    { en: "0W-20 synthetic", ar: "تخليقي 0W-20" },
+    { en: "5W-30 synthetic", ar: "تخليقي 5W-30" },
+    { en: "10W-40 semi", ar: "نصف تخليقي 10W-40" },
+  ]);
+}
+
+export function generateTireSpecFull(): Paired {
+  return { en: `265/65R17 ${int(110, 120)}T`, ar: `265/65R17 ${toArabicDigits(String(int(110, 120)))}T` };
+}
+
+export function generateFuelFillFull(country?: Country): { litres: string; amountEn: string; amountAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const l = int(20, 120);
+  const price = c.code === "SA" ? 2.18 : 2.5;
+  const amt = l * price;
+  return {
+    litres: `${l}L ${pick(["91", "95", "Diesel"])}`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+  };
+}
+
+export function generateTollTicket(): { gateEn: string; gateAr: string; feeEn: string; feeAr: string } {
+  const fee = pick([5, 10, 15, 25]);
+  return {
+    gateEn: pick(["Riyadh–Qassim toll", "Makkah gate", "Dammam causeway"]) as string,
+    gateAr: pick(["رسوم الرياض–القصيم", "بوابة مكة", "جسر الدمام"]) as string,
+    feeEn: `${moneyFmt(fee)} SAR`, feeAr: moneyAr(fee, "SAR"),
+  };
+}
+
+export function generateParkingTicketFull(): { zone: string; hours: string; feeEn: string; feeAr: string } {
+  const h = int(1, 12);
+  const fee = h * 5;
+  return {
+    zone: `Zone ${"ABCDE"[int(0, 4)]}-${int(1, 40)}`, hours: `${h}h`,
+    feeEn: `${moneyFmt(fee)} SAR`, feeAr: moneyAr(fee, "SAR"),
+  };
+}
+
+export function generateAccidentSummary(): Paired {
+  return pick([
+    { en: "Rear bumper scratch — no injuries", ar: "خدش صدام خلفي — بلا إصابات" },
+    { en: "Side mirror broken — third party at fault", ar: "مرآة جانبية مكسورة — الطرف الثالث مخطئ" },
+    { en: "Minor fender bender in parking", ar: "حادث بسيط في المواقف" },
+  ]);
+}
+
+export function generateDrivingTestSlot(): Paired {
+  const d = todayISO(int(3, 60));
+  const t = generateTime24();
+  return { en: `Road test ${d} ${t}`, ar: `اختبار القيادة ${toArabicDigits(d)} ${toArabicDigits(t)}` };
+}
+
+export function generateCarInsuranceQuote(): { policy: string; premiumEn: string; premiumAr: string } {
+  const prem = int(1200, 6000);
+  return {
+    policy: `MOT-${String(int(100000, 999999))}`,
+    premiumEn: `${moneyFmt(prem)} SAR/yr`, premiumAr: `${moneyAr(prem, "SAR")}/سنوياً`,
+  };
+}
+
+export function generateCarLoanQuote(): { downEn: string; downAr: string; monthlyEn: string; monthlyAr: string } {
+  const price = int(60000, 250000);
+  const down = Math.round(price * 0.15);
+  const monthly = Math.round((price - down) / 60);
+  return {
+    downEn: `Down ${moneyFmt(down)} SAR`, downAr: `دفعة أولى ${moneyAr(down, "SAR")}`,
+    monthlyEn: `${moneyFmt(monthly)} SAR × 60`, monthlyAr: `${moneyAr(monthly, "SAR")} × ${toArabicDigits("60")}`,
+  };
+}
+
+export function generateInspectionResult(): Paired {
+  return pick([
+    { en: "Pass — valid 1 year", ar: "ناجح — صالح سنة" },
+    { en: "Fail — brake imbalance", ar: "راسب — خلل فرامل" },
+    { en: "Conditional — retest lights", ar: "مشروط — إعادة فحص الأنوار" },
+  ]);
+}
+
+export function generateMileageLogFull(): Paired {
+  const km = int(10000, 300000);
+  return { en: `${km.toLocaleString("en-US")} km`, ar: `${toArabicDigits(km.toLocaleString("en-US"))} كم` };
+}
+
+export function generateTripLogFull(cityEn: string, cityAr: string): Paired {
+  const km = int(5, 900);
+  return {
+    en: `${cityEn} round trip ${km} km`,
+    ar: `رحلة ${cityAr} ذهاب وعودة ${toArabicDigits(String(km))} كم`,
+  };
+}
+
+export function generateFleetTag(): { fleetNo: string; plate: string } {
+  return { fleetNo: `FLEET-${String(int(100, 999))}`, plate: generateLicensePlate() };
+}
+
+export function generateChargingSession(): { kwh: string; amountEn: string; amountAr: string } {
+  const kwh = int(20, 90);
+  const amt = kwh * 1.1;
+  return {
+    kwh: `${kwh} kWh`,
+    amountEn: `${moneyFmt(amt)} SAR`, amountAr: moneyAr(amt, "SAR"),
+  };
+}
+
+// ============================================================ wave 22: estate
+// Real estate / rentals / mortgage. Paired EN ⇄ AR.
+
+const PROPERTY_TYPES: Paired[] = [
+  { en: "Apartment", ar: "شقة" },
+  { en: "Villa", ar: "فيلا" },
+  { en: "Duplex", ar: "دوبلكس" },
+  { en: "Penthouse", ar: "بنتهاوس" },
+  { en: "Office", ar: "مكتب" },
+  { en: "Retail shop", ar: "محل تجاري" },
+  { en: "Land plot", ar: "أرض" },
+];
+
+export function generatePropertyTypeFull(): Paired { return pick(PROPERTY_TYPES); }
+
+export function generatePropertyListing(country?: Country): { titleEn: string; titleAr: string; beds: string; baths: string; area: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const t = pick(PROPERTY_TYPES);
+  const beds = int(1, 6), baths = int(1, 5), area = int(80, 900);
+  const price = int(250, 4500) * 1000;
+  return {
+    titleEn: `${beds}BR ${t.en} — ${area} sqm`, titleAr: `${t.ar} ${toArabicDigits(String(beds))} غرف — ${toArabicDigits(String(area))} م²`,
+    beds: String(beds), baths: String(baths), area: `${area} sqm`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateRentalOfferFull(country?: Country): { monthlyEn: string; monthlyAr: string; depositEn: string; depositAr: string; duration: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const m = int(1500, 15000);
+  return {
+    monthlyEn: `${moneyFmt(m)} ${c.currency}/mo`, monthlyAr: `${moneyAr(m, c.currency)}/شهرياً`,
+    depositEn: `${moneyFmt(m)} deposit`, depositAr: `تأمين ${moneyAr(m, c.currency)}`,
+    duration: pick([{ en: "1 year", ar: "سنة" }, { en: "2 years", ar: "سنتان" }]),
+  };
+}
+
+export function generateMortgageQuoteFull(): { principalEn: string; principalAr: string; rate: string; years: string; monthlyEn: string; monthlyAr: string } {
+  const principal = int(300, 2500) * 1000;
+  const years = pick([15, 20, 25, 30]);
+  const rate = pick(["4.2", "4.9", "5.5", "6.25"]);
+  const r = Number(rate) / 100 / 12, n = years * 12;
+  const monthly = (principal * r) / (1 - Math.pow(1 + r, -n));
+  return {
+    principalEn: `${moneyFmt(principal)} SAR`, principalAr: moneyAr(principal, "SAR"),
+    rate: `${rate}%`, years: `${years}y`,
+    monthlyEn: `${moneyFmt(monthly)} SAR/mo`, monthlyAr: `${moneyAr(monthly, "SAR")}/شهرياً`,
+  };
+}
+
+export function generateDownPaymentFull(): Paired {
+  const pct = pick([10, 15, 20, 30]);
+  return { en: `${pct}% down payment`, ar: `دفعة أولى ${toArabicDigits(String(pct))}٪` };
+}
+
+export function generateTitleDeedFull(): { deed: string; districtEn: string; districtAr: string } {
+  const d = generateDistrict();
+  return { deed: `DEED-${String(int(100000, 999999))}`, districtEn: d.en, districtAr: d.ar };
+}
+
+export function generateBrokerFeeFull(): Paired {
+  const pct = pick(["2.5", "5"]);
+  return { en: `${pct}% brokerage`, ar: `سعي ${toArabicDigits(pct)}٪` };
+}
+
+export function generateViewingSlot(): Paired {
+  const d = todayISO(int(1, 14));
+  const t = generateTime24();
+  return { en: `Viewing ${d} ${t}`, ar: `معاينة ${toArabicDigits(d)} ${toArabicDigits(t)}` };
+}
+
+export function generateGatedCommunity(): Paired {
+  return pick([
+    { en: "Al Yasmin Compound", ar: "كمباوند الياسمين" },
+    { en: "Al Hamra Residences", ar: "مساكن الحمراء" },
+    { en: "Garden Hills", ar: "تلال الحديقة" },
+  ]);
+}
+
+export function generateEstateFacility(): Paired {
+  return pick([
+    { en: "Pool + gym + mosque", ar: "مسبح + نادٍ + مسجد" },
+    { en: "Kids area + parking", ar: "منطقة أطفال + مواقف" },
+    { en: "Security 24/7", ar: "أمن ٢٤/٧" },
+  ]);
+}
+
+export function generateSnagItem(): Paired {
+  return pick([
+    { en: "Paint touch-up — bedroom", ar: "رتوش دهان — غرفة النوم" },
+    { en: "AC drain leak", ar: "تسريب تصريف المكيف" },
+    { en: "Door alignment", ar: "ضبط الباب" },
+  ]);
+}
+
+export function generateKeysHandover(): Paired {
+  return {
+    en: `Handover ${todayISO(int(1, 60))} — 2 keys + remote`,
+    ar: `تسليم ${toArabicDigits(todayISO(int(1, 60)))} — مفتاحان + ريموت`,
+  };
+}
+
+export function generateRentIncrease(): Paired {
+  const pct = int(2, 10);
+  return { en: `Renewal +${pct}%`, ar: `تجديد +${toArabicDigits(String(pct))}٪` };
+}
+
+export function generateVacatingNotice(): Paired {
+  return {
+    en: `Vacate by ${todayISO(60)} — 60 days notice`,
+    ar: `إخلاء بحلول ${toArabicDigits(todayISO(60))} — إشعار ٦٠ يومًا`,
+  };
+}
+
+export function generateValuationFull(): Paired {
+  const v = int(400, 5000) * 1000;
+  return { en: `Valued ${moneyFmt(v)} SAR`, ar: `التقييم ${moneyAr(v, "SAR")}` };
+}
+
+export function generateOffPlanOffer(): Paired {
+  return {
+    en: `Off-plan — handover Q${int(1, 4)} ${new Date().getFullYear() + 2}`,
+    ar: `على الخارطة — تسليم الربع ${toArabicDigits(String(int(1, 4)))} ${toArabicDigits(String(new Date().getFullYear() + 2))}`,
+  };
+}
+
+export function generatePreApproval(): Paired {
+  const amt = int(500, 2500) * 1000;
+  return { en: `Pre-approved ${moneyFmt(amt)} SAR`, ar: `موافقة مبدئية ${moneyAr(amt, "SAR")}` };
+}
+
+export function generateLandPlotFull(): { area: string; priceEn: string; priceAr: string } {
+  const area = int(400, 5000);
+  const price = area * int(800, 4000);
+  return {
+    area: `${area} sqm`,
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+  };
+}
+
+export function generateOfficeUnit(): Paired {
+  const area = int(60, 800);
+  return {
+    en: `Office ${area} sqm, fitted`,
+    ar: `مكتب ${toArabicDigits(String(area))} م²، مشطب`,
+  };
+}
+
+export function generateRetailUnit(): Paired {
+  const area = int(40, 500);
+  return {
+    en: `Shop ${area} sqm, corner + signage`,
+    ar: `محل ${toArabicDigits(String(area))} م²، زاوية + واجهة`,
+  };
+}
+
+// ============================================================ wave 22: hr
+// People ops: hiring → onboarding → payroll → growth.
+
+const HR_GRADES: Paired[] = [
+  { en: "G7 — Associate", ar: "السابعة — مساعد" },
+  { en: "G6 — Specialist", ar: "السادسة — أخصائي" },
+  { en: "G5 — Senior", ar: "الخامسة — أول" },
+  { en: "G4 — Lead", ar: "الرابعة — قائد" },
+];
+
+export function generateEmployeeFile(deptEn?: string, deptAr?: string): { id: string; gradeEn: string; gradeAr: string; deptEn: string; deptAr: string } {
+  const g = pick(HR_GRADES);
+  const d = deptEn && deptAr ? { en: deptEn, ar: deptAr } : generateDepartment();
+  return { id: generateEmployeeId(), gradeEn: g.en, gradeAr: g.ar, deptEn: d.en, deptAr: d.ar };
+}
+
+export function generateJobOfferFull(jobEn?: string, jobAr?: string, country?: Country): { titleEn: string; titleAr: string; salaryEn: string; salaryAr: string; joinDate: string } {
+  const c = country ?? pick(COUNTRIES);
+  const j = jobEn && jobAr ? { en: jobEn, ar: jobAr } : pick([
+    { en: "QA Engineer", ar: "مهندس ضمان الجودة" },
+    { en: "Driver", ar: "سائق" },
+    { en: "Accountant", ar: "محاسب" },
+  ]);
+  const sal = generateSalary(c);
+  return { titleEn: j.en, titleAr: j.ar, salaryEn: sal.en, salaryAr: sal.ar, joinDate: todayISO(int(7, 60)) };
+}
+
+export function generateInterviewSlotFull(): Paired {
+  const d = todayISO(int(1, 21));
+  const t = generateTime24();
+  return { en: `Panel interview ${d} ${t}`, ar: `مقابلة لجنة ${toArabicDigits(d)} ${toArabicDigits(t)}` };
+}
+
+export function generateOnboardingTask(): Paired {
+  return pick([
+    { en: "Collect laptop + badge", ar: "استلام لابتوب + بطاقة" },
+    { en: "IST onboarding + policies", ar: "تعريف + سياسات" },
+    { en: "Buddy intro session", ar: "جلسة تعارف مع المرشد" },
+  ]);
+}
+
+export function generatePerformanceRating(): Paired {
+  return pick([
+    { en: "Exceeds (5/5)", ar: "يتجاوز (٥/٥)" },
+    { en: "Meets (3/5)", ar: "يحقق (٣/٥)" },
+    { en: "Needs improvement (2/5)", ar: "يحتاج تحسين (٢/٥)" },
+  ]);
+}
+
+export function generatePromotionLetter(): Paired {
+  return {
+    en: `Promoted to Senior, effective ${todayISO(30)}`,
+    ar: `تمت الترقية إلى أول اعتبارًا من ${toArabicDigits(todayISO(30))}`,
+  };
+}
+
+export function generateTransferOrder(cityEn: string, cityAr: string): Paired {
+  return {
+    en: `Transfer to ${cityEn} branch`,
+    ar: `نقل إلى فرع ${cityAr}`,
+  };
+}
+
+export function generateHrTraining(): Paired {
+  return pick([
+    { en: "Safety induction (4h)", ar: "تعريف السلامة (٤س)" },
+    { en: "Leadership basics", ar: "أساسيات القيادة" },
+    { en: "Excel for HR", ar: "إكسل للموارد البشرية" },
+  ]);
+}
+
+export function generateTimesheetFull(): { week: string; hours: string } {
+  const h = int(32, 55);
+  return { week: `W${int(1, 52)}`, hours: `${h}h` };
+}
+
+export function generateShiftRosterFull(): Paired {
+  const s = generateShift();
+  return { en: `${s.en} — ${todayISO(int(0, 14))}`, ar: `${s.ar} — ${toArabicDigits(todayISO(int(0, 14)))}` };
+}
+
+export function generateLeaveRequestFull(): { type: Paired; days: string; status: Paired } {
+  const days = int(1, 21);
+  return {
+    type: pick([{ en: "Annual", ar: "سنوية" }, { en: "Sick", ar: "مرضية" }, { en: "Unpaid", ar: "بلا أجر" }]),
+    days: `${days}d`,
+    status: pick([{ en: "Approved", ar: "معتمدة" }, { en: "Pending manager", ar: "بانتظار المدير" }]),
+  };
+}
+
+export function generateOvertimeApproval(): Paired {
+  const h = int(1, 12);
+  return { en: `${h}h approved @150%`, ar: `اعتماد ${toArabicDigits(String(h))}س بـ١٥٠٪` };
+}
+
+export function generatePayGradeFull(): Paired {
+  const g = pick(HR_GRADES);
+  const base = int(6000, 30000);
+  return { en: `${g.en} — ${moneyFmt(base)} SAR`, ar: `${g.ar} — ${moneyAr(base, "SAR")}` };
+}
+
+export function generateBonusLetter(): Paired {
+  const m = int(1, 3);
+  return { en: `${m} month salary bonus`, ar: `مكافأة راتب ${toArabicDigits(String(m))} ${m === 1 ? "شهر" : "شهور"}` };
+}
+
+export function generateCounselingNote(): Paired {
+  return pick([
+    { en: "Verbal coaching — attendance", ar: "توجيه شفهي — الحضور" },
+    { en: "Written note — conduct", ar: "ملاحظة كتابية — السلوك" },
+  ]);
+}
+
+export function generateExitClearance(): Paired {
+  return { en: "Clearance: IT + custody signed", ar: "إخلاء طرف: التقنية + العهد موقعة" };
+}
+
+export function generateReferenceLetterFull(nameEn: string, nameAr: string): Paired {
+  return {
+    en: `To whom it may concern: ${nameEn} worked with us 2 years.`,
+    ar: `لمن يهمه الأمر: عمل معنا ${nameAr} لمدة سنتين.`,
+  };
+}
+
+export function generateHeadcountSnap(): Paired {
+  const total = int(20, 2000);
+  const open = int(0, 40);
+  return {
+    en: `${total} staff, ${open} open roles`,
+    ar: `${toArabicDigits(String(total))} موظفًا، ${toArabicDigits(String(open))} شواغر`,
+  };
+}
+
+export function generateRetentionBonus(): Paired {
+  const amt = int(5000, 50000);
+  return { en: `Stay bonus ${moneyFmt(amt)} SAR`, ar: `مكافأة استمرار ${moneyAr(amt, "SAR")}` };
+}
+
+export function generateLongService(): Paired {
+  const y = pick([5, 10, 15, 20]);
+  return { en: `${y} years — long service award`, ar: `${toArabicDigits(String(y))} سنوات — جائزة خدمة طويلة` };
+}
+
+
+// ============================================================ wave 23: gov
+// Saudi e-government services. Paired EN ⇄ AR from one draw.
+
+const GOV_AGENCIES: Paired[] = [
+  { en: "Absher", ar: "أبشر" },
+  { en: "Nafath", ar: "نفاذ" },
+  { en: "Muqeem", ar: "مقيم" },
+  { en: "Najiz", ar: "ناجز" },
+  { en: "Tawakkalna", ar: "توكلنا" },
+  { en: "Sehaty", ar: "صحتي" },
+  { en: "Balady", ar: "بلدي" },
+  { en: "Etimad", ar: "اعتماد" },
+  { en: "Qiwa", ar: "قوى" },
+  { en: "GOSI", ar: "التأمينات الاجتماعية" },
+];
+
+export function generateGovAgency(): Paired { return pick(GOV_AGENCIES); }
+
+export function generateGovNafath(): { requestNo: string; code: string } {
+  return {
+    requestNo: `NF-${String(int(10000, 99999))}`,
+    code: String(int(10, 99)),
+  };
+}
+
+export function generateGovAbsherService(): Paired {
+  return pick([
+    { en: "Renew Istimara", ar: "تجديد الاستمارة" },
+    { en: "Issue exit/re-entry", ar: "إصدار خروج وعودة" },
+    { en: "Extend visit visa", ar: "تمديد تأشيرة زيارة" },
+    { en: "Report lost ID", ar: "الإبلاغ عن هوية مفقودة" },
+  ]);
+}
+
+export function generateGovMuqeemVisa(): { visa: string; professionEn: string; professionAr: string; sponsor: string } {
+  const prof = pick([
+    { en: "Software Engineer", ar: "مهندس برمجيات" },
+    { en: "Driver", ar: "سائق" },
+    { en: "Accountant", ar: "محاسب" },
+  ]);
+  return {
+    visa: `V-${String(int(1000000, 9999999))}`,
+    professionEn: prof.en, professionAr: prof.ar,
+    sponsor: `CR-${String(int(1000000000, 1999999999))}`,
+  };
+}
+
+export function generateGovNajizCase(): { caseNo: string; typeEn: string; typeAr: string; status: Paired } {
+  const t = pick([
+    { en: "Agency deed", ar: "صك وكالة" },
+    { en: "Execution request", ar: "طلب تنفيذ" },
+    { en: "Marriage contract", ar: "عقد نكاح" },
+  ]);
+  return {
+    caseNo: `NJ-${new Date().getFullYear()}-${String(int(10000, 99999))}`,
+    typeEn: t.en, typeAr: t.ar,
+    status: pick([{ en: "Under review", ar: "قيد المراجعة" }, { en: "Issued", ar: "صادر" }]),
+  };
+}
+
+export function generateGovTawakkalnaPass(): { passId: string; status: Paired } {
+  return {
+    passId: `TWN-${String(int(100000, 999999))}`,
+    status: pick([{ en: "Active", ar: "نشط" }, { en: "Visitor", ar: "زائر" }]),
+  };
+}
+
+export function generateGovSehatyAppointment(): { clinicEn: string; clinicAr: string; date: string; time: string } {
+  const c = pick([
+    { en: "Dental", ar: "أسنان" },
+    { en: "Family medicine", ar: "طب أسرة" },
+    { en: "Vaccination", ar: "تحصين" },
+  ]);
+  return { clinicEn: c.en, clinicAr: c.ar, date: todayISO(int(1, 60)), time: generateTime24() };
+}
+
+export function generateGovBaladyLicense(): { license: string; typeEn: string; typeAr: string; expiry: string } {
+  const t = pick([
+    { en: "Commercial", ar: "تجارية" },
+    { en: "Construction", ar: "إنشائية" },
+  ]);
+  return {
+    license: `BL-${String(int(100000, 999999))}`,
+    typeEn: t.en, typeAr: t.ar,
+    expiry: todayISO(int(90, 365)),
+  };
+}
+
+export function generateGovSaberCertificate(): { cert: string; productEn: string; productAr: string; status: Paired } {
+  return {
+    cert: `SABER-${String(int(10000, 99999))}`,
+    productEn: pick(["Air conditioner", "Toys", "Tires"]) as string,
+    productAr: pick(["مكيف", "ألعاب", "إطارات"]) as string,
+    status: pick([{ en: "Valid", ar: "صالحة" }, { en: "Suspended", ar: "موقوفة" }]),
+  };
+}
+
+export function generateGovTrafficObjection(): { ticket: string; status: Paired } {
+  return {
+    ticket: `TR-${String(int(1000000000, 1999999999))}`,
+    status: pick([{ en: "Accepted", ar: "مقبولة" }, { en: "Rejected", ar: "مرفوضة" }, { en: "Under study", ar: "تحت الدراسة" }]),
+  };
+}
+
+export function generateGovHajjPermit(): { permit: string; packageEn: string; packageAr: string; status: Paired } {
+  return {
+    permit: `HAJJ-${new Date().getFullYear()}-${String(int(10000, 99999))}`,
+    packageEn: pick(["Economy", "Premium", "VIP"]) as string,
+    packageAr: pick(["اقتصادية", "مميزة", "كبار الشخصيات"]) as string,
+    status: pick([{ en: "Approved", ar: "معتمد" }, { en: "Waitlisted", ar: "قائمة انتظار" }]),
+  };
+}
+
+export function generateGovUmrahSlot(): Paired {
+  const d = todayISO(int(1, 90));
+  const g = pick(["King Fahd Gate", "Umrah Gate"]);
+  const ga = g === "King Fahd Gate" ? "باب الملك فهد" : "باب العمرة";
+  return { en: `Umrah ${d} via ${g}`, ar: `عمرة ${toArabicDigits(d)} عبر ${ga}` };
+}
+
+export function generateGovZatcaPhase(): Paired {
+  return pick([
+    { en: "Phase 2 — clearance connected", ar: "المرحلة الثانية — الربط للتحقق" },
+    { en: "Phase 1 — reporting only", ar: "المرحلة الأولى — إبلاغ فقط" },
+  ]);
+}
+
+export function generateGovEtimadTender(): { tenderNo: string; agencyEn: string; agencyAr: string; deadline: string } {
+  return {
+    tenderNo: `ET-${new Date().getFullYear()}-${String(int(1000, 9999))}`,
+    agencyEn: pick(["Ministry of Health", "Riyadh Municipality"]) as string,
+    agencyAr: pick(["وزارة الصحة", "أمانة الرياض"]) as string,
+    deadline: todayISO(int(14, 120)),
+  };
+}
+
+export function generateGovQiwaContract(): { contractNo: string; status: Paired } {
+  return {
+    contractNo: `QW-${String(int(100000, 999999))}`,
+    status: pick([{ en: "Authenticated", ar: "موثق" }, { en: "Pending employee", ar: "بانتظار الموظف" }]),
+  };
+}
+
+export function generateGovGosiSalary(): { months: string; amountEn: string; amountAr: string } {
+  const m = int(1, 12);
+  const amt = int(3000, 20000);
+  return {
+    months: `${m}mo`,
+    amountEn: `${moneyFmt(amt)} SAR/mo`, amountAr: `${moneyAr(amt, "SAR")}/شهرياً`,
+  };
+}
+
+export function generateGovNitaqat(): Paired {
+  const pct = int(10, 60);
+  const band = pct >= 40 ? "Platinum" : pct >= 25 ? "Green" : "Red";
+  const bandAr = band === "Platinum" ? "بلاتيني" : band === "Green" ? "أخضر" : "أحمر";
+  return {
+    en: `${band} — ${pct}% Saudization`,
+    ar: `${bandAr} — سعودة ${toArabicDigits(String(pct))}٪`,
+  };
+}
+
+export function generateGovMumaris(): Paired {
+  return pick([
+    { en: "Grade 3 — contracting", ar: "الدرجة الثالثة — مقاولات" },
+    { en: "Grade 5 — operation", ar: "الدرجة الخامسة — تشغيل" },
+  ]);
+}
+
+export function generateGovSehaSickLeave(): { reportNo: string; days: string; status: Paired } {
+  return {
+    reportNo: `SEHA-${String(int(100000, 999999))}`,
+    days: `${int(1, 14)}d`,
+    status: pick([{ en: "Approved", ar: "معتمدة" }, { en: "Rejected", ar: "مرفوضة" }]),
+  };
+}
+
+export function generateGovClearanceForm(): Paired {
+  return {
+    en: "Police + traffic clearance attached",
+    ar: "مرفق خلو سوابق + مخالفات مرورية",
+  };
+}
+
+// ============================================================ wave 23: food
+// Restaurants / delivery / menus. One paired record per row.
+
+const FOOD_RESTAURANTS = [
+  { en: "Albaik", ar: "البيك", cuisineEn: "Broasted", cuisineAr: "بروستد" },
+  { en: "Kudu", ar: "كودو", cuisineEn: "Burgers", cuisineAr: "برجر" },
+  { en: "Herfy", ar: "هرفي", cuisineEn: "Fast food", cuisineAr: "وجبات سريعة" },
+  { en: "Shawarma House", ar: "بيت الشاورما", cuisineEn: "Shawarma", cuisineAr: "شاورما" },
+  { en: "Najd Village", ar: "قرية نجد", cuisineEn: "Najdi", cuisineAr: "نجدي" },
+  { en: "Romansiah", ar: "الرومانسية", cuisineEn: "Rice & meat", cuisineAr: "أرز ولحوم" },
+  { en: "Sushi Yoshi", ar: "سوشي يوشي", cuisineEn: "Japanese", cuisineAr: "ياباني" },
+  { en: "Barn's Coffee", ar: "بارنز", cuisineEn: "Coffee", cuisineAr: "قهوة" },
+];
+
+export function generateFoodRestaurant(): { nameEn: string; nameAr: string; cuisineEn: string; cuisineAr: string; rating: string } {
+  const r = pick(FOOD_RESTAURANTS);
+  return { nameEn: r.en, nameAr: r.ar, cuisineEn: r.cuisineEn, cuisineAr: r.cuisineAr, rating: (3 + R() * 2).toFixed(1) };
+}
+
+const FOOD_DISHES = [
+  { en: "Chicken kabsa", ar: "كبسة دجاج", kcal: 850 },
+  { en: "Mutton mandi", ar: "مندي لحم", kcal: 1100 },
+  { en: "Shawarma plate", ar: "صحن شاورما", kcal: 700 },
+  { en: "Broasted combo", ar: "وجبة بروستد", kcal: 950 },
+  { en: "Margherita pizza", ar: "بيتزا مارجريتا", kcal: 800 },
+  { en: "Caesar salad", ar: "سلطة سيزر", kcal: 350 },
+  { en: "Kunafa", ar: "كنافة", kcal: 600 },
+  { en: "Lotus cheesecake", ar: "تشيز كيك لوتس", kcal: 550 },
+];
+
+export function generateFoodDish(country?: Country): { dishEn: string; dishAr: string; priceEn: string; priceAr: string; kcal: string } {
+  const c = country ?? pick(COUNTRIES);
+  const d = pick(FOOD_DISHES);
+  const price = int(18, 120);
+  return {
+    dishEn: d.en, dishAr: d.ar,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    kcal: `${d.kcal} kcal`,
+  };
+}
+
+export function generateFoodCuisine(): Paired {
+  return pick([
+    { en: "Najdi", ar: "نجدي" }, { en: "Hijazi", ar: "حجازي" },
+    { en: "Yemeni", ar: "يمني" }, { en: "Levantine", ar: "شامي" },
+    { en: "Italian", ar: "إيطالي" }, { en: "Japanese", ar: "ياباني" },
+  ]);
+}
+
+export function generateFoodMenuCombo(): Paired {
+  return pick([
+    { en: "Meal + fries + Pepsi", ar: "وجبة + بطاطس + بيبسي" },
+    { en: "2 shawarma + juice", ar: "٢ شاورما + عصير" },
+    { en: "Family bucket + 4 drinks", ar: "سطل عائلي + ٤ مشروبات" },
+  ]);
+}
+
+export function generateFoodOrder(country?: Country): { orderNo: string; items: string; totalEn: string; totalAr: string; eta: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const items = int(1, 6);
+  const total = int(30, 400);
+  return {
+    orderNo: `FO-${String(int(100000, 999999))}`,
+    items: `${items} items`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+    eta: { en: `${int(15, 60)} min`, ar: `${toArabicDigits(String(int(15, 60)))} دقيقة` },
+  };
+}
+
+export function generateFoodDriver(): { nameEn: string; nameAr: string; bike: string; etaMin: string } {
+  const p = generatePerson();
+  return {
+    nameEn: p.fullEn, nameAr: p.fullAr,
+    bike: `Bike-${String(int(100, 999))}`,
+    etaMin: `${int(5, 40)} min`,
+  };
+}
+
+export function generateFoodTableBooking(): { table: string; guests: string; slot: string } {
+  return {
+    table: `T-${int(1, 40)}`,
+    guests: `${int(1, 12)} guests`,
+    slot: `${todayISO(int(0, 14))} ${generateTime24()}`,
+  };
+}
+
+export function generateFoodCafeOrder(): Paired {
+  return pick([
+    { en: "Spanish latte, less sugar", ar: "سبانيش لاتيه، سكر أقل" },
+    { en: "V60 + date cake", ar: "في ٦٠ + كيك تمر" },
+    { en: "Karak + paratha", ar: "كرك + براتا" },
+  ]);
+}
+
+export function generateFoodNutrition(): { kcal: string; protein: string; carbs: string } {
+  return {
+    kcal: `${int(200, 1200)} kcal`,
+    protein: `${int(5, 60)}g protein`,
+    carbs: `${int(10, 150)}g carbs`,
+  };
+}
+
+export function generateFoodAllergenTag(): Paired {
+  return pick([
+    { en: "Contains nuts", ar: "يحتوي على مكسرات" },
+    { en: "Gluten-free", ar: "خالٍ من الجلوتين" },
+    { en: "Dairy-free option", ar: "خيار بلا ألبان" },
+  ]);
+}
+
+export function generateFoodVoucher(): { code: string; pct: string } {
+  return { code: `MEAL${int(10, 50)}`, pct: `${int(10, 50)}%` };
+}
+
+export function generateFoodLoyaltyMeal(): Paired {
+  return { en: "Every 6th meal free", ar: "كل وجبة سادسة مجانًا" };
+}
+
+export function generateFoodDeliveryFee(country?: Country): { feeEn: string; feeAr: string; freeAboveEn: string; freeAboveAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 5, 8, 12]);
+  const freeAbove = 100;
+  return {
+    feeEn: fee === 0 ? "Free delivery" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "توصيل مجاني" : moneyAr(fee, c.currency),
+    freeAboveEn: `Free above ${moneyFmt(freeAbove)}`, freeAboveAr: `مجاني فوق ${moneyAr(freeAbove, c.currency)}`,
+  };
+}
+
+export function generateFoodPrepTime(): Paired {
+  const m = int(5, 45);
+  return { en: `Ready in ${m} min`, ar: `يجهز خلال ${toArabicDigits(String(m))} دقيقة` };
+}
+
+export function generateFoodRating(): Paired {
+  const s = (3 + R() * 2).toFixed(1);
+  return { en: `${s} stars — tasty & hot`, ar: `${toArabicDigits(s)} نجوم — لذيذ وساخن` };
+}
+
+export function generateFoodInvoice2(country?: Country): { inv: string; totalEn: string; totalAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(25, 500);
+  return {
+    inv: `FD-${new Date().getFullYear()}-${String(int(10000, 99999))}`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+  };
+}
+
+export function generateFoodBranch(cityEn: string, cityAr: string): Paired {
+  return {
+    en: `${pick(["Olaya", "Tahlia", "Corniche"]) as string} branch — ${cityEn}`,
+    ar: `فرع ${pick(["العليا", "التحلية", "الكورنيش"]) as string} — ${cityAr}`,
+  };
+}
+
+export function generateFoodPromoBanner(): Paired {
+  return pick([
+    { en: "Weekend deal — 30% off buckets", ar: "عرض نهاية الأسبوع — خصم ٣٠٪ على السطل" },
+    { en: "Free delivery over 100", ar: "توصيل مجاني فوق ١٠٠" },
+  ]);
+}
+
+export function generateFoodClosingShift(): Paired {
+  const total = int(2000, 30000);
+  return { en: `Z-report ${moneyFmt(total)} SAR`, ar: `تقرير إغلاق ${moneyAr(total, "SAR")}` };
+}
+
+export function generateFoodComplaint(): Paired {
+  return pick([
+    { en: "Late by 20 min — refund delivery fee", ar: "تأخر ٢٠ دقيقة — استرداد رسوم التوصيل" },
+    { en: "Missing drink — resend", ar: "مشروب ناقص — إعادة إرسال" },
+  ]);
+}
+
+// ============================================================ wave 23: shop
+// E-commerce / retail ops. Paired EN ⇄ AR.
+
+export function generateShopCart(country?: Country): { items: string; subtotalEn: string; subtotalAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const items = int(1, 10);
+  const sub = int(50, 3000);
+  return {
+    items: `${items} items`,
+    subtotalEn: `${moneyFmt(sub)} ${c.currency}`, subtotalAr: moneyAr(sub, c.currency),
+  };
+}
+
+export function generateShopCheckoutStep(): Paired {
+  return pick([
+    { en: "Cart → address → payment → confirm", ar: "سلة ← عنوان ← دفع ← تأكيد" },
+    { en: "Guest checkout — no login", ar: "دفع كزائر — بلا تسجيل" },
+  ]);
+}
+
+export function generateShopCoupon(): { code: string; pct: string } {
+  return { code: `SHOP${int(10, 40)}`, pct: `${int(10, 40)}%` };
+}
+
+export function generateShopReturnLabel(): { rma: string; courierEn: string; courierAr: string } {
+  return {
+    rma: `RMA-${String(int(10000, 99999))}`,
+    courierEn: pick(["SMSA", "Aramex", "Zajel"]) as string,
+    courierAr: pick(["سمسا", "أرامكس", "زاجل"]) as string,
+  };
+}
+
+export function generateShopGiftWrap(): Paired {
+  return pick([
+    { en: "Gift wrap + card 15 SAR", ar: "تغليف هدية + بطاقة ١٥ ر.س" },
+    { en: "No wrap", ar: "بلا تغليف" },
+  ]);
+}
+
+export function generateShopReview(): Paired {
+  return pick([
+    { en: "5 stars — fast delivery", ar: "٥ نجوم — توصيل سريع" },
+    { en: "3 stars — size runs small", ar: "٣ نجوم — المقاس صغير" },
+  ]);
+}
+
+export function generateShopWishlist(): Paired {
+  const n = int(1, 20);
+  return { en: `${n} saved items`, ar: `${toArabicDigits(String(n))} عناصر محفوظة` };
+}
+
+export function generateShopPriceMatch(): Paired {
+  return { en: "Matched lowest price", ar: "طابقنا أقل سعر" };
+}
+
+export function generateShopFlashSale(): { endsIn: Paired; discount: string } {
+  return {
+    endsIn: { en: `Ends in ${int(1, 12)}h`, ar: `ينتهي خلال ${toArabicDigits(String(int(1, 12)))} ساعة` },
+    discount: `${int(20, 70)}%`,
+  };
+}
+
+export function generateShopBundle(): Paired {
+  return { en: "Buy 2 get 1 free", ar: "اشترِ ٢ واحصل على ١ مجانًا" };
+}
+
+export function generateShopShippingLabel(): { tracking: string; courierEn: string; courierAr: string } {
+  return {
+    tracking: generateTracking(),
+    courierEn: pick(["SMSA", "Aramex"]) as string,
+    courierAr: pick(["سمسا", "أرامكس"]) as string,
+  };
+}
+
+export function generateShopPickupPoint(): Paired {
+  return {
+    en: `Pickup — ${pick(["Olaya store", "Mall locker"]) as string}`,
+    ar: `استلام — ${pick(["فرع العليا", "خزانة المول"]) as string}`,
+  };
+}
+
+export function generateShopStoreCard(country?: Country): { storeEn: string; storeAr: string; points: string } {
+  const s = pick([
+    { en: "Extra", ar: "إكسترا" },
+    { en: "Panda", ar: "بنده" },
+    { en: "Nahdi", ar: "النهدي" },
+  ]);
+  void country;
+  return { storeEn: s.en, storeAr: s.ar, points: `${int(0, 9000)} pts` };
+}
+
+export function generateShopMembership(): { tierEn: string; tierAr: string; expiry: string } {
+  return {
+    tierEn: pick(["Silver", "Gold", "Platinum"]) as string,
+    tierAr: pick(["فضي", "ذهبي", "بلاتيني"]) as string,
+    expiry: todayISO(int(30, 365)),
+  };
+}
+
+export function generateShopInvoice(country?: Country): { inv: string; totalEn: string; totalAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(50, 5000);
+  return {
+    inv: `SH-${new Date().getFullYear()}-${String(int(10000, 99999))}`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+  };
+}
+
+export function generateShopRefund(orderNo: string, totalEn: string, totalAr: string): Paired {
+  return {
+    en: `Refund ${orderNo} ${totalEn} in 3–5 days`,
+    ar: `استرداد ${orderNo} ${totalAr} خلال ٣–٥ أيام`,
+  };
+}
+
+export function generateShopBackorder(): Paired {
+  return { en: `Backorder — ships ${todayISO(21)}`, ar: `طلب متأخر — يشحن ${toArabicDigits(todayISO(21))}` };
+}
+
+export function generateShopRestock(): Paired {
+  const n = int(10, 500);
+  return { en: `${n} units restocked`, ar: `أعيد تزويد ${toArabicDigits(String(n))} وحدة` };
+}
+
+export function generateShopLiveOffer(): Paired {
+  return { en: `Live now — extra ${int(5, 25)}% off`, ar: `بث مباشر — خصم إضافي ${toArabicDigits(String(int(5, 25)))}٪` };
+}
+
+export function generateShopSeller(): { shopEn: string; shopAr: string; rating: string } {
+  const s = pick([
+    { en: "Noon seller", ar: "بائع نون" },
+    { en: "Salla store", ar: "متجر سلة" },
+    { en: "Zid store", ar: "متجر زد" },
+  ]);
+  return { shopEn: s.en, shopAr: s.ar, rating: (3 + R() * 2).toFixed(1) };
+}
+
+// ============================================================ wave 23: tech
+// IT / DevOps / cloud ops. Mostly single-line values.
+
+export function generateTechServer(): { host: string; env: Paired; status: Paired } {
+  return {
+    host: `srv-${pick(["ruh", "jed", "dxb"])}-${String(int(10, 99))}`,
+    env: pick([{ en: "prod", ar: "إنتاج" }, { en: "staging", ar: "تمهيدي" }]),
+    status: pick([{ en: "Healthy", ar: "سليم" }, { en: "Degraded", ar: "متدهور" }]),
+  };
+}
+
+export function generateTechDeploy(): { version: string; env: Paired; status: Paired } {
+  return {
+    version: `v${int(1, 9)}.${int(0, 20)}.${int(0, 50)}`,
+    env: pick([{ en: "prod", ar: "إنتاج" }, { en: "staging", ar: "تمهيدي" }]),
+    status: pick([{ en: "Success", ar: "نجاح" }, { en: "Rolled back", ar: "تم التراجع" }]),
+  };
+}
+
+export function generateTechRepo(): { repo: string; branch: string; commits: string } {
+  return {
+    repo: `${pick(["easyrf", "checkout", "payments"])}-svc`,
+    branch: pick(["main", "release/2.x", "hotfix/otp"]),
+    commits: `${int(1, 40)} commits`,
+  };
+}
+
+export function generateTechServiceToken(): { service: string; token: string } {
+  return { service: pick(["payments", "search", "notify"]), token: `tok_${generateHex(16)}` };
+}
+
+export function generateTechOpsTicket(): { id: string; severity: Paired; status: Paired } {
+  return {
+    id: `OPS-${String(int(1000, 9999))}`,
+    severity: generateSeverity(),
+    status: pick([{ en: "Open", ar: "مفتوح" }, { en: "Mitigated", ar: "تم الاحتواء" }, { en: "Resolved", ar: "محلول" }]),
+  };
+}
+
+export function generateTechUptime(): Paired {
+  const u = (99 + R()).toFixed(2);
+  return { en: `${u}% uptime (30d)`, ar: `جاهزية ${toArabicDigits(u)}٪ (٣٠ يومًا)` };
+}
+
+export function generateTechBackup(): { job: string; size: string; status: Paired } {
+  return {
+    job: `BK-${todayISO(0)}`,
+    size: `${(1 + R() * 90).toFixed(1)} GB`,
+    status: pick([{ en: "Completed", ar: "مكتمل" }, { en: "Failed — retry", ar: "فشل — إعادة" }]),
+  };
+}
+
+export function generateTechScheduledTask(): { cron: string; taskEn: string; taskAr: string } {
+  const c = generateCron();
+  return {
+    cron: c.expr,
+    taskEn: pick(["Nightly report", "Cache purge", "DB vacuum"]) as string,
+    taskAr: pick(["تقرير ليلي", "تنظيف كاش", "صيانة قاعدة"]) as string,
+  };
+}
+
+export function generateTechFeatureFlag(): { flag: string; state: Paired } {
+  return {
+    flag: `ff_${pick(["new_checkout", "ar_dates", "otp_retry"])}`,
+    state: pick([{ en: "ON 50%", ar: "مفعل ٥٠٪" }, { en: "OFF", ar: "معطل" }]),
+  };
+}
+
+export function generateTechErrorBudget(): Paired {
+  const left = (R() * 100).toFixed(0);
+  return { en: `${left}% budget left`, ar: `المتبقي ${toArabicDigits(left)}٪ من الميزانية` };
+}
+
+export function generateTechOnCall(): { whoEn: string; whoAr: string; shift: string } {
+  const p = generatePerson();
+  return {
+    whoEn: p.fullEn, whoAr: p.fullAr,
+    shift: `00:00–08:00`,
+  };
+}
+
+export function generateTechStatusPage(): Paired {
+  return pick([
+    { en: "All systems operational", ar: "كل الأنظمة تعمل" },
+    { en: "Partial outage — checkout", ar: "عطل جزئي — الدفع" },
+  ]);
+}
+
+export function generateTechDbCluster(): { cluster: string; role: string; lag: string } {
+  return {
+    cluster: `pg-${pick(["ruh1", "ruh2"])}`,
+    role: pick(["primary", "replica"]),
+    lag: `${(R() * 2).toFixed(2)}s lag`,
+  };
+}
+
+export function generateTechCacheStats(): Paired {
+  const hit = (85 + R() * 14).toFixed(1);
+  return { en: `Hit ${hit}%`, ar: `إصابة ${toArabicDigits(hit)}٪` };
+}
+
+export function generateTechQueueDepth(): Paired {
+  const q = int(0, 9000);
+  return { en: `${q} msgs queued`, ar: `${toArabicDigits(String(q))} رسائل بالطابور` };
+}
+
+export function generateTechLatency(): Paired {
+  const p95 = int(80, 2500);
+  return { en: `p95 ${p95} ms`, ar: `شريحة ٩٥: ${toArabicDigits(String(p95))} م.ث` };
+}
+
+export function generateTechCertExpiry(): { domain: string; days: string } {
+  return { domain: generateDomain(), days: `${int(1, 400)}d` };
+}
+
+export function generateTechVpnProfile(): { profile: string; protocol: Paired } {
+  return {
+    profile: `vpn-${pick(["ruh", "jed"])}-${int(1, 9)}`,
+    protocol: pick([{ en: "WireGuard", ar: "واير جارد" }, { en: "OpenVPN", ar: "أوبن في بي إن" }]),
+  };
+}
+
+export function generateTechReleaseTrain(): { train: string; date: string; scope: Paired } {
+  return {
+    train: `R-${new Date().getFullYear()}.${String(int(1, 24)).padStart(2, "0")}`,
+    date: todayISO(int(7, 60)),
+    scope: pick([{ en: "Checkout + OTP", ar: "الدفع + OTP" }, { en: "Search + filters", ar: "البحث + الفلاتر" }]),
+  };
+}
+
+export function generateTechRollback(): Paired {
+  return {
+    en: `Rolled back to v${int(1, 8)}.0 in ${int(2, 30)} min`,
+    ar: `تم التراجع إلى v${toArabicDigits(String(int(1, 8)))}.0 خلال ${toArabicDigits(String(int(2, 30)))} دقيقة`,
+  };
+}
+
+
+// ============================================================ wave 24: telecom
+// SIM / plans / recharge / roaming / care. Paired EN ⇄ AR.
+
+const TEL_OPS: Paired[] = [
+  { en: "STC", ar: "إس تي سي" },
+  { en: "Mobily", ar: "موبايلي" },
+  { en: "Zain", ar: "زين" },
+  { en: "Salam", ar: "سلام" },
+  { en: "Red Bull Mobile", ar: "ريد بُل موبايل" },
+  { en: "Lebara", ar: "ليبارا" },
+];
+
+export function generateTelOperator(): Paired { return pick(TEL_OPS); }
+
+export function generateTelPlan(country?: Country): { nameEn: string; nameAr: string; dataEn: string; dataAr: string; priceEn: string; priceAr: string; validity: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const data = pick([15, 50, 100, 300]);
+  const price = int(75, 450);
+  const name = pick([
+    { en: "Postpaid Max", ar: "مفوتر ماكس" },
+    { en: "Prepaid Sawa", ar: "سوا مسبق الدفع" },
+    { en: "Business Elite", ar: "أعمال النخبة" },
+  ]);
+  return {
+    nameEn: name.en, nameAr: name.ar,
+    dataEn: `${data} GB + social`, dataAr: `${toArabicDigits(String(data))} غيغا + تواصل`,
+    priceEn: `${moneyFmt(price)} ${c.currency}/mo`, priceAr: `${moneyAr(price, c.currency)}/شهرياً`,
+    validity: { en: "30 days", ar: "٣٠ يومًا" },
+  };
+}
+
+export function generateTelSim(country?: Country): { iccid: string; imsi: string; msisdn: string } {
+  const c = country ?? pick(COUNTRIES);
+  return {
+    iccid: `89966${Array.from({ length: 13 }, () => int(0, 9)).join("")}`,
+    imsi: `4200${Array.from({ length: 11 }, () => int(0, 9)).join("")}`,
+    msisdn: generatePhone(c),
+  };
+}
+
+export function generateTelRecharge(country?: Country): { voucher: string; amountEn: string; amountAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = pick([15, 25, 50, 100, 200]);
+  return {
+    voucher: `RC-${String(int(100000000000, 199999999999))}`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+  };
+}
+
+export function generateTelDataUsage(): Paired {
+  const used = (5 + R() * 90).toFixed(1);
+  const total = pick([50, 100, 300]);
+  return {
+    en: `Used ${used} / ${total} GB`,
+    ar: `المستخدم ${toArabicDigits(used)} / ${toArabicDigits(String(total))} غيغا`,
+  };
+}
+
+export function generateTelRoaming(): { countryEn: string; countryAr: string; rateEn: string; rateAr: string; status: Paired } {
+  const dest = pick([
+    { en: "UAE", ar: "الإمارات" },
+    { en: "Egypt", ar: "مصر" },
+    { en: "Turkey", ar: "تركيا" },
+  ]);
+  return {
+    countryEn: dest.en, countryAr: dest.ar,
+    rateEn: `${moneyFmt(2 + R() * 6)} SAR/min`, rateAr: `${moneyAr(2 + R() * 6, "SAR")}/دقيقة`,
+    status: pick([{ en: "Active", ar: "نشط" }, { en: "Capped", ar: "بسقف" }]),
+  };
+}
+
+export function generateTelBill(country?: Country): { account: string; amountEn: string; amountAr: string; due: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(90, 1200);
+  return {
+    account: `AC-${String(int(10000000, 99999999))}`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    due: todayISO(int(3, 30)),
+  };
+}
+
+export function generateTelSpeedTest(): { down: string; up: string; ping: string } {
+  return {
+    down: `${int(20, 900)} Mbps`,
+    up: `${int(5, 200)} Mbps`,
+    ping: `${int(5, 120)} ms`,
+  };
+}
+
+export function generateTelCoverage(): Paired {
+  return pick([
+    { en: "5G — excellent", ar: "٥جي — ممتازة" },
+    { en: "4G — good", ar: "٤جي — جيدة" },
+    { en: "Dead zone reported", ar: "منطقة بلا تغطية مبلغ عنها" },
+  ]);
+}
+
+export function generateTelEsim(): { eid: string; status: Paired } {
+  return {
+    eid: `EID${Array.from({ length: 20 }, () => int(0, 9)).join("")}`,
+    status: pick([{ en: "Installed", ar: "مثبتة" }, { en: "Pending QR", ar: "بانتظار QR" }]),
+  };
+}
+
+export function generateTelPorting(): { requestNo: string; status: Paired } {
+  return {
+    requestNo: `MNP-${String(int(10000, 99999))}`,
+    status: pick([{ en: "Approved — 24h", ar: "معتمد — ٢٤ ساعة" }, { en: "Rejected — dues", ar: "مرفوض — مستحقات" }]),
+  };
+}
+
+export function generateTelFamilyLine(): Paired {
+  const n = int(2, 6);
+  return {
+    en: `${n} lines, shared 200 GB`,
+    ar: `${toArabicDigits(String(n))} خطوط، ٢٠٠ غيغا مشتركة`,
+  };
+}
+
+export function generateTelBusinessBundle(): Paired {
+  return {
+    en: "50 lines + MDM + SLA",
+    ar: "٥٠ خطًا + إدارة أجهزة + اتفاقية خدمة",
+  };
+}
+
+export function generateTelDeviceInstallment(): { deviceEn: string; deviceAr: string; monthlyEn: string; monthlyAr: string; months: string } {
+  const d = pick([
+    { en: "iPhone 16 Pro", ar: "آيفون ١٦ برو" },
+    { en: "Galaxy S25", ar: "جالكسي S25" },
+  ]);
+  const monthly = int(120, 350);
+  return {
+    deviceEn: d.en, deviceAr: d.ar,
+    monthlyEn: `${moneyFmt(monthly)} SAR/mo`, monthlyAr: `${moneyAr(monthly, "SAR")}/شهرياً`,
+    months: "24mo",
+  };
+}
+
+export function generateTelPayAsYouGo(): Paired {
+  return { en: "0.55 SAR/min PAYG", ar: "٠٫٥٥ ر.س/دقيقة مسبق الدفع" };
+}
+
+export function generateTelInternationalCall(): { destEn: string; destAr: string; rateEn: string; rateAr: string } {
+  const d = pick([
+    { en: "India", ar: "الهند" },
+    { en: "Philippines", ar: "الفلبين" },
+    { en: "Pakistan", ar: "باكستان" },
+  ]);
+  const rate = (0.5 + R() * 2).toFixed(2);
+  return {
+    destEn: d.en, destAr: d.ar,
+    rateEn: `${rate} SAR/min`, rateAr: `${toArabicDigits(rate)} ر.س/دقيقة`,
+  };
+}
+
+export function generateTelSmsPack(): Paired {
+  const n = pick([100, 500, 1000]);
+  return {
+    en: `${n} SMS pack`,
+    ar: `باقة ${toArabicDigits(String(n))} رسالة`,
+  };
+}
+
+export function generateTelCustomerCare(): { ticket: string; status: Paired } {
+  return {
+    ticket: `CC-${String(int(100000, 999999))}`,
+    status: pick([{ en: "Open", ar: "مفتوح" }, { en: "Resolved", ar: "محلول" }]),
+  };
+}
+
+export function generateTelStoreVisit(): Paired {
+  return {
+    en: `${pick(["Olaya", "Tahlia", "Khobar"]) as string} store — token ${generateTokenNumber(200)}`,
+    ar: `فرع ${pick(["العليا", "التحلية", "الخبر"]) as string} — تذكرة ${generateTokenNumber(200)}`,
+  };
+}
+
+export function generateTelOutage(): Paired {
+  return pick([
+    { en: "No outage in area", ar: "لا انقطاع بالمنطقة" },
+    { en: "Maintenance 02:00–04:00", ar: "صيانة ٠٢:٠٠–٠٤:٠٠" },
+  ]);
+}
+
+// ============================================================ wave 24: sports
+// SPL / stadiums / tickets / training. Paired EN ⇄ AR.
+
+const SPL_CLUBS = [
+  { en: "Al Hilal", ar: "الهلال", cityEn: "Riyadh", cityAr: "الرياض" },
+  { en: "Al Nassr", ar: "النصر", cityEn: "Riyadh", cityAr: "الرياض" },
+  { en: "Al Ahli", ar: "الأهلي", cityEn: "Jeddah", cityAr: "جدة" },
+  { en: "Al Ittihad", ar: "الاتحاد", cityEn: "Jeddah", cityAr: "جدة" },
+  { en: "Al Shabab", ar: "الشباب", cityEn: "Riyadh", cityAr: "الرياض" },
+  { en: "Al Ettifaq", ar: "الاتفاق", cityEn: "Dammam", cityAr: "الدمام" },
+  { en: "Al Taawoun", ar: "التعاون", cityEn: "Buraidah", cityAr: "بريدة" },
+  { en: "Al Fateh", ar: "الفتح", cityEn: "Al Ahsa", cityAr: "الأحساء" },
+];
+
+export function generateSportClub(): { clubEn: string; clubAr: string; cityEn: string; cityAr: string } {
+  const c = pick(SPL_CLUBS);
+  return { clubEn: c.en, clubAr: c.ar, cityEn: c.cityEn, cityAr: c.cityAr };
+}
+
+export function generateSportLeague(): Paired {
+  return pick([
+    { en: "Roshn Saudi League", ar: "دوري روشن السعودي" },
+    { en: "Yelo League", ar: "دوري يلو" },
+    { en: "Saudi Pro Cup", ar: "كأس المحترفين" },
+  ]);
+}
+
+export function generateSportMatch(): { homeEn: string; homeAr: string; awayEn: string; awayAr: string; date: string; stadiumEn: string; stadiumAr: string } {
+  const a = pick(SPL_CLUBS);
+  let b = pick(SPL_CLUBS);
+  if (b.en === a.en) b = SPL_CLUBS[(SPL_CLUBS.indexOf(a) + 3) % SPL_CLUBS.length];
+  const st = pick([
+    { en: "Kingdom Arena", ar: "المملكة أرينا" },
+    { en: "Al Awwal Park", ar: "الأول بارك" },
+    { en: "Al Inma Stadium", ar: "ملعب الإنماء" },
+  ]);
+  return {
+    homeEn: a.en, homeAr: a.ar, awayEn: b.en, awayAr: b.ar,
+    date: `${todayISO(int(1, 90))} 21:00`,
+    stadiumEn: st.en, stadiumAr: st.ar,
+  };
+}
+
+export function generateSportStadium(): { nameEn: string; nameAr: string; cityEn: string; cityAr: string; capacity: string } {
+  const s = pick([
+    { en: "Kingdom Arena", ar: "المملكة أرينا", cityEn: "Riyadh", cityAr: "الرياض", cap: 26000 },
+    { en: "Al Jawhara", ar: "الجوهرة", cityEn: "Jeddah", cityAr: "جدة", cap: 62000 },
+    { en: "Prince Faisal bin Fahd", ar: "الأمير فيصل بن فهد", cityEn: "Riyadh", cityAr: "الرياض", cap: 22000 },
+  ]);
+  return {
+    nameEn: s.en, nameAr: s.ar, cityEn: s.cityEn, cityAr: s.cityAr,
+    capacity: `${s.cap.toLocaleString("en-US")}`,
+  };
+}
+
+export function generateSportTicket(country?: Country): { match: string; seat: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const m = generateSportMatch();
+  const price = pick([50, 120, 300, 800]);
+  return {
+    match: `${m.homeEn} vs ${m.awayEn}`,
+    seat: `Gate ${"ABCDE"[int(0, 4)]} Row ${int(1, 40)} Seat ${int(1, 60)}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateSportSeason(): Paired {
+  const y = new Date().getFullYear();
+  return { en: `${y}/${String(y + 1).slice(2)} season`, ar: `موسم ${toArabicDigits(String(y))}/${toArabicDigits(String(y + 1).slice(2))}` };
+}
+
+export function generateSportPlayer(): { nameEn: string; nameAr: string; positionEn: string; positionAr: string; number: string } {
+  const p = generatePerson("m");
+  const pos = pick([
+    { en: "Striker", ar: "مهاجم" },
+    { en: "Midfielder", ar: "وسط" },
+    { en: "Goalkeeper", ar: "حارس" },
+  ]);
+  return {
+    nameEn: p.fullEn, nameAr: p.fullAr,
+    positionEn: pos.en, positionAr: pos.ar,
+    number: String(int(1, 99)),
+  };
+}
+
+export function generateSportPosition(): Paired {
+  return pick([
+    { en: "Striker", ar: "مهاجم" },
+    { en: "Winger", ar: "جناح" },
+    { en: "Goalkeeper", ar: "حارس" },
+  ]);
+}
+
+export function generateSportScore(): { home: string; away: string; status: Paired } {
+  return {
+    home: String(int(0, 5)), away: String(int(0, 5)),
+    status: pick([{ en: "Full time", ar: "نهاية المباراة" }, { en: "Half time", ar: "نهاية الشوط الأول" }]),
+  };
+}
+
+export function generateSportTableRank(): { clubEn: string; clubAr: string; pts: string; gd: string } {
+  const c = pick(SPL_CLUBS);
+  return {
+    clubEn: c.en, clubAr: c.ar,
+    pts: `${int(10, 75)} pts`,
+    gd: `+${int(0, 40)}`,
+  };
+}
+
+export function generateSportTransfer(country?: Country): { playerEn: string; playerAr: string; fromEn: string; fromAr: string; toEn: string; toAr: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const p = generatePerson("m");
+  const a = pick(SPL_CLUBS);
+  let b = pick(SPL_CLUBS);
+  if (b.en === a.en) b = SPL_CLUBS[(SPL_CLUBS.indexOf(a) + 1) % SPL_CLUBS.length];
+  const fee = int(5, 400) * 1000000;
+  return {
+    playerEn: p.fullEn, playerAr: p.fullAr,
+    fromEn: a.en, fromAr: a.ar, toEn: b.en, toAr: b.ar,
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+  };
+}
+
+export function generateSportInjury(): Paired {
+  return pick([
+    { en: "Hamstring — out 3 weeks", ar: "عضلة خلفية — غياب ٣ أسابيع" },
+    { en: "Fit — available", ar: "جاهز — متاح" },
+  ]);
+}
+
+export function generateSportTraining(): Paired {
+  return {
+    en: `Training ${todayISO(int(1, 14))} 17:00 — tactics`,
+    ar: `تدريب ${toArabicDigits(todayISO(int(1, 14)))} ١٧:٠٠ — تكتيك`,
+  };
+}
+
+export function generateSportFanId(): { memberNo: string; tierEn: string; tierAr: string } {
+  return {
+    memberNo: `FAN-${String(int(100000, 999999))}`,
+    tierEn: pick(["Silver", "Gold", "VIP"]) as string,
+    tierAr: pick(["فضي", "ذهبي", "كبار الشخصيات"]) as string,
+  };
+}
+
+export function generateSportGymPlan(country?: Country): { planEn: string; planAr: string; priceEn: string; priceAr: string; duration: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 800);
+  return {
+    planEn: pick(["Monthly", "Quarterly", "Annual"]) as string,
+    planAr: pick(["شهري", "ربع سنوي", "سنوي"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    duration: { en: "Access 05:00–00:00", ar: "دخول ٠٥:٠٠–٠٠:٠٠" },
+  };
+}
+
+export function generateSportMarathon(): { eventEn: string; eventAr: string; distance: string; date: string } {
+  return {
+    eventEn: pick(["Riyadh Marathon", "Jeddah Run"]) as string,
+    eventAr: pick(["ماراثون الرياض", "جري جدة"]) as string,
+    distance: pick(["5K", "10K", "42K"]),
+    date: todayISO(int(10, 200)),
+  };
+}
+
+export function generateSportPadelBooking(): { court: string; slot: string } {
+  return { court: `Court ${int(1, 8)}`, slot: `${todayISO(int(0, 7))} ${generateTime24()}` };
+}
+
+export function generateSportGolfTee(): { courseEn: string; courseAr: string; slot: string } {
+  return {
+    courseEn: pick(["Riyadh Golf Club", "Royal Greens"]) as string,
+    courseAr: pick(["نادي الرياض للجولف", "رويال جرينز"]) as string,
+    slot: `${todayISO(int(1, 30))} 07:${pick(["00", "30"])}`,
+  };
+}
+
+export function generateSportEquestrian(): Paired {
+  return {
+    en: "Saudi Cup — King Abdulaziz Racecourse",
+    ar: "كأس السعودية — ميدان الملك عبدالعزيز",
+  };
+}
+
+export function generateSportFantasyTeam(): Paired {
+  const pts = int(20, 120);
+  return {
+    en: `Fantasy XI — ${pts} pts`,
+    ar: `التشكيلة الخيالية — ${toArabicDigits(String(pts))} نقطة`,
+  };
+}
+
+// ============================================================ wave 24: media
+// Streaming / cinema / seasons / gaming. Paired EN ⇄ AR.
+
+export function generateMediaChannel(): Paired {
+  return pick([
+    { en: "MBC 1", ar: "إم بي سي ١" },
+    { en: "Al Arabiya", ar: "العربية" },
+    { en: "Rotana Khalijiah", ar: "روتانا خليجية" },
+    { en: "SBC", ar: "السعودية" },
+  ]);
+}
+
+export function generateMediaShow(): { titleEn: string; titleAr: string; genreEn: string; genreAr: string; time: string } {
+  const g = pick([
+    { en: "Drama", ar: "دراما" },
+    { en: "Comedy", ar: "كوميديا" },
+    { en: "News", ar: "أخبار" },
+  ]);
+  return {
+    titleEn: pick(["Tash Ma Tash", "Al Asouf", "Studio 24"]) as string,
+    titleAr: pick(["طاش ما طاش", "العاصوف", "استوديو ٢٤"]) as string,
+    genreEn: g.en, genreAr: g.ar,
+    time: `20:${pick(["00", "30"])}`,
+  };
+}
+
+export function generateMediaMovie(): { titleEn: string; titleAr: string; rating: string; duration: string } {
+  return {
+    titleEn: pick(["Hajjan", "Noura's Dream", "Desert Rose"]) as string,
+    titleAr: pick(["هجان", "حلم نورة", "وردة الصحراء"]) as string,
+    rating: pick(["PG", "PG-12", "15+"]),
+    duration: `${int(90, 180)} min`,
+  };
+}
+
+export function generateMediaCinema(): { mallEn: string; mallAr: string; screen: string; slot: string } {
+  return {
+    mallEn: pick(["Riyadh Park", "Red Sea Mall", "Dharian Mall"]) as string,
+    mallAr: pick(["الرياض بارك", "رد سي مول", "ظهران مول"]) as string,
+    screen: `Screen ${int(1, 18)}`,
+    slot: `${todayISO(int(0, 14))} ${generateTime24()}`,
+  };
+}
+
+export function generateMediaCinemaTicket(country?: Country): { eventEn: string; eventAr: string; seat: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const m = generateMediaMovie();
+  const price = pick([45, 65, 95]);
+  return {
+    eventEn: m.titleEn, eventAr: m.titleAr,
+    seat: `Row ${"ABCDEF"[int(0, 5)]} Seat ${int(1, 40)}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateMediaSeasonEvent(): Paired {
+  return pick([
+    { en: "Riyadh Season — Boulevard City", ar: "موسم الرياض — بوليفارد سيتي" },
+    { en: "Jeddah Season — Yacht Club", ar: "موسم جدة — نادي اليخوت" },
+    { en: "Diriyah Season", ar: "موسم الدرعية" },
+  ]);
+}
+
+export function generateMediaConcert(): { artistEn: string; artistAr: string; venueEn: string; venueAr: string; date: string } {
+  return {
+    artistEn: pick(["Mohammed Abdu", "Ahlam", "Rabeh Saqer"]) as string,
+    artistAr: pick(["محمد عبده", "أحلام", "رابح صقر"]) as string,
+    venueEn: pick(["Boulevard City", "AlUla"]) as string,
+    venueAr: pick(["بوليفارد سيتي", "العلا"]) as string,
+    date: todayISO(int(5, 120)),
+  };
+}
+
+export function generateMediaPodcast(): { showEn: string; showAr: string; episode: string; duration: string } {
+  return {
+    showEn: pick(["Sowt Plus", "Finjan"]) as string,
+    showAr: pick(["صوت بلس", "فنجان"]) as string,
+    episode: `Ep ${int(1, 300)}`,
+    duration: `${int(15, 90)} min`,
+  };
+}
+
+export function generateMediaStreamPlan(country?: Country): { planEn: string; planAr: string; priceEn: string; priceAr: string; screens: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = pick([25, 45, 70]);
+  return {
+    planEn: pick(["Basic", "Standard", "Premium"]) as string,
+    planAr: pick(["أساسي", "قياسي", "مميز"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}/mo`, priceAr: `${moneyAr(price, c.currency)}/شهرياً`,
+    screens: `${pick([1, 2, 4])} screens`,
+  };
+}
+
+export function generateMediaSubscription(): { serviceEn: string; serviceAr: string; renewal: string } {
+  return {
+    serviceEn: pick(["Shahid VIP", "STC TV", "STARZPLAY"]) as string,
+    serviceAr: pick(["شاهد VIP", "إس تي سي تي في", "ستارزبلاي"]) as string,
+    renewal: todayISO(int(10, 300)),
+  };
+}
+
+export function generateMediaAdSlot(country?: Country): { slot: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(5000, 200000);
+  return {
+    slot: `Prime 20:${pick(["00", "30"])} 30s`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateMediaRating(): Paired {
+  const r = (6 + R() * 4).toFixed(1);
+  return { en: `IMDb ${r}/10`, ar: `تقييم ${toArabicDigits(r)}/١٠` };
+}
+
+export function generateMediaSubtitle(): Paired {
+  return pick([
+    { en: "AR subs — synced", ar: "ترجمة عربية — متزامنة" },
+    { en: "EN subs — synced", ar: "ترجمة إنجليزية — متزامنة" },
+  ]);
+}
+
+export function generateMediaDubbing(): Paired {
+  return { en: "Dubbed: Arabic (MSA)", ar: "مدبلج: عربية فصحى" };
+}
+
+export function generateMediaPressRelease(): Paired {
+  return {
+    en: `Press release ${todayISO(0)} — season launch`,
+    ar: `بيان صحفي ${toArabicDigits(todayISO(0))} — إطلاق الموسم`,
+  };
+}
+
+export function generateMediaInterview(): Paired {
+  return {
+    en: `Interview ${todayISO(int(1, 30))} 19:00 — live`,
+    ar: `لقاء ${toArabicDigits(todayISO(int(1, 30)))} ١٩:٠٠ — مباشر`,
+  };
+}
+
+export function generateMediaFestival(): Paired {
+  return pick([
+    { en: "Red Sea Film Festival", ar: "مهرجان البحر الأحمر السينمائي" },
+    { en: "Riyadh Comedy Festival", ar: "مهرجان الرياض للكوميديا" },
+  ]);
+}
+
+export function generateMediaBookFair(): Paired {
+  return {
+    en: `Riyadh Book Fair ${todayISO(int(20, 200))}`,
+    ar: `معرض الرياض للكتاب ${toArabicDigits(todayISO(int(20, 200)))}`,
+  };
+}
+
+export function generateMediaGamingEvent(): Paired {
+  return pick([
+    { en: "Esports World Cup — Boulevard", ar: "كأس العالم للرياضات الإلكترونية — البوليفارد" },
+    { en: "Gamers8 qualifiers", ar: "تصفيات موسم الجيمرز" },
+  ]);
+}
+
+export function generateMediaFireworks(): Paired {
+  return {
+    en: `Fireworks ${todayISO(int(1, 60))} 21:30`,
+    ar: `ألعاب نارية ${toArabicDigits(todayISO(int(1, 60)))} ٢١:٣٠`,
+  };
+}
+
+// ============================================================ wave 24: energy
+// SEC / water / solar / fuel. Paired EN ⇄ AR.
+
+export function generateEnergyProvider(): Paired {
+  return pick([
+    { en: "Saudi Electricity (SEC)", ar: "السعودية للكهرباء" },
+    { en: "National Water (NWC)", ar: "المياه الوطنية" },
+    { en: "Marafiq", ar: "مرافق" },
+  ]);
+}
+
+export function generateEnergyBill(country?: Country): { account: string; amountEn: string; amountAr: string; due: string; consumption: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(80, 2500);
+  return {
+    account: `AC-${String(int(10000000, 99999999))}`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    due: todayISO(int(5, 40)),
+    consumption: `${int(200, 9000)} kWh`,
+  };
+}
+
+export function generateEnergyMeter(): { meterNo: string; type: Paired; reading: string } {
+  return {
+    meterNo: `MTR-${String(int(100000, 999999))}`,
+    type: pick([{ en: "Smart", ar: "ذكي" }, { en: "Analog", ar: "تناظري" }]),
+    reading: `${int(1000, 90000)} kWh`,
+  };
+}
+
+export function generateEnergyTariff(): Paired {
+  return pick([
+    { en: "Residential slab 0.18 SAR/kWh", ar: "سكني ٠٫١٨ ر.س/ك.و.س" },
+    { en: "Commercial 0.30 SAR/kWh", ar: "تجاري ٠٫٣٠ ر.س/ك.و.س" },
+  ]);
+}
+
+export function generateEnergyOutage(): Paired {
+  return pick([
+    { en: "No outage scheduled", ar: "لا انقطاع مجدول" },
+    { en: "Planned 09:00–11:00", ar: "مجدول ٠٩:٠٠–١١:٠٠" },
+  ]);
+}
+
+export function generateEnergySolarQuote(): { kw: string; priceEn: string; priceAr: string; payback: Paired } {
+  const kw = pick([5, 10, 20]);
+  const price = kw * int(3500, 5000);
+  return {
+    kw: `${kw} kW rooftop`,
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+    payback: { en: `Payback ~${int(4, 8)} years`, ar: `الاسترداد ~${toArabicDigits(String(int(4, 8)))} سنوات` },
+  };
+}
+
+export function generateEnergySavingTip(): Paired {
+  return pick([
+    { en: "Set AC to 24°C", ar: "اضبط المكيف على ٢٤°" },
+    { en: "LED saves 80% lighting", ar: "الـLED يوفر ٨٠٪ من الإنارة" },
+  ]);
+}
+
+export function generateEnergyEvTariff(): Paired {
+  return { en: "EV off-peak 0.15 SAR/kWh", ar: "تعرفة المركبات ٠٫١٥ ر.س/ك.و.س خارج الذروة" };
+}
+
+export function generateEnergyFuelStation(): { stationEn: string; stationAr: string; fuel: string; priceEn: string; priceAr: string } {
+  return {
+    stationEn: pick(["SASCO Olaya", "ENOC Khobar"]) as string,
+    stationAr: pick(["ساسكو العليا", "اينوك الخبر"]) as string,
+    fuel: pick(["91", "95", "Diesel"]),
+    priceEn: `${(2 + R()).toFixed(2)} SAR/L`, priceAr: `${toArabicDigits((2 + R()).toFixed(2))} ر.س/لتر`,
+  };
+}
+
+export function generateEnergyDieselOrder(country?: Country): { litres: string; amountEn: string; amountAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const l = int(500, 20000);
+  const amt = l * 1.8;
+  return {
+    litres: `${l.toLocaleString("en-US")} L`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+  };
+}
+
+export function generateEnergyWaterTanker(country?: Country): { size: string; priceEn: string; priceAr: string; eta: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const size = pick([5000, 12000, 18000]);
+  const price = size / 100;
+  return {
+    size: `${size.toLocaleString("en-US")} L`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    eta: { en: `ETA ${int(1, 12)}h`, ar: `الوصول خلال ${toArabicDigits(String(int(1, 12)))} ساعة` },
+  };
+}
+
+export function generateEnergyDesalPlant(): Paired {
+  return { en: "Shuaibah — 1M m³/day", ar: "الشعيبة — مليون م³/يوم" };
+}
+
+export function generateEnergyCarbonFootprint(): Paired {
+  const t = (2 + R() * 10).toFixed(1);
+  return { en: `${t} t CO₂e / year`, ar: `${toArabicDigits(t)} طن مكافئ/سنة` };
+}
+
+export function generateEnergyGreenCert(): Paired {
+  return { en: "I-REC retired 50 MWh", ar: "شهادة خضراء متقاعدة ٥٠ م.و.س" };
+}
+
+export function generateEnergyInspection(): Paired {
+  return pick([
+    { en: "Wiring pass — valid 2 years", ar: "ناجح تمديدات — صالح سنتين" },
+    { en: "Fail — earth leakage", ar: "راسب — تسريب أرضي" },
+  ]);
+}
+
+export function generateEnergyConnectionFee(country?: Country): { feeEn: string; feeAr: string; days: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(500, 20000);
+  return {
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+    days: `${int(3, 30)} working days`,
+  };
+}
+
+export function generateEnergyDisconnection(): Paired {
+  return { en: "Disconnect notice — settle in 7 days", ar: "إشعار فصل — سدد خلال ٧ أيام" };
+}
+
+export function generateEnergyReconnection(): Paired {
+  return { en: `Reconnect ${todayISO(int(1, 7))} after payment`, ar: `إعادة التوصيل ${toArabicDigits(todayISO(int(1, 7)))} بعد السداد` };
+}
+
+export function generateEnergyConsumptionAlert(): Paired {
+  const pct = int(10, 80);
+  return {
+    en: `Usage +${pct}% vs last month`,
+    ar: `الاستهلاك +${toArabicDigits(String(pct))}٪ عن الشهر الماضي`,
+  };
+}
+
+export function generateEnergyPeakHour(): Paired {
+  return { en: "Peak 12:00–17:00 — shift loads", ar: "الذروة ١٢:٠٠–١٧:٠٠ — انقل الأحمال" };
+}
+
+
+// ============================================================ wave 25: logistics
+// Fleet / warehouse / customs / last-mile. Paired EN ⇄ AR.
+
+export function generateLogisticsShipment(): { tracking: string; status: Paired; eta: string } {
+  return {
+    tracking: generateTracking(),
+    status: pick([{ en: "In transit — Riyadh hub", ar: "بالطريق — مركز الرياض" }, { en: "Out for delivery", ar: "خارج للتوصيل" }, { en: "Held at customs", ar: "محجوز بالجمارك" }]),
+    eta: todayISO(int(1, 14)),
+  };
+}
+
+export function generateLogisticsWarehouse(): { code: string; cityEn: string; cityAr: string; capacity: Paired } {
+  const pl = generatePlace();
+  return {
+    code: `WH-${pl.city.en.slice(0, 3).toUpperCase()}-${String(int(10, 99))}`,
+    cityEn: pl.city.en, cityAr: pl.city.ar,
+    capacity: { en: `${int(60, 98)}% full`, ar: `ممتلئ ${toArabicDigits(String(int(60, 98)))}٪` },
+  };
+}
+
+export function generateLogisticsFleetTruck(): { plate: string; driverEn: string; driverAr: string; status: Paired } {
+  const p = generatePerson("m");
+  return {
+    plate: generateLicensePlate(),
+    driverEn: p.fullEn, driverAr: p.fullAr,
+    status: pick([{ en: "En route", ar: "بالطريق" }, { en: "Loading", ar: "تحميل" }, { en: "Rest break", ar: "راحة" }]),
+  };
+}
+
+export function generateLogisticsColdChain(): Paired {
+  const t = (2 + R() * 6).toFixed(1);
+  const ok = Number(t) <= 8;
+  return {
+    en: `${t}°C — ${ok ? "OK" : "BREACH"}`,
+    ar: `${toArabicDigits(t)}°م — ${ok ? "سليم" : "تجاوز"}`,
+  };
+}
+
+export function generateLogisticsCustomsDuty(country?: Country): { amountEn: string; amountAr: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(200, 50000);
+  return {
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    status: pick([{ en: "Paid — released", ar: "مدفوع — مفرج عنه" }, { en: "Pending inspection", ar: "بانتظار الفحص" }]),
+  };
+}
+
+export function generateLogisticsLastMile(): { stop: string; window: string; proof: Paired } {
+  const stop = int(1, 40);
+  return {
+    stop: `Stop ${stop}/40`,
+    window: `${generateTime24()}–${generateTime24()}`,
+    proof: pick([{ en: "OTP verified", ar: "تم التحقق بـOTP" }, { en: "Photo on door", ar: "صورة على الباب" }]),
+  };
+}
+
+export function generateLogisticsPallet(): { id: string; weight: string; location: string } {
+  return {
+    id: `PLT-${String(int(10000, 99999))}`,
+    weight: `${int(100, 1200)} kg`,
+    location: `Aisle ${"ABCDEF"[int(0, 5)]}-${int(1, 60)}`,
+  };
+}
+
+export function generateLogisticsForklift(): Paired {
+  return pick([
+    { en: "Forklift 3T — available", ar: "رافعة ٣ طن — متاحة" },
+    { en: "Reach truck — in use", ar: "رافعة وصول — مستخدمة" },
+  ]);
+}
+
+export function generateLogisticsRouteStop(): { seq: string; addressEn: string; addressAr: string; eta: string } {
+  const pl = generatePlace();
+  return {
+    seq: `Stop ${int(1, 25)}`,
+    addressEn: pl.addressEn, addressAr: pl.addressAr,
+    eta: generateTime24(),
+  };
+}
+
+export function generateLogisticsDelayReason(): Paired {
+  return pick([
+    { en: "Sandstorm — +2h", ar: "عاصفة رملية — +٢ ساعة" },
+    { en: "Port congestion", ar: "ازدحام الميناء" },
+    { en: "Customer reschedule", ar: "إعادة جدولة العميل" },
+  ]);
+}
+
+export function generateLogisticsProofOfDelivery(): { pod: string; signerEn: string; signerAr: string; time: string } {
+  const p = generatePerson();
+  return {
+    pod: `POD-${String(int(100000, 999999))}`,
+    signerEn: p.fullEn, signerAr: p.fullAr,
+    time: `${todayISO(0)} ${generateTime24()}`,
+  };
+}
+
+export function generateLogisticsFreightQuote(country?: Country): { lane: string; amountEn: string; amountAr: string; transit: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(1500, 90000);
+  return {
+    lane: `JED → RUH`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    transit: `${int(1, 7)} days`,
+  };
+}
+
+export function generateLogisticsContainerSeal(): { container: string; seal: string; status: Paired } {
+  return {
+    container: generateContainerNo(),
+    seal: `SEAL-${String(int(100000, 999999))}`,
+    status: pick([{ en: "Intact", ar: "سليم" }, { en: "Tampered — hold", ar: "متلاعب — احتجاز" }]),
+  };
+}
+
+export function generateLogisticsPortSlot(): Paired {
+  return {
+    en: `Jeddah Islamic Port — slot ${todayISO(int(1, 21))}`,
+    ar: `ميناء جدة الإسلامي — خانة ${toArabicDigits(todayISO(int(1, 21)))}`,
+  };
+}
+
+export function generateLogisticsDeliveryAttempt(): Paired {
+  return pick([
+    { en: "Attempt 1 — no answer", ar: "محاولة ١ — بلا رد" },
+    { en: "Attempt 2 — delivered", ar: "محاولة ٢ — تم التوصيل" },
+  ]);
+}
+
+export function generateLogisticsReturnToOrigin(): { rma: string; reason: Paired } {
+  return {
+    rma: `RTO-${String(int(10000, 99999))}`,
+    reason: pick([{ en: "Wrong address", ar: "عنوان خاطئ" }, { en: "Refused", ar: "مرفوض" }]),
+  };
+}
+
+export function generateLogisticsKpi(): Paired {
+  const ot = (85 + R() * 14).toFixed(1);
+  return { en: `OTIF ${ot}%`, ar: `التسليم الكامل بوقته ${toArabicDigits(ot)}٪` };
+}
+
+export function generateLogisticsDriverShift(): Paired {
+  return {
+    en: `Shift ${generateTime24()}–${generateTime24()} — ${int(200, 800)} km`,
+    ar: `وردية ${toArabicDigits(generateTime24())}–${toArabicDigits(generateTime24())} — ${toArabicDigits(String(int(200, 800)))} كم`,
+  };
+}
+
+export function generateLogisticsFuelCard(country?: Country): { card: string; balanceEn: string; balanceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const bal = int(500, 20000);
+  return {
+    card: `FUEL-${String(int(100000, 999999))}`,
+    balanceEn: `${moneyFmt(bal)} ${c.currency}`, balanceAr: moneyAr(bal, c.currency),
+  };
+}
+
+export function generateLogisticsGatePass(): { pass: string; validTill: string; status: Paired } {
+  return {
+    pass: `GP-${String(int(10000, 99999))}`,
+    validTill: todayISO(int(1, 7)),
+    status: pick([{ en: "Approved", ar: "معتمد" }, { en: "Expired", ar: "منتهي" }]),
+  };
+}
+
+// ============================================================ wave 25: construction
+// Giga-project sites / permits / safety / equipment.
+
+export function generateConstructionSite(): { nameEn: string; nameAr: string; cityEn: string; cityAr: string; phase: Paired } {
+  const s = pick([
+    { en: "NEOM — The Line Zone 3", ar: "نيوم — ذا لاين منطقة ٣" },
+    { en: "Red Sea — resort island", ar: "البحر الأحمر — جزيرة منتجع" },
+    { en: "Diriyah Gate", ar: "بوابة الدرعية" },
+    { en: "Qiddiya Speedway", ar: "القدية للحلبات" },
+  ]);
+  const pl = generatePlace();
+  return {
+    nameEn: s.en, nameAr: s.ar, cityEn: pl.city.en, cityAr: pl.city.ar,
+    phase: pick([{ en: "Structure", ar: "هيكل" }, { en: "Finishing", ar: "تشطيب" }]),
+  };
+}
+
+export function generateConstructionPermit(): { permit: string; typeEn: string; typeAr: string; expiry: string } {
+  const t = pick([
+    { en: "Excavation", ar: "حفر" },
+    { en: "Crane erection", ar: "تركيب رافعة" },
+    { en: "Night work", ar: "عمل ليلي" },
+  ]);
+  return {
+    permit: `BLD-${String(int(100000, 999999))}`,
+    typeEn: t.en, typeAr: t.ar,
+    expiry: todayISO(int(30, 365)),
+  };
+}
+
+export function generateConstructionCrane(): { id: string; height: string; status: Paired } {
+  return {
+    id: `TC-${String(int(10, 99))}`,
+    height: `${int(30, 120)} m`,
+    status: pick([{ en: "Operational", ar: "تشغيلية" }, { en: "Maintenance", ar: "صيانة" }]),
+  };
+}
+
+export function generateConstructionSafety(): Paired {
+  return pick([
+    { en: "TBT done — PPE 100%", ar: "تم حديث السلامة — مهمات ١٠٠٪" },
+    { en: "Near miss reported", ar: "تم الإبلاغ عن شبه حادث" },
+  ]);
+}
+
+export function generateConstructionConcrete(): { mix: string; slump: string; pourDate: string } {
+  return {
+    mix: `C${pick([30, 40, 50])}/20`,
+    slump: `${int(75, 180)} mm`,
+    pourDate: todayISO(int(0, 14)),
+  };
+}
+
+export function generateConstructionInspection2(): { report: string; result: Paired } {
+  return {
+    report: `IR-${String(int(10000, 99999))}`,
+    result: pick([{ en: "Pass", ar: "ناجح" }, { en: "Fail — rework", ar: "راسب — إعادة عمل" }]),
+  };
+}
+
+export function generateConstructionManpower(): Paired {
+  const total = int(50, 3000);
+  return {
+    en: `${total} workers on site`,
+    ar: `${toArabicDigits(String(total))} عامل بالموقع`,
+  };
+}
+
+export function generateConstructionEquipment(): { id: string; typeEn: string; typeAr: string; hours: string } {
+  const t = pick([
+    { en: "Excavator CAT 320", ar: "حفار كات ٣٢٠" },
+    { en: "Tower crane", ar: "رافعة برجية" },
+    { en: "Concrete pump", ar: "مضخة خرسانة" },
+  ]);
+  return {
+    id: `EQ-${String(int(100, 999))}`,
+    typeEn: t.en, typeAr: t.ar,
+    hours: `${int(500, 12000)}h`,
+  };
+}
+
+export function generateConstructionMaterial(): { materialEn: string; materialAr: string; qty: string; batch: string } {
+  return {
+    materialEn: pick(["Rebar 12mm", "Cement OPC", "Glass panels"]) as string,
+    materialAr: pick(["حديد ١٢مم", "أسمنت عادي", "ألواح زجاج"]) as string,
+    qty: `${int(10, 900)} tons`,
+    batch: `B-${String(int(1000, 9999))}`,
+  };
+}
+
+export function generateConstructionProgress(): Paired {
+  const pct = int(5, 99);
+  return {
+    en: `${pct}% complete — ${pick(["ahead", "on track", "behind"]) as string}`,
+    ar: `الإنجاز ${toArabicDigits(String(pct))}٪ — ${pick(["متقدم", "حسب الخطة", "متأخر"]) as string}`,
+  };
+}
+
+export function generateConstructionSnag2(): { id: string; trade: Paired; status: Paired } {
+  return {
+    id: `SNAG-${String(int(1000, 9999))}`,
+    trade: pick([{ en: "MEP", ar: "كهروميكانيكا" }, { en: "Civil", ar: "مدني" }]),
+    status: pick([{ en: "Open", ar: "مفتوح" }, { en: "Closed", ar: "مغلق" }]),
+  };
+}
+
+export function generateConstructionHandover2(): Paired {
+  return {
+    en: `Section handover ${todayISO(int(7, 90))}`,
+    ar: `تسليم جزء ${toArabicDigits(todayISO(int(7, 90)))}`,
+  };
+}
+
+export function generateConstructionToolbox(): Paired {
+  return {
+    en: `TBT ${todayISO(0)} — heat stress`,
+    ar: `حديث السلامة ${toArabicDigits(todayISO(0))} — إجهاد حراري`,
+  };
+}
+
+export function generateConstructionHeatIndex(): Paired {
+  const t = int(38, 52);
+  return {
+    en: `${t}°C — ${t >= 45 ? "stop outdoor work" : "hydrate + shade"}`,
+    ar: `${toArabicDigits(String(t))}°م — ${t >= 45 ? "أوقف العمل الخارجي" : "ترطيب + ظل"}`,
+  };
+}
+
+export function generateConstructionSurveyPoint(): { point: string; level: string } {
+  return {
+    point: `BM-${int(1, 200)}`,
+    level: `${(100 + R() * 50).toFixed(2)} m`,
+  };
+}
+
+export function generateConstructionVariation(): { vo: string; amountEn: string; amountAr: string; status: Paired } {
+  const amt = int(10000, 900000);
+  return {
+    vo: `VO-${String(int(10, 99))}`,
+    amountEn: `${moneyFmt(amt)} SAR`, amountAr: moneyAr(amt, "SAR"),
+    status: pick([{ en: "Approved", ar: "معتمد" }, { en: "Pending", ar: "معلق" }]),
+  };
+}
+
+export function generateConstructionDailyReport(): { date: string; workers: string; equipment: string } {
+  return {
+    date: todayISO(0),
+    workers: `${int(50, 2000)} workers`,
+    equipment: `${int(5, 120)} machines`,
+  };
+}
+
+export function generateConstructionScaffoldTag(): Paired {
+  return pick([
+    { en: "Green tag — inspected", ar: "بطاقة خضراء — مفحوص" },
+    { en: "Red tag — do not use", ar: "بطاقة حمراء — ممنوع الاستخدام" },
+  ]);
+}
+
+export function generateConstructionLiftPlan(): { lift: string; weight: string; crane: string } {
+  return {
+    lift: `LIFT-${String(int(100, 999))}`,
+    weight: `${(1 + R() * 30).toFixed(1)} t`,
+    crane: `TC-${int(10, 99)}`,
+  };
+}
+
+export function generateConstructionShopDrawing(): { drawing: string; rev: string; status: Paired } {
+  return {
+    drawing: `SD-${pick(["AR", "ST", "MEP"])}-${int(100, 999)}`,
+    rev: `R${int(0, 9)}`,
+    status: pick([{ en: "Approved for construction", ar: "معتمد للتنفيذ" }, { en: "Revise + resubmit", ar: "عدّل وأعد التقديم" }]),
+  };
+}
+
+// ============================================================ wave 25: hospitality
+// Guest journey: booking → stay → checkout.
+
+export function generateHospitalityBooking(): { confirmation: string; hotelEn: string; hotelAr: string; nights: string } {
+  const h = pick([
+    { en: "Four Seasons Riyadh", ar: "فورسيزونز الرياض" },
+    { en: "St. Regis Red Sea", ar: "سانت ريجيس البحر الأحمر" },
+    { en: "Al Faisaliah", ar: "الفيصلية" },
+  ]);
+  return {
+    confirmation: `HTL-${String(int(100000, 999999))}`,
+    hotelEn: h.en, hotelAr: h.ar,
+    nights: `${int(1, 14)} nights`,
+  };
+}
+
+export function generateHospitalityCheckin(): Paired {
+  return {
+    en: `Check-in 15:00 — early ${pick(["approved", "waitlist"]) as string}`,
+    ar: `تسجيل الدخول ١٥:٠٠ — مبكر ${pick(["معتمد", "قائمة انتظار"]) as string}`,
+  };
+}
+
+export function generateHospitalityRoom(): { room: string; typeEn: string; typeAr: string; viewEn: string; viewAr: string } {
+  return {
+    room: `${int(100, 2500)}`,
+    typeEn: pick(["Deluxe King", "Twin", "Suite"]) as string,
+    typeAr: pick(["ديلوكس كينغ", "توأم", "جناح"]) as string,
+    viewEn: pick(["City view", "Sea view"]) as string,
+    viewAr: pick(["إطلالة مدينة", "إطلالة بحر"]) as string,
+  };
+}
+
+export function generateHospitalityAmenity(): Paired {
+  return pick([
+    { en: "Pool + spa + gym", ar: "مسبح + سبا + نادٍ" },
+    { en: "Kids club + valet", ar: "نادي أطفال + فاليه" },
+  ]);
+}
+
+export function generateHospitalityRoomService(): { order: string; itemEn: string; itemAr: string; eta: string } {
+  return {
+    order: `RS-${String(int(1000, 9999))}`,
+    itemEn: pick(["Club sandwich", "Kabsa", "Pasta"]) as string,
+    itemAr: pick(["كلوب ساندويش", "كبسة", "باستا"]) as string,
+    eta: `${int(10, 45)} min`,
+  };
+}
+
+export function generateHospitalityConcierge(): Paired {
+  return pick([
+    { en: "Desert tour booked Friday", ar: "تم حجز جولة صحراوية الجمعة" },
+    { en: "Airport transfer 06:30", ar: "توصيل المطار ٠٦:٣٠" },
+  ]);
+}
+
+export function generateHospitalityHousekeeping(): Paired {
+  return pick([
+    { en: "Room cleaned — inspected", ar: "تم تنظيف الغرفة — مفتشة" },
+    { en: "Do not disturb", ar: "عدم الإزعاج" },
+  ]);
+}
+
+export function generateHospitalityLaundry(): { bag: string; pieces: string; readyBy: string } {
+  return {
+    bag: `LND-${int(100, 999)}`,
+    pieces: `${int(1, 15)} pcs`,
+    readyBy: `${todayISO(1)} 18:00`,
+  };
+}
+
+export function generateHospitalityMinibar(): Paired {
+  const amt = int(20, 300);
+  return { en: `Minibar ${moneyFmt(amt)} SAR`, ar: `ميني بار ${moneyAr(amt, "SAR")}` };
+}
+
+export function generateHospitalityFolio(country?: Country): { folio: string; totalEn: string; totalAr: string; nights: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(800, 30000);
+  return {
+    folio: `F-${String(int(10000, 99999))}`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+    nights: `${int(1, 10)}n`,
+  };
+}
+
+export function generateHospitalityCheckout(): Paired {
+  return {
+    en: `Checkout 12:00 — late till ${pick(["13:00", "14:00"]) as string}`,
+    ar: `تسجيل خروج ١٢:٠٠ — متأخر حتى ${pick(["١٣:٠٠", "١٤:٠٠"]) as string}`,
+  };
+}
+
+export function generateHospitalityLoyaltyStay(): Paired {
+  return {
+    en: `Gold — ${int(1000, 50000)} pts, suite upgrade`,
+    ar: `ذهبي — ${toArabicDigits(String(int(1000, 50000)))} نقطة، ترقية لجناح`,
+  };
+}
+
+export function generateHospitalityEventBooking(): { hallEn: string; hallAr: string; guests: string; date: string } {
+  return {
+    hallEn: pick(["Al Faisaliah Ballroom", "Boulevard Hall"]) as string,
+    hallAr: pick(["قاعة الفيصلية", "قاعة البوليفارد"]) as string,
+    guests: `${int(50, 2000)} guests`,
+    date: todayISO(int(14, 200)),
+  };
+}
+
+export function generateHospitalitySpaSlot(): { treatmentEn: string; treatmentAr: string; slot: string } {
+  return {
+    treatmentEn: pick(["Massage 60m", "Hammam"]) as string,
+    treatmentAr: pick(["مساج ٦٠د", "حمام"]) as string,
+    slot: `${todayISO(int(0, 14))} ${generateTime24()}`,
+  };
+}
+
+export function generateHospitalityAirportPickup(): { flight: string; driverEn: string; driverAr: string; signboard: string } {
+  const p = generatePerson("m");
+  return {
+    flight: `SV${int(100, 999)}`,
+    driverEn: p.fullEn, driverAr: p.fullAr,
+    signboard: p.last.en.toUpperCase(),
+  };
+}
+
+export function generateHospitalityGuestFeedback(): Paired {
+  return pick([
+    { en: "10/10 — spotless suite", ar: "١٠/١٠ — جناح نظيف" },
+    { en: "8/10 — slow check-in", ar: "٨/١٠ — تسجيل دخول بطيء" },
+  ]);
+}
+
+export function generateHospitalityLostFound(): { tag: string; itemEn: string; itemAr: string; status: Paired } {
+  return {
+    tag: `LF-${int(1000, 9999)}`,
+    itemEn: pick(["Charger", "Passport pouch", "Watch"]) as string,
+    itemAr: pick(["شاحن", "حافظة جواز", "ساعة"]) as string,
+    status: pick([{ en: "Claimed", ar: "تم الاستلام" }, { en: "Stored", ar: "محفوظ" }]),
+  };
+}
+
+export function generateHospitalityWakeUp(): Paired {
+  const t = `0${int(4, 8)}:${pick(["00", "30"])}`;
+  return { en: `Wake-up call ${t}`, ar: `منبه إيقاظ ${toArabicDigits(t)}` };
+}
+
+export function generateHospitalityNoShow(): Paired {
+  return { en: "No-show — first night charged", ar: "عدم حضور — احتساب الليلة الأولى" };
+}
+
+export function generateHospitalityUpgradeBid(): Paired {
+  const amt = int(200, 2000);
+  return { en: `Bid ${moneyFmt(amt)} SAR for suite`, ar: `زاود ${moneyAr(amt, "SAR")} للجناح` };
+}
+
+// ============================================================ wave 25: agriculture
+// Farms / dates / livestock / irrigation. Paired EN ⇄ AR.
+
+export function generateAgriFarm(): { nameEn: string; nameAr: string; regionEn: string; regionAr: string; area: string } {
+  return {
+    nameEn: pick(["Al Kharj Farms", "Qassim Oasis", "Al Ahsa Palms"]) as string,
+    nameAr: pick(["مزارع الخرج", "واحة القصيم", "نخيل الأحساء"]) as string,
+    regionEn: pick(["Riyadh", "Qassim", "Eastern"]) as string,
+    regionAr: pick(["الرياض", "القصيم", "الشرقية"]) as string,
+    area: `${int(10, 2000)} ha`,
+  };
+}
+
+export function generateAgriDateHarvest(): { varietyEn: string; varietyAr: string; qty: string; grade: Paired } {
+  const v = pick([
+    { en: "Sukkari", ar: "سكري" },
+    { en: "Khalas", ar: "خلاص" },
+    { en: "Ajwa", ar: "عجوة" },
+    { en: "Safawi", ar: "صفاوي" },
+  ]);
+  return {
+    varietyEn: v.en, varietyAr: v.ar,
+    qty: `${int(1, 200)} tons`,
+    grade: pick([{ en: "Premium", ar: "فاخر" }, { en: "Commercial", ar: "تجاري" }]),
+  };
+}
+
+export function generateAgriCrop(): Paired {
+  return pick([
+    { en: "Wheat — pivot 7", ar: "قمح — محور ٧" },
+    { en: "Alfalfa cut 4", ar: "برسيم — الحشة ٤" },
+    { en: "Tomatoes greenhouse", ar: "طماطم بيوت محمية" },
+  ]);
+}
+
+export function generateAgriLivestock(): { head: string; type: Paired; vet: Paired } {
+  return {
+    head: `${int(20, 5000)} head`,
+    type: pick([{ en: "Naimi sheep", ar: "أغنام نعيمي" }, { en: "Holstein cows", ar: "أبقار هولشتاين" }, { en: "Camels", ar: "إبل" }]),
+    vet: pick([{ en: "Vaccinated", ar: "محصنة" }, { en: "Quarantine", ar: "حجر" }]),
+  };
+}
+
+export function generateAgriIrrigation(): Paired {
+  return pick([
+    { en: "Drip — 6h, EC 1.2", ar: "تنقيط — ٦ ساعات، ملوحة ١٫٢" },
+    { en: "Pivot — 12mm", ar: "محوري — ١٢مم" },
+  ]);
+}
+
+export function generateAgriSoilTest(): { ph: string; ec: string; status: Paired } {
+  return {
+    ph: (6 + R() * 2.5).toFixed(1),
+    ec: (0.5 + R() * 4).toFixed(1),
+    status: pick([{ en: "Suitable", ar: "مناسبة" }, { en: "Needs gypsum", ar: "تحتاج جبس" }]),
+  };
+}
+
+export function generateAgriWeatherStation(): { temp: string; humidity: string; wind: string } {
+  return {
+    temp: `${int(25, 50)}°C`,
+    humidity: `${int(5, 80)}%`,
+    wind: `${int(0, 60)} km/h`,
+  };
+}
+
+export function generateAgriPesticide(): { product: string; dose: string; phi: string } {
+  return {
+    product: pick(["Abamectin", "Imidacloprid"]) as string,
+    dose: `${(0.5 + R() * 2).toFixed(1)} ml/L`,
+    phi: `${pick([3, 7, 14])} days PHI`,
+  };
+}
+
+export function generateAgriFertilizer(): { product: string; rate: string } {
+  return {
+    product: pick(["NPK 20-20-20", "Urea 46%"]) as string,
+    rate: `${int(50, 400)} kg/ha`,
+  };
+}
+
+export function generateAgriMilkYield(): Paired {
+  const l = (15 + R() * 25).toFixed(1);
+  return { en: `${l} L/cow/day`, ar: `${toArabicDigits(l)} لتر/بقرة/يوم` };
+}
+
+export function generateAgriHoneyBatch(): { typeEn: string; typeAr: string; kg: string; grade: Paired } {
+  return {
+    typeEn: pick(["Sidr", "Talh", "Acacia"]) as string,
+    typeAr: pick(["سدر", "طلح", "أكاسيا"]) as string,
+    kg: `${int(20, 800)} kg`,
+    grade: pick([{ en: "Monofloral", ar: "أحادي الزهرة" }, { en: "Blend", ar: "مخلوط" }]),
+  };
+}
+
+export function generateAgriOliveOil(): Paired {
+  const l = int(100, 5000);
+  return {
+    en: `${l} L extra-virgin, acidity 0.${int(1, 8)}`,
+    ar: `${toArabicDigits(String(l))} لتر بكر ممتاز، حموضة ٠٫${toArabicDigits(String(int(1, 8)))}`,
+  };
+}
+
+export function generateAgriGreenhouse(): { house: string; cropEn: string; cropAr: string; temp: string } {
+  return {
+    house: `GH-${int(1, 40)}`,
+    cropEn: pick(["Cucumber", "Tomato", "Lettuce"]) as string,
+    cropAr: pick(["خيار", "طماطم", "خس"]) as string,
+    temp: `${int(22, 34)}°C`,
+  };
+}
+
+export function generateAgriAquaculture(): Paired {
+  return {
+    en: `Sea bass pond — ${int(5, 80)} tons`,
+    ar: `حوض قاروص — ${toArabicDigits(String(int(5, 80)))} طن`,
+  };
+}
+
+export function generateAgriPoultryBatch(): { batch: string; birds: string; mortality: string } {
+  return {
+    batch: `BR-${String(int(1000, 9999))}`,
+    birds: `${int(5000, 100000).toLocaleString("en-US")}`,
+    mortality: `${(0.5 + R() * 4).toFixed(1)}%`,
+  };
+}
+
+export function generateAgriFeedRation(): Paired {
+  return {
+    en: `14% protein — ${int(5, 20)} kg/head/day`,
+    ar: `بروتين ١٤٪ — ${toArabicDigits(String(int(5, 20)))} كغ/رأس/يوم`,
+  };
+}
+
+export function generateAgriMarketPrice(): { commodityEn: string; commodityAr: string; priceEn: string; priceAr: string } {
+  return {
+    commodityEn: pick(["Dates Sukkari 1kg", "Milk 1L", "Eggs 30pcs"]) as string,
+    commodityAr: pick(["تمر سكري ١كغ", "حليب ١لتر", "بيض ٣٠ حبة"]) as string,
+    priceEn: `${moneyFmt(int(8, 90))} SAR`, priceAr: moneyAr(int(8, 90), "SAR"),
+  };
+}
+
+export function generateAgriSubsidy(): Paired {
+  const amt = int(5000, 200000);
+  return {
+    en: `Rural support ${moneyFmt(amt)} SAR`,
+    ar: `دعم ريف ${moneyAr(amt, "SAR")}`,
+  };
+}
+
+export function generateAgriDroneSpray(): { drone: string; hectares: string; status: Paired } {
+  return {
+    drone: `DRN-${int(1, 20)}`,
+    hectares: `${int(5, 200)} ha`,
+    status: pick([{ en: "Completed", ar: "مكتمل" }, { en: "Wind hold", ar: "توقف للرياح" }]),
+  };
+}
+
+export function generateAgriWellLevel(): Paired {
+  const m = int(50, 400);
+  return {
+    en: `Well ${m}m — ${m > 250 ? "deep, monitor" : "normal"}`,
+    ar: `بئر ${toArabicDigits(String(m))}م — ${m > 250 ? "عميقة، راقب" : "طبيعية"}`,
+  };
+}
+
+
+// ============================================================ wave 26: legal
+// Contracts / courts / POA / compliance. Paired EN ⇄ AR.
+
+export function generateLegalContract(country?: Country): { no: string; typeEn: string; typeAr: string; valueEn: string; valueAr: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const t = pick([
+    { en: "Service agreement", ar: "عقد خدمات" },
+    { en: "NDA", ar: "اتفاقية سرية" },
+    { en: "Employment", ar: "عمل" },
+  ]);
+  const val = int(10000, 900000);
+  return {
+    no: `CTR-${new Date().getFullYear()}-${String(int(1000, 9999))}`,
+    typeEn: t.en, typeAr: t.ar,
+    valueEn: `${moneyFmt(val)} ${c.currency}`, valueAr: moneyAr(val, c.currency),
+    status: pick([{ en: "Signed", ar: "موقع" }, { en: "Draft", ar: "مسودة" }]),
+  };
+}
+
+export function generateLegalPowerOfAttorney(): { no: string; principalEn: string; principalAr: string; agentEn: string; agentAr: string; scope: Paired } {
+  const p1 = generatePerson();
+  const p2 = generatePerson();
+  return {
+    no: `POA-${String(int(100000, 999999))}`,
+    principalEn: p1.fullEn, principalAr: p1.fullAr,
+    agentEn: p2.fullEn, agentAr: p2.fullAr,
+    scope: pick([{ en: "General", ar: "عامة" }, { en: "Real estate sale", ar: "بيع عقار" }]),
+  };
+}
+
+export function generateLegalCourtHearing(): { caseNo: string; courtEn: string; courtAr: string; date: string; status: Paired } {
+  return {
+    caseNo: `${int(1000, 9999)}/${new Date().getFullYear()}`,
+    courtEn: pick(["General Court Riyadh", "Commercial Court Jeddah"]) as string,
+    courtAr: pick(["المحكمة العامة بالرياض", "المحكمة التجارية بجدة"]) as string,
+    date: `${todayISO(int(7, 180))} 09:00`,
+    status: pick([{ en: "Scheduled", ar: "مجدولة" }, { en: "Adjourned", ar: "مؤجلة" }]),
+  };
+}
+
+export function generateLegalArbitration(): { case: string; centerEn: string; centerAr: string; status: Paired } {
+  return {
+    case: `ARB-${String(int(100, 999))}`,
+    centerEn: "Saudi Center for Commercial Arbitration", centerAr: "المركز السعودي للتحكيم التجاري",
+    status: pick([{ en: "Pleadings", ar: "مذكرات" }, { en: "Award issued", ar: "صدر الحكم" }]),
+  };
+}
+
+export function generateLegalNotarySlot(): Paired {
+  return {
+    en: `Notary ${todayISO(int(1, 30))} ${generateTime24()}`,
+    ar: `كاتب عدل ${toArabicDigits(todayISO(int(1, 30)))} ${toArabicDigits(generateTime24())}`,
+  };
+}
+
+export function generateLegalWill(): { no: string; witnesses: string; status: Paired } {
+  return {
+    no: `WILL-${String(int(10000, 99999))}`,
+    witnesses: `${int(2, 4)} witnesses`,
+    status: pick([{ en: "Registered", ar: "موثقة" }, { en: "Draft", ar: "مسودة" }]),
+  };
+}
+
+export function generateLegalTrademark(): { mark: string; class: string; status: Paired } {
+  return {
+    mark: pick(["Noor", "Sahara", "Ward"]) as string,
+    class: `Class ${pick([9, 25, 35, 43])}`,
+    status: pick([{ en: "Published", ar: "منشورة" }, { en: "Opposed", ar: "معترض عليها" }]),
+  };
+}
+
+export function generateLegalLeaseDispute(): Paired {
+  return pick([
+    { en: "Rent arrears 3 months — Ejar case", ar: "متأخرات ٣ أشهر — قضية إيجار" },
+    { en: "Deposit refund — settled", ar: "استرداد تأمين — تمت التسوية" },
+  ]);
+}
+
+export function generateLegalLaborCase(): { caseNo: string; claimEn: string; claimAr: string; status: Paired } {
+  return {
+    caseNo: `LAB-${String(int(1000, 9999))}`,
+    claimEn: pick(["Unpaid wages", "End of service"]) as string,
+    claimAr: pick(["أجور متأخرة", "مكافأة نهاية خدمة"]) as string,
+    status: pick([{ en: "Friendly settlement", ar: "تسوية ودية" }, { en: "Referred to court", ar: "محالة للمحكمة" }]),
+  };
+}
+
+export function generateLegalComplianceCheck(): Paired {
+  return pick([
+    { en: "Compliant — no gaps", ar: "متوافق — بلا فجوات" },
+    { en: "2 gaps — remediate in 30d", ar: "فجوتان — عالج خلال ٣٠ يومًا" },
+  ]);
+}
+
+export function generateLegalFine(country?: Country): { violationEn: string; violationAr: string; amountEn: string; amountAr: string; due: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(100, 20000);
+  return {
+    violationEn: pick(["Late filing", "Signage breach"]) as string,
+    violationAr: pick(["تأخر تقديم", "مخالفة لوحات"]) as string,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    due: todayISO(int(7, 60)),
+  };
+}
+
+export function generateLegalAppeal(): { appealNo: string; status: Paired } {
+  return {
+    appealNo: `APL-${String(int(1000, 9999))}`,
+    status: pick([{ en: "Admissible", ar: "مقبول شكلًا" }, { en: "Rejected", ar: "مرفوض" }]),
+  };
+}
+
+export function generateLegalMediation(): Paired {
+  return {
+    en: `Mediation ${todayISO(int(7, 60))} — Taradhi`,
+    ar: `مصالحة ${toArabicDigits(todayISO(int(7, 60)))} — تراضي`,
+  };
+}
+
+export function generateLegalTranslation(): { docEn: string; docAr: string; pages: string; priceEn: string; priceAr: string } {
+  const price = int(80, 600);
+  return {
+    docEn: pick(["Contract", "Birth certificate"]) as string,
+    docAr: pick(["عقد", "شهادة ميلاد"]) as string,
+    pages: `${int(1, 60)} pages`,
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+  };
+}
+
+export function generateLegalRetainer(): { firmEn: string; firmAr: string; hours: string; rateEn: string; rateAr: string } {
+  return {
+    firmEn: pick(["Al Tamimi & Co", "Khoshaim & Associates"]) as string,
+    firmAr: pick(["التميمي ومشاركوه", "خشيم ومشاركوه"]) as string,
+    hours: `${int(10, 200)}h`,
+    rateEn: `${moneyFmt(int(800, 3000))} SAR/h`, rateAr: `${moneyAr(int(800, 3000), "SAR")}/ساعة`,
+  };
+}
+
+export function generateLegalOpinion(): Paired {
+  return {
+    en: "Opinion: low litigation risk",
+    ar: "الرأي: مخاطر تقاضٍ منخفضة",
+  };
+}
+
+export function generateLegalDueDiligence(): Paired {
+  return pick([
+    { en: "Clean — no liens", ar: "سليم — بلا رهون" },
+    { en: "Flag — pending case", ar: "ملاحظة — قضية منظورة" },
+  ]);
+}
+
+export function generateLegalEscrow(country?: Country): { ref: string; amountEn: string; amountAr: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(50000, 5000000);
+  return {
+    ref: `ESC-${String(int(100000, 999999))}`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    status: pick([{ en: "Held", ar: "محجوز" }, { en: "Released", ar: "مفرج عنه" }]),
+  };
+}
+
+export function generateLegalLiability(): Paired {
+  return pick([
+    { en: "Covered up to 5M SAR", ar: "مغطى حتى ٥ ملايين ر.س" },
+    { en: "Excluded — gross negligence", ar: "مستثنى — إهمال جسيم" },
+  ]);
+}
+
+export function generateLegalStartupPack(): Paired {
+  return {
+    en: "CR + AoA + Qiwa contract",
+    ar: "سجل + عقد تأسيس + عقد قوى",
+  };
+}
+
+// ============================================================ wave 26: weather
+// Riyadh-first conditions / alerts / sea / air quality.
+
+export function generateWeatherNow(): { temp: string; humidity: string; wind: string; condition: Paired } {
+  return {
+    temp: `${int(18, 48)}°C`,
+    humidity: `${int(5, 80)}%`,
+    wind: `${int(0, 60)} km/h`,
+    condition: pick([
+      { en: "Sunny + dust haze", ar: "مشمس + غبار عالق" },
+      { en: "Clear night", ar: "صحو ليلًا" },
+      { en: "Partly cloudy", ar: "غائم جزئيًا" },
+    ]),
+  };
+}
+
+export function generateWeatherForecast(): { day: string; high: string; low: string; condition: Paired } {
+  return {
+    day: todayISO(int(1, 7)),
+    high: `${int(25, 50)}°C`,
+    low: `${int(12, 30)}°C`,
+    condition: pick([{ en: "Sunny", ar: "مشمس" }, { en: "Dusty", ar: "مغبر" }]),
+  };
+}
+
+export function generateWeatherDustAlert(): Paired {
+  return pick([
+    { en: "Dust storm — visibility 500m", ar: "عاصفة ترابية — رؤية ٥٠٠م" },
+    { en: "No alert", ar: "لا تنبيه" },
+  ]);
+}
+
+export function generateWeatherHeatWarning(): Paired {
+  const t = int(42, 52);
+  return {
+    en: t >= 47 ? `${t}°C — avoid noon work` : `${t}°C — hydrate`,
+    ar: t >= 47 ? `${toArabicDigits(String(t))}°م — تجنب عمل الظهيرة` : `${toArabicDigits(String(t))}°م — اشرب ماء`,
+  };
+}
+
+export function generateWeatherRainChance(): Paired {
+  const p = pick([0, 5, 10, 30, 70]);
+  return {
+    en: `${p}% rain`,
+    ar: `احتمال المطر ${toArabicDigits(String(p))}٪`,
+  };
+}
+
+export function generateWeatherHumidity(): Paired {
+  const h = int(5, 95);
+  return {
+    en: `${h}% RH — ${h > 60 ? "humid (coast)" : "dry (inland)"}`,
+    ar: `${toArabicDigits(String(h))}٪ رطوبة — ${h > 60 ? "رطب (ساحل)" : "جاف (داخل)"}`,
+  };
+}
+
+export function generateWeatherWind(): { speed: string; dir: Paired } {
+  return {
+    speed: `${int(0, 70)} km/h`,
+    dir: pick([{ en: "NW (Shamal)", ar: "شمالية غربية (شمال)" }, { en: "SE", ar: "جنوبية شرقية" }]),
+  };
+}
+
+export function generateWeatherVisibility(): Paired {
+  return pick([
+    { en: "10 km — clear", ar: "١٠ كم — صافٍ" },
+    { en: "2 km — dust", ar: "٢ كم — غبار" },
+    { en: "500 m — fog (dawn)", ar: "٥٠٠م — ضباب (فجرًا)" },
+  ]);
+}
+
+export function generateWeatherAqi(): { index: string; level: Paired } {
+  const aqi = int(20, 300);
+  const lvl = aqi < 50 ? "Good" : aqi < 100 ? "Moderate" : "Unhealthy";
+  const lvlAr = aqi < 50 ? "جيدة" : aqi < 100 ? "متوسطة" : "غير صحية";
+  return {
+    index: `AQI ${aqi}`,
+    level: { en: lvl, ar: lvlAr },
+  };
+}
+
+export function generateWeatherUvIndex(): Paired {
+  const uv = int(1, 12);
+  return {
+    en: `UV ${uv} — ${uv >= 8 ? "extreme, avoid 12–3" : "moderate"}`,
+    ar: `أشعة ${toArabicDigits(String(uv))} — ${uv >= 8 ? "شديدة، تجنب ١٢–٣" : "متوسطة"}`,
+  };
+}
+
+export function generateWeatherSunriseSunset(): Paired {
+  return {
+    en: `Sunrise 05:${pick(["30", "45"]) as string} / Sunset 18:${pick(["10", "40"]) as string}`,
+    ar: `شروق ٠٥:${toArabicDigits(pick(["30", "45"]) as string)} / غروب ١٨:${toArabicDigits(pick(["10", "40"]) as string)}`,
+  };
+}
+
+export function generateWeatherSeaState(): Paired {
+  return pick([
+    { en: "Red Sea calm 0.5m", ar: "البحر الأحمر هادئ ٠٫٥م" },
+    { en: "Gulf choppy 1.5m", ar: "الخليج مضطرب ١٫٥م" },
+  ]);
+}
+
+export function generateWeatherSandstorm(): Paired {
+  return {
+    en: `Sandstorm wall ${todayISO(int(0, 3))} — stay indoors`,
+    ar: `جدار رملي ${toArabicDigits(todayISO(int(0, 3)))} — ابقَ بالداخل`,
+  };
+}
+
+export function generateWeatherFog(): Paired {
+  return {
+    en: "Dawn fog on highways — lights on",
+    ar: "ضباب فجرًا على الطرق — أشعل الأنوار",
+  };
+}
+
+export function generateWeatherWeekly(): Paired {
+  return {
+    en: `Week ${todayISO(0)}→${todayISO(7)}: hot + dusty weekend`,
+    ar: `أسبوع ${toArabicDigits(todayISO(0))}←${toArabicDigits(todayISO(7))}: حار + غبار نهاية الأسبوع`,
+  };
+}
+
+export function generateWeatherHistorical(): Paired {
+  return {
+    en: `On this day 2020: ${int(30, 46)}°C`,
+    ar: `مثل هذا اليوم ٢٠٢٠: ${toArabicDigits(String(int(30, 46)))}°م`,
+  };
+}
+
+export function generateWeatherAlertLevel(): Paired {
+  return pick([
+    { en: "Green — normal", ar: "أخضر — طبيعي" },
+    { en: "Amber — be alert", ar: "كهرماني — كن حذرًا" },
+    { en: "Red — stay home", ar: "أحمر — ابقَ بالمنزل" },
+  ]);
+}
+
+export function generateWeatherClothing(): Paired {
+  return {
+    en: "Thobe + sunglasses + water",
+    ar: "ثوب + نظارة + ماء",
+  };
+}
+
+export function generateWeatherCarWash(): Paired {
+  return {
+    en: "Wash after dust — 2 days shine",
+    ar: "اغسل بعد الغبار — لمعان يومين",
+  };
+}
+
+export function generateWeatherPrayerDust(): Paired {
+  return {
+    en: "Dust during Asr — masks on",
+    ar: "غبار وقت العصر — البس كمامة",
+  };
+}
+
+// ============================================================ wave 26: emergency
+// 911 / ambulance / civil defense / roadside. Paired EN ⇄ AR.
+
+export function generateEmergencyCall(): { number: string; service: Paired; priority: Paired } {
+  return {
+    number: pick(["911", "997", "998", "993"]),
+    service: pick([
+      { en: "Ambulance", ar: "إسعاف" },
+      { en: "Civil defense", ar: "دفاع مدني" },
+      { en: "Traffic", ar: "مرور" },
+    ]),
+    priority: pick([{ en: "P1 — immediate", ar: "أولى — فوري" }, { en: "P3 — routine", ar: "ثالثة — عادي" }]),
+  };
+}
+
+export function generateEmergencyDispatch(): { unit: string; eta: string; status: Paired } {
+  return {
+    unit: `Unit ${"ABCD"[int(0, 3)]}-${int(10, 99)}`,
+    eta: `${int(3, 30)} min`,
+    status: pick([{ en: "Dispatched", ar: "تم التوجيه" }, { en: "On scene", ar: "بالموقع" }]),
+  };
+}
+
+export function generateEmergencyAmbulance(): { plate: string; crew: string; eta: string } {
+  return {
+    plate: generateLicensePlate(),
+    crew: `${int(2, 4)} medics`,
+    eta: `${int(4, 25)} min`,
+  };
+}
+
+export function generateEmergencyFireReport(): { station: string; trucks: string; status: Paired } {
+  return {
+    station: `Station ${int(1, 20)}`,
+    trucks: `${int(1, 6)} trucks`,
+    status: pick([{ en: "Contained", ar: "تمت السيطرة" }, { en: "Under control", ar: "تحت السيطرة" }]),
+  };
+}
+
+export function generateEmergencyPoliceReport(): { reportNo: string; districtEn: string; districtAr: string; status: Paired } {
+  const d = generateDistrict();
+  return {
+    reportNo: `PR-${String(int(100000, 999999))}`,
+    districtEn: d.en, districtAr: d.ar,
+    status: pick([{ en: "Filed", ar: "مقيد" }, { en: "Under investigation", ar: "تحت التحقيق" }]),
+  };
+}
+
+export function generateEmergencyHospitalBed(): { hospitalEn: string; hospitalAr: string; available: string; total: string } {
+  return {
+    hospitalEn: pick(["King Fahad Medical City", "King Saud Medical City"]) as string,
+    hospitalAr: pick(["مدينة الملك فهد الطبية", "مدينة الملك سعود الطبية"]) as string,
+    available: `${int(0, 120)} free`,
+    total: `${int(200, 1200)} total`,
+  };
+}
+
+export function generateEmergencyBloodRequest(): { group: string; units: string; urgency: Paired } {
+  return {
+    group: pick(["O-", "O+", "A+", "AB+"]),
+    units: `${int(1, 12)} units`,
+    urgency: pick([{ en: "Urgent", ar: "عاجل" }, { en: "Scheduled", ar: "مجدول" }]),
+  };
+}
+
+export function generateEmergencyShelter(): { centerEn: string; centerAr: string; capacity: string; occupied: string } {
+  return {
+    centerEn: pick(["Riyadh shelter 3", "Jeddah shelter 1"]) as string,
+    centerAr: pick(["إيواء الرياض ٣", "إيواء جدة ١"]) as string,
+    capacity: `${int(200, 2000)}`,
+    occupied: `${int(0, 1500)}`,
+  };
+}
+
+export function generateEmergencyEvacRoute(): Paired {
+  return {
+    en: "Evacuate via northern ring — avoid valley roads",
+    ar: "أخلِ عبر الدائري الشمالي — تجنب طرق الأودية",
+  };
+}
+
+export function generateEmergencyDrill(): { typeEn: string; typeAr: string; date: string; siteEn: string; siteAr: string } {
+  return {
+    typeEn: pick(["Fire drill", "Earthquake drill"]) as string,
+    typeAr: pick(["تدريب حريق", "تدريب زلزال"]) as string,
+    date: todayISO(int(7, 90)),
+    siteEn: pick(["School", "Mall", "Tower"]) as string,
+    siteAr: pick(["مدرسة", "مول", "برج"]) as string,
+  };
+}
+
+export function generateEmergencyCard(): { nameEn: string; nameAr: string; relationEn: string; relationAr: string; phone: string } {
+  const p = generatePerson();
+  return {
+    nameEn: p.fullEn, nameAr: p.fullAr,
+    relationEn: pick(["Father", "Spouse", "Brother"]) as string,
+    relationAr: pick(["أب", "زوج/زوجة", "أخ"]) as string,
+    phone: generatePhone(pick(COUNTRIES)),
+  };
+}
+
+export function generateEmergencyFirstAid(): Paired {
+  return {
+    en: "Kit: bandages + CPR card — call 997",
+    ar: "الحقيبة: ضمادات + بطاقة إنعاش — اتصل ٩٩٧",
+  };
+}
+
+export function generateEmergencyPoisonHotline(): Paired {
+  return {
+    en: "Poison control 800-249-4444",
+    ar: "مكافحة التسمم ٨٠٠-٢٤٩-٤٤٤٤",
+  };
+}
+
+export function generateEmergencyRoadside(): { ticket: string; service: Paired; eta: string } {
+  return {
+    ticket: `RS-${String(int(10000, 99999))}`,
+    service: pick([{ en: "Flat tire change", ar: "تغيير إطار مثقوب" }, { en: "Tow to nearest exit", ar: "سحب لأقرب مخرج" }]),
+    eta: `${int(15, 90)} min`,
+  };
+}
+
+export function generateEmergencyBlackout(): Paired {
+  return pick([
+    { en: "Block outage — crew assigned", ar: "انقطاع حي — تم تعيين طاقم" },
+    { en: "Restored 22:10", ar: "عاد ٢٢:١٠" },
+  ]);
+}
+
+export function generateEmergencyFloodWatch(): Paired {
+  return {
+    en: "Jeddah valleys — avoid crossings after rain",
+    ar: "أودية جدة — تجنب العبارات بعد المطر",
+  };
+}
+
+export function generateEmergencyTremor(): Paired {
+  return {
+    en: "Light tremor 3.1 — no damage",
+    ar: "هزة خفيفة ٣٫١ — بلا أضرار",
+  };
+}
+
+export function generateEmergencyLostChild(): { alertId: string; areaEn: string; areaAr: string; status: Paired } {
+  const pl = generatePlace();
+  return {
+    alertId: `AMBER-${String(int(1000, 9999))}`,
+    areaEn: pl.city.en, areaAr: pl.city.ar,
+    status: pick([{ en: "Found — reunited", ar: "وُجد — أعيد لأهله" }, { en: "Searching", ar: "جارٍ البحث" }]),
+  };
+}
+
+export function generateEmergencyPetRescue(): { caseId: string; animal: Paired; status: Paired } {
+  return {
+    caseId: `PET-${String(int(1000, 9999))}`,
+    animal: pick([{ en: "Cat — rooftop", ar: "قطة — سطح" }, { en: "Dog — highway", ar: "كلب — طريق سريع" }]),
+    status: pick([{ en: "Rescued", ar: "تم الإنقاذ" }, { en: "Team dispatched", ar: "تم توجيه الفريق" }]),
+  };
+}
+
+export function generateEmergencyVolunteerShift(): { orgEn: string; orgAr: string; slot: string; role: Paired } {
+  return {
+    orgEn: pick(["Ehsan", "Red Crescent"]) as string,
+    orgAr: pick(["إحسان", "الهلال الأحمر"]) as string,
+    slot: `${todayISO(int(1, 30))} 16:00–20:00`,
+    role: pick([{ en: "Food packing", ar: "تغليف طعام" }, { en: "Crowd guidance", ar: "تنظيم حشود" }]),
+  };
+}
+
+// ============================================================ wave 26: transport
+// Metro / bus / ride-hail / Haramain / SAPTCO. Paired EN ⇄ AR.
+
+export function generateTransportMetroLine(): { line: string; color: Paired; status: Paired } {
+  const l = pick([
+    { line: "Blue Line 1", colorEn: "Blue", colorAr: "أزرق" },
+    { line: "Red Line 2", colorEn: "Red", colorAr: "أحمر" },
+    { line: "Orange Line 3", colorEn: "Orange", colorAr: "برتقالي" },
+  ]);
+  return {
+    line: l.line,
+    color: { en: l.colorEn, ar: l.colorAr },
+    status: pick([{ en: "Running", ar: "يعمل" }, { en: "Maintenance window", ar: "نافذة صيانة" }]),
+  };
+}
+
+export function generateTransportMetroStation(): { stationEn: string; stationAr: string; line: string; exit: string } {
+  const s = pick([
+    { en: "KAFD", ar: "كافد" },
+    { en: "Olaya", ar: "العليا" },
+    { en: "STC", ar: "إس تي سي" },
+    { en: "Airport T5", ar: "المطار صالة ٥" },
+  ]);
+  return {
+    stationEn: s.en, stationAr: s.ar,
+    line: `Line ${int(1, 6)}`,
+    exit: `Exit ${int(1, 6)}`,
+  };
+}
+
+export function generateTransportMetroTicket(country?: Country): { fromEn: string; fromAr: string; toEn: string; toAr: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const a = pick([{ en: "KAFD", ar: "كافد" }, { en: "Olaya", ar: "العليا" }]);
+  let b = pick([{ en: "Airport T5", ar: "المطار صالة ٥" }, { en: "STC", ar: "إس تي سي" }]);
+  void a;
+  const price = pick([4, 6, 12]);
+  return {
+    fromEn: "KAFD", fromAr: "كافد",
+    toEn: b.en, toAr: b.ar,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTransportMetroCard(country?: Country): { cardNo: string; balanceEn: string; balanceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const bal = int(10, 500);
+  return {
+    cardNo: `DARB-${String(int(10000000, 99999999))}`,
+    balanceEn: `${moneyFmt(bal)} ${c.currency}`, balanceAr: moneyAr(bal, c.currency),
+  };
+}
+
+export function generateTransportBusRoute(): { route: string; fromEn: string; fromAr: string; toEn: string; toAr: string; frequency: string } {
+  return {
+    route: `BRT-${String(int(100, 999))}`,
+    fromEn: "Riyadh", fromAr: "الرياض",
+    toEn: pick(["Al Kharj", "Diriyah"]) as string,
+    toAr: pick(["الخرج", "الدرعية"]) as string,
+    frequency: `Every ${pick([10, 15, 30])} min`,
+  };
+}
+
+export function generateTransportBusStop(): Paired {
+  return {
+    en: `Stop ${int(1, 200)} — shelter + screen`,
+    ar: `موقف ${toArabicDigits(String(int(1, 200)))} — مظلة + شاشة`,
+  };
+}
+
+export function generateTransportRidehail(country?: Country): { trip: string; driverEn: string; driverAr: string; car: string; fareEn: string; fareAr: string; eta: string } {
+  const c = country ?? pick(COUNTRIES);
+  const p = generatePerson("m");
+  const car = generateCarMakeModel();
+  const fare = int(12, 150);
+  return {
+    trip: pick(["UberX", "Careem Go", "Bolt"]) as string,
+    driverEn: p.fullEn, driverAr: p.fullAr,
+    car: `${car.makeEn} ${car.plate}`,
+    fareEn: `${moneyFmt(fare)} ${c.currency}`, fareAr: moneyAr(fare, c.currency),
+    eta: `${int(2, 20)} min`,
+  };
+}
+
+export function generateTransportTaxiMeter(country?: Country): { flagfallEn: string; flagfallAr: string; perKmEn: string; perKmAr: string; totalEn: string; totalAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const km = int(2, 60);
+  const total = 6 + km * 2.2;
+  return {
+    flagfallEn: `${moneyFmt(6)} ${c.currency}`, flagfallAr: moneyAr(6, c.currency),
+    perKmEn: `${moneyFmt(2.2)} /km`, perKmAr: `${moneyAr(2.2, c.currency)}/كم`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+  };
+}
+
+export function generateTransportHaramainTrain(country?: Country): { pnr: string; fromEn: string; fromAr: string; toEn: string; toAr: string; seat: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = pick([80, 150, 250]);
+  return {
+    pnr: `HRM-${String(int(100000, 999999))}`,
+    fromEn: "Makkah", fromAr: "مكة",
+    toEn: "Madinah", toAr: "المدينة",
+    seat: `Coach ${int(1, 12)} Seat ${int(1, 60)}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTransportSaptcoTrip(): { tripNo: string; fromEn: string; fromAr: string; toEn: string; toAr: string; seat: string } {
+  return {
+    tripNo: `SAPTCO-${int(100, 999)}`,
+    fromEn: "Riyadh", fromAr: "الرياض",
+    toEn: pick(["Dammam", "Jeddah"]) as string,
+    toAr: pick(["الدمام", "جدة"]) as string,
+    seat: `${int(1, 50)}`,
+  };
+}
+
+export function generateTransportCarpool(country?: Country): { seats: string; fromEn: string; fromAr: string; toEn: string; toAr: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(15, 120);
+  return {
+    seats: `${int(1, 4)} seats`,
+    fromEn: "Riyadh North", fromAr: "شمال الرياض",
+    toEn: "Airport", toAr: "المطار",
+    priceEn: `${moneyFmt(price)} ${c.currency}/seat`, priceAr: `${moneyAr(price, c.currency)}/مقعد`,
+  };
+}
+
+export function generateTransportScooterRental(country?: Country): { scooter: string; minutes: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const mins = int(5, 120);
+  const price = mins * 1.2;
+  return {
+    scooter: `SCT-${int(1000, 9999)}`,
+    minutes: `${mins} min`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateTransportParkingApp(country?: Country): { zone: string; hours: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const h = int(1, 12);
+  const fee = h * 6;
+  return {
+    zone: `Mawqif ${"ABCDE"[int(0, 4)]}-${int(1, 40)}`,
+    hours: `${h}h`,
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+  };
+}
+
+export function generateTransportCongestion(): Paired {
+  return pick([
+    { en: "King Fahd Rd — heavy 18:00", ar: "طريق الملك فهد — مزدحم ١٨:٠٠" },
+    { en: "Northern Ring — flowing", ar: "الدائري الشمالي — سالك" },
+  ]);
+}
+
+export function generateTransportDetour(): Paired {
+  return {
+    en: "Detour via Prince Mohammed bin Salman Rd",
+    ar: "تحويلة عبر طريق الأمير محمد بن سلمان",
+  };
+}
+
+export function generateTransportRestStop(): Paired {
+  return {
+    en: "Sasaco S/tests — fuel + mosque + coffee",
+    ar: "ساسكو — وقود + مسجد + قهوة",
+  };
+}
+
+export function generateTransportLuggage(): { tag: string; weight: string; status: Paired } {
+  return {
+    tag: `TAG-${String(int(100000, 999999))}`,
+    weight: `${int(10, 35)} kg`,
+    status: pick([{ en: "Loaded", ar: "تم التحميل" }, { en: "Delayed — next train", ar: "متأخر — القطار التالي" }]),
+  };
+}
+
+export function generateTransportLostTicket(): { ticket: string; itemEn: string; itemAr: string; status: Paired } {
+  return {
+    ticket: `LT-${int(1000, 9999)}`,
+    itemEn: pick(["Backpack", "Laptop"]) as string,
+    itemAr: pick(["حقيبة ظهر", "لابتوب"]) as string,
+    status: pick([{ en: "Found", ar: "وُجد" }, { en: "Searching", ar: "جارٍ البحث" }]),
+  };
+}
+
+export function generateTransportMonthlyPass(country?: Country): { pass: string; priceEn: string; priceAr: string; zones: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 400);
+  return {
+    pass: `PASS-${new Date().getFullYear()}-${String(int(100, 999))}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}/mo`, priceAr: `${moneyAr(price, c.currency)}/شهرياً`,
+    zones: "All zones",
+  };
+}
+
+export function generateTransportStudentDiscount(): Paired {
+  return { en: "Students 50% off with card", ar: "الطلاب ٥٠٪ ببطاقة" };
+}
+
+
+// ============================================================ wave 27: worship
+// Mosques / Ramadan / Hajj practice / family rites. Paired EN ⇄ AR.
+
+export function generateWorshipMosque(): { nameEn: string; nameAr: string; districtEn: string; districtAr: string; distance: string } {
+  const m = pick([
+    { en: "King Fahd Grand Mosque", ar: "جامع الملك فهد الكبير" },
+    { en: "Al Rajhi Mosque", ar: "جامع الراجحي" },
+    { en: "Al Othaim Mosque", ar: "جامع العثيم" },
+  ]);
+  const d = generateDistrict();
+  return {
+    nameEn: m.en, nameAr: m.ar,
+    districtEn: d.en, districtAr: d.ar,
+    distance: `${(0.3 + R() * 8).toFixed(1)} km`,
+  };
+}
+
+export function generateWorshipIqama(): { prayerEn: string; prayerAr: string; athan: string; gapMin: string } {
+  const p = pick([
+    { en: "Fajr", ar: "الفجر" },
+    { en: "Dhuhr", ar: "الظهر" },
+    { en: "Asr", ar: "العصر" },
+    { en: "Maghrib", ar: "المغرب" },
+    { en: "Isha", ar: "العشاء" },
+  ]);
+  return {
+    prayerEn: p.en, prayerAr: p.ar,
+    athan: generateTime24(),
+    gapMin: `${pick([10, 15, 20, 25])} min`,
+  };
+}
+
+export function generateWorshipSermon(): { topicEn: string; topicAr: string; sheikhEn: string; sheikhAr: string; duration: string } {
+  const p = generatePerson("m");
+  return {
+    topicEn: pick(["Mercy in dealings", "Honesty in trade"]) as string,
+    topicAr: pick(["الرحمة في التعامل", "الأمانة في التجارة"]) as string,
+    sheikhEn: p.fullEn, sheikhAr: p.fullAr,
+    duration: `${int(20, 45)} min`,
+  };
+}
+
+export function generateWorshipRamadanFast(): { suhoor: string; iftar: string; fastingHours: string } {
+  return {
+    suhoor: `04:${pick(["10", "25", "40"])}`,
+    iftar: `18:${pick(["05", "20", "35"])}`,
+    fastingHours: `${(13 + R() * 2).toFixed(1)}h`,
+  };
+}
+
+export function generateWorshipTaraweeh(): { mosqueEn: string; mosqueAr: string; rakahs: string; juz: string } {
+  return {
+    mosqueEn: pick(["Grand Mosque", "Prophet's Mosque"]) as string,
+    mosqueAr: pick(["المسجد الحرام", "المسجد النبوي"]) as string,
+    rakahs: `${pick([8, 20])} rakahs`,
+    juz: `Juz ${int(1, 30)}`,
+  };
+}
+
+export function generateWorshipEidPrayer(): { eidEn: string; eidAr: string; musallaEn: string; musallaAr: string; time: string } {
+  return {
+    eidEn: pick(["Eid Al-Fitr", "Eid Al-Adha"]) as string,
+    eidAr: pick(["عيد الفطر", "عيد الأضحى"]) as string,
+    musallaEn: pick(["Eid musalla", "Grand mosque"]) as string,
+    musallaAr: pick(["مصلى العيد", "الجامع الكبير"]) as string,
+    time: `06:${pick(["00", "15", "30"])}`,
+  };
+}
+
+export function generateWorshipZakatFitr(): { perPersonEn: string; perPersonAr: string; family: string; totalEn: string; totalAr: string } {
+  const per = 25;
+  const fam = int(1, 10);
+  return {
+    perPersonEn: `${moneyFmt(per)} SAR`, perPersonAr: moneyAr(per, "SAR"),
+    family: `${fam} persons`,
+    totalEn: `${moneyFmt(per * fam)} SAR`, totalAr: moneyAr(per * fam, "SAR"),
+  };
+}
+
+export function generateWorshipUmrahPrep(): Paired {
+  return {
+    en: "Ihram + Talbiyah + Tawaf 7 + Saay 7",
+    ar: "إحرام + تلبية + طواف ٧ + سعي ٧",
+  };
+}
+
+export function generateWorshipHajjRitual(): Paired {
+  return pick([
+    { en: "Day 8 Tarwiyah — Mina", ar: "يوم ٨ التروية — منى" },
+    { en: "Day 9 Arafat — Wuquf", ar: "يوم ٩ عرفة — الوقوف" },
+    { en: "Day 10 Jamarat + Tawaf", ar: "يوم ١٠ جمرات + طواف" },
+  ]);
+}
+
+export function generateWorshipQuranCircle(): { surahEn: string; surahAr: string; verses: string; schedule: Paired } {
+  return {
+    surahEn: pick(["Al-Baqarah", "Yusuf", "Al-Kahf"]) as string,
+    surahAr: pick(["البقرة", "يوسف", "الكهف"]) as string,
+    verses: `1–${int(10, 100)}`,
+    schedule: { en: `Tue/Thu ${generateTime24()}`, ar: `ثلاثاء/خميس ${toArabicDigits(generateTime24())}` },
+  };
+}
+
+export function generateWorshipDonationBox(): Paired {
+  return {
+    en: `Mosque box ${moneyFmt(int(100, 20000))} SAR this week`,
+    ar: `صندوق المسجد ${moneyAr(int(100, 20000), "SAR")} هذا الأسبوع`,
+  };
+}
+
+export function generateWorshipMosqueVolunteer(): Paired {
+  return pick([
+    { en: "Arrange shoes + carpets Friday", ar: "ترتيب الأحذية + الفرش الجمعة" },
+    { en: "Iftar distribution Maghrib", ar: "توزيع إفطار المغرب" },
+  ]);
+}
+
+export function generateWorshipFuneralPrayer(): Paired {
+  return {
+    en: `Janazah after ${pick(["Dhuhr", "Asr", "Isha"]) as string} — Al Rajhi mosque`,
+    ar: `صلاة جنازة بعد ${pick(["الظهر", "العصر", "العشاء"]) as string} — جامع الراجحي`,
+  };
+}
+
+export function generateWorshipNikah(): { officiantEn: string; officiantAr: string; mahrEn: string; mahrAr: string; witnesses: string } {
+  const mahr = int(10000, 200000);
+  return {
+    officiantEn: pick(["Licensed maazoon", "Court judge"]) as string,
+    officiantAr: pick(["مأذون معتمد", "قاضي المحكمة"]) as string,
+    mahrEn: `${moneyFmt(mahr)} SAR`, mahrAr: moneyAr(mahr, "SAR"),
+    witnesses: "2 witnesses",
+  };
+}
+
+export function generateWorshipNewMuslim(): Paired {
+  return {
+    en: "Shahada + starter pack (Quran + prayer mat)",
+    ar: "شهادة + حقيبة مبتدئ (مصحف + سجادة)",
+  };
+}
+
+export function generateWorshipCharityIftar(): { meals: string; mosqueEn: string; mosqueAr: string; sponsorEn: string; sponsorAr: string } {
+  return {
+    meals: `${int(100, 5000)} meals`,
+    mosqueEn: "Grand mosque courtyard", mosqueAr: "ساحة الجامع الكبير",
+    sponsorEn: pick(["Ehsan", "Local donor"]) as string,
+    sponsorAr: pick(["إحسان", "متبرع محلي"]) as string,
+  };
+}
+
+export function generateWorshipItikaf(): Paired {
+  return {
+    en: "Itikaf last 10 nights — Grand Mosque",
+    ar: "اعتكاف العشر الأواخر — المسجد الحرام",
+  };
+}
+
+export function generateWorshipQiyamSlot(): Paired {
+  return {
+    en: `Qiyam 01:${pick(["00", "30"])} — 1 hour`,
+    ar: `قيام ٠١:${toArabicDigits(pick(["00", "30"]) as string)} — ساعة`,
+  };
+}
+
+export function generateWorshipZakatEligible(): Paired {
+  return {
+    en: "8 categories: poor, needy, collectors…",
+    ar: "٨ مصارف: الفقراء، المساكين، العاملون…",
+  };
+}
+
+export function generateWorshipEidGift(): { amountEn: string; amountAr: string; recipients: string } {
+  const amt = int(50, 1000);
+  return {
+    amountEn: `${moneyFmt(amt)} SAR`, amountAr: moneyAr(amt, "SAR"),
+    recipients: `${int(2, 20)} kids`,
+  };
+}
+
+// ============================================================ wave 27: pets
+// Profiles / vet / grooming / boarding / travel. Paired EN ⇄ AR.
+
+export function generatePetFullProfile(): { nameEn: string; nameAr: string; typeEn: string; typeAr: string; breedEn: string; breedAr: string; age: string; weight: string } {
+  const t = pick([
+    { en: "Cat", ar: "قطة", breedsEn: ["Arabian Mau", "Persian"], breedsAr: ["ماو عربي", "فارسي"] },
+    { en: "Dog", ar: "كلب", breedsEn: ["Saluki", "Golden Retriever"], breedsAr: ["سلوقي", "جولدن ريتريفر"] },
+    { en: "Bird", ar: "طير", breedsEn: ["Falcon", "Parrot"], breedsAr: ["صقر", "ببغاء"] },
+  ]);
+  const bi = int(0, t.breedsEn.length - 1);
+  return {
+    nameEn: pick(["Luna", "Simba", "Bella", "Rocky"]) as string,
+    nameAr: pick(["لونا", "سيمبا", "بيلا", "روكي"]) as string,
+    typeEn: t.en, typeAr: t.ar,
+    breedEn: t.breedsEn[bi], breedAr: t.breedsAr[bi],
+    age: `${(1 + R() * 12).toFixed(1)}y`,
+    weight: `${(2 + R() * 30).toFixed(1)} kg`,
+  };
+}
+
+export function generatePetBreed(): Paired {
+  return pick([
+    { en: "Saluki — desert hunter", ar: "سلوقي — صياد الصحراء" },
+    { en: "Arabian Mau — local", ar: "ماو عربي — محلي" },
+    { en: "Persian — long hair", ar: "فارسي — شعر طويل" },
+  ]);
+}
+
+export function generatePetVetVisit(country?: Country): { clinicEn: string; clinicAr: string; date: string; vaccineEn: string; vaccineAr: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 600);
+  return {
+    clinicEn: pick(["Riyadh Vet Clinic", "Jeddah Pet Care"]) as string,
+    clinicAr: pick(["عيادة الرياض البيطرية", "رعاية جدة للحيوانات"]) as string,
+    date: todayISO(int(1, 60)),
+    vaccineEn: pick(["Rabies", "DHPP", "Tricat"]) as string,
+    vaccineAr: pick(["سعار", "خماسي الكلاب", "ثلاثي القطط"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePetVaccineCard(): { petEn: string; petAr: string; vaccineEn: string; vaccineAr: string; due: string } {
+  return {
+    petEn: pick(["Luna", "Simba"]) as string,
+    petAr: pick(["لونا", "سيمبا"]) as string,
+    vaccineEn: "Rabies", vaccineAr: "سعار",
+    due: todayISO(int(30, 365)),
+  };
+}
+
+export function generatePetGrooming(country?: Country): { serviceEn: string; serviceAr: string; priceEn: string; priceAr: string; duration: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(60, 400);
+  return {
+    serviceEn: pick(["Full groom", "Bath + nails"]) as string,
+    serviceAr: pick(["حلاقة كاملة", "حمام + أظافر"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    duration: `${int(30, 120)} min`,
+  };
+}
+
+export function generatePetBoarding(country?: Country): { facilityEn: string; facilityAr: string; nights: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const nights = int(1, 30);
+  const per = int(50, 200);
+  return {
+    facilityEn: pick(["Paw Hotel", "Villa boarding"]) as string,
+    facilityAr: pick(["فندق المخالب", "استضافة فيلا"]) as string,
+    nights: `${nights}n`,
+    priceEn: `${moneyFmt(per * nights)} ${c.currency}`, priceAr: moneyAr(per * nights, c.currency),
+  };
+}
+
+export function generatePetAdoption(country?: Country): { shelterEn: string; shelterAr: string; feeEn: string; feeAr: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(0, 800);
+  return {
+    shelterEn: pick(["Riyadh Shelter", "Jeddah Shelter"]) as string,
+    shelterAr: pick(["ملجأ الرياض", "ملجأ جدة"]) as string,
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجانًا" : moneyAr(fee, c.currency),
+    status: pick([{ en: "Vaccinated + chipped", ar: "مطعم + مشريحة" }, { en: "Needs foster", ar: "يحتاج احتضان" }]),
+  };
+}
+
+export function generatePetMicrochip(): { chipNo: string; status: Paired } {
+  return {
+    chipNo: `CHIP-${String(int(100000000000000, 999999999999999)).slice(0, 15)}`,
+    status: pick([{ en: "Registered", ar: "مسجلة" }, { en: "Unregistered", ar: "غير مسجلة" }]),
+  };
+}
+
+export function generatePetPolicy(country?: Country): { policy: string; premiumEn: string; premiumAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const prem = int(300, 2500);
+  return {
+    policy: `PET-${String(int(100000, 999999))}`,
+    premiumEn: `${moneyFmt(prem)} ${c.currency}/yr`, premiumAr: `${moneyAr(prem, c.currency)}/سنوياً`,
+  };
+}
+
+export function generatePetFood(country?: Country): { brandEn: string; brandAr: string; kg: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const kg = pick([2, 8, 15]);
+  const price = kg * int(15, 40);
+  return {
+    brandEn: pick(["Royal Canin", "Acana"]) as string,
+    brandAr: pick(["رويال كانين", "أكانا"]) as string,
+    kg: `${kg} kg`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePetToy(): Paired {
+  return pick([
+    { en: "Feather wand", ar: "عصا ريش" },
+    { en: "Chew bone", ar: "عظمة مضغ" },
+  ]);
+}
+
+export function generatePetTrainingClass(): Paired {
+  return {
+    en: `Sit/stay — 4 sessions ${todayISO(int(7, 60))}`,
+    ar: `اجلس/اثبت — ٤ حصص ${toArabicDigits(todayISO(int(7, 60)))}`,
+  };
+}
+
+export function generatePetWalker(country?: Country): { walkerEn: string; walkerAr: string; slots: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const p = generatePerson();
+  const price = int(30, 120);
+  return {
+    walkerEn: p.fullEn, walkerAr: p.fullAr,
+    slots: "Morning/evening",
+    priceEn: `${moneyFmt(price)} ${c.currency}/walk`, priceAr: `${moneyAr(price, c.currency)}/نزهة`,
+  };
+}
+
+export function generatePetSitter(): Paired {
+  return {
+    en: `Home visits 2×/day ${todayISO(0)}→${todayISO(7)}`,
+    ar: `زيارات منزلية ٢×/يوم ${toArabicDigits(todayISO(0))}←${toArabicDigits(todayISO(7))}`,
+  };
+}
+
+export function generatePetLostPoster(): { petEn: string; petAr: string; areaEn: string; areaAr: string; rewardEn: string; rewardAr: string } {
+  const d = generateDistrict();
+  const reward = int(200, 2000);
+  return {
+    petEn: "Grey cat, green collar", petAr: "قطة رمادية، طوق أخضر",
+    areaEn: d.en, areaAr: d.ar,
+    rewardEn: `${moneyFmt(reward)} SAR`, rewardAr: moneyAr(reward, "SAR"),
+  };
+}
+
+export function generatePetFoundReport(): { reportNo: string; shelterEn: string; shelterAr: string; status: Paired } {
+  return {
+    reportNo: `PF-${String(int(1000, 9999))}`,
+    shelterEn: "Riyadh Shelter", shelterAr: "ملجأ الرياض",
+    status: pick([{ en: "Reunited", ar: "أعيد لصاحبه" }, { en: "Held 14 days", ar: "محجوز ١٤ يومًا" }]),
+  };
+}
+
+export function generatePetTravelCrate(): { size: string; airline: Paired; feeEn: string; feeAr: string } {
+  return {
+    size: pick(["S 55cm", "M 70cm", "L 90cm"]) as string,
+    airline: pick([{ en: "SV — in cabin", ar: "السعودية — بالمقصورة" }, { en: "SV — cargo", ar: "السعودية — شحن" }]),
+    feeEn: `${moneyFmt(int(150, 800))} SAR`, feeAr: moneyAr(int(150, 800), "SAR"),
+  };
+}
+
+export function generatePetHealthScore(): Paired {
+  const s = int(7, 10);
+  return { en: `${s}/10 — fit`, ar: `${toArabicDigits(String(s))}/١٠ — لائق` };
+}
+
+export function generatePetBirthday(): Paired {
+  const d = todayISO(int(-365 * 12, 0));
+  return { en: `Gotcha day ${d}`, ar: `يوم التبني ${toArabicDigits(d)}` };
+}
+
+export function generatePetNameTag(): { name: string; qr: string; phone: string } {
+  const p = generatePhone(pick(COUNTRIES));
+  return {
+    name: pick(["Luna", "Simba"]) as string,
+    qr: `QR-${generateHex(8).toUpperCase()}`,
+    phone: p,
+  };
+}
+
+// ============================================================ wave 27: beauty
+// Salon / barber / spa day / bridal. Paired EN ⇄ AR.
+
+export function generateBeautySalon(): { nameEn: string; nameAr: string; districtEn: string; districtAr: string; rating: string } {
+  const s = pick([
+    { en: "Womens Secrets", ar: "أسرار المرأة" },
+    { en: "Moudi Salon", ar: "صالون مودي" },
+    { en: "Abo Khaled Barber", ar: "حلاق أبو خالد" },
+  ]);
+  const d = generateDistrict();
+  return {
+    nameEn: s.en, nameAr: s.ar,
+    districtEn: d.en, districtAr: d.ar,
+    rating: (3 + R() * 2).toFixed(1),
+  };
+}
+
+export function generateBeautyService(country?: Country): { serviceEn: string; serviceAr: string; priceEn: string; priceAr: string; duration: string } {
+  const c = country ?? pick(COUNTRIES);
+  const s = pick([
+    { en: "Haircut + blow", ar: "قص + سشوار", price: [60, 250] },
+    { en: "Gel nails", ar: "أظافر جل", price: [120, 350] },
+    { en: "Moroccan bath", ar: "حمام مغربي", price: [150, 400] },
+  ]);
+  const price = int(s.price[0], s.price[1]);
+  return {
+    serviceEn: s.en, serviceAr: s.ar,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    duration: `${int(20, 120)} min`,
+  };
+}
+
+export function generateBeautyStylist(): { nameEn: string; nameAr: string; specialtyEn: string; specialtyAr: string; rating: string } {
+  const p = generatePerson();
+  return {
+    nameEn: p.fullEn, nameAr: p.fullAr,
+    specialtyEn: pick(["Balayage", "Fades"]) as string,
+    specialtyAr: pick(["بالياج", "تدريج"]) as string,
+    rating: (3 + R() * 2).toFixed(1),
+  };
+}
+
+export function generateBeautyAppointment(): { serviceEn: string; serviceAr: string; date: string; slot: string; chair: string } {
+  const s = generateBeautyService();
+  return {
+    serviceEn: s.serviceEn, serviceAr: s.serviceAr,
+    date: todayISO(int(0, 30)),
+    slot: generateTime24(),
+    chair: `Chair ${int(1, 12)}`,
+  };
+}
+
+export function generateBeautyPackage(country?: Country): { sessions: string; priceEn: string; priceAr: string; validity: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(400, 3000);
+  return {
+    sessions: `${pick([4, 6, 10])} sessions`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    validity: { en: "6 months", ar: "٦ أشهر" },
+  };
+}
+
+export function generateBeautyCard(): { tierEn: string; tierAr: string; points: string; expiry: string } {
+  return {
+    tierEn: pick(["Silver", "Gold"]) as string,
+    tierAr: pick(["فضي", "ذهبي"]) as string,
+    points: `${int(0, 5000)} pts`,
+    expiry: todayISO(int(60, 365)),
+  };
+}
+
+export function generateBeautyProduct(country?: Country): { brandEn: string; brandAr: string; itemEn: string; itemAr: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(40, 600);
+  return {
+    brandEn: pick(["L'Oreal", "K18"]) as string,
+    brandAr: pick(["لوريال", "كي ١٨"]) as string,
+    itemEn: pick(["Shampoo 500ml", "Hair mask"]) as string,
+    itemAr: pick(["شامبو ٥٠٠مل", "ماسك شعر"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBeautyShadeMatch(): Paired {
+  return {
+    en: `Shade ${pick(["W2", "N4", "C6"])} — warm undertone`,
+    ar: `درجة ${pick(["W2", "N4", "C6"])} — دافئة`,
+  };
+}
+
+export function generateBeautyDye(): Paired {
+  return pick([
+    { en: "Balayage honey", ar: "بالياج عسلي" },
+    { en: "Full black", ar: "أسود كامل" },
+  ]);
+}
+
+export function generateBeautyNails(): Paired {
+  return pick([
+    { en: "Gel — almond nude", ar: "جل — لوزي نود" },
+    { en: "Acrylic — French", ar: "أكريليك — فرنسي" },
+  ]);
+}
+
+export function generateBeautyLaserSession(country?: Country): { areaEn: string; areaAr: string; shots: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 900);
+  return {
+    areaEn: pick(["Full body", "Face"]) as string,
+    areaAr: pick(["جسم كامل", "وجه"]) as string,
+    shots: `${int(1000, 9000)} shots`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBeautyFacial(): Paired {
+  return pick([
+    { en: "Hydra glow 60m", ar: "هيدرا نضارة ٦٠د" },
+    { en: "Deep cleanse 45m", ar: "تنظيف عميق ٤٥د" },
+  ]);
+}
+
+export function generateBeautySpaDay(country?: Country): { packageEn: string; packageAr: string; priceEn: string; priceAr: string; duration: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 1500);
+  return {
+    packageEn: "Day retreat + lunch", packageAr: "يوم استجمام + غداء",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    duration: "4h",
+  };
+}
+
+export function generateBeautyBarberCut(): Paired {
+  return pick([
+    { en: "Skin fade + lineup", ar: "تدريج جلد + تحديد" },
+    { en: "Classic scissor cut", ar: "قص مقص كلاسيك" },
+  ]);
+}
+
+export function generateBeautyBeardTrim(): Paired {
+  return {
+    en: "Beard sculpt + hot towel",
+    ar: "تهذيب لحية + منشفة ساخنة",
+  };
+}
+
+export function generateBeautyHenna(): Paired {
+  return {
+    en: "Eid henna both hands",
+    ar: "حناء العيد لليدين",
+  };
+}
+
+export function generateBeautyBridalTrial(country?: Country): { trialEn: string; trialAr: string; wedding: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(800, 5000);
+  return {
+    trialEn: "Trial + lashes", trialAr: "بروفة + رموش",
+    wedding: todayISO(int(30, 300)),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBeautyFeedback(): Paired {
+  return pick([
+    { en: "10/10 — gentle + on time", ar: "١٠/١٠ — لطيفة وبالموعد" },
+    { en: "7/10 — rushed blow", ar: "٧/١٠ — سشوار مستعجل" },
+  ]);
+}
+
+export function generateBeautyLoyaltyOffer(): Paired {
+  return { en: "Every 5th visit free", ar: "كل زيارة خامسة مجانًا" };
+}
+
+export function generateBeautyNoShowPolicy(): Paired {
+  return { en: "No-show — 50% fee", ar: "عدم حضور — رسم ٥٠٪" };
+}
+
+// ============================================================ wave 27: charity
+// Ehsan / food / orphans / medical / waqf. Paired EN ⇄ AR.
+
+export function generateCharityCampaign(country?: Country): { nameEn: string; nameAr: string; orgEn: string; orgAr: string; goalEn: string; goalAr: string; raisedEn: string; raisedAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const goal = int(100000, 5000000);
+  const raised = int(10000, goal);
+  return {
+    nameEn: pick(["Winter warmth", "Back to school"]) as string,
+    nameAr: pick(["دفء الشتاء", "العودة للمدارس"]) as string,
+    orgEn: "Ehsan", orgAr: "إحسان",
+    goalEn: `${moneyFmt(goal)} ${c.currency}`, goalAr: moneyAr(goal, c.currency),
+    raisedEn: `${moneyFmt(raised)} ${c.currency}`, raisedAr: moneyAr(raised, c.currency),
+  };
+}
+
+export function generateCharityEhsanProject(): { projectNo: string; typeEn: string; typeAr: string; targetEn: string; targetAr: string } {
+  const target = int(10000, 1000000);
+  return {
+    projectNo: `EH-${String(int(10000, 99999))}`,
+    typeEn: pick(["Fatora", "Zakat"]) as string,
+    typeAr: pick(["فواتير", "زكاة"]) as string,
+    targetEn: `${moneyFmt(target)} SAR`, targetAr: moneyAr(target, "SAR"),
+  };
+}
+
+export function generateCharityDonation(country?: Country): { receipt: string; amountEn: string; amountAr: string; method: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(10, 50000);
+  return {
+    receipt: `DN-${String(int(100000, 999999))}`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    method: pick([{ en: "Mada", ar: "مدى" }, { en: "Apple Pay", ar: "آبل باي" }]),
+  };
+}
+
+export function generateCharityFoodBasket(country?: Country): { items: string; families: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 600);
+  return {
+    items: `${int(12, 25)} items`,
+    families: `${int(1, 6)} families`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCharityIftarMeal(): { meals: string; mosqueEn: string; mosqueAr: string; sponsorEn: string; sponsorAr: string } {
+  return {
+    meals: `${int(100, 5000)} meals`,
+    mosqueEn: "Neighborhood mosque", mosqueAr: "مسجد الحي",
+    sponsorEn: pick(["Ehsan", "Donor"]) as string,
+    sponsorAr: pick(["إحسان", "متبرع"]) as string,
+  };
+}
+
+export function generateCharityOrphanSponsor(country?: Country): { orphanNo: string; monthlyEn: string; monthlyAr: string; duration: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const m = int(200, 800);
+  return {
+    orphanNo: `ORF-${String(int(10000, 99999))}`,
+    monthlyEn: `${moneyFmt(m)} ${c.currency}/mo`, monthlyAr: `${moneyAr(m, c.currency)}/شهرياً`,
+    duration: { en: "1 year", ar: "سنة" },
+  };
+}
+
+export function generateCharityBloodDrive(): { locationEn: string; locationAr: string; date: string; slots: string } {
+  return {
+    locationEn: pick(["Riyadh mall atrium", "Jeddah corniche"]) as string,
+    locationAr: pick(["بهو مول الرياض", "كورنيش جدة"]) as string,
+    date: todayISO(int(3, 90)),
+    slots: `${int(20, 300)} slots`,
+  };
+}
+
+export function generateCharityVolunteerHours(): { hours: string; orgEn: string; orgAr: string; certificate: Paired } {
+  return {
+    hours: `${int(2, 200)}h`,
+    orgEn: "Ehsan", orgAr: "إحسان",
+    certificate: { en: "Issued", ar: "مصدرة" },
+  };
+}
+
+export function generateCharityClothesBank(): { bag: string; pieces: string; branchEn: string; branchAr: string } {
+  return {
+    bag: `CB-${int(1000, 9999)}`,
+    pieces: `${int(5, 60)} pcs`,
+    branchEn: pick(["Riyadh", "Dammam"]) as string,
+    branchAr: pick(["الرياض", "الدمام"]) as string,
+  };
+}
+
+export function generateCharityZakatChannel(): Paired {
+  return pick([
+    { en: "Via Ehsan — auto calc", ar: "عبر إحسان — حاسبة تلقائية" },
+    { en: "Via bank standing order", ar: "عبر أمر بنكي مستديم" },
+  ]);
+}
+
+export function generateCharityWaqf(country?: Country): { assetEn: string; assetAr: string; yieldEn: string; yieldAr: string; purposeEn: string; purposeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const y = int(50000, 900000);
+  return {
+    assetEn: pick(["Shop endowment", "Building share"]) as string,
+    assetAr: pick(["وقف محل", "حصة عمارة"]) as string,
+    yieldEn: `${moneyFmt(y)} ${c.currency}/yr`, yieldAr: `${moneyAr(y, c.currency)}/سنوياً`,
+    purposeEn: "Orphans education", purposeAr: "تعليم الأيتام",
+  };
+}
+
+export function generateCharityWaterSawaqia(): { tanks: string; locationEn: string; locationAr: string; sponsorEn: string; sponsorAr: string } {
+  return {
+    tanks: `${int(1, 20)} tanks`,
+    locationEn: "Makkah road", locationAr: "طريق مكة",
+    sponsorEn: "Anonymous", sponsorAr: "فاعل خير",
+  };
+}
+
+export function generateCharitySchoolBag(country?: Country): { bags: string; grade: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 300);
+  return {
+    bags: `${int(10, 1000)} bags`,
+    grade: { en: "Primary", ar: "ابتدائي" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCharityWinterKit(country?: Country): { blankets: string; jackets: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 700);
+  return {
+    blankets: `${int(1, 6)} blankets`,
+    jackets: `${int(1, 6)} jackets`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCharityEidClothing(country?: Country): { kids: string; amountEn: string; amountAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(100, 800);
+  return {
+    kids: `${int(1, 8)} kids`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}/kid`, amountAr: `${moneyAr(amt, c.currency)}/طفل`,
+  };
+}
+
+export function generateCharityMedicalAid(country?: Country): { caseNo: string; amountEn: string; amountAr: string; hospitalEn: string; hospitalAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(5000, 300000);
+  return {
+    caseNo: `MED-${String(int(10000, 99999))}`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    hospitalEn: "King Fahad Hospital", hospitalAr: "مستشفى الملك فهد",
+  };
+}
+
+export function generateCharityDebtRelief(country?: Country): { caseNo: string; amountEn: string; amountAr: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(2000, 150000);
+  return {
+    caseNo: `FARAJ-${String(int(1000, 9999))}`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    status: pick([{ en: "Funded", ar: "ممولة" }, { en: "45% funded", ar: "ممولة ٤٥٪" }]),
+  };
+}
+
+export function generateCharityMosqueBuild(country?: Country): { phaseEn: string; phaseAr: string; raisedEn: string; raisedAr: string; targetEn: string; targetAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const target = int(1000000, 9000000);
+  const raised = int(100000, target);
+  return {
+    phaseEn: pick(["Structure", "Finishing"]) as string,
+    phaseAr: pick(["هيكل", "تشطيب"]) as string,
+    raisedEn: `${moneyFmt(raised)} ${c.currency}`, raisedAr: moneyAr(raised, c.currency),
+    targetEn: `${moneyFmt(target)} ${c.currency}`, targetAr: moneyAr(target, c.currency),
+  };
+}
+
+export function generateCharityThankYou(): Paired {
+  return {
+    en: "Jazakum Allahu khairan — receipt attached",
+    ar: "جزاكم الله خيرًا — الإيصال مرفق",
+  };
+}
+
+export function generateCharityImpactReport(): { families: string; meals: string; waterLitres: string } {
+  return {
+    families: `${int(100, 50000).toLocaleString("en-US")}`,
+    meals: `${int(1000, 500000).toLocaleString("en-US")}`,
+    waterLitres: `${int(10000, 9000000).toLocaleString("en-US")} L`,
+  };
+}
+
+
+// ============================================================ wave 28: culture
+// Saudi heritage / National Day / AlUla / crafts. Paired EN ⇄ AR.
+
+export function generateCultureFestival(): Paired {
+  return pick([
+    { en: "Founding Day — Feb 22", ar: "يوم التأسيس — ٢٢ فبراير" },
+    { en: "National Day 95 — Sep 23", ar: "اليوم الوطني ٩٥ — ٢٣ سبتمبر" },
+    { en: "Camel Festival — Rumah", ar: "مهرجان الإبل — رماح" },
+    { en: "Falcon Festival — Malham", ar: "مهرجان الصقور — ملهم" },
+  ]);
+}
+
+export function generateCultureHeritageSite(): { siteEn: string; siteAr: string; cityEn: string; cityAr: string; ticketEn: string; ticketAr: string } {
+  const s = pick([
+    { en: "AlUla Hegra", ar: "العلا — الحجر", cityEn: "AlUla", cityAr: "العلا", price: 95 },
+    { en: "Diriyah At-Turaif", ar: "الدرعية — الطريف", cityEn: "Diriyah", cityAr: "الدرعية", price: 60 },
+    { en: "Jeddah Al-Balad", ar: "جدة البلد", cityEn: "Jeddah", cityAr: "جدة", price: 0 },
+  ]);
+  return {
+    siteEn: s.en, siteAr: s.ar, cityEn: s.cityEn, cityAr: s.cityAr,
+    ticketEn: s.price === 0 ? "Free entry" : `${moneyFmt(s.price)} SAR`,
+    ticketAr: s.price === 0 ? "دخول مجاني" : moneyAr(s.price, "SAR"),
+  };
+}
+
+export function generateCultureTraditionalDress(): Paired {
+  return pick([
+    { en: "Thobe + ghutra + agal", ar: "ثوب + غترة + عقال" },
+    { en: "Abaya + niqab", ar: "عباية + نقاب" },
+    { en: "Mishlah bisht — wedding", ar: "مِشلح بشت — زواج" },
+  ]);
+}
+
+export function generateCultureCraft(): { craftEn: string; craftAr: string; priceEn: string; priceAr: string; madeIn: Paired } {
+  const c = pick([
+    { en: "Sadu weaving", ar: "نسج السدو", price: [200, 1500] },
+    { en: "Pottery Qatif", ar: "فخار القطيف", price: [60, 400] },
+    { en: "Palm frond basket", ar: "سلة خوص", price: [30, 150] },
+  ]);
+  const price = int(c.price[0], c.price[1]);
+  return {
+    craftEn: c.en, craftAr: c.ar,
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+    madeIn: { en: "Made in KSA — handmade", ar: "صنع في السعودية — يدوي" },
+  };
+}
+
+export function generateCultureDishHeritage(): Paired {
+  return pick([
+    { en: "Kabsa Hassawi + dakous", ar: "كبسة حساوية + دقوس" },
+    { en: "Margoog + laban", ar: "مرقوق + لبن" },
+    { en: "Jareesh + ghee", ar: "جريش + سمن" },
+  ]);
+}
+
+export function generateCultureDance(): Paired {
+  return pick([
+    { en: "Ardah — swords + drums", ar: "عرضة — سيوف + طبول" },
+    { en: "Mizmar — Hijazi", ar: "مزمار — حجازي" },
+  ]);
+}
+
+export function generateCultureMuseumSlot(): { museumEn: string; museumAr: string; slot: string; ticketEn: string; ticketAr: string } {
+  const price = pick([0, 25, 50]);
+  const mus = pick([
+    { en: "National Museum Riyadh", ar: "المتحف الوطني بالرياض" },
+    { en: "Ithra", ar: "إثراء" },
+  ]);
+  return {
+    museumEn: mus.en, museumAr: mus.ar,
+    slot: `${todayISO(int(1, 60))} 10:00`,
+    ticketEn: price === 0 ? "Free" : `${moneyFmt(price)} SAR`,
+    ticketAr: price === 0 ? "مجاني" : moneyAr(price, "SAR"),
+  };
+}
+
+export function generateCulturePoetryNight(): { poetEn: string; poetAr: string; venueEn: string; venueAr: string; date: string } {
+  const p = generatePerson("m");
+  return {
+    poetEn: p.fullEn, poetAr: p.fullAr,
+    venueEn: "King Fahd Cultural Centre", venueAr: "مركز الملك فهد الثقافي",
+    date: todayISO(int(5, 120)),
+  };
+}
+
+export function generateCultureCalligraphy(): Paired {
+  return {
+    en: "Diwani style — name plaque",
+    ar: "خط ديواني — لوحة اسم",
+  };
+}
+
+export function generateCultureNationalSong(): Paired {
+  return { en: "Aash Al-Malik — anthem", ar: "عاش الملك — النشيد" };
+}
+
+export function generateCultureFlagDay(): Paired {
+  return {
+    en: `Flag Day Mar 11 ${todayISO(0)} — raise at 08:00`,
+    ar: `يوم العلم ١١ مارس ${toArabicDigits(todayISO(0))} — رفع ٠٨:٠٠`,
+  };
+}
+
+export function generateCultureCamelRace(): { camel: string; trackEn: string; trackAr: string; prizeEn: string; prizeAr: string } {
+  const prize = int(50000, 2000000);
+  return {
+    camel: `Hadad ${int(100, 999)}`,
+    trackEn: "Rumah track 8km", trackAr: "ميدان رماح ٨كم",
+    prizeEn: `${moneyFmt(prize)} SAR`, prizeAr: moneyAr(prize, "SAR"),
+  };
+}
+
+export function generateCultureFalconAuction(): { falconEn: string; falconAr: string; bidEn: string; bidAr: string } {
+  const bid = int(50000, 1500000);
+  const f = pick([
+    { en: "Shaheen", ar: "شاهين" },
+    { en: "Hur", ar: "حر" },
+  ]);
+  return {
+    falconEn: f.en, falconAr: f.ar,
+    bidEn: `${moneyFmt(bid)} SAR`, bidAr: moneyAr(bid, "SAR"),
+  };
+}
+
+export function generateCultureDateSeason(): Paired {
+  return {
+    en: "Buraidah dates carnival Aug",
+    ar: "كرنفال بريدة للتمور أغسطس",
+  };
+}
+
+export function generateCultureSouq(): { souqEn: string; souqAr: string; haggle: Paired } {
+  const s = pick([
+    { en: "Souq Al-Zal", ar: "سوق الزل" },
+    { en: "Qaisariya", ar: "القيصرية" },
+  ]);
+  return {
+    souqEn: s.en, souqAr: s.ar,
+    haggle: { en: "Start at 60% — settle 80%", ar: "ابدأ بـ٦٠٪ — اتفق ٨٠٪" },
+  };
+}
+
+export function generateCultureHospitalityRitual(): Paired {
+  return {
+    en: "Qahwa + dates on arrival",
+    ar: "قهوة + تمر عند الوصول",
+  };
+}
+
+export function generateCultureEidCustom(): Paired {
+  return pick([
+    { en: "Eidiyah cash envelopes", ar: "عيدية مظاريف نقدية" },
+    { en: "Eid breakfast — extended family", ar: "فطور العيد — العائلة الممتدة" },
+  ]);
+}
+
+export function generateCultureWeddingRitual(): { nights: string; venueEn: string; venueAr: string; guests: string } {
+  const v = pick([
+    { en: "Hotel ballroom", ar: "قاعة فندق" },
+    { en: "Istiraha", ar: "استراحة" },
+  ]);
+  return {
+    nights: `${pick([1, 2, 3])} nights`,
+    venueEn: v.en, venueAr: v.ar,
+    guests: `${int(100, 1500)} guests`,
+  };
+}
+
+export function generateCultureHennaNight(): Paired {
+  return { en: "Laylat Al-Henna — Thursday", ar: "ليلة الحناء — الخميس" };
+}
+
+export function generateCultureFolkTale(): Paired {
+  return {
+    en: "Tale: Juha and the nail",
+    ar: "حكاية: جحا والمسمار",
+  };
+}
+
+// ============================================================ wave 28: environment
+// Green Initiative / recycling / water / air. Paired EN ⇄ AR.
+
+export function generateEnvTreePlanting(): { trees: string; siteEn: string; siteAr: string; survival: Paired } {
+  return {
+    trees: `${int(10, 10000).toLocaleString("en-US")} trees`,
+    siteEn: pick(["Riyadh Green belt", "Jeddah corniche"]) as string,
+    siteAr: pick(["حزام الرياض الأخضر", "كورنيش جدة"]) as string,
+    survival: { en: `${int(70, 98)}% survival`, ar: `بقاء ${toArabicDigits(String(int(70, 98)))}٪` },
+  };
+}
+
+export function generateEnvRecyclingPickup(): { materialEn: string; materialAr: string; kg: string; slot: string } {
+  return {
+    materialEn: pick(["Cardboard", "Plastic", "E-waste"]) as string,
+    materialAr: pick(["كرتون", "بلاستيك", "نفايات إلكترونية"]) as string,
+    kg: `${int(2, 200)} kg`,
+    slot: `${todayISO(int(1, 14))} 10:00–14:00`,
+  };
+}
+
+export function generateEnvWasteSorting(): Paired {
+  return {
+    en: "Sort: grey general / blue recycle / brown organic",
+    ar: "افرز: رمادي عام / أزرق تدوير / بني عضوي",
+  };
+}
+
+export function generateEnvWaterSaving(): Paired {
+  const pct = int(5, 40);
+  return {
+    en: `Saved ${pct}% vs last month — aerators fitted`,
+    ar: `وفرت ${toArabicDigits(String(pct))}٪ عن الشهر الماضي — مرشدات مركبة`,
+  };
+}
+
+export function generateEnvAirAction(): Paired {
+  return pick([
+    { en: "AQI 160 — limit outdoor work", ar: "جودة هواء ١٦٠ — قلل العمل الخارجي" },
+    { en: "AQI 45 — normal", ar: "جودة هواء ٤٥ — طبيعي" },
+  ]);
+}
+
+export function generateEnvBeachCleanup(): { beachEn: string; beachAr: string; volunteers: string; kg: string } {
+  return {
+    beachEn: pick(["Half Moon Bay", "Obhur"]) as string,
+    beachAr: pick(["هاف مون", "أبحر"]) as string,
+    volunteers: `${int(10, 500)} volunteers`,
+    kg: `${int(50, 5000)} kg collected`,
+  };
+}
+
+export function generateEnvDesertCleanup(): Paired {
+  return {
+    en: `Thumamah — ${int(20, 800)} bags`,
+    ar: `الثمامة — ${toArabicDigits(String(int(20, 800)))} كيس`,
+  };
+}
+
+export function generateEnvCompostBin(): Paired {
+  return { en: "Home compost — 20L", ar: "كومبوست منزلي — ٢٠لتر" };
+}
+
+export function generateEnvSolarHomeCheck(): Paired {
+  return {
+    en: `Roof ${int(50, 400)} sqm — viable`,
+    ar: `سطح ${toArabicDigits(String(int(50, 400)))} م² — مجدٍ`,
+  };
+}
+
+export function generateEnvEvChargerMap(): Paired {
+  return {
+    en: `Nearest charger ${round1(0.5 + R() * 12)} km — available`,
+    ar: `أقرب شاحن ${toArabicDigits(round1(0.5 + R() * 12))} كم — متاح`,
+  };
+}
+
+export function generateEnvCarbonOffset(): { tons: string; priceEn: string; priceAr: string } {
+  const tons = (1 + R() * 20).toFixed(1);
+  const price = Number(tons) * 80;
+  return {
+    tons: `${tons} t`,
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+  };
+}
+
+export function generateEnvGreenCommute(): Paired {
+  return {
+    en: `Metro + walk — saved ${(1 + R() * 9).toFixed(1)} kg CO₂`,
+    ar: `مترو + مشي — وفرت ${toArabicDigits((1 + R() * 9).toFixed(1))} كغ CO₂`,
+  };
+}
+
+export function generateEnvPaperlessBill(): Paired {
+  return { en: "Paperless — SMS + email only", ar: "بلا ورق — رسائل + بريد فقط" };
+}
+
+export function generateEnvRainBarrel(): Paired {
+  return { en: "200L barrel — garden use", ar: "برميل ٢٠٠لتر — للحديقة" };
+}
+
+export function generateEnvNativePlants(): Paired {
+  return pick([
+    { en: "Sidra + Ghaf — low water", ar: "سدر + غاف — قليلة الماء" },
+    { en: "Bougainvillea — hedge", ar: "جهنمية — سياج" },
+  ]);
+}
+
+export function generateEnvWildlifeSighting(): Paired {
+  return pick([
+    { en: "Arabian oryx — reserve", ar: "مهاة عربية — محمية" },
+    { en: "Houbara bustard — migratory", ar: "حبارى — مهاجرة" },
+  ]);
+}
+
+export function generateEnvRangerPatrol(): Paired {
+  return {
+    en: `Patrol ${todayISO(0)} — no violations`,
+    ar: `دورية ${toArabicDigits(todayISO(0))} — بلا مخالفات`,
+  };
+}
+
+export function generateEnvSchoolGarden(): Paired {
+  return {
+    en: `School garden — ${int(20, 200)} seedlings`,
+    ar: `حديقة مدرسية — ${toArabicDigits(String(int(20, 200)))} شتلة`,
+  };
+}
+
+export function generateEnvMangrovePlanting(): Paired {
+  return {
+    en: `Mangroves — ${int(100, 10000)} seedlings Jazan`,
+    ar: `مانجروف — ${toArabicDigits(String(int(100, 10000)))} شتلة جازان`,
+  };
+}
+
+export function generateEnvPlasticFree(): Paired {
+  return { en: "Plastic-free July — refill station", ar: "يوليو بلا بلاستيك — محطة تعبئة" };
+}
+
+function round1(n: number): string { return (Math.round(n * 10) / 10).toFixed(1); }
+
+// ============================================================ wave 28: freelance
+// Contracts / milestones / payouts / ratings. Paired EN ⇄ AR.
+
+export function generateFreelanceGig(): { titleEn: string; titleAr: string; budgetEn: string; budgetAr: string; bids: string } {
+  const t = pick([
+    { en: "Arabic copywriting 10 pages", ar: "كتابة محتوى عربي ١٠ صفحات" },
+    { en: "Logo + brand kit", ar: "شعار + هوية" },
+    { en: "Landing page React", ar: "صفحة هبوط رياكت" },
+  ]);
+  const budget = int(500, 20000);
+  return {
+    titleEn: t.en, titleAr: t.ar,
+    budgetEn: `${moneyFmt(budget)} SAR`, budgetAr: moneyAr(budget, "SAR"),
+    bids: `${int(3, 80)} bids`,
+  };
+}
+
+export function generateFreelanceContract(): { contract: string; clientEn: string; clientAr: string; valueEn: string; valueAr: string; status: Paired } {
+  const val = int(1000, 100000);
+  return {
+    contract: `FL-${String(int(1000, 9999))}`,
+    clientEn: pick(["Salla store", "Fintech startup"]) as string,
+    clientAr: pick(["متجر سلة", "شركة تقنية مالية ناشئة"]) as string,
+    valueEn: `${moneyFmt(val)} SAR`, valueAr: moneyAr(val, "SAR"),
+    status: pick([{ en: "Active", ar: "نشط" }, { en: "Paused", ar: "موقوف" }]),
+  };
+}
+
+export function generateFreelanceMilestone(): { milestone: string; due: string; amountEn: string; amountAr: string; status: Paired } {
+  const amt = int(500, 30000);
+  return {
+    milestone: `M${int(1, 5)} — delivery + review`,
+    due: todayISO(int(3, 60)),
+    amountEn: `${moneyFmt(amt)} SAR`, amountAr: moneyAr(amt, "SAR"),
+    status: pick([{ en: "Released", ar: "مفرج عنه" }, { en: "In escrow", ar: "بالضمان" }]),
+  };
+}
+
+export function generateFreelancePayout(country?: Country): { payout: string; amountEn: string; amountAr: string; eta: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(500, 80000);
+  return {
+    payout: `PO-${String(int(100000, 999999))}`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    eta: `${int(1, 5)} working days`,
+  };
+}
+
+export function generateFreelanceRating(): Paired {
+  const r = (3 + R() * 2).toFixed(1);
+  return { en: `${r} stars — 120 jobs done`, ar: `${toArabicDigits(r)} نجوم — ١٢٠ عملًا منجزًا` };
+}
+
+export function generateFreelanceProposal(): Paired {
+  return {
+    en: `Proposal: 7 days + 2 revisions ${moneyFmt(int(800, 9000))} SAR`,
+    ar: `عرض: ٧ أيام + مراجعتان ${moneyAr(int(800, 9000), "SAR")}`,
+  };
+}
+
+export function generateFreelancePlatformFee(): Paired {
+  const fee = pick([10, 15, 20]);
+  return { en: `${fee}% platform fee`, ar: `عمولة المنصة ${toArabicDigits(String(fee))}٪` };
+}
+
+export function generateFreelanceClientFeedback(): Paired {
+  return pick([
+    { en: "Excellent — fast + clean Arabic", ar: "ممتاز — سريع + عربية سليمة" },
+    { en: "Late once — quality high", ar: "تأخر مرة — الجودة عالية" },
+  ]);
+}
+
+export function generateFreelanceDispute(): { case: string; reason: Paired; status: Paired } {
+  return {
+    case: `DSP-${int(1000, 9999)}`,
+    reason: pick([{ en: "Scope creep", ar: "توسع النطاق" }, { en: "Late payment", ar: "تأخر الدفع" }]),
+    status: pick([{ en: "Mediation", ar: "وساطة" }, { en: "Resolved split 50/50", ar: "حل مناصفة ٥٠/٥٠" }]),
+  };
+}
+
+export function generateFreelancePortfolioPiece(): Paired {
+  return {
+    en: "Portfolio: 12 store launches",
+    ar: "الأعمال: إطلاق ١٢ متجرًا",
+  };
+}
+
+export function generateFreelanceSkillTest(): Paired {
+  return {
+    en: `Arabic QA test — ${int(70, 100)}%`,
+    ar: `اختبار ضمان عربية — ${toArabicDigits(String(int(70, 100)))}٪`,
+  };
+}
+
+export function generateFreelanceAvailability(): Paired {
+  return {
+    en: `Available ${todayISO(int(1, 21))} — 20h/week`,
+    ar: `متاح ${toArabicDigits(todayISO(int(1, 21)))} — ٢٠ ساعة/أسبوع`,
+  };
+}
+
+export function generateFreelanceRetainerPack(): { hours: string; priceEn: string; priceAr: string; validity: Paired } {
+  const price = int(2000, 20000);
+  return {
+    hours: `${pick([10, 20, 40])}h/mo`,
+    priceEn: `${moneyFmt(price)} SAR`, priceAr: moneyAr(price, "SAR"),
+    validity: { en: "Rolls 1 month", ar: "تُرحل شهرًا" },
+  };
+}
+
+export function generateFreelanceReferralBonus(country?: Country): { bonusEn: string; bonusAr: string; friend: string } {
+  const c = country ?? pick(COUNTRIES);
+  const b = int(100, 1000);
+  return {
+    bonusEn: `${moneyFmt(b)} ${c.currency}`, bonusAr: moneyAr(b, c.currency),
+    friend: generateUsername("sara", "ahmed"),
+  };
+}
+
+export function generateFreelanceTaxInvoice2(country?: Country): { inv: string; vatEn: string; vatAr: string; totalEn: string; totalAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const net = int(1000, 50000);
+  const vat = Math.round(net * 0.15);
+  return {
+    inv: `FL-INV-${new Date().getFullYear()}-${String(int(1000, 9999))}`,
+    vatEn: `${moneyFmt(vat)} ${c.currency}`, vatAr: moneyAr(vat, c.currency),
+    totalEn: `${moneyFmt(net + vat)} ${c.currency}`, totalAr: moneyAr(net + vat, c.currency),
+  };
+}
+
+export function generateFreelanceTimeEntry(): { task: string; hours: string; rateEn: string; rateAr: string } {
+  return {
+    task: pick(["Design", "Testing", "Copy"]) as string,
+    hours: `${(1 + R() * 9).toFixed(1)}h`,
+    rateEn: `${moneyFmt(int(50, 400))} SAR/h`, rateAr: `${moneyAr(int(50, 400), "SAR")}/ساعة`,
+  };
+}
+
+export function generateFreelanceNdaPack(): Paired {
+  return { en: "NDA signed — E-sign", ar: "سرية موقعة — توقيع إلكتروني" };
+}
+
+export function generateFreelanceOnboardingCall(): Paired {
+  return {
+    en: `Kickoff ${todayISO(int(1, 14))} 17:00 — 30 min`,
+    ar: `اجتماع بدء ${toArabicDigits(todayISO(int(1, 14)))} ١٧:٠٠ — ٣٠ دقيقة`,
+  };
+}
+
+export function generateFreelanceHandoverDoc(): Paired {
+  return { en: "Handover: repo + video + creds", ar: "تسليم: مستودع + فيديو + بيانات" };
+}
+
+export function generateFreelanceRepeatClient(): Paired {
+  return {
+    en: `Repeat ×${int(2, 20)} — 10% loyalty off`,
+    ar: `عميل متكرر ×${toArabicDigits(String(int(2, 20)))} — خصم ولاء ١٠٪`,
+  };
+}
+
+// ============================================================ wave 28: insurance
+// Motor / health / travel / takaful + claims. Paired EN ⇄ AR.
+
+export function generateInsuranceMotorQuote(country?: Country): { policy: string; premiumEn: string; premiumAr: string; deductibleEn: string; deductibleAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const prem = int(900, 6000);
+  const ded = pick([1000, 2000, 3000]);
+  return {
+    policy: `MOT-${String(int(100000, 999999))}`,
+    premiumEn: `${moneyFmt(prem)} ${c.currency}/yr`, premiumAr: `${moneyAr(prem, c.currency)}/سنوياً`,
+    deductibleEn: `${moneyFmt(ded)} ${c.currency}`, deductibleAr: moneyAr(ded, c.currency),
+  };
+}
+
+export function generateInsuranceHealthQuote(country?: Country): { planEn: string; planAr: string; premiumEn: string; premiumAr: string; network: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const prem = int(2000, 25000);
+  return {
+    planEn: pick(["Silver", "Gold", "VIP"]) as string,
+    planAr: pick(["فضي", "ذهبي", "كبار الشخصيات"]) as string,
+    premiumEn: `${moneyFmt(prem)} ${c.currency}/yr`, premiumAr: `${moneyAr(prem, c.currency)}/سنوياً`,
+    network: { en: "120+ hospitals", ar: "١٢٠+ مستشفى" },
+  };
+}
+
+export function generateInsuranceTravelQuote(country?: Country): { tripEn: string; tripAr: string; days: string; premiumEn: string; premiumAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const prem = int(60, 900);
+  return {
+    tripEn: "Schengen 90d", tripAr: "شنجن ٩٠ يومًا",
+    days: `${pick([15, 30, 90])} days`,
+    premiumEn: `${moneyFmt(prem)} ${c.currency}`, premiumAr: moneyAr(prem, c.currency),
+  };
+}
+
+export function generateInsuranceLifeQuote(country?: Country): { coverEn: string; coverAr: string; premiumEn: string; premiumAr: string; term: string } {
+  const c = country ?? pick(COUNTRIES);
+  const cover = int(100, 2000) * 1000;
+  return {
+    coverEn: `${moneyFmt(cover)} ${c.currency}`, coverAr: moneyAr(cover, c.currency),
+    premiumEn: `${moneyFmt(int(100, 1200))} ${c.currency}/mo`, premiumAr: `${moneyAr(int(100, 1200), c.currency)}/شهرياً`,
+    term: "20 years",
+  };
+}
+
+export function generateInsuranceClaimStatus(): { claim: string; status: Paired; payoutEn: string; payoutAr: string } {
+  const pay = int(500, 90000);
+  return {
+    claim: `CLM-${String(int(100000, 999999))}`,
+    status: pick([{ en: "Surveyor assigned", ar: "تم تعيين مثمن" }, { en: "Paid", ar: "مدفوعة" }]),
+    payoutEn: `${moneyFmt(pay)} SAR`, payoutAr: moneyAr(pay, "SAR"),
+  };
+}
+
+export function generateInsuranceNoClaimBonus(): Paired {
+  const d = pick([10, 20, 30]);
+  return { en: `${d}% no-claim discount`, ar: `خصم عدم مطالبة ${toArabicDigits(String(d))}٪` };
+}
+
+export function generateInsuranceDeductibleWaiver(): Paired {
+  return { en: "Zero deductible add-on", ar: "إضافة صفر تحمل" };
+}
+
+export function generateInsuranceRoadsideAddOn(): Paired {
+  return { en: "Roadside KSA + GCC", ar: "مساعدة طريق السعودية + الخليج" };
+}
+
+export function generateInsuranceTakafulCertificate(): { cert: string; fundEn: string; fundAr: string; status: Paired } {
+  return {
+    cert: `TKF-${String(int(10000, 99999))}`,
+    fundEn: "Participants fund", fundAr: "صندوق المشتركين",
+    status: pick([{ en: "Sharia-compliant", ar: "متوافق مع الشريعة" }, { en: "Renewed", ar: "مجددة" }]),
+  };
+}
+
+export function generateInsuranceRenewalReminder(): Paired {
+  return {
+    en: `Renews ${todayISO(int(1, 90))} — pay early -5%`,
+    ar: `يتجدد ${toArabicDigits(todayISO(int(1, 90)))} — ادفع مبكرًا -٥٪`,
+  };
+}
+
+export function generateInsurancePolicyComparison(): Paired {
+  return {
+    en: "3 quotes: cheapest vs widest network",
+    ar: "٣ عروض: الأرخص مقابل أوسع شبكة",
+  };
+}
+
+export function generateInsuranceExclusion(): Paired {
+  return pick([
+    { en: "Excludes: pre-existing 12mo", ar: "يستثني: أمراض سابقة ١٢ شهرًا" },
+    { en: "Excludes: off-road", ar: "يستثني: الطرق الوعرة" },
+  ]);
+}
+
+export function generateInsuranceClaimDocument(): Paired {
+  return {
+    en: "Need: police report + invoices",
+    ar: "المطلوب: تقرير شرطة + فواتير",
+  };
+}
+
+export function generateInsuranceSurveyorSlot(): Paired {
+  return {
+    en: `Surveyor ${todayISO(int(1, 14))} ${generateTime24()}`,
+    ar: `المثمن ${toArabicDigits(todayISO(int(1, 14)))} ${toArabicDigits(generateTime24())}`,
+  };
+}
+
+export function generateInsuranceSalvageTitle(): Paired {
+  return { en: "Total loss — salvage retained", ar: "هلاك كلي — احتفاظ بالحطام" };
+}
+
+export function generateInsurancePremiumFinance(): { downEn: string; downAr: string; emiEn: string; emiAr: string } {
+  return {
+    downEn: `${moneyFmt(int(500, 3000))} SAR down`, downAr: `دفعة أولى ${moneyAr(int(500, 3000), "SAR")}`,
+    emiEn: `${moneyFmt(int(200, 1200))} SAR × 12`, emiAr: `${moneyAr(int(200, 1200), "SAR")} × ١٢`,
+  };
+}
+
+export function generateInsuranceFamilyAddOn(): Paired {
+  return {
+    en: `Add spouse +${moneyFmt(int(800, 3000))} SAR/yr`,
+    ar: `أضف الزوج/ة +${moneyAr(int(800, 3000), "SAR")}/سنوياً`,
+  };
+}
+
+export function generateInsurancePetAddOn2(country?: Country): { rider: string; premiumEn: string; premiumAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  return {
+    rider: "Pet rider",
+    premiumEn: `${moneyFmt(int(150, 900))} ${c.currency}/yr`, premiumAr: `${moneyAr(int(150, 900), c.currency)}/سنوياً`,
+  };
+}
+
+export function generateInsuranceTravelCovid(): Paired {
+  return { en: "Includes COVID quarantine cover", ar: "يشمل تغطية حجر كورونا" };
+}
+
+export function generateInsuranceClaimAppeal(): Paired {
+  return {
+    en: "Appeal — re-survey requested",
+    ar: "اعتراض — طلب إعادة تثمين",
+  };
+}
+
+
+// ============================================================ wave 29: space
+// Saudi Space Agency / satellites / ISS. Paired EN ⇄ AR.
+
+export function generateSpaceAgency(): Paired {
+  return { en: "Saudi Space Agency", ar: "وكالة الفضاء السعودية" };
+}
+
+export function generateSpaceAstronaut(): { nameEn: string; nameAr: string; mission: string; status: Paired } {
+  const p = pick([
+    { en: "Rayyanah Barnawi", ar: "ريانة برناوي" },
+    { en: "Ali AlQarni", ar: "علي القرني" },
+  ]);
+  return {
+    nameEn: p.en, nameAr: p.ar,
+    mission: `AX-${int(2, 5)}`,
+    status: pick([{ en: "Flown — ISS", ar: "طارت — المحطة الدولية" }, { en: "Training", ar: "تدريب" }]),
+  };
+}
+
+export function generateSpaceMission(): { mission: string; vehicle: Paired; launchDate: string; status: Paired } {
+  return {
+    mission: `SSA-${String(int(10, 99))}`,
+    vehicle: pick([{ en: "Falcon 9", ar: "فالكون ٩" }, { en: "Soyuz", ar: "سويوز" }]),
+    launchDate: todayISO(int(30, 700)),
+    status: pick([{ en: "Manifested", ar: "مجدولة" }, { en: "Completed", ar: "مكتملة" }]),
+  };
+}
+
+export function generateSpaceSatellite(): { name: string; orbit: Paired; purpose: Paired } {
+  return {
+    name: `SaudiSat-${int(5, 9)}${["A", "B", "C"][int(0, 2)]}`,
+    orbit: pick([{ en: "SSO 550km", ar: "شمسية متزامنة ٥٥٠كم" }, { en: "GEO 35,786km", ar: "ثابتة ٣٥٬٧٨٦كم" }]),
+    purpose: pick([{ en: "Imaging", ar: "تصوير" }, { en: "Comms", ar: "اتصالات" }]),
+  };
+}
+
+export function generateSpaceLaunch(): { window: string; siteEn: string; siteAr: string; weather: Paired } {
+  const site = pick([
+    { en: "KSC LC-39A", ar: "كيب كانافيرال ٣٩A" },
+    { en: "Baikonur 31/6", ar: "بايكونور ٣١/٦" },
+  ]);
+  return {
+    window: `${todayISO(int(7, 300))} ${generateTime24()} UTC`,
+    siteEn: site.en, siteAr: site.ar,
+    weather: pick([{ en: "GO", ar: "مضي" }, { en: "HOLD — winds", ar: "توقف — رياح" }]),
+  };
+}
+
+export function generateSpaceStationPass(): Paired {
+  return {
+    en: `ISS pass ${todayISO(int(0, 7))} ${generateTime24()} — 6 min, 42°`,
+    ar: `عبور المحطة ${toArabicDigits(todayISO(int(0, 7)))} ${toArabicDigits(generateTime24())} — ٦ دقائق، ٤٢°`,
+  };
+}
+
+export function generateSpaceSuitCheck(): Paired {
+  return pick([
+    { en: "Suit pressure nominal", ar: "ضغط البدلة طبيعي" },
+    { en: "Visor seal — recheck", ar: "إحكام الخوذة — أعد الفحص" },
+  ]);
+}
+
+export function generateSpaceExperiment(): { id: string; titleEn: string; titleAr: string; status: Paired } {
+  const exp = pick([
+    { en: "Protein crystallization", ar: "تبلور البروتين" },
+    { en: "Plant growth", ar: "نمو النبات" },
+  ]);
+  return {
+    id: `EXP-${String(int(100, 999))}`,
+    titleEn: exp.en, titleAr: exp.ar,
+    status: pick([{ en: "On orbit", ar: "بالمدار" }, { en: "Returned — analysis", ar: "عادت — تحليل" }]),
+  };
+}
+
+export function generateSpaceGroundStation(): { stationEn: string; stationAr: string; passMin: string; signal: Paired } {
+  return {
+    stationEn: "Riyadh ground station", stationAr: "محطة الرياض الأرضية",
+    passMin: `${int(4, 12)} min`,
+    signal: { en: `-${int(120, 160)} dBm`, ar: `-${toArabicDigits(String(int(120, 160)))} ديسيبل` },
+  };
+}
+
+export function generateSpaceDebrisAlert(): Paired {
+  return pick([
+    { en: "Conjunction 1:5000 — monitor", ar: "اقتران ١:٥٠٠٠ — راقب" },
+    { en: "Manoeuvre executed", ar: "تم تنفيذ مناورة" },
+  ]);
+}
+
+export function generateSpaceSolarWeather(): Paired {
+  const kp = int(1, 9);
+  const storm = R() < 0.2;
+  return {
+    en: `Kp ${kp} — ${storm ? "storm" : "quiet"}`,
+    ar: `كي بي ${toArabicDigits(String(kp))} — ${storm ? "عاصفة" : "هادئ"}`,
+  };
+}
+
+export function generateSpaceTelemetry(): { downlink: string; battery: string; temp: string } {
+  return {
+    downlink: `${(1 + R() * 9).toFixed(1)} Mbps`,
+    battery: `${int(60, 100)}%`,
+    temp: `${int(-20, 45)}°C`,
+  };
+}
+
+export function generateSpaceCountdown(): Paired {
+  const h = int(1, 72);
+  const fueling = R() < 0.5;
+  const hold = !fueling && R() < 0.3;
+  const enPhase = hold ? "hold" : fueling ? "fueling" : "crew ingress";
+  const arPhase = hold ? "توقف" : fueling ? "تزويد" : "دخول الطاقم";
+  return {
+    en: `T-${h}h — ${enPhase}`,
+    ar: `متبق ${toArabicDigits(String(h))} ساعة — ${arPhase}`,
+  };
+}
+
+export function generateSpaceRecoveryZone(): Paired {
+  return {
+    en: "Red Sea splashdown zone — NOTAM active",
+    ar: "منطقة هبوط البحر الأحمر — تنبيه طيران سارٍ",
+  };
+}
+
+export function generateSpaceCrewRotation(): Paired {
+  return {
+    en: `Crew-${int(7, 12)} handover ${todayISO(int(30, 400))}`,
+    ar: `تسليم الطاقم ${toArabicDigits(String(int(7, 12)))} ${toArabicDigits(todayISO(int(30, 400)))}`,
+  };
+}
+
+export function generateSpacePayload(): { mass: string; slot: string; status: Paired } {
+  return {
+    mass: `${(50 + R() * 900).toFixed(0)} kg`,
+    slot: `Slot ${"ABCD"[int(0, 3)]}${int(1, 9)}`,
+    status: pick([{ en: "Integrated", ar: "مدمجة" }, { en: "Awaiting test", ar: "بانتظار اختبار" }]),
+  };
+}
+
+export function generateSpaceOrbit(): Paired {
+  return pick([
+    { en: "SSO 550km — 97.4°", ar: "شمسية ٥٥٠كم — ٩٧٫٤°" },
+    { en: "LEO 400km — ISS", ar: "منخفضة ٤٠٠كم — المحطة" },
+  ]);
+}
+
+export function generateSpaceFrequency(): Paired {
+  return {
+    en: `Downlink ${(2 + R() * 6).toFixed(2)} GHz`,
+    ar: `وصلة نازلة ${toArabicDigits((2 + R() * 6).toFixed(2))} غيغاهرتز`,
+  };
+}
+
+export function generateSpaceOutreach(): Paired {
+  return {
+    en: `School link ${todayISO(int(7, 120))} — 20 min Q&A`,
+    ar: `اتصال مدرسي ${toArabicDigits(todayISO(int(7, 120)))} — ٢٠ دقيقة أسئلة`,
+  };
+}
+
+export function generateSpaceAnalogMission(): Paired {
+  const crew = int(4, 8);
+  const days = int(7, 30);
+  return {
+    en: `NEOM analog — crew ${crew}, ${days} days`,
+    ar: `محاكاة نيوم — طاقم ${toArabicDigits(String(crew))}, ${toArabicDigits(String(days))} يومًا`,
+  };
+}
+
+// ============================================================ wave 29: oil & gas
+// Upstream / refinery / pipeline / export. Paired EN ⇄ AR.
+
+export function generateOilRig(): { rig: string; fieldEn: string; fieldAr: string; status: Paired } {
+  const field = pick([
+    { en: "Ghawar", ar: "الغوار" },
+    { en: "Shaybah", ar: "شيبة" },
+    { en: "Khurais", ar: "خريص" },
+  ]);
+  return {
+    rig: `RIG-${int(10, 99)}`,
+    fieldEn: field.en, fieldAr: field.ar,
+    status: pick([{ en: "Drilling ahead", ar: "حفر متواصل" }, { en: "Tripping", ar: "تنزيل/سحب" }]),
+  };
+}
+
+export function generateOilWell(): { well: string; depth: string; rate: string } {
+  return {
+    well: `GH-${int(1000, 9999)}`,
+    depth: `${int(6000, 14000)} ft MD`,
+    rate: `${int(500, 9000)} bpd`,
+  };
+}
+
+export function generateOilBarrelPrice(): { benchmark: string; price: string; change: Paired } {
+  const price = 70 + R() * 30;
+  const chg = (R() - 0.5) * 4;
+  return {
+    benchmark: pick(["Arab Light", "Brent"]) as string,
+    price: `$${price.toFixed(2)}/bbl`,
+    change: { en: `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}`, ar: `${chg >= 0 ? "+" : ""}${toArabicDigits(chg.toFixed(2))}` },
+  };
+}
+
+export function generateOilRefineryRun(): { unit: string; crude: string; utilization: Paired } {
+  return {
+    unit: `CDU-${int(1, 4)}`,
+    crude: `${int(200, 600)} kbd Arab Light`,
+    utilization: { en: `${int(85, 102)}%`, ar: `${toArabicDigits(String(int(85, 102)))}٪` },
+  };
+}
+
+export function generateOilPipeline(): { line: string; flow: string; pressure: string } {
+  return {
+    line: pick(["East-West 48in", "QG-1"]) as string,
+    flow: `${int(800, 5000)} kbd`,
+    pressure: `${int(800, 1400)} psig`,
+  };
+}
+
+export function generateOilTankFarm(): { tank: string; level: string; product: Paired } {
+  return {
+    tank: `TK-${int(100, 999)}`,
+    level: `${int(10, 95)}%`,
+    product: pick([{ en: "Arab Light", ar: "عربي خفيف" }, { en: "Diesel", ar: "ديزل" }]),
+  };
+}
+
+export function generateOilShipment(): { vesselEn: string; vesselAr: string; cargo: string; destination: Paired } {
+  const vessel = pick([
+    { en: "VLCC Naveen", ar: "ناقلة نوين" },
+    { en: "Bahri Yanbu", ar: "بحري ينبع" },
+  ]);
+  return {
+    vesselEn: vessel.en, vesselAr: vessel.ar,
+    cargo: `2M bbl`,
+    destination: pick([{ en: "Ras Tanura → Ulsan", ar: "رأس تنورة ← أولسان" }, { en: "Yanbu → Rotterdam", ar: "ينبع ← روتردام" }]),
+  };
+}
+
+export function generateOilFlare(): Paired {
+  return pick([
+    { en: "Flare normal — smokeless", ar: "شعلة طبيعية — بلا دخان" },
+    { en: "Flare high — investigate", ar: "شعلة مرتفعة — حقق" },
+  ]);
+}
+
+export function generateOilSafetyDrill2(): Paired {
+  return {
+    en: `H2S drill ${todayISO(int(7, 90))} — muster point B`,
+    ar: `تدريب H2S ${toArabicDigits(todayISO(int(7, 90)))} — نقطة التجمع ب`,
+  };
+}
+
+export function generateOilPermitToWork(): { permit: string; type: Paired; expiry: string } {
+  return {
+    permit: `PTW-${String(int(10000, 99999))}`,
+    type: pick([{ en: "Hot work", ar: "عمل ساخن" }, { en: "Confined space", ar: "مكان مغلق" }]),
+    expiry: `${todayISO(1)} 18:00`,
+  };
+}
+
+export function generateOilLabAssay(): { sample: string; api: string; sulfur: string } {
+  return {
+    sample: `S-${String(int(1000, 9999))}`,
+    api: `${(28 + R() * 10).toFixed(1)}° API`,
+    sulfur: `${(0.5 + R() * 2).toFixed(2)} wt%`,
+  };
+}
+
+export function generateOilExportTerminal(): Paired {
+  return pick([
+    { en: "Ras Tanura — berth 3 loading", ar: "رأس تنورة — رصيف ٣ تحميل" },
+    { en: "Yanbu — maintenance window", ar: "ينبع — نافذة صيانة" },
+  ]);
+}
+
+export function generateOilOpecNote(): Paired {
+  return {
+    en: "Quota steady — no change",
+    ar: "الحصة ثابتة — بلا تغيير",
+  };
+}
+
+export function generateOilFuelQuality(): Paired {
+  const d = (0.72 + R() * 0.05).toFixed(3);
+  return {
+    en: `91 octane — density ${d}`,
+    ar: `بنزين ٩١ — كثافة ${toArabicDigits(d)}`,
+  };
+}
+
+export function generateOilH2SReading(): Paired {
+  const ppm = int(0, 120);
+  return {
+    en: `H2S ${ppm} ppm — ${ppm > 10 ? "mask on" : "normal"}`,
+    ar: `كبريتيد ${toArabicDigits(String(ppm))} جزء/مليون — ${ppm > 10 ? "البس القناع" : "طبيعي"}`,
+  };
+}
+
+export function generateOilWorkover(): Paired {
+  const well = int(1000, 9999);
+  const days = int(3, 21);
+  return {
+    en: `Workover rig on GH-${well} — ${days} days`,
+    ar: `صيانة بئر GH-${toArabicDigits(String(well))} — ${toArabicDigits(String(days))} يومًا`,
+  };
+}
+
+export function generateOilShutdown(): Paired {
+  const q = pick([1, 2, 3, 4]);
+  const days = int(20, 45);
+  return {
+    en: `Turnaround Q${q} — ${days} days`,
+    ar: `عمرة ربع ${toArabicDigits(String(q))} — ${toArabicDigits(String(days))} يومًا`,
+  };
+}
+
+export function generateOilSpillDrill(): Paired {
+  return {
+    en: "Boom deployment — Half Moon Bay",
+    ar: "نشر حواجز — هاف مون",
+  };
+}
+
+export function generateOilMeterProving(): Paired {
+  return {
+    en: `Prover ±0.${int(1, 9)}% — pass`,
+    ar: `معايرة ±٠٫${toArabicDigits(String(int(1, 9)))}٪ — ناجح`,
+  };
+}
+
+export function generateOilShiftLog(): Paired {
+  return {
+    en: `Night shift — ${int(0, 5)} work orders closed`,
+    ar: `وردية ليلية — ${toArabicDigits(String(int(0, 5)))} أوامر مغلقة`,
+  };
+}
+
+// ============================================================ wave 29: cyber
+// SOC / phishing / vulns / pentest. Single-line values.
+
+export function generateCyberAlert(): { id: string; severity: Paired; title: Paired; status: Paired } {
+  return {
+    id: `ALT-${String(int(10000, 99999))}`,
+    severity: pick([{ en: "Critical", ar: "حرجة" }, { en: "High", ar: "عالية" }, { en: "Medium", ar: "متوسطة" }]),
+    title: pick([
+      { en: "Impossible travel login", ar: "دخول مستحيل جغرافيًا" },
+      { en: "Mass file encryption", ar: "تشفير جماعي للملفات" },
+    ]),
+    status: pick([{ en: "Triaging", ar: "فرز" }, { en: "Contained", ar: "تم الاحتواء" }]),
+  };
+}
+
+export function generateCyberAlertTitle(): Paired {
+  return pick([
+    { en: "Impossible travel login", ar: "دخول مستحيل جغرافيًا" },
+    { en: "Mass file encryption", ar: "تشفير جماعي للملفات" },
+  ]);
+}
+
+export function generateCyberPhishing(): { subjectEn: string; subjectAr: string; verdict: Paired } {
+  return {
+    subjectEn: pick(["Q4 bonus sheet", "Invoice mismatch"]) as string,
+    subjectAr: pick(["كشف مكافآت الربع", "عدم تطابق فاتورة"]) as string,
+    verdict: pick([{ en: "Phish — blocked", ar: "تصيد — محظور" }, { en: "Clean", ar: "سليم" }]),
+  };
+}
+
+export function generateCyberFirewallRule(): { rule: string; action: Paired; hits: string } {
+  return {
+    rule: `deny ${generateIpv4()} → 443`,
+    action: pick([{ en: "Deny", ar: "منع" }, { en: "Allow", ar: "سماح" }]),
+    hits: `${int(0, 90000).toLocaleString("en-US")}`,
+  };
+}
+
+export function generateCyberVuln(): { cve: string; cvss: string; asset: string; sla: string } {
+  return {
+    cve: `CVE-${new Date().getFullYear()}-${int(1000, 99999)}`,
+    cvss: (4 + R() * 6).toFixed(1),
+    asset: `srv-${pick(["ruh", "jed"])}-${int(10, 99)}`,
+    sla: `${pick([7, 14, 30])}d`,
+  };
+}
+
+export function generateCyberPentestFinding(): { id: string; titleEn: string; titleAr: string; risk: Paired } {
+  return {
+    id: `PT-${String(int(100, 999))}`,
+    titleEn: pick(["Stored XSS in search", "IDOR on invoices"]) as string,
+    titleAr: pick(["XSS مخزنة بالبحث", "كسر صلاحية بالفواتير"]) as string,
+    risk: pick([{ en: "High", ar: "عالية" }, { en: "Medium", ar: "متوسطة" }]),
+  };
+}
+
+export function generateCyberSocShift(): Paired {
+  return {
+    en: `Shift B — ${int(0, 40)} alerts, ${int(0, 5)} escalated`,
+    ar: `وردية ب — ${toArabicDigits(String(int(0, 40)))} تنبيهًا، ${toArabicDigits(String(int(0, 5)))} صُعد`,
+  };
+}
+
+export function generateCyberCase(): { id: string; severity: Paired; status: Paired } {
+  return {
+    id: `CSIRT-${String(int(1000, 9999))}`,
+    severity: generateSeverity(),
+    status: pick([{ en: "Open", ar: "مفتوح" }, { en: "Eradicated", ar: "تم الاجتثاث" }]),
+  };
+}
+
+export function generateCyberThreatIntel(): Paired {
+  return {
+    en: `Actor TA-${int(100, 999)} reuses loader`,
+    ar: `الفاعل TA-${toArabicDigits(String(int(100, 999)))} يعيد استخدام المحمل`,
+  };
+}
+
+export function generateCyberMalwareHash(): { sha: string; family: Paired; verdict: Paired } {
+  return {
+    sha: generateHex(64).toUpperCase(),
+    family: pick([{ en: "Generic loader", ar: "محمل عام" }, { en: "Ransomware", ar: "فدية" }]),
+    verdict: { en: "Malicious", ar: "خبيث" },
+  };
+}
+
+export function generateCyberPasswordAudit(): Paired {
+  const weak = int(0, 30);
+  return {
+    en: `${weak}% weak — force reset`,
+    ar: `${toArabicDigits(String(weak))}٪ ضعيفة — فرض إعادة تعيين`,
+  };
+}
+
+export function generateCyberMfaChallenge(): Paired {
+  return {
+    en: `Push to ${generatePhone(pick(COUNTRIES))} — approve 42`,
+    ar: `ادفع إلى ${toArabicDigits(generatePhone(pick(COUNTRIES)))} — وافق ٤٢`,
+  };
+}
+
+export function generateCyberVpnLog(): { user: string; ip: string; result: Paired } {
+  return {
+    user: generateUsername("sara", "ahmed"),
+    ip: generateIpv4(),
+    result: pick([{ en: "Success", ar: "نجاح" }, { en: "Denied — no MFA", ar: "مرفوض — بلا تحقق" }]),
+  };
+}
+
+export function generateCyberBackupVerify(): Paired {
+  return pick([
+    { en: "Restore test pass — RPO 15m", ar: "اختبار استعادة ناجح — RPO ١٥د" },
+    { en: "Backup failed — retry", ar: "فشل النسخ — أعد" },
+  ]);
+}
+
+export function generateCyberPatchWindow(): Paired {
+  return {
+    en: `Window Fri 01:00–04:00 — ${int(10, 400)} hosts`,
+    ar: `نافذة الجمعة ٠١:٠٠–٠٤:٠٠ — ${toArabicDigits(String(int(10, 400)))} مضيفًا`,
+  };
+}
+
+export function generateCyberTabletop(): Paired {
+  return {
+    en: `Ransomware tabletop ${todayISO(int(14, 120))}`,
+    ar: `تمرين فدية طاولة ${toArabicDigits(todayISO(int(14, 120)))}`,
+  };
+}
+
+export function generateCyberBounty(): { report: string; severity: Paired; bountyEn: string; bountyAr: string } {
+  const b = int(500, 20000);
+  return {
+    report: `H1-${int(1000000, 1999999)}`,
+    severity: generateSeverity(),
+    bountyEn: `$${moneyFmt(b)}`, bountyAr: `${toArabicDigits(moneyFmt(b))} $`,
+  };
+}
+
+export function generateCyberAwarenessQuiz(): Paired {
+  return {
+    en: `Quiz ${int(70, 100)}% — ${int(50, 2000)} staff trained`,
+    ar: `اختبار ${toArabicDigits(String(int(70, 100)))}٪ — ${toArabicDigits(String(int(50, 2000)))} موظفًا مدربًا`,
+  };
+}
+
+export function generateCyberHoneypot(): Paired {
+  return {
+    en: `${int(10, 9000)} hits — 3 scanners blocked`,
+    ar: `${toArabicDigits(String(int(10, 9000)))} إصابة — حظر ٣ ماسحات`,
+  };
+}
+
+export function generateCyberDarkWebMention(): Paired {
+  return {
+    en: "No mentions — monitoring",
+    ar: "لا ذكر — مراقبة",
+  };
+}
+
+export function generateCyberComplianceControl(): Paired {
+  return pick([
+    { en: "NCA ECC-1: compliant", ar: "NCA ECC-1: متوافق" },
+    { en: "SAMA CF gap — MFA", ar: "فجوة SAMA CF — تحقق متعدد" },
+  ]);
+}
+
+// ============================================================ wave 29: census
+// Households / population / housing. Neutral statistical test data.
+
+export function generateCensusHousehold(): { id: string; size: string; headEn: string; headAr: string } {
+  const p = generatePerson();
+  return {
+    id: `HH-${String(int(100000, 999999))}`,
+    size: `${int(1, 12)} persons`,
+    headEn: p.fullEn, headAr: p.fullAr,
+  };
+}
+
+export function generateCensusPopulation(): Paired {
+  const total = int(500000, 8000000);
+  return {
+    en: `${total.toLocaleString("en-US")} persons`,
+    ar: `${toArabicDigits(total.toLocaleString("en-US"))} نسمة`,
+  };
+}
+
+export function generateCensusAgePyramid(): Paired {
+  return {
+    en: "0–14: 30% / 15–64: 66% / 65+: 4%",
+    ar: "٠–١٤: ٣٠٪ / ١٥–٦٤: ٦٦٪ / ٦٥+: ٤٪",
+  };
+}
+
+export function generateCensusDistrictPop(): { districtEn: string; districtAr: string; pop: string } {
+  const d = generateDistrict();
+  const pop = int(20000, 400000);
+  return {
+    districtEn: d.en, districtAr: d.ar,
+    pop: pop.toLocaleString("en-US"),
+  };
+}
+
+export function generateCensusLaborForce(): Paired {
+  const rate = (50 + R() * 15).toFixed(1);
+  return {
+    en: `Participation ${rate}%`,
+    ar: `المشاركة ${toArabicDigits(rate)}٪`,
+  };
+}
+
+export function generateCensusHousingUnit(): Paired {
+  return pick([
+    { en: "Villa 62%", ar: "فيلا ٦٢٪" },
+    { en: "Apartment 30%", ar: "شقة ٣٠٪" },
+    { en: "Traditional 8%", ar: "شعبي ٨٪" },
+  ]);
+}
+
+export function generateCensusMigration(): Paired {
+  const net = int(-50000, 300000);
+  const sign = net >= 0 ? "+" : "";
+  return {
+    en: `Net ${sign}${net.toLocaleString("en-US")}`,
+    ar: `الصافي ${sign}${toArabicDigits(net.toLocaleString("en-US"))}`,
+  };
+}
+
+export function generateCensusFertility(): Paired {
+  const tfr = (1.5 + R() * 1.5).toFixed(1);
+  return {
+    en: `TFR ${tfr} births/woman`,
+    ar: `معدل الخصوبة ${toArabicDigits(tfr)} مولود/امرأة`,
+  };
+}
+
+export function generateCensusLifeExpectancy(): Paired {
+  const le = (74 + R() * 8).toFixed(1);
+  return {
+    en: `${le} years`,
+    ar: `${toArabicDigits(le)} سنة`,
+  };
+}
+
+export function generateCensusAccessibilityNeed(): Paired {
+  return {
+    en: `${int(2, 9)}% need step-free access`,
+    ar: `${toArabicDigits(String(int(2, 9)))}٪ يحتاجون وصولًا بلا درجات`,
+  };
+}
+
+export function generateCensusHouseholdSize(): Paired {
+  const avg = (3 + R() * 3).toFixed(1);
+  return {
+    en: `Avg ${avg} persons`,
+    ar: `المتوسط ${toArabicDigits(avg)} أشخاص`,
+  };
+}
+
+export function generateCensusDwellingType(): Paired {
+  return pick([
+    { en: "Owned 63%", ar: "ملك ٦٣٪" },
+    { en: "Rented 37%", ar: "مستأجر ٣٧٪" },
+  ]);
+}
+
+export function generateCensusTenure(): Paired {
+  return {
+    en: `Median stay ${int(2, 15)} years`,
+    ar: `متوسط الإقامة ${toArabicDigits(String(int(2, 15)))} سنوات`,
+  };
+}
+
+export function generateCensusIncomeBand(): Paired {
+  return pick([
+    { en: "<10k: 35%", ar: "أقل من ١٠ آلاف: ٣٥٪" },
+    { en: "10–25k: 40%", ar: "١٠–٢٥ ألف: ٤٠٪" },
+    { en: ">25k: 25%", ar: "أكثر من ٢٥ ألف: ٢٥٪" },
+  ]);
+}
+
+export function generateCensusLanguageAtHome(): Paired {
+  return pick([
+    { en: "Arabic 88%", ar: "عربية ٨٨٪" },
+    { en: "Arabic + English 9%", ar: "عربية + إنجليزية ٩٪" },
+    { en: "Other 3%", ar: "أخرى ٣٪" },
+  ]);
+}
+
+export function generateCensusDigitalAccess(): Paired {
+  return {
+    en: `${int(90, 100)}% have broadband`,
+    ar: `${toArabicDigits(String(int(90, 100)))}٪ لديهم نطاق عريض`,
+  };
+}
+
+export function generateCensusHouseholdHead(): Paired {
+  return pick([
+    { en: "Head: father 70%", ar: "الرب: أب ٧٠٪" },
+    { en: "Head: mother 12%", ar: "الربة: أم ١٢٪" },
+  ]);
+}
+
+export function generateCensusDependencyRatio(): Paired {
+  const r = (40 + R() * 20).toFixed(0);
+  return {
+    en: `${r} dependents / 100 working-age`,
+    ar: `${toArabicDigits(r)} معالًا / ١٠٠ بسن العمل`,
+  };
+}
+
+export function generateCensusUrbanRural(): Paired {
+  return {
+    en: "Urban 84% / Rural 16%",
+    ar: "حضر ٨٤٪ / ريف ١٦٪",
+  };
+}
+
+export function generateCensusNightPopulation(): Paired {
+  const n = int(500000, 8000000).toLocaleString("en-US");
+  return {
+    en: `Night ${n} vs day +12%`,
+    ar: `ليلًا ${toArabicDigits(n)} مقابل نهار +١٢٪`,
+  };
+}
+
+
+// ============================================================ wave 30: parenting
+// Baby / daycare / school pickup / milestones. Paired EN ⇄ AR.
+
+export function generateParentBabyProfile(): { nameEn: string; nameAr: string; dob: string; gender: Paired } {
+  const p = generatePerson();
+  const g = p.gender === "f" ? { en: "Girl", ar: "بنت" } : { en: "Boy", ar: "ولد" };
+  return {
+    nameEn: p.fullEn, nameAr: p.fullAr,
+    dob: randomBirthdateISO(0, 5),
+    gender: g,
+  };
+}
+
+export function generateParentMilestone(): Paired {
+  return pick([
+    { en: "First tooth — lower central", ar: "أول سن — سفلية وسطى" },
+    { en: "First steps — 11 months", ar: "أول خطوات — ١١ شهرًا" },
+    { en: "First word — baba", ar: "أول كلمة — بابا" },
+  ]);
+}
+
+export function generateParentImmunization(): { vaccineEn: string; vaccineAr: string; due: string; clinicEn: string; clinicAr: string } {
+  return {
+    vaccineEn: pick(["MMR dose 1", "DTaP booster"]) as string,
+    vaccineAr: pick(["الحصبة والنكاف والحصبة الألمانية جرعة ١", "الدفتيريا والكزاز والسعال الديكي معززة"]) as string,
+    due: todayISO(int(7, 120)),
+    clinicEn: "Primary care center", clinicAr: "مركز الرعاية الأولية",
+  };
+}
+
+export function generateParentDaycare(country?: Country): { centerEn: string; centerAr: string; hours: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(800, 3500);
+  return {
+    centerEn: pick(["Little Steps", "Blue Bird"]) as string,
+    centerAr: pick(["خطوات صغيرة", "الطائر الأزرق"]) as string,
+    hours: "07:00–16:00",
+    feeEn: `${moneyFmt(fee)} ${c.currency}/mo`, feeAr: `${moneyAr(fee, c.currency)}/شهرياً`,
+  };
+}
+
+export function generateParentSchoolPickup(): { childEn: string; childAr: string; guardianEn: string; guardianAr: string; otp: string } {
+  const ch = generatePerson();
+  const g = generatePerson();
+  return {
+    childEn: ch.fullEn, childAr: ch.fullAr,
+    guardianEn: g.fullEn, guardianAr: g.fullAr,
+    otp: String(int(1000, 9999)),
+  };
+}
+
+export function generateParentSchoolBus(): { route: string; stopEn: string; stopAr: string; eta: string } {
+  return {
+    route: `BUS-${int(10, 99)}`,
+    stopEn: pick(["Gate 2", "North gate"]) as string,
+    stopAr: pick(["بوابة ٢", "البوابة الشمالية"]) as string,
+    eta: generateTime24(),
+  };
+}
+
+export function generateParentLunchbox(): Paired {
+  return {
+    en: "Nut-free: sandwich + apple + milk",
+    ar: "بلا مكسرات: ساندويش + تفاح + حليب",
+  };
+}
+
+export function generateParentBedtime(): Paired {
+  return {
+    en: "Lights out 20:30 — story 15 min",
+    ar: "إطفاء الأنوار ٢٠:٣٠ — قصة ١٥ دقيقة",
+  };
+}
+
+export function generateParentScreenTime(): Paired {
+  return { en: "2h/day max — kids mode", ar: "ساعتان/يوم كحد أقصى — وضع الأطفال" };
+}
+
+export function generateParentPlaydate(): { friendEn: string; friendAr: string; date: string; venueEn: string; venueAr: string } {
+  const f = generatePerson();
+  return {
+    friendEn: f.fullEn, friendAr: f.fullAr,
+    date: todayISO(int(1, 30)),
+    venueEn: pick(["Home", "Park"]) as string,
+    venueAr: pick(["المنزل", "حديقة"]) as string,
+  };
+}
+
+export function generateParentGrowthChart(): { height: string; weight: string; percentile: string } {
+  return {
+    height: `${(50 + R() * 120).toFixed(0)} cm`,
+    weight: `${(3 + R() * 40).toFixed(1)} kg`,
+    percentile: `P${pick([25, 50, 75, 90])}`,
+  };
+}
+
+export function generateParentTeething(): Paired {
+  return { en: "Teething gel + cold ring", ar: "جل تسنين + عضاضة باردة" };
+}
+
+export function generateParentPottyTraining(): Paired {
+  return { en: "Day 3 — sticker chart", ar: "اليوم ٣ — جدول ملصقات" };
+}
+
+export function generateParentTeacherNote(): Paired {
+  return pick([
+    { en: "Great sharing today", ar: "مشاركة رائعة اليوم" },
+    { en: "Practice letters ب ت", ar: "تدرب على الحروف ب ت" },
+  ]);
+}
+
+export function generateParentAllowance(country?: Country): { amountEn: string; amountAr: string; choreEn: string; choreAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(10, 200);
+  return {
+    amountEn: `${moneyFmt(amt)} ${c.currency}/week`, amountAr: `${moneyAr(amt, c.currency)}/أسبوعياً`,
+    choreEn: pick(["Tidy room", "Water plants"]) as string,
+    choreAr: pick(["ترتيب الغرفة", "سقي النباتات"]) as string,
+  };
+}
+
+export function generateParentPickupAuth(): { authorizedEn: string; authorizedAr: string; relationEn: string; relationAr: string; idLast4: string } {
+  const p = generatePerson();
+  return {
+    authorizedEn: p.fullEn, authorizedAr: p.fullAr,
+    relationEn: pick(["Aunt", "Driver"]) as string,
+    relationAr: pick(["عمة", "سائق"]) as string,
+    idLast4: String(int(1000, 9999)),
+  };
+}
+
+export function generateParentAllergyPlan(): { allergenEn: string; allergenAr: string; action: Paired; epiPen: Paired } {
+  return {
+    allergenEn: "Peanuts", allergenAr: "فول سوداني",
+    action: { en: "Call 997 + antihistamine", ar: "اتصل ٩٩٧ + مضاد هستامين" },
+    epiPen: { en: "EpiPen in bag", ar: "قلم إبينفرين بالحقيبة" },
+  };
+}
+
+export function generateParentSleepover(): { hostEn: string; hostAr: string; date: string; pickup: string } {
+  const h = generatePerson();
+  return {
+    hostEn: h.fullEn, hostAr: h.fullAr,
+    date: todayISO(int(1, 60)),
+    pickup: "10:00",
+  };
+}
+
+export function generateParentBirthdayParty(): { themeEn: string; themeAr: string; guests: string; venueEn: string; venueAr: string } {
+  return {
+    themeEn: pick(["Dinosaurs", "Space"]) as string,
+    themeAr: pick(["ديناصورات", "فضاء"]) as string,
+    guests: `${int(5, 30)} kids`,
+    venueEn: pick(["Home yard", "Play hall"]) as string,
+    venueAr: pick(["فناء المنزل", "صالة لعب"]) as string,
+  };
+}
+
+export function generateParentLostTooth(): Paired {
+  return {
+    en: `Tooth ${int(1, 20)} out — fairy ${moneyFmt(10)} SAR`,
+    ar: `السن ${toArabicDigits(String(int(1, 20)))} سقطت — الجنية ${moneyAr(10, "SAR")}`,
+  };
+}
+
+// ============================================================ wave 30: senior care
+// Home nurse / meds / safety / companionship. Paired EN ⇄ AR.
+
+export function generateSeniorProfile(): { nameEn: string; nameAr: string; age: string; conditions: Paired; caregiverEn: string; caregiverAr: string } {
+  const p = generatePerson();
+  return {
+    nameEn: p.fullEn, nameAr: p.fullAr,
+    age: `${int(65, 98)}`,
+    conditions: pick([{ en: "Hypertension", ar: "ضغط" }, { en: "Diabetes T2", ar: "سكري نوع ٢" }, { en: "None major", ar: "لا أمراض كبرى" }]),
+    caregiverEn: generatePerson().fullEn, caregiverAr: generatePerson().fullAr,
+  };
+}
+
+export function generateSeniorHomeVisit(): { nurseEn: string; nurseAr: string; date: string; vitals: Paired } {
+  const n = generatePerson();
+  return {
+    nurseEn: n.fullEn, nurseAr: n.fullAr,
+    date: `${todayISO(int(1, 30))} 10:00`,
+    vitals: { en: `BP ${int(110, 160)}/${int(60, 100)}, sugar ${int(90, 220)}`, ar: `ضغط ${toArabicDigits(`${int(110, 160)}/${int(60, 100)}`)}، سكر ${toArabicDigits(String(int(90, 220)))}` },
+  };
+}
+
+export function generateSeniorMedication(): { drugEn: string; drugAr: string; dose: string; schedule: Paired } {
+  return {
+    drugEn: pick(["Amlodipine 5mg", "Metformin 500mg"]) as string,
+    drugAr: pick(["أملوديبين ٥ملغ", "ميتفورمين ٥٠٠ملغ"]) as string,
+    dose: "1 tab",
+    schedule: { en: "Morning + evening", ar: "صباحًا + مساءً" },
+  };
+}
+
+export function generateSeniorClinicVisit(): { specialtyEn: string; specialtyAr: string; date: string; transport: Paired } {
+  return {
+    specialtyEn: pick(["Cardiology", "Orthopedics"]) as string,
+    specialtyAr: pick(["قلبية", "عظام"]) as string,
+    date: todayISO(int(3, 90)),
+    transport: { en: "Family car + wheelchair", ar: "سيارة العائلة + كرسي متحرك" },
+  };
+}
+
+export function generateSeniorPhysio(): { session: string; goal: Paired; progress: Paired } {
+  return {
+    session: `Session ${int(1, 24)}`,
+    goal: { en: "Walk 200m unaided", ar: "المشي ٢٠٠م بلا مساعدة" },
+    progress: { en: `${int(10, 100)}%`, ar: `${toArabicDigits(String(int(10, 100)))}٪` },
+  };
+}
+
+export function generateSeniorMealPlan(): Paired {
+  return { en: "Soft diet: soup + mashed + yogurt", ar: "طعام لين: شوربة + مهروس + زبادي" };
+}
+
+export function generateSeniorFallRisk(): Paired {
+  return pick([
+    { en: "Moderate — rails + night light", ar: "متوسط — مقابض + إضاءة ليلية" },
+    { en: "Low — rugs removed", ar: "منخفض — أُزيلت السجاجيد" },
+  ]);
+}
+
+export function generateSeniorWalkerAid(): { aidEn: string; aidAr: string; fitted: string; status: Paired } {
+  return {
+    aidEn: pick(["4-wheel walker", "Cane"]) as string,
+    aidAr: pick(["مشاية ٤ عجلات", "عكاز"]) as string,
+    fitted: todayISO(int(-90, 0)),
+    status: pick([{ en: "Fitted", ar: "مضبوطة" }, { en: "Needs adjustment", ar: "تحتاج ضبطًا" }]),
+  };
+}
+
+export function generateSeniorHomeSafety(): Paired {
+  return { en: "Grab bars + non-slip + kettle tipper", ar: "مقابض + مانع انزلاق + غلاية آمنة" };
+}
+
+export function generateSeniorCompanionVisit(): { volunteerEn: string; volunteerAr: string; hours: string; activity: Paired } {
+  const v = generatePerson();
+  return {
+    volunteerEn: v.fullEn, volunteerAr: v.fullAr,
+    hours: `${int(1, 6)}h`,
+    activity: pick([{ en: "Quran reading", ar: "قراءة قرآن" }, { en: "Walk in garden", ar: "مشي بالحديقة" }]),
+  };
+}
+
+export function generateSeniorDayCenter(): { centerEn: string; centerAr: string; slot: string; transport: Paired } {
+  return {
+    centerEn: "Day care center", centerAr: "مركز رعاية نهارية",
+    slot: `${todayISO(int(1, 30))} 08:00–15:00`,
+    transport: { en: "Bus pickup 07:30", ar: "باص ٠٧:٣٠" },
+  };
+}
+
+export function generateSeniorPensionPay(country?: Country): { amountEn: string; amountAr: string; date: string; bankEn: string; bankAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(2000, 12000);
+  return {
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    date: `25/${todayISO(0).slice(0, 7)}`,
+    bankEn: "Al Rajhi", bankAr: "الراجحي",
+  };
+}
+
+export function generateSeniorHealthClaim(): { claim: string; status: Paired; amountEn: string; amountAr: string } {
+  const amt = int(200, 20000);
+  return {
+    claim: `CLM-${String(int(100000, 999999))}`,
+    status: pick([{ en: "Approved", ar: "معتمد" }, { en: "Needs report", ar: "يحتاج تقريرًا" }]),
+    amountEn: `${moneyFmt(amt)} SAR`, amountAr: moneyAr(amt, "SAR"),
+  };
+}
+
+export function generateSeniorTransportRide(country?: Country): { fromEn: string; fromAr: string; toEn: string; toAr: string; escort: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(25, 150);
+  return {
+    fromEn: "Home", fromAr: "المنزل",
+    toEn: "Hospital", toAr: "المستشفى",
+    escort: { en: "Nurse rides along", ar: "ممرضة مرافقة" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateSeniorGroceryHelp(): { list: string; volunteerEn: string; volunteerAr: string; eta: string } {
+  const v = generatePerson();
+  return {
+    list: `${int(3, 15)} items`,
+    volunteerEn: v.fullEn, volunteerAr: v.fullAr,
+    eta: `${todayISO(int(0, 7))} 17:00`,
+  };
+}
+
+export function generateSeniorMedicationReminder(): Paired {
+  return { en: "Pill box alarm 08:00 + 20:00", ar: "منبه علبة الدواء ٠٨:٠٠ + ٢٠:٠٠" };
+}
+
+export function generateSeniorEmergencyButton(): { device: string; battery: string; test: Paired } {
+  return {
+    device: `SOS-${String(int(1000, 9999))}`,
+    battery: `${int(40, 100)}%`,
+    test: { en: "Tested OK", ar: "مفحوص سليم" },
+  };
+}
+
+export function generateSeniorFamilyVisit(): { visitorEn: string; visitorAr: string; date: string; duration: string } {
+  const v = generatePerson();
+  return {
+    visitorEn: v.fullEn, visitorAr: v.fullAr,
+    date: todayISO(int(1, 60)),
+    duration: `${int(1, 6)}h`,
+  };
+}
+
+export function generateSeniorMemoryGame(): Paired {
+  return { en: "Pairs cards — 12 pairs, 8 min", ar: "بطاقات متشابهة — ١٢ زوجًا، ٨ دقائق" };
+}
+
+export function generateSeniorPrayerHelp(): Paired {
+  return { en: "Mosque lift + chair front row", ar: "توصيل للمسجد + كرسي الصف الأول" };
+}
+
+// ============================================================ wave 30: accessibility
+// A11y QA: screen reader / contrast / keyboard / captions. Neutral strings.
+
+export function generateA11yScreenReader(): Paired {
+  return pick([
+    { en: 'NVDA announces "Search, edit"', ar: 'NVDA يعلن "بحث، تحرير"' },
+    { en: 'VoiceOver reads price "$25"', ar: 'VoiceOver يقرأ السعر "٢٥ $" ' },
+  ]);
+}
+
+export function generateA11yContrastRatio(): { ratio: string; verdict: Paired } {
+  const r = (2 + R() * 15).toFixed(1);
+  const ok = Number(r) >= 4.5;
+  return {
+    ratio: `${r}:1`,
+    verdict: { en: ok ? "Pass AA" : "Fail — darken text", ar: ok ? "ناجح AA" : "راسب — غمّق النص" },
+  };
+}
+
+export function generateA11yKeyboardTrap(): Paired {
+  return pick([
+    { en: "Tab cycles dialog — Esc closes", ar: "التنقل يدور بالحوار — خروج بزر Esc" },
+    { en: "Trap found in date picker", ar: "انحصار بلوحة التاريخ" },
+  ]);
+}
+
+export function generateA11yFocusOrder(): { elements: string; result: Paired } {
+  return {
+    elements: "Header → search → results → footer",
+    result: pick([{ en: "Logical", ar: "منطقي" }, { en: "Skip link missing", ar: "رابط التخطي مفقود" }]),
+  };
+}
+
+export function generateA11yAltText(): { image: string; altEn: string; altAr: string; verdict: Paired } {
+  return {
+    image: `IMG-${int(1000, 9999)}.jpg`,
+    altEn: "Smiling family at park",
+    altAr: "عائلة مبتسمة بحديقة",
+    verdict: { en: "Meaningful", ar: "ذو معنى" },
+  };
+}
+
+export function generateA11yCaptionCheck(): Paired {
+  return pick([
+    { en: "CC synced ±0.3s", ar: "ترجمة متزامنة ±٠٫٣ ث" },
+    { en: "No captions on ad", ar: "لا ترجمة بالإعلان" },
+  ]);
+}
+
+export function generateA11yColorBlindSafe(): Paired {
+  return pick([
+    { en: "Deuteranopia-safe palette", ar: "لوحة آمنة لعمى الأخضر" },
+    { en: "Red-only error — add icon", ar: "خطأ أحمر فقط — أضف أيقونة" },
+  ]);
+}
+
+export function generateA11yFontScale(): Paired {
+  return { en: "200% zoom — no h-scroll", ar: "تكبير ٢٠٠٪ — بلا تمرير أفقي" };
+}
+
+export function generateA11yTouchTarget(): { size: string; verdict: Paired } {
+  const s = int(24, 64);
+  return {
+    size: `${s}×${s}px`,
+    verdict: { en: s >= 44 ? "Pass" : "Too small", ar: s >= 44 ? "ناجح" : "صغير جدًا" },
+  };
+}
+
+export function generateA11yFormLabel(): Paired {
+  return pick([
+    { en: 'Label "Mobile" announced', ar: 'يُعلن الملصق "جوال"' },
+    { en: "Placeholder-only — fail", ar: "عنصر نائب فقط — راسب" },
+  ]);
+}
+
+export function generateA11yErrorAnnouncement(): Paired {
+  return { en: "aria-live: Invalid OTP, 2 tries left", ar: "بث حي: OTP غير صالح، محاولتان" };
+}
+
+export function generateA11ySkipLink(): Paired {
+  return { en: "Skip to content — first tab", ar: "تخطَّ إلى المحتوى — أول تنقل" };
+}
+
+export function generateA11yLandmarkAudit(): Paired {
+  return pick([
+    { en: "banner/main/contentinfo present", ar: "المعالم موجودة" },
+    { en: "Duplicate nav labels", ar: "تسميات تنقل مكررة" },
+  ]);
+}
+
+export function generateA11yHeadingOrder(): Paired {
+  return pick([
+    { en: "h1→h2→h3 — no skips", ar: "h1←h2←h3 — بلا قفز" },
+    { en: "h1 then h4 — fix", ar: "h1 ثم h4 — أصلح" },
+  ]);
+}
+
+export function generateA11yMotionReduce(): Paired {
+  return { en: "prefers-reduced-motion disables carousel", ar: "تقليل الحركة يعطل الدوارة" };
+}
+
+export function generateA11yTimeoutExtend(): Paired {
+  return { en: "Timeout 20:00 + extend button", ar: "انتهاء ٢٠:٠٠ + زر تمديد" };
+}
+
+export function generateA11yLanguageTag(): Paired {
+  return { en: '<html lang="ar" dir="rtl">', ar: '<html lang="ar" dir="rtl">' };
+}
+
+export function generateA11yVideoTranscript(): Paired {
+  return { en: "Transcript below player — full", ar: "نص كامل أسفل المشغل" };
+}
+
+export function generateA11yPdfTag(): Paired {
+  return pick([
+    { en: "Tagged PDF — tables scoped", ar: "PDF موسوم — جداول معرفة" },
+    { en: "Scanned PDF — needs OCR", ar: "PDF ممسوح — يحتاج OCR" },
+  ]);
+}
+
+export function generateA11yHapticFeedback(): Paired {
+  return { en: "Error buzz 2× short", ar: "اهتزاز خطأ ٢× قصير" };
+}
+
+// ============================================================ wave 30: mining
+// Ma'aden / gold / phosphate / safety. Paired EN ⇄ AR.
+
+export function generateMineSite(): { nameEn: string; nameAr: string; mineralEn: string; mineralAr: string; regionEn: string; regionAr: string } {
+  return {
+    nameEn: pick(["Mahd Ad Dhahab", "Jabal Sayid", "Waad Al Shamal"]) as string,
+    nameAr: pick(["مهد الذهب", "جبل صايد", "وعد الشمال"]) as string,
+    mineralEn: pick(["Gold", "Copper", "Phosphate"]) as string,
+    mineralAr: pick(["ذهب", "نحاس", "فوسفات"]) as string,
+    regionEn: pick(["Madinah", "Northern Borders"]) as string,
+    regionAr: pick(["المدينة", "الحدود الشمالية"]) as string,
+  };
+}
+
+export function generateMineCommodityPrice(): { mineral: string; price: string; change: Paired } {
+  const m = pick([
+    { sym: "Gold", unit: "oz", base: 2300 },
+    { sym: "Copper", unit: "t", base: 9500 },
+    { sym: "Phosphate", unit: "t", base: 150 },
+  ]);
+  const price = m.base * (0.9 + R() * 0.2);
+  const chg = (R() - 0.5) * 4;
+  return {
+    mineral: m.sym,
+    price: `$${price.toFixed(0)}/${m.unit}`,
+    change: { en: `${chg >= 0 ? "+" : ""}${chg.toFixed(1)}%`, ar: `${chg >= 0 ? "+" : ""}${toArabicDigits(chg.toFixed(1))}٪` },
+  };
+}
+
+export function generateMineAssay(): { sample: string; grade: string; labEn: string; labAr: string } {
+  return {
+    sample: `AS-${String(int(1000, 9999))}`,
+    grade: `${(0.5 + R() * 8).toFixed(2)} g/t Au`,
+    labEn: "Jeddah lab", labAr: "مختبر جدة",
+  };
+}
+
+export function generateMineDrillHole(): { hole: string; depth: string; recovery: string } {
+  return {
+    hole: `DH-${int(100, 999)}`,
+    depth: `${int(100, 800)} m`,
+    recovery: `${int(85, 100)}%`,
+  };
+}
+
+export function generateMineBlastPlan(): { blast: string; holes: string; date: string; status: Paired } {
+  return {
+    blast: `BL-${String(int(1000, 9999))}`,
+    holes: `${int(20, 200)} holes`,
+    date: todayISO(int(1, 30)),
+    status: pick([{ en: "Cleared", ar: "مصرح" }, { en: "Hold — wind", ar: "توقف — رياح" }]),
+  };
+}
+
+export function generateMineSafetyInduction(): Paired {
+  return { en: "Induction + H2S awareness done", ar: "تعريف + توعية H2S تم" };
+}
+
+export function generateMinePpeCheck(): Paired {
+  return pick([
+    { en: "Helmet + boots + glasses OK", ar: "خوذة + حذاء + نظارة سليمة" },
+    { en: "Missing gloves — stop", ar: "قفازات ناقصة — توقف" },
+  ]);
+}
+
+export function generateMineVentilation(): { level: string; airflow: string; gas: Paired } {
+  return {
+    level: `L${int(1, 9)}`,
+    airflow: `${int(20, 200)} m³/s`,
+    gas: { en: `CO ${int(0, 25)} ppm — OK`, ar: `CO ${toArabicDigits(String(int(0, 25)))} جزء/مليون — سليم` },
+  };
+}
+
+export function generateMineDewatering(): { pumps: string; level: string; status: Paired } {
+  return {
+    pumps: `${int(1, 8)} pumps`,
+    level: `-${int(50, 400)} m`,
+    status: pick([{ en: "Holding", ar: "مستقر" }, { en: "Rising — add pump", ar: "يرتفع — أضف مضخة" }]),
+  };
+}
+
+export function generateMineHaulTruck(): { truck: string; load: string; cycle: string } {
+  return {
+    truck: `HT-${int(10, 99)} (240t)`,
+    load: `${int(180, 240)} t`,
+    cycle: `${int(15, 45)} min`,
+  };
+}
+
+export function generateMineCrusherRun(): { throughput: string; setting: string; status: Paired } {
+  return {
+    throughput: `${int(500, 4000)} tph`,
+    setting: `CSS ${int(100, 200)} mm`,
+    status: pick([{ en: "Running", ar: "يعمل" }, { en: "Blocked — clear", ar: "مسدود — نظف" }]),
+  };
+}
+
+export function generateMineTailingsDam(): { level: string; freeboard: string; inspection: Paired } {
+  return {
+    level: `${int(40, 95)}%`,
+    freeboard: `${(1 + R() * 4).toFixed(1)} m`,
+    inspection: { en: `Due ${todayISO(int(7, 90))}`, ar: `تستحق ${toArabicDigits(todayISO(int(7, 90)))}` },
+  };
+}
+
+export function generateMineRehabilitation(): { hectares: string; seedlings: string; status: Paired } {
+  return {
+    hectares: `${int(10, 900)} ha`,
+    seedlings: `${int(1000, 100000).toLocaleString("en-US")}`,
+    status: { en: "Year 2 monitoring", ar: "مراقبة السنة ٢" },
+  };
+}
+
+export function generateMineLicense(): { license: string; mineralEn: string; mineralAr: string; expiry: string } {
+  return {
+    license: `ML-${String(int(1000, 9999))}`,
+    mineralEn: pick(["Gold", "Phosphate"]) as string,
+    mineralAr: pick(["ذهب", "فوسفات"]) as string,
+    expiry: todayISO(int(365, 3000)),
+  };
+}
+
+export function generateMineRoyalty(country?: Country): { amountEn: string; amountAr: string; quarter: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(1000000, 90000000);
+  return {
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    quarter: `Q${pick([1, 2, 3, 4])}`,
+    status: pick([{ en: "Paid", ar: "مدفوع" }, { en: "Accrued", ar: "مستحق" }]),
+  };
+}
+
+export function generateMineCommunityFund(country?: Country): { villageEn: string; villageAr: string; amountEn: string; amountAr: string; project: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(100000, 5000000);
+  return {
+    villageEn: "Nearby village", villageAr: "قرية مجاورة",
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    project: { en: "School + clinic", ar: "مدرسة + عيادة" },
+  };
+}
+
+export function generateMineWaterUse(): { m3: string; recycledPct: string; status: Paired } {
+  return {
+    m3: `${int(10000, 900000).toLocaleString("en-US")} m³`,
+    recycledPct: `${int(20, 90)}% recycled`,
+    status: { en: "Within quota", ar: "ضمن الحصة" },
+  };
+}
+
+export function generateMineEnergyUse(): { mwh: string; intensity: string; status: Paired } {
+  return {
+    mwh: `${int(1000, 200000).toLocaleString("en-US")} MWh`,
+    intensity: `${int(10, 80)} kWh/t`,
+    status: { en: "Solar 15%", ar: "شمسية ١٥٪" },
+  };
+}
+
+export function generateMineIncident(): { type: Paired; lostTime: string; status: Paired } {
+  return {
+    type: pick([{ en: "Slip — no injury", ar: "انزلاق — بلا إصابة" }, { en: "LTI 0 days YTD", ar: "صفر إصابات معطلة منذ بداية السنة" }]),
+    lostTime: "0 LTI",
+    status: { en: "Closed", ar: "مغلق" },
+  };
+}
+
+export function generateMineShiftHandover(): { shift: string; tonnes: string; issues: Paired } {
+  return {
+    shift: `${pick(["A", "B", "C"])} — ${todayISO(0)}`,
+    tonnes: `${int(5000, 80000).toLocaleString("en-US")} t`,
+    issues: { en: "None open", ar: "لا مشاكل مفتوحة" },
+  };
+}
+
+
+// ============================================================ wave 31: gaming
+// Esports / tournaments / cafes. Paired EN ⇄ AR.
+
+export function generateGamePlayer(): { tag: string; level: string; rank: Paired } {
+  return {
+    tag: `${pick(["Falcon", "Noor", "Saqr"])}_${pick(["TTV", "YT"])}_${int(10, 99)}`,
+    level: `Lv ${int(1, 100)}`,
+    rank: pick([{ en: "Diamond", ar: "ماسي" }, { en: "Platinum", ar: "بلاتيني" }, { en: "Gold", ar: "ذهبي" }]),
+  };
+}
+
+export function generateGameTitleFull(): { titleEn: string; titleAr: string; genreEn: string; genreAr: string; rating: string } {
+  const g = pick([
+    { en: "Battle Royale", ar: "معركة ملكية" },
+    { en: "Football Sim", ar: "محاكي كرة" },
+    { en: "Racing", ar: "سباقات" },
+  ]);
+  return {
+    titleEn: pick(["Falcon Strike", "Desert League", "Neom Racers"]) as string,
+    titleAr: pick(["ضربة الصقر", "دوري الصحراء", "متسابقو نيوم"]) as string,
+    genreEn: g.en, genreAr: g.ar,
+    rating: `ESRB ${pick(["E", "T", "M"])}`,
+  };
+}
+
+export function generateGameTournament(country?: Country): { nameEn: string; nameAr: string; game: string; prizeEn: string; prizeAr: string; date: string } {
+  const c = country ?? pick(COUNTRIES);
+  const prize = int(50000, 3000000);
+  return {
+    nameEn: pick(["Esports World Cup Qualifier", "Riyadh Major"]) as string,
+    nameAr: pick(["تصفيات كأس العالم للرياضات الإلكترونية", "بطولة الرياض الكبرى"]) as string,
+    game: "Falcon Strike",
+    prizeEn: `${moneyFmt(prize)} ${c.currency}`, prizeAr: moneyAr(prize, c.currency),
+    date: todayISO(int(14, 300)),
+  };
+}
+
+export function generateGameLobby(): { lobbyId: string; players: string; mode: Paired } {
+  return {
+    lobbyId: `LB-${String(int(100000, 999999))}`,
+    players: `${int(2, 100)}/100`,
+    mode: pick([{ en: "Ranked", ar: "مصنف" }, { en: "Casual", ar: "ودي" }]),
+  };
+}
+
+export function generateGameLeaderboard(): { rank: string; player: string; score: string } {
+  return {
+    rank: `#${int(1, 10000)}`,
+    player: generateUsername("sara", "ahmed"),
+    score: int(1000, 999999).toLocaleString("en-US"),
+  };
+}
+
+export function generateGameSkin(country?: Country): { skin: string; rarity: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(5, 200);
+  return {
+    skin: pick(["Desert Falcon", "Neon Riyadh"]) as string,
+    rarity: pick([{ en: "Legendary", ar: "أسطوري" }, { en: "Epic", ar: "ملحمي" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateGameBattlePass(country?: Country): { season: string; tier: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(30, 120);
+  return {
+    season: `S${int(1, 12)}`,
+    tier: `Tier ${int(1, 100)}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateGameClan(): { tag: string; members: string; wins: string } {
+  return {
+    tag: `[${pick(["FLC", "NSR", "HIL"])}]`,
+    members: `${int(5, 100)}`,
+    wins: `${int(0, 2000)}`,
+  };
+}
+
+export function generateGameStream(): { streamer: string; viewers: string; game: string } {
+  return {
+    streamer: generateUsername("gamer", "sa"),
+    viewers: int(10, 200000).toLocaleString("en-US"),
+    game: "Falcon Strike",
+  };
+}
+
+export function generateGamePing(): { ms: string; server: Paired; verdict: Paired } {
+  const ms = int(5, 200);
+  return {
+    ms: `${ms} ms`,
+    server: { en: "Bahrain", ar: "البحرين" },
+    verdict: { en: ms < 60 ? "Great" : ms < 120 ? "Playable" : "Laggy", ar: ms < 60 ? "ممتاز" : ms < 120 ? "مقبول" : "متقطع" },
+  };
+}
+
+export function generateGamePatchNotes(): Paired {
+  return {
+    en: `v${int(1, 9)}.${int(0, 20)} — ${pick(["buff snipers", "fix hitreg"]) as string}`,
+    ar: `إصدار ${int(1, 9)}.${int(0, 20)} — ${pick(["تقوية القناصات", "إصلاح التسجيل"]) as string}`,
+  };
+}
+
+export function generateGameAntiCheat(): Paired {
+  return pick([
+    { en: "Ban wave — 1,200 accounts", ar: "موجة حظر — ١٢٠٠ حساب" },
+    { en: "No detections today", ar: "لا رصد اليوم" },
+  ]);
+}
+
+export function generateGameQuest(): { quest: string; rewardEn: string; rewardAr: string; expiry: string } {
+  return {
+    quest: `Win ${int(1, 10)} ranked matches`,
+    rewardEn: `${int(100, 5000)} XP + skin`,
+    rewardAr: `${toArabicDigits(String(int(100, 5000)))} خبرة + مظهر`,
+    expiry: todayISO(int(1, 30)),
+  };
+}
+
+export function generateGameAchievement(): Paired {
+  return pick([
+    { en: "First Blood — 10 pts", ar: "الدم الأول — ١٠ نقاط" },
+    { en: "Marathon — 42km in-game", ar: "ماراثون — ٤٢كم باللعبة" },
+  ]);
+}
+
+export function generateGameControllerBattery(): Paired {
+  return {
+    en: `${int(5, 100)}% — ${int(1, 12)}h left`,
+    ar: `${toArabicDigits(String(int(5, 100)))}٪ — ${toArabicDigits(String(int(1, 12)))} ساعة متبقية`,
+  };
+}
+
+export function generateGameCafeBooking(country?: Country): { cafeEn: string; cafeAr: string; hours: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const h = int(1, 12);
+  const price = h * int(10, 25);
+  return {
+    cafeEn: pick(["Vox Arena", "Pixel House"]) as string,
+    cafeAr: pick(["فوكس أرينا", "بيت البكسل"]) as string,
+    hours: `${h}h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateGameTeamTryout(): { teamEn: string; teamAr: string; role: Paired; date: string } {
+  return {
+    teamEn: "Falcons Academy", teamAr: "أكاديمية الصقور",
+    role: pick([{ en: "IGL", ar: "قائد" }, { en: "AWPer", ar: "قناص" }]),
+    date: todayISO(int(3, 90)),
+  };
+}
+
+export function generateGameCasterDesk(): { casterEn: string; casterAr: string; match: string; language: Paired } {
+  const p = generatePerson("m");
+  return {
+    casterEn: p.fullEn, casterAr: p.fullAr,
+    match: `FLC vs NSR`,
+    language: pick([{ en: "Arabic", ar: "عربية" }, { en: "English", ar: "إنجليزية" }]),
+  };
+}
+
+export function generateGamePrizePayout(country?: Country): { place: string; amountEn: string; amountAr: string; tax: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(10000, 1000000);
+  return {
+    place: `Place ${pick([1, 2, 3])}`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    tax: { en: "WHT 15% applied", ar: "ضريبة استقطاع ١٥٪ مطبقة" },
+  };
+}
+
+export function generateGameFanMeetup(): { eventEn: string; eventAr: string; venueEn: string; venueAr: string; date: string } {
+  return {
+    eventEn: "Meet the Falcons", eventAr: "قابل الصقور",
+    venueEn: "Boulevard City", venueAr: "بوليفارد سيتي",
+    date: todayISO(int(5, 120)),
+  };
+}
+
+// ============================================================ wave 31: parks
+// Urban parks / picnic / jogging. Paired EN ⇄ AR.
+
+export function generateParkVisit(): { parkEn: string; parkAr: string; gate: string; ticketEn: string; ticketAr: string } {
+  const p = pick([
+    { en: "King Salman Park", ar: "حديقة الملك سلمان", fee: 0 },
+    { en: "Al Suwaidi Park", ar: "حديقة السويدي", fee: 0 },
+    { en: "Jasmine Reserve", ar: "محمية الياسمين", fee: 25 },
+  ]);
+  return {
+    parkEn: p.en, parkAr: p.ar,
+    gate: `Gate ${int(1, 8)}`,
+    ticketEn: p.fee === 0 ? "Free" : `${moneyFmt(p.fee)} SAR`,
+    ticketAr: p.fee === 0 ? "مجاني" : moneyAr(p.fee, "SAR"),
+  };
+}
+
+export function generateParkJoggingTrack(): { parkEn: string; parkAr: string; distance: string; bestTime: string } {
+  return {
+    parkEn: "King Salman Park", parkAr: "حديقة الملك سلمان",
+    distance: `${(2 + R() * 8).toFixed(1)} km loop`,
+    bestTime: `${int(10, 60)}:${String(int(10, 59))}`,
+  };
+}
+
+export function generateParkPicnicPermit(): { permit: string; zoneEn: string; zoneAr: string; date: string } {
+  return {
+    permit: `PIC-${String(int(10000, 99999))}`,
+    zoneEn: pick(["Family zone A", "Lawn C"]) as string,
+    zoneAr: pick(["منطقة عائلية أ", "مرج ج"]) as string,
+    date: todayISO(int(1, 30)),
+  };
+}
+
+export function generateParkPlayground(): Paired {
+  return pick([
+    { en: "Ages 3–6 — swings open", ar: "أعمار ٣–٦ — المراجيح مفتوحة" },
+    { en: "Ages 7–12 — climbing wall", ar: "أعمار ٧–١٢ — جدار تسلق" },
+  ]);
+}
+
+export function generateParkDogArea(): Paired {
+  return {
+    en: "Off-leash 06:00–09:00 — bags provided",
+    ar: "بلا مقود ٠٦:٠٠–٠٩:٠٠ — أكياس متوفرة",
+  };
+}
+
+export function generateParkBbqSpot(country?: Country): { spot: string; charcoalAllowed: Paired; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 30, 50]);
+  return {
+    spot: `BBQ-${int(1, 60)}`,
+    charcoalAllowed: { en: "Gas only", ar: "غاز فقط" },
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+  };
+}
+
+export function generateParkBikeRental(country?: Country): { bike: string; hours: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const h = int(1, 8);
+  const price = h * 20;
+  return {
+    bike: `Bike-${int(100, 999)}`,
+    hours: `${h}h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateParkLakeBoats(country?: Country): { boat: string; minutes: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const mins = pick([15, 30, 60]);
+  return {
+    boat: `Boat-${int(1, 30)}`,
+    minutes: `${mins} min`,
+    priceEn: `${moneyFmt(mins * 2)} ${c.currency}`, priceAr: moneyAr(mins * 2, c.currency),
+  };
+}
+
+export function generateParkMovieNight(): { filmEn: string; filmAr: string; date: string; screen: string } {
+  return {
+    filmEn: "Desert Rose", filmAr: "وردة الصحراء",
+    date: `${todayISO(int(1, 60))} 20:30`,
+    screen: "Great lawn screen",
+  };
+}
+
+export function generateParkFitnessClass(): { classEn: string; classAr: string; trainerEn: string; trainerAr: string; slot: string } {
+  const t = generatePerson();
+  return {
+    classEn: pick(["Sunrise yoga", "HIIT"]) as string,
+    classAr: pick(["يوغا الشروق", "تمارين مكثفة"]) as string,
+    trainerEn: t.fullEn, trainerAr: t.fullAr,
+    slot: `${todayISO(int(1, 14))} 06:00`,
+  };
+}
+
+export function generateParkVolunteerCleanup(): { orgEn: string; orgAr: string; bags: string; date: string } {
+  return {
+    orgEn: "Green Riyadh", orgAr: "الرياض الخضراء",
+    bags: `${int(10, 500)} bags`,
+    date: todayISO(int(1, 60)),
+  };
+}
+
+export function generateParkInfoKiosk(): Paired {
+  return { en: "Map + prayer room → right", ar: "خريطة + مصلى ← يمين" };
+}
+
+export function generateParkPrayerArea(): Paired {
+  return { en: "Prayer mats shaded — wudu nearby", ar: "سجادات مظللة — وضوء قريب" };
+}
+
+export function generateParkFoodTruck(): { truckEn: string; truckAr: string; cuisineEn: string; cuisineAr: string; queue: string } {
+  return {
+    truckEn: "Truck-7", truckAr: "عربة-٧",
+    cuisineEn: pick(["Burgers", "Tacos"]) as string,
+    cuisineAr: pick(["برجر", "تاكو"]) as string,
+    queue: `${int(0, 60)} min`,
+  };
+}
+
+export function generateParkNightLighting(): Paired {
+  return { en: "Lights till 00:00 — paths lit", ar: "الإنارة حتى ٠٠:٠٠ — الممرات مضاءة" };
+}
+
+export function generateParkSafetyPatrol(): Paired {
+  return {
+    en: `Patrol ${generateTime24()} — all clear`,
+    ar: `دورية ${toArabicDigits(generateTime24())} — كل شيء سليم`,
+  };
+}
+
+export function generateParkSeasonPass(country?: Country): { pass: string; priceEn: string; priceAr: string; zones: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 900);
+  return {
+    pass: `PARK-${new Date().getFullYear()}-${String(int(100, 999))}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}/yr`, priceAr: `${moneyAr(price, c.currency)}/سنوياً`,
+    zones: "All Riyadh parks",
+  };
+}
+
+export function generateParkPhotographyPermit(country?: Country): { permit: string; droneAllowed: Paired; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 100, 300]);
+  return {
+    permit: `PH-${String(int(10000, 99999))}`,
+    droneAllowed: { en: "No drones", ar: "ممنوع الدرون" },
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+  };
+}
+
+export function generateParkAccessibilityRoute(): Paired {
+  return { en: "Step-free loop 1.2km — benches every 200m", ar: "مسار بلا درجات ١٫٢كم — مقاعد كل ٢٠٠م" };
+}
+
+export function generateParkWeatherClosure(): Paired {
+  return pick([
+    { en: "Open — UV high, bring water", ar: "مفتوح — أشعة عالية، احضر ماء" },
+    { en: "Lawns closed — reseeding", ar: "المروج مغلقة — إعادة زراعة" },
+  ]);
+}
+
+// ============================================================ wave 31: libraries
+// Borrowing / rooms / storytime. Paired EN ⇄ AR.
+
+export function generateLibraryBranch(): { branchEn: string; branchAr: string; districtEn: string; districtAr: string; hours: string } {
+  const d = generateDistrict();
+  return {
+    branchEn: pick(["King Fahd Library", "New Murabba Library"]) as string,
+    branchAr: pick(["مكتبة الملك فهد", "مكتبة المربع الجديد"]) as string,
+    districtEn: d.en, districtAr: d.ar,
+    hours: "08:00–22:00",
+  };
+}
+
+export function generateLibraryMemberCard(): { cardNo: string; tier: string; expiry: string } {
+  return {
+    cardNo: `LIB-${String(int(100000, 999999))}`,
+    tier: pick(["Adult", "Child", "Researcher"]),
+    expiry: todayISO(int(100, 700)),
+  };
+}
+
+export function generateLibraryCheckout(): { titleEn: string; titleAr: string; due: string; renewals: string } {
+  return {
+    titleEn: pick(["The Prophet's Biography", "Clean Code (AR)"]) as string,
+    titleAr: pick(["السيرة النبوية", "كود نظيف (عربي)"]) as string,
+    due: todayISO(int(7, 30)),
+    renewals: `${int(0, 2)}/2 left`,
+  };
+}
+
+export function generateLibraryOverdue(country?: Country): { days: string; fineEn: string; fineAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const days = int(1, 90);
+  return {
+    days: `${days}d late`,
+    fineEn: `${moneyFmt(days * 1)} ${c.currency}`, fineAr: moneyAr(days * 1, c.currency),
+  };
+}
+
+export function generateLibraryStudyRoom(): { room: string; slot: string; seats: string } {
+  return {
+    room: `R-${int(1, 20)}`,
+    slot: `${todayISO(int(0, 14))} ${generateTime24()} 2h`,
+    seats: `${int(2, 12)} seats`,
+  };
+}
+
+export function generateLibraryStorytime(): Paired {
+  return {
+    en: `Ages 4–6 Sat 10:00 — ${pick(["Kalila wa Dimna", "Seashell tales"]) as string}`,
+    ar: `أعمار ٤–٦ السبت ١٠:٠٠ — ${pick(["كليلة ودمنة", "حكايات الصدف"]) as string}`,
+  };
+}
+
+export function generateLibraryBookRequest(): { titleEn: string; titleAr: string; author: string; status: Paired } {
+  return {
+    titleEn: "Saudi Green Initiative report",
+    titleAr: "تقرير السعودية الخضراء",
+    author: "Various",
+    status: pick([{ en: "On shelf", ar: "على الرف" }, { en: "On loan — hold placed", ar: "معار — تم الحجز" }]),
+  };
+}
+
+export function generateLibraryEbookLicense(): { title: string; concurrent: string; expiry: string } {
+  return {
+    title: pick(["Oxford Picture Dictionary", "Tafsir Muyassar"]) as string,
+    concurrent: `${pick([1, 3, 10])} users`,
+    expiry: todayISO(int(30, 400)),
+  };
+}
+
+export function generateLibraryArchiveVisit(): { box: string; date: string; purpose: Paired } {
+  return {
+    box: `ARCH-${int(1000, 9999)}`,
+    date: `${todayISO(int(7, 90))} 09:00`,
+    purpose: { en: "Thesis — Diriyah", ar: "أطروحة — الدرعية" },
+  };
+}
+
+export function generateLibraryPrinting(country?: Country): { pages: string; priceEn: string; priceAr: string; printer: string } {
+  const c = country ?? pick(COUNTRIES);
+  const pages = int(1, 200);
+  return {
+    pages: `${pages} B/W`,
+    priceEn: `${moneyFmt(pages * 0.25)} ${c.currency}`, priceAr: moneyAr(pages * 0.25, c.currency),
+    printer: `PRN-${int(1, 12)}`,
+  };
+}
+
+export function generateLibraryCodingClub(): { level: string; coachEn: string; coachAr: string; slot: string } {
+  const co = generatePerson();
+  return {
+    level: pick(["Scratch Jr", "Python basics"]) as string,
+    coachEn: co.fullEn, coachAr: co.fullAr,
+    slot: `Thu ${generateTime24()}`,
+  };
+}
+
+export function generateLibraryExhibition(): { themeEn: string; themeAr: string; hall: string; dates: string } {
+  return {
+    themeEn: "Manuscripts of Makkah", themeAr: "مخطوطات مكة",
+    hall: "Hall B",
+    dates: `${todayISO(int(7, 60))}→${todayISO(int(60, 150))}`,
+  };
+}
+
+export function generateLibraryVolunteerShelf(): { shelf: string; hours: string; orgEn: string; orgAr: string } {
+  return {
+    shelf: `900s History`,
+    hours: `${int(2, 12)}h/week`,
+    orgEn: "Friends of Library", orgAr: "أصدقاء المكتبة",
+  };
+}
+
+export function generateLibraryDonationBox(): { books: string; condition: Paired; receipt: string } {
+  return {
+    books: `${int(1, 40)} books`,
+    condition: { en: "Good — reshelve", ar: "جيدة — إعادة رف" },
+    receipt: `DN-${int(10000, 99999)}`,
+  };
+}
+
+export function generateLibraryLateReturn(): { title: string; daysLate: string; fineEn: string; fineAr: string } {
+  const days = int(1, 60);
+  return {
+    title: "Clean Code (AR)",
+    daysLate: `${days}d`,
+    fineEn: `${moneyFmt(days * 1)} SAR`, fineAr: moneyAr(days * 1, "SAR"),
+  };
+}
+
+export function generateLibraryInterloan(): { fromLib: string; toLib: string; eta: string } {
+  return {
+    fromLib: "KAU Library",
+    toLib: "KFUPM Library",
+    eta: `${int(3, 14)} working days`,
+  };
+}
+
+export function generateLibraryDigitalKiosk(): Paired {
+  return { en: "Search: title / author / ISBN", ar: "ابحث: عنوان / مؤلف / ردمك" };
+}
+
+export function generateLibraryReadingChallenge(): { books: string; badge: Paired; progress: string } {
+  return {
+    books: `${int(5, 50)} books`,
+    badge: { en: "Gold reader", ar: "قارئ ذهبي" },
+    progress: `${int(0, 100)}%`,
+  };
+}
+
+export function generateLibraryAccessibilityDesk(): Paired {
+  return { en: "Large print + audio + height desk", ar: "خط كبير + صوتي + مكتب بارتفاع" };
+}
+
+export function generateLibraryClosingNotice(): Paired {
+  return { en: "Ramadan: 10:00–16:00 only", ar: "رمضان: ١٠:٠٠–١٦:٠٠ فقط" };
+}
+
+// ============================================================ wave 31: postal
+// SPL / Wasel / EMS / lockers. Paired EN ⇄ AR.
+
+export function generatePostalWaselAddress(): { shortCode: string; qr: string; verified: Paired } {
+  return {
+    shortCode: `Riyadh ${"ABCD"[int(0, 3)]}${int(1000, 9999)}`,
+    qr: `QR-${generateHex(8).toUpperCase()}`,
+    verified: pick([{ en: "Verified", ar: "موثق" }, { en: "Pending visit", ar: "بانتظار زيارة" }]),
+  };
+}
+
+export function generatePostalPoBoxRenewal(country?: Country): { box: string; expiry: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([100, 300, 1000]);
+  return {
+    box: `P.O. Box ${int(10000, 99999)}`,
+    expiry: todayISO(int(30, 365)),
+    feeEn: `${moneyFmt(fee)} ${c.currency}/yr`, feeAr: `${moneyAr(fee, c.currency)}/سنوياً`,
+  };
+}
+
+export function generatePostalParcel(): { tracking: string; weight: string; status: Paired } {
+  return {
+    tracking: `EE${String(int(100000000, 999999999))}SA`,
+    weight: `${(0.2 + R() * 29).toFixed(1)} kg`,
+    status: pick([{ en: "At sorting hub", ar: "بمركز الفرز" }, { en: "Out for delivery", ar: "خارج للتوصيل" }]),
+  };
+}
+
+export function generatePostalEms(country?: Country): { emsNo: string; destEn: string; destAr: string; eta: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(60, 400);
+  return {
+    emsNo: `EM${String(int(100000000, 999999999))}SA`,
+    destEn: pick(["Dubai", "Cairo", "Istanbul"]) as string,
+    destAr: pick(["دبي", "القاهرة", "إسطنبول"]) as string,
+    eta: `${int(2, 7)} days`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePostalLocker(): { locker: string; code: string; expiry: string } {
+  return {
+    locker: `SPL-${pick(["Olaya", "Malaz"])}-${int(1, 60)}`,
+    code: String(int(100000, 999999)),
+    expiry: `${todayISO(2)} 23:59`,
+  };
+}
+
+export function generatePostalStamp(): { denomination: string; themeEn: string; themeAr: string } {
+  return {
+    denomination: `${pick([1, 3, 5, 10])} SAR`,
+    themeEn: pick(["Founding Day", "Hajj 1446"]) as string,
+    themeAr: pick(["يوم التأسيس", "حج ١٤٤٦"]) as string,
+  };
+}
+
+export function generatePostalCustomsHold(country?: Country): { parcel: string; reason: Paired; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(0, 500);
+  return {
+    parcel: `EE${String(int(100000000, 999999999))}SA`,
+    reason: pick([{ en: "Needs invoice", ar: "يحتاج فاتورة" }, { en: "Restricted item", ar: "صنف مقيد" }]),
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+  };
+}
+
+export function generatePostalRedirection(country?: Country): { fromEn: string; fromAr: string; toEn: string; toAr: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(10, 60);
+  return {
+    fromEn: "Old address", fromAr: "العنوان القديم",
+    toEn: "Wasel new", toAr: "واصل الجديد",
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+  };
+}
+
+export function generatePostalCodCollection(country?: Country): { order: string; amountEn: string; amountAr: string; courierEn: string; courierAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(30, 2000);
+  return {
+    order: generateOrderNo(),
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    courierEn: pick(["SMSA", "Aramex"]) as string,
+    courierAr: pick(["سمسا", "أرامكس"]) as string,
+  };
+}
+
+export function generatePostalReturnToSender(): { parcel: string; reason: Paired; status: Paired } {
+  return {
+    parcel: `RR${String(int(100000000, 999999999))}SA`,
+    reason: pick([{ en: "Address unknown", ar: "العنوان غير معروف" }, { en: "Unclaimed 30d", ar: "لم يُستلم ٣٠ يومًا" }]),
+    status: { en: "Returning", ar: "قيد الإعادة" },
+  };
+}
+
+export function generatePostalBulkMail(country?: Country): { pieces: string; discount: string; totalEn: string; totalAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const pieces = int(100, 50000);
+  const total = pieces * 1.2;
+  return {
+    pieces: pieces.toLocaleString("en-US"),
+    discount: `${pick([10, 20, 30])}%`,
+    totalEn: `${moneyFmt(total)} ${c.currency}`, totalAr: moneyAr(total, c.currency),
+  };
+}
+
+export function generatePostalPhilatelyPack(country?: Country): { year: string; stamps: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(50, 400);
+  return {
+    year: String(new Date().getFullYear()),
+    stamps: `${int(4, 24)} stamps`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePostalProofOfPosting(): { receipt: string; date: string; branchEn: string; branchAr: string } {
+  return {
+    receipt: `RP-${String(int(100000, 999999))}`,
+    date: `${todayISO(0)} ${generateTime24()}`,
+    branchEn: "Olaya post office", branchAr: "بريد العليا",
+  };
+}
+
+export function generatePostalInsuranceCover(country?: Country): { parcel: string; coverEn: string; coverAr: string; premiumEn: string; premiumAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const cover = int(100, 50000);
+  return {
+    parcel: `EE${String(int(100000000, 999999999))}SA`,
+    coverEn: `Up to ${moneyFmt(cover)} ${c.currency}`, coverAr: `حتى ${moneyAr(cover, c.currency)}`,
+    premiumEn: `${moneyFmt(cover * 0.02)} ${c.currency}`, premiumAr: moneyAr(cover * 0.02, c.currency),
+  };
+}
+
+export function generatePostalFragileHandling(): Paired {
+  return { en: "Fragile — this side up + double box", ar: "قابل للكسر — هذا الجانب لأعلى + صندوق مضاعف" };
+}
+
+export function generatePostalHolidaySurcharge(): Paired {
+  return { en: "Eid rush +2 days", ar: "زحمة العيد + يومان" };
+}
+
+export function generatePostalLostInquiry(): { claim: string; status: Paired; refundEn: string; refundAr: string } {
+  const amt = int(50, 2000);
+  return {
+    claim: `LI-${String(int(100000, 999999))}`,
+    status: pick([{ en: "Searching", ar: "جارٍ البحث" }, { en: "Compensated", ar: "تم التعويض" }]),
+    refundEn: `${moneyFmt(amt)} SAR`, refundAr: moneyAr(amt, "SAR"),
+  };
+}
+
+export function generatePostalDeliveryOtp(): { otp: string; courierEn: string; courierAr: string; stop: string } {
+  return {
+    otp: String(int(100000, 999999)),
+    courierEn: pick(["SPL", "SMSA"]) as string,
+    courierAr: pick(["سبل", "سمسا"]) as string,
+    stop: `Stop ${int(1, 40)}`,
+  };
+}
+
+export function generatePostalBranchQueue(): { branchEn: string; branchAr: string; token: string; waitMin: string } {
+  return {
+    branchEn: "Olaya post office", branchAr: "بريد العليا",
+    token: `B-${int(10, 300)}`,
+    waitMin: `${int(0, 45)} min`,
+  };
+}
+
+export function generatePostalSaturdayDelivery(): Paired {
+  return { en: "Saturday delivery — Riyadh/Jeddah only", ar: "توصيل السبت — الرياض/جدة فقط" };
+}
+
+
+// ============================================================ wave 32: language
+// Courses / IELTS-STEP / tutoring. Paired EN ⇄ AR.
+
+export function generateLangCourse(country?: Country): { lang: Paired; level: string; providerEn: string; providerAr: string; priceEn: string; priceAr: string; duration: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(400, 4000);
+  return {
+    lang: pick([{ en: "English", ar: "إنجليزية" }, { en: "Arabic for expats", ar: "عربية للوافدين" }]),
+    level: `A${pick([1, 2])}→B${pick([1, 2])}`,
+    providerEn: pick(["British Council", "EF"]) as string,
+    providerAr: pick(["المجلس الثقافي البريطاني", "إي أف"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    duration: `${pick([4, 8, 12])} weeks`,
+  };
+}
+
+export function generateLangPlacement(): { test: string; level: string; date: string } {
+  return {
+    test: pick(["Oxford QPT", "STEP mock"]) as string,
+    level: `B${pick([1, 2])}`,
+    date: todayISO(int(1, 60)),
+  };
+}
+
+export function generateLangTutorSession(country?: Country): { tutorEn: string; tutorAr: string; lang: Paired; slot: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const t = generatePerson();
+  const price = int(60, 300);
+  return {
+    tutorEn: t.fullEn, tutorAr: t.fullAr,
+    lang: { en: "English speaking", ar: "محادثة إنجليزية" },
+    slot: `${todayISO(int(1, 30))} ${generateTime24()} 1h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLangVocabSet(): { set: string; words: string; mastered: string } {
+  return {
+    set: pick(["Travel 100", "Business 200"]) as string,
+    words: `${int(50, 500)} words`,
+    mastered: `${int(0, 100)}%`,
+  };
+}
+
+export function generateLangSpeakingClub(): { club: string; day: string; level: string } {
+  return {
+    club: pick(["Riyadh Toastmasters", "Jeddah English Club"]) as string,
+    day: `${pick(["Tue", "Thu"])} 19:00`,
+    level: "B1+",
+  };
+}
+
+export function generateLangIeltsSlot(country?: Country): { module: string; date: string; centerEn: string; centerAr: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([1200, 1400]);
+  return {
+    module: pick(["Academic", "General"]) as string,
+    date: todayISO(int(7, 120)),
+    centerEn: "Riyadh test center", centerAr: "مركز الرياض للاختبارات",
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+  };
+}
+
+export function generateLangStepExam(): { exam: string; date: string; score: string } {
+  return {
+    exam: "STEP",
+    date: todayISO(int(7, 180)),
+    score: `${int(40, 100)}/100`,
+  };
+}
+
+export function generateLangCertificate(): { cert: string; level: string; expiry: string } {
+  return {
+    cert: `CERT-${String(int(100000, 999999))}`,
+    level: `CEFR ${pick(["B1", "B2", "C1"])}`,
+    expiry: todayISO(int(365, 1000)),
+  };
+}
+
+export function generateLangExchangePartner(): { partnerEn: string; partnerAr: string; langs: string; slot: string } {
+  const p = generatePerson();
+  return {
+    partnerEn: p.fullEn, partnerAr: p.fullAr,
+    langs: "AR ⇄ EN",
+    slot: `Sat ${generateTime24()} 30 min`,
+  };
+}
+
+export function generateLangKidsPhonics(): { level: string; book: string; progress: string } {
+  return {
+    level: `Level ${int(1, 6)}`,
+    book: `Oxford Phonics ${int(1, 5)}`,
+    progress: `${int(0, 100)}%`,
+  };
+}
+
+export function generateLangBusinessEnglish(country?: Country): { module: string; meetings: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(800, 5000);
+  return {
+    module: pick(["Meetings", "Emails", "Presentations"]) as string,
+    meetings: `${pick([4, 8, 12])} live sessions`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLangKhatCourse(country?: Country): { script: Paired; weeks: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 1500);
+  return {
+    script: pick([{ en: "Diwani", ar: "ديواني" }, { en: "Naskh", ar: "نسخ" }]),
+    weeks: `${pick([4, 8])} weeks`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateLangSubtitlePractice(): Paired {
+  return { en: "Shadow 1-min clip — record + compare", ar: "ظلل مقطع دقيقة — سجل وقارن" };
+}
+
+export function generateLangPronunciationScore(): { word: string; score: string; tip: Paired } {
+  return {
+    word: pick(["entrepreneur", "through", " Riyadh "] as unknown as string[]) as string,
+    score: `${int(50, 100)}/100`,
+    tip: { en: "Slow the 'th'", ar: "أبطئ صوت th" },
+  };
+}
+
+export function generateLangFlashcardDeck(): { deck: string; cards: string; mastered: string } {
+  return {
+    deck: pick(["Airport 200", "Hospital 150"]) as string,
+    cards: `${int(50, 500)} cards`,
+    mastered: `${int(0, 100)}%`,
+  };
+}
+
+export function generateLangMockTest(): { test: string; score: string; band: string } {
+  return {
+    test: `Mock ${int(1, 9)}`,
+    score: `Band ${ (5 + R() * 4).toFixed(1)}`,
+    band: `B${pick([1, 2])}→C${pick([1, 2])}`,
+  };
+}
+
+export function generateLangStudyStreak(): { days: string; xp: string; league: Paired } {
+  return {
+    days: `${int(1, 365)}-day streak`,
+    xp: `${int(100, 50000).toLocaleString("en-US")} XP`,
+    league: pick([{ en: "Diamond", ar: "ماسي" }, { en: "Gold", ar: "ذهبي" }]),
+  };
+}
+
+export function generateLangPenpal(): { countryEn: string; countryAr: string; langs: string; since: string } {
+  return {
+    countryEn: pick(["UK", "Canada"]) as string,
+    countryAr: pick(["بريطانيا", "كندا"]) as string,
+    langs: "EN ⇄ AR",
+    since: todayISO(int(-700, -7)),
+  };
+}
+
+export function generateLangExamReminder(): Paired {
+  return {
+    en: `Bring ID + pencil — doors close ${generateTime24()}`,
+    ar: `أحضر الهوية + قلمًا — تُغلق الأبواب ${toArabicDigits(generateTime24())}`,
+  };
+}
+
+export function generateLangProgressReport(): { levelFrom: string; levelTo: string; hours: string; tutorNote: Paired } {
+  return {
+    levelFrom: "A2", levelTo: "B1",
+    hours: `${int(20, 200)}h`,
+    tutorNote: { en: "Great fluency gain", ar: "تحسن كبير بالطلاقة" },
+  };
+}
+
+// ============================================================ wave 32: wellness
+// Neutral wellbeing habits. No diagnosis. Paired EN ⇄ AR.
+
+export function generateWellnessCheckin(): Paired {
+  const m = int(1, 5);
+  return {
+    en: `Mood ${m}/5 — ${m >= 4 ? "keep going" : "be gentle today"}`,
+    ar: `المزاج ${toArabicDigits(String(m))}/٥ — ${m >= 4 ? "واصل" : "كن لطيفًا اليوم"}`,
+  };
+}
+
+export function generateWellnessBreathing(): Paired {
+  return { en: "Box 4-4-4-4 × 4 rounds", ar: "تنفس صندوقي ٤-٤-٤-٤ × ٤ جولات" };
+}
+
+export function generateWellnessMeditation(): { minutes: string; guide: Paired; streak: string } {
+  return {
+    minutes: `${pick([5, 10, 20])} min`,
+    guide: { en: "Arabic calm voice", ar: "صوت عربي هادئ" },
+    streak: `${int(1, 100)} days`,
+  };
+}
+
+export function generateWellnessSleepHygiene(): Paired {
+  return { en: "Wind down 22:30 — dim + no news", ar: "تهدئة ٢٢:٣٠ — إضاءة خافتة + بلا أخبار" };
+}
+
+export function generateWellnessGratitude(): Paired {
+  return { en: "3 things: health, family, work", ar: "٣ أشياء: الصحة، العائلة، العمل" };
+}
+
+export function generateWellnessWalk(): { minutes: string; steps: string; park: Paired } {
+  return {
+    minutes: `${pick([15, 30, 45])} min`,
+    steps: `${int(2000, 12000).toLocaleString("en-US")}`,
+    park: { en: "Neighborhood loop", ar: "لفة الحي" },
+  };
+}
+
+export function generateWellnessJournalPrompt(): Paired {
+  return pick([
+    { en: "What went well today?", ar: "ما الذي سار جيدًا اليوم؟" },
+    { en: "One kind act I did", ar: "فعل لطيف فعلته" },
+  ]);
+}
+
+export function generateWellnessTherapySession(country?: Country): { type: Paired; date: string; therapistEn: string; therapistAr: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const t = generatePerson();
+  const price = int(150, 600);
+  return {
+    type: { en: "Counseling 45m", ar: "جلسة إرشادية ٤٥د" },
+    date: `${todayISO(int(1, 30))} ${generateTime24()}`,
+    therapistEn: t.fullEn, therapistAr: t.fullAr,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateWellnessSupportGroup(): { group: string; day: string; venue: Paired } {
+  return {
+    group: pick(["New parents", "Caregivers"]) as string,
+    day: `${pick(["Mon", "Wed"])} 18:00`,
+    venue: { en: "Community center", ar: "مركز مجتمعي" },
+  };
+}
+
+export function generateWellnessStressScale(): Paired {
+  const s = int(0, 40);
+  const band = s < 14 ? "Low" : s < 27 ? "Moderate" : "High";
+  const bandAr = s < 14 ? "منخفض" : s < 27 ? "متوسط" : "مرتفع";
+  return { en: `PSS ${s}/40 — ${band}`, ar: `مقياس ${toArabicDigits(String(s))}/٤٠ — ${bandAr}` };
+}
+
+export function generateWellnessBreakReminder(): Paired {
+  return { en: "20-20-20 eyes + stand hourly", ar: "٢٠-٢٠-٢٠ للعينين + قف كل ساعة" };
+}
+
+export function generateWellnessHydrationNudge(): Paired {
+  return {
+    en: `${int(4, 12)} cups today — ${int(1, 4)} to go`,
+    ar: `${toArabicDigits(String(int(4, 12)))} أكواب اليوم — بقي ${toArabicDigits(String(int(1, 4)))}`,
+  };
+}
+
+export function generateWellnessDigitalDetox(): Paired {
+  return { en: "1h no phone before bed", ar: "ساعة بلا جوال قبل النوم" };
+}
+
+export function generateWellnessKindnessAct(): Paired {
+  return pick([
+    { en: "Buy water for guards", ar: "اشترِ ماء للحراس" },
+    { en: "Call your mother", ar: "اتصل بوالدتك" },
+  ]);
+}
+
+export function generateWellnessSleepScore(): { score: string; debtHrs: string; tip: Paired } {
+  return {
+    score: `${int(40, 100)}/100`,
+    debtHrs: `${(R() * 10).toFixed(1)}h debt`,
+    tip: { en: "Fixed wake time", ar: "ثبت وقت الاستيقاظ" },
+  };
+}
+
+export function generateWellnessFocusTimer(): { technique: string; minutes: string; cycles: string } {
+  return {
+    technique: "Pomodoro",
+    minutes: "25m",
+    cycles: `×${int(2, 8)}`,
+  };
+}
+
+export function generateWellnessSunlight(): Paired {
+  return { en: "10 min morning light", ar: "١٠ دقائق ضوء الصباح" };
+}
+
+export function generateWellnessCaffeineCutoff(): Paired {
+  return { en: "No caffeine after 14:00", ar: "لا كافيين بعد ١٤:٠٠" };
+}
+
+export function generateWellnessWeekReview(): { highlights: string; nextIntention: Paired } {
+  return {
+    highlights: `${int(1, 7)} wins logged`,
+    nextIntention: { en: "Earlier bedtime", ar: "نوم أبكر" },
+  };
+}
+
+export function generateWellnessHelplineCard(): Paired {
+  return {
+    en: "Family support 937 — 24/7",
+    ar: "دعم الأسرة ٩٣٧ — ٢٤/٧",
+  };
+}
+
+// ============================================================ wave 32: science
+// Lab / field / data. Neutral research ops. Paired EN ⇄ AR.
+
+export function generateScienceSample(): { id: string; type: Paired; volume: string; status: Paired } {
+  return {
+    id: `S-${String(int(10000, 99999))}`,
+    type: pick([{ en: "Blood EDTA", ar: "دم EDTA" }, { en: "Soil", ar: "تربة" }, { en: "Water", ar: "ماء" }]),
+    volume: `${(0.5 + R() * 9).toFixed(1)} mL`,
+    status: pick([{ en: "Logged — cold chain", ar: "مسجلة — سلسلة تبريد" }, { en: "Queued", ar: "بالطابور" }]),
+  };
+}
+
+export function generateScienceAssayPlate(): { plate: string; wells: string; fill: Paired } {
+  return {
+    plate: `P-${int(1, 40)} (96-well)`,
+    wells: `${int(1, 96)}/96`,
+    fill: { en: "Duplicates OK", ar: "التكرار سليم" },
+  };
+}
+
+export function generateSciencePcrRun(): { cycles: string; ct: string; result: Paired } {
+  return {
+    cycles: `${pick([30, 35, 40])}×`,
+    ct: (18 + R() * 18).toFixed(1),
+    result: pick([{ en: "Detected", ar: "مكتشف" }, { en: "Not detected", ar: "غير مكتشف" }]),
+  };
+}
+
+export function generateScienceSequencingBatch(): { samples: string; coverage: string; eta: string } {
+  return {
+    samples: `${int(8, 96)} samples`,
+    coverage: `${int(30, 100)}×`,
+    eta: todayISO(int(3, 21)),
+  };
+}
+
+export function generateScienceMicroscopeSlide(): { stain: string; magnification: string; finding: Paired } {
+  return {
+    stain: pick(["Gram", "H&E"]) as string,
+    magnification: `${pick([40, 100, 400])}×`,
+    finding: pick([{ en: "Normal flora", ar: "فلورا طبيعية" }, { en: "Review by senior", ar: "مراجعة senior" }]),
+  };
+}
+
+export function generateScienceFieldSurvey(): { siteEn: string; siteAr: string; quadrats: string; species: string } {
+  return {
+    siteEn: "Thumamah transect 3", siteAr: "مقطع الثمامة ٣",
+    quadrats: `${int(5, 40)} quadrats`,
+    species: `${int(3, 60)} species`,
+  };
+}
+
+export function generateScienceWaterSample(): { ph: string; turbidity: string; site: Paired } {
+  return {
+    ph: (6.5 + R() * 2).toFixed(1),
+    turbidity: `${(0.1 + R() * 9).toFixed(1)} NTU`,
+    site: { en: "Wadi Hanifah S2", ar: "وادي حنيفة S2" },
+  };
+}
+
+export function generateScienceSoilCore(): { depth: string; texture: Paired; moisture: string } {
+  return {
+    depth: `0–${pick([30, 60, 100])} cm`,
+    texture: pick([{ en: "Sandy loam", ar: "رملية طميية" }, { en: "Clay", ar: "طينية" }]),
+    moisture: `${(2 + R() * 20).toFixed(1)}%`,
+  };
+}
+
+export function generateScienceWeatherBalloon(): { launch: string; burstAlt: string; payload: string } {
+  return {
+    launch: `${todayISO(int(1, 30))} 06:00`,
+    burstAlt: `${int(20, 38)} km`,
+    payload: `${(0.5 + R() * 2).toFixed(1)} kg`,
+  };
+}
+
+export function generateScienceTelescopeSlot(): { target: string; scope: string; slot: string } {
+  return {
+    target: pick(["Moon", "Jupiter", "Orion"]) as string,
+    scope: "8-inch Dobsonian",
+    slot: `${todayISO(int(1, 60))} 21:00 2h`,
+  };
+}
+
+export function generateScienceCitizenCount(): { speciesEn: string; speciesAr: string; count: string; locationEn: string; locationAr: string } {
+  return {
+    speciesEn: pick(["Houbara", "Flamingo"]) as string,
+    speciesAr: pick(["حبارى", "فلامنجو"]) as string,
+    count: `${int(1, 500)}`,
+    locationEn: "Red Sea coast", locationAr: "ساحل البحر الأحمر",
+  };
+}
+
+export function generateScienceLabSafety(): Paired {
+  return { en: "Goggles + coat + eyewash checked", ar: "نظارة + معطف + غسيل عين مفحوص" };
+}
+
+export function generateScienceChemicalInventory(): { reagent: string; qty: string; expiry: string } {
+  return {
+    reagent: pick(["Ethanol 99%", "PBS 1×"]) as string,
+    qty: `${int(1, 50)} L`,
+    expiry: todayISO(int(30, 700)),
+  };
+}
+
+export function generateScienceCalibrationDue(): { instrument: string; due: string; cert: string } {
+  return {
+    instrument: pick(["Balance AX-200", "pH meter"]) as string,
+    due: todayISO(int(7, 180)),
+    cert: `CAL-${int(1000, 9999)}`,
+  };
+}
+
+export function generateScienceDataBackup(): { dataset: string; size: string; verified: Paired } {
+  return {
+    dataset: `DS-${todayISO(0)}`,
+    size: `${(0.5 + R() * 90).toFixed(1)} GB`,
+    verified: { en: "Checksum OK ×2 copies", ar: "بصمة سليمة × نسختان" },
+  };
+}
+
+export function generateSciencePreprint(): { titleEn: string; titleAr: string; version: string; doi: string } {
+  return {
+    titleEn: "Dust and asthma in Riyadh", titleAr: "الغبار والربو في الرياض",
+    version: `v${int(1, 4)}`,
+    doi: `10.5555/easyrf.${int(100000, 999999)}`,
+  };
+}
+
+export function generateSciencePeerReview(): { manuscript: string; verdict: Paired; rounds: string } {
+  return {
+    manuscript: `MS-${int(1000, 9999)}`,
+    verdict: pick([{ en: "Minor revision", ar: "مراجعة طفيفة" }, { en: "Major revision", ar: "مراجعة كبرى" }]),
+    rounds: `R${int(1, 4)}`,
+  };
+}
+
+export function generateScienceGrantMilestone(): { grant: string; milestone: string; due: string; status: Paired } {
+  return {
+    grant: `G-${String(int(1000, 9999))}`,
+    milestone: `M${int(1, 6)} — interim report`,
+    due: todayISO(int(14, 300)),
+    status: pick([{ en: "On track", ar: "حسب الخطة" }, { en: "At risk", ar: "معرض للخطر" }]),
+  };
+}
+
+export function generateScienceEthicsApproval(): { protocol: string; board: Paired; expiry: string } {
+  return {
+    protocol: `IRB-${String(int(1000, 9999))}`,
+    board: { en: "Hospital IRB", ar: "لجنة المستشفى" },
+    expiry: todayISO(int(100, 700)),
+  };
+}
+
+export function generateScienceOutreachTalk(): { schoolEn: string; schoolAr: string; topicEn: string; topicAr: string; date: string } {
+  return {
+    schoolEn: "Rowad Schools", schoolAr: "مدارس رواد",
+    topicEn: "Why the sky is dusty", topicAr: "لماذا السماء مغبرة",
+    date: todayISO(int(7, 120)),
+  };
+}
+
+// ============================================================ wave 32: volunteering
+// Opportunities / signup / hours / NGOs. Paired EN ⇄ AR.
+
+export function generateVolunteerOpportunity(): { titleEn: string; titleAr: string; orgEn: string; orgAr: string; hours: string; cityEn: string; cityAr: string } {
+  const pl = generatePlace();
+  return {
+    titleEn: pick(["Food packing", "Beach cleanup", "Tutoring"]) as string,
+    titleAr: pick(["تغليف طعام", "تنظيف شاطئ", "تدريس"]) as string,
+    orgEn: pick(["Ehsan", "Red Crescent", "Green Riyadh"]) as string,
+    orgAr: pick(["إحسان", "الهلال الأحمر", "الرياض الخضراء"]) as string,
+    hours: `${int(2, 12)}h`,
+    cityEn: pl.city.en, cityAr: pl.city.ar,
+  };
+}
+
+export function generateVolunteerSignup(): { volunteerEn: string; volunteerAr: string; opp: string; date: string; status: Paired } {
+  const v = generatePerson();
+  return {
+    volunteerEn: v.fullEn, volunteerAr: v.fullAr,
+    opp: `OPP-${int(1000, 9999)}`,
+    date: todayISO(int(1, 60)),
+    status: pick([{ en: "Confirmed", ar: "مؤكد" }, { en: "Waitlist", ar: "قائمة انتظار" }]),
+  };
+}
+
+export function generateVolunteerNgo(): { nameEn: string; nameAr: string; focus: Paired; license: string } {
+  return {
+    nameEn: pick(["Ehsan", "Insan", "Ekhaa"]) as string,
+    nameAr: pick(["إحسان", "إنسان", "إخاء"]) as string,
+    focus: pick([{ en: "Orphans", ar: "أيتام" }, { en: "Environment", ar: "بيئة" }]),
+    license: `NGO-${int(100, 999)}`,
+  };
+}
+
+export function generateVolunteerBackgroundCheck(): { checkId: string; status: Paired; expiry: string } {
+  return {
+    checkId: `BG-${String(int(10000, 99999))}`,
+    status: pick([{ en: "Clear", ar: "سليم" }, { en: "Review", ar: "مراجعة" }]),
+    expiry: todayISO(int(200, 700)),
+  };
+}
+
+export function generateVolunteerTeamLead(): { team: string; leadEn: string; leadAr: string; members: string } {
+  const l = generatePerson();
+  return {
+    team: `Team-${"ABCDE"[int(0, 4)]}${int(1, 9)}`,
+    leadEn: l.fullEn, leadAr: l.fullAr,
+    members: `${int(3, 30)}`,
+  };
+}
+
+export function generateVolunteerEventDay(): { eventEn: string; eventAr: string; date: string; shift: string } {
+  return {
+    eventEn: pick(["Food packing day", "Mangrove planting"]) as string,
+    eventAr: pick(["يوم تغليف الطعام", "زراعة المانجروف"]) as string,
+    date: todayISO(int(1, 90)),
+    shift: "08:00–13:00",
+  };
+}
+
+export function generateVolunteerMealPack(): { meals: string; kitchenEn: string; kitchenAr: string; slot: string } {
+  return {
+    meals: `${int(100, 5000)}`,
+    kitchenEn: "Central kitchen", kitchenAr: "المطبخ المركزي",
+    slot: `${todayISO(int(1, 30))} 09:00`,
+  };
+}
+
+export function generateVolunteerClothesDrive(): { branchEn: string; branchAr: string; bags: string; date: string } {
+  return {
+    branchEn: pick(["Riyadh", "Dammam"]) as string,
+    branchAr: pick(["الرياض", "الدمام"]) as string,
+    bags: `${int(10, 500)} bags`,
+    date: todayISO(int(1, 60)),
+  };
+}
+
+export function generateVolunteerParkWatch(): { parkEn: string; parkAr: string; slot: string; task: Paired } {
+  return {
+    parkEn: "King Salman Park", parkAr: "حديقة الملك سلمان",
+    slot: `${todayISO(int(1, 30))} 17:00`,
+    task: { en: "Litter + reporting", ar: "نفايات + بلاغات" },
+  };
+}
+
+export function generateVolunteerStudyBuddy(): { subject: string; grade: string; slot: string } {
+  return {
+    subject: pick(["Math", "English"]) as string,
+    grade: `G${int(1, 12)}`,
+    slot: `Sat ${generateTime24()} 1h`,
+  };
+}
+
+export function generateVolunteerSeniorVisit(): { visits: string; hours: string; centerEn: string; centerAr: string } {
+  return {
+    visits: `${int(1, 20)}`,
+    hours: `${int(2, 40)}h`,
+    centerEn: "Day care center", centerAr: "مركز رعاية نهارية",
+  };
+}
+
+export function generateVolunteerBloodAmbassador(): { driveEn: string; driveAr: string; donors: string; date: string } {
+  return {
+    driveEn: "Mall blood drive", driveAr: "حملة تبرع بالمول",
+    donors: `${int(20, 300)} donors`,
+    date: todayISO(int(3, 90)),
+  };
+}
+
+export function generateVolunteerServiceLetter(): { hours: string; orgEn: string; orgAr: string; rating: Paired } {
+  return {
+    hours: `${int(5, 500)}h`,
+    orgEn: "Ehsan", orgAr: "إحسان",
+    rating: { en: "Excellent", ar: "ممتازة" },
+  };
+}
+
+export function generateVolunteerAppreciation(): Paired {
+  return {
+    en: `Volunteer day ${todayISO(int(10, 200))} — certificates`,
+    ar: `يوم المتطوعين ${toArabicDigits(todayISO(int(10, 200)))} — شهادات`,
+  };
+}
+
+export function generateVolunteerOnboarding(): { module: string; hours: string; quiz: string } {
+  return {
+    module: pick(["Safeguarding", "First aid basics"]) as string,
+    hours: `${pick([1, 2, 4])}h`,
+    quiz: `${int(70, 100)}% to pass`,
+  };
+}
+
+export function generateVolunteerSafeguarding(): Paired {
+  return { en: "Child protection briefing done", ar: "تم إيجاز حماية الطفل" };
+}
+
+export function generateVolunteerMileage(country?: Country): { km: string; rateEn: string; rateAr: string; totalEn: string; totalAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const km = int(10, 900);
+  const rate = 0.8;
+  return {
+    km: `${km} km`,
+    rateEn: `${rate} ${c.currency}/km`, rateAr: `${rate} ${c.currency}/كم`,
+    totalEn: `${moneyFmt(km * rate)} ${c.currency}`, totalAr: moneyAr(km * rate, c.currency),
+  };
+}
+
+export function generateVolunteerImpactDashboard(): { hours: string; volunteers: string; meals: string } {
+  return {
+    hours: `${int(1000, 200000).toLocaleString("en-US")}h`,
+    volunteers: int(100, 20000).toLocaleString("en-US"),
+    meals: int(10000, 2000000).toLocaleString("en-US"),
+  };
+}
+
+export function generateVolunteerAlumni(): Paired {
+  return {
+    en: `Alumnus ×${int(2, 30)} events — mentor now`,
+    ar: `خريج ×${toArabicDigits(String(int(2, 30)))} فعالية — مرشد الآن`,
+  };
+}
+
+export function generateVolunteerRamadanRota(): { tentEn: string; tentAr: string; nights: string; imam: Paired } {
+  return {
+    tentEn: "Iftar tent 4", tentAr: "خيمة إفطار ٤",
+    nights: "30 nights",
+    imam: { en: "Sheikh rotation", ar: "تناوب المشايخ" },
+  };
+}
+
+
+// ============================================================ wave 33: fashion
+// Abaya / thobe tailoring / styling. Paired EN ⇄ AR.
+
+export function generateFashionAbaya(country?: Country): { cutEn: string; cutAr: string; fabricEn: string; fabricAr: string; size: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 2500);
+  return {
+    cutEn: pick(["Classic", "Butterfly", "Bisht-style"]) as string,
+    cutAr: pick(["كلاسيك", "فراشة", "بشت"]) as string,
+    fabricEn: pick(["Nida", "Crepe"]) as string,
+    fabricAr: pick(["ندى", "كريب"]) as string,
+    size: `S-${pick([52, 54, 56, 58, 60])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFashionThobeTailor(country?: Country): { fabricEn: string; fabricAr: string; collar: Paired; cuffs: Paired; priceEn: string; priceAr: string; days: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(180, 900);
+  return {
+    fabricEn: pick(["Swiss voile", "Japanese cotton"]) as string,
+    fabricAr: pick(["فوال سويسري", "قطن ياباني"]) as string,
+    collar: pick([{ en: "Chinese", ar: "صيني" }, { en: "Classic", ar: "كلاسيك" }]),
+    cuffs: pick([{ en: "Single", ar: "مفرد" }, { en: "French double", ar: "فرنسي مزدوج" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    days: `${pick([3, 7, 14])} days`,
+  };
+}
+
+export function generateFashionHijab(country?: Country): { styleEn: string; styleAr: string; fabricEn: string; fabricAr: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(40, 400);
+  return {
+    styleEn: pick(["Shayla", "Khimar", "Turban"]) as string,
+    styleAr: pick(["شيلة", "خمار", "توربان"]) as string,
+    fabricEn: pick(["Chiffon", "Silk"]) as string,
+    fabricAr: pick(["شيفون", "حرير"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFashionSizeChart(): Paired {
+  return {
+    en: `M: chest 100 / length 145 — try ${pick(["regular", "slim"]) as string}`,
+    ar: `مقاس M: صدر ١٠٠ / طول ١٤٥ — جرّب ${pick(["عادي", "سلم"]) as string}`,
+  };
+}
+
+export function generateFashionAlteration(country?: Country): { itemEn: string; itemAr: string; fixEn: string; fixAr: string; priceEn: string; priceAr: string; eta: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(15, 150);
+  return {
+    itemEn: "Thobe", itemAr: "ثوب",
+    fixEn: pick(["Hem -2cm", "Taper sides"]) as string,
+    fixAr: pick(["تقصير ٢سم", "تضييق الجوانب"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    eta: `${pick([1, 2, 3])} days`,
+  };
+}
+
+export function generateFashionDryClean(country?: Country): { pieces: string; priceEn: string; priceAr: string; ready: string } {
+  const c = country ?? pick(COUNTRIES);
+  const pieces = int(1, 10);
+  return {
+    pieces: `${pieces} pcs`,
+    priceEn: `${moneyFmt(pieces * 12)} ${c.currency}`, priceAr: moneyAr(pieces * 12, c.currency),
+    ready: todayISO(int(1, 4)),
+  };
+}
+
+export function generateFashionPersonalStylist(country?: Country): { stylistEn: string; stylistAr: string; session: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const s = generatePerson();
+  const price = int(200, 1500);
+  return {
+    stylistEn: s.fullEn, stylistAr: s.fullAr,
+    session: "90 min + lookbook",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFashionLookbook(): Paired {
+  return {
+    en: `Fall ${new Date().getFullYear()} — 24 looks`,
+    ar: `خريف ${toArabicDigits(String(new Date().getFullYear()))} — ٢٤ إطلالة`,
+  };
+}
+
+export function generateFashionRunwayShow(): { showEn: string; showAr: string; venueEn: string; venueAr: string; date: string } {
+  return {
+    showEn: "Riyadh Modest Week", showAr: "أسبوع الرياض للمحتشم",
+    venueEn: "JAX District", venueAr: "حي جاكس",
+    date: todayISO(int(10, 200)),
+  };
+}
+
+export function generateFashionBoutiqueAppt(): { boutiqueEn: string; boutiqueAr: string; slot: string; stylistEn: string; stylistAr: string } {
+  const s = generatePerson("f");
+  return {
+    boutiqueEn: pick(["DCH", "Lamar"]) as string,
+    boutiqueAr: pick(["دي سي إتش", "لمار"]) as string,
+    slot: `${todayISO(int(1, 30))} ${generateTime24()}`,
+    stylistEn: s.fullEn, stylistAr: s.fullAr,
+  };
+}
+
+export function generateFashionRentalDress(country?: Country): { dress: string; nights: string; priceEn: string; priceAr: string; depositEn: string; depositAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 1500);
+  return {
+    dress: "Evening gown M",
+    nights: `${pick([1, 3, 7])} nights`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    depositEn: `${moneyFmt(price)} deposit`, depositAr: `تأمين ${moneyAr(price, c.currency)}`,
+  };
+}
+
+export function generateFashionEmbroidery(country?: Country): { motifEn: string; motifAr: string; threads: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(50, 600);
+  return {
+    motifEn: "Sadu diamond", motifAr: "معين السدو",
+    threads: `${pick(["Silk", "Gold-plated"]) as string}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFashionShoeFit(): Paired {
+  const eu = pick([40, 41, 42, 43, 44, 45]);
+  return {
+    en: `EU ${eu} → US ${(eu - 33).toFixed(0)} wide fit`,
+    ar: `أوروبي ${toArabicDigits(String(eu))} ← أمريكي ${toArabicDigits(((eu - 33)).toFixed(0))} عريض`,
+  };
+}
+
+export function generateFashionWatchService(country?: Country): { watch: string; serviceEn: string; serviceAr: string; priceEn: string; priceAr: string; days: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(100, 900);
+  return {
+    watch: pick(["Rolex DJ", "Cartier Tank"]) as string,
+    serviceEn: pick(["Full service", "Polish only"]) as string,
+    serviceAr: pick(["صيانة كاملة", "تلميع فقط"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    days: `${pick([7, 14, 30])} days`,
+  };
+}
+
+export function generateFashionPerfumeLayering(): Paired {
+  return pick([
+    { en: "Hindi oud + white musk", ar: "عود هندي + مسك أبيض" },
+    { en: "Taif rose + amber", ar: "ورد طائفي + عنبر" },
+  ]);
+}
+
+export function generateFashionGoldSouq(country?: Country): { gramEn: string; gramAr: string; makingEn: string; makingAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const g = 240 + R() * 60;
+  return {
+    gramEn: `${moneyFmt(g)} ${c.currency}/g`, gramAr: `${moneyAr(g, c.currency)}/غ`,
+    makingEn: `Making ${moneyFmt(20 + R() * 60)} /g`, makingAr: `مصنعية ${moneyAr(20 + R() * 60, c.currency)}/غ`,
+  };
+}
+
+export function generateFashionBagRepair(country?: Country): { bag: string; fixEn: string; fixAr: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 700);
+  return {
+    bag: "Leather tote",
+    fixEn: "Strap restitch", fixAr: "إعادة خياطة الحزام",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFashionLinenPress(): Paired {
+  return {
+    en: `Monthly press ${int(10, 40)} thobes — pickup Sun`,
+    ar: `كي شهري ${toArabicDigits(String(int(10, 40)))} ثوبًا — استلام الأحد`,
+  };
+}
+
+export function generateFashionSeasonSale(country?: Country): { storeEn: string; storeAr: string; discount: string; till: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  return {
+    storeEn: "Local boutique", storeAr: "بوتيك محلي",
+    discount: `${pick([20, 30, 50, 70])}%`,
+    till: todayISO(int(7, 60)),
+  };
+}
+
+export function generateFashionStoreCredit(country?: Country): { storeEn: string; storeAr: string; amountEn: string; amountAr: string; expiry: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(100, 2000);
+  return {
+    storeEn: "Noon", storeAr: "نون",
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    expiry: todayISO(int(30, 365)),
+  };
+}
+
+// ============================================================ wave 33: music
+// Lessons / bands / studio. Paired EN ⇄ AR.
+
+export function generateMusicOudLesson(country?: Country): { teacherEn: string; teacherAr: string; level: Paired; slot: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const t = generatePerson("m");
+  const price = int(100, 400);
+  return {
+    teacherEn: t.fullEn, teacherAr: t.fullAr,
+    level: pick([{ en: "Beginner maqamat", ar: "مقامات للمبتدئين" }, { en: "Samaai + taqasim", ar: "سماعي + تقاسيم" }]),
+    slot: `Sat ${generateTime24()} 1h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateMusicBandBooking(country?: Country): { bandEn: string; bandAr: string; genreEn: string; genreAr: string; hours: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const hours = pick([2, 3, 4]);
+  const price = hours * int(800, 2500);
+  return {
+    bandEn: "Desert Groove", bandAr: "إيقاع الصحراء",
+    genreEn: "Khaleeji fusion", genreAr: "فيوجن خليجي",
+    hours: `${hours}h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateMusicStudioSlot(country?: Country): { studio: string; engineer: Paired; hours: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const hours = int(1, 12);
+  const price = hours * int(150, 400);
+  return {
+    studio: `Room ${"AB"[int(0, 1)]} — treated`,
+    engineer: { en: "Engineer included", ar: "مهندس مشمول" },
+    hours: `${hours}h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateMusicVocalCoach(): { coachEn: string; coachAr: string; focus: Paired; slot: string } {
+  const co = generatePerson();
+  return {
+    coachEn: co.fullEn, coachAr: co.fullAr,
+    focus: { en: "Breath + mawwal", ar: "نفس + موال" },
+    slot: `Mon ${generateTime24()} 45m`,
+  };
+}
+
+export function generateMusicFestivalPass(country?: Country): { festEn: string; festAr: string; tier: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 2000);
+  return {
+    festEn: "Soundstorm", festAr: "ساوندستورم",
+    tier: pick([{ en: "GA", ar: "عام" }, { en: "VIP terrace", ar: "تراس VIP" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateMusicAlbumDrop(): { titleEn: string; titleAr: string; tracks: string; date: string } {
+  return {
+    titleEn: "Dunes at Dawn", titleAr: "كثبان الفجر",
+    tracks: `${int(6, 14)} tracks`,
+    date: todayISO(int(10, 300)),
+  };
+}
+
+export function generateMusicStreamingRoyalties(country?: Country): { streams: string; payoutEn: string; payoutAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const streams = int(10000, 5000000);
+  const payout = streams * 0.012;
+  return {
+    streams: streams.toLocaleString("en-US"),
+    payoutEn: `${moneyFmt(payout)} ${c.currency}`, payoutAr: moneyAr(payout, c.currency),
+  };
+}
+
+export function generateMusicBuskingPermit(): { locationEn: string; locationAr: string; date: string; feeEn: string; feeAr: string } {
+  const fee = pick([0, 50, 100]);
+  return {
+    locationEn: "Boulevard City walk", locationAr: "ممشى البوليفارد",
+    date: todayISO(int(1, 60)),
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} SAR`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, "SAR"),
+  };
+}
+
+export function generateMusicInstrumentRental(country?: Country): { instrumentEn: string; instrumentAr: string; days: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const days = int(1, 30);
+  const price = days * int(20, 80);
+  return {
+    instrumentEn: pick(["Oud (pro)", "Keyboard 61"]) as string,
+    instrumentAr: pick(["عود (احترافي)", "أورج ٦١"]) as string,
+    days: `${days}d`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateMusicRepairShop(country?: Country): { instrument: string; fixEn: string; fixAr: string; priceEn: string; priceAr: string; eta: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(50, 600);
+  return {
+    instrument: "Oud",
+    fixEn: "Bridge + strings", fixAr: "جسر + أوتار",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    eta: `${pick([2, 5, 10])} days`,
+  };
+}
+
+export function generateMusicChoirPractice(): { choirEn: string; choirAr: string; day: string; venueEn: string; venueAr: string } {
+  return {
+    choirEn: "Riyadh Community Choir", choirAr: "كورال الرياض المجتمعي",
+    day: "Tue 19:00",
+    venueEn: "Music hub", venueAr: "مركز الموسيقى",
+  };
+}
+
+export function generateMusicOpenMic(): { venueEn: string; venueAr: string; slot: string; signups: string } {
+  return {
+    venueEn: "Café Note", venueAr: "مقهى نوتة",
+    slot: `Thu ${generateTime24()} 5 min`,
+    signups: `${int(0, 20)}/15`,
+  };
+}
+
+export function generateMusicPlaylistPitch(): Paired {
+  return { en: "Pitched: Arabic indie — awaiting review", ar: "أُرسل: إندي عربي — بانتظار المراجعة" };
+}
+
+export function generateMusicCoverLicense(country?: Country): { song: string; feeEn: string; feeAr: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(500, 10000);
+  return {
+    song: "Classic mawwal (60s)",
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+    status: pick([{ en: "Approved", ar: "معتمدة" }, { en: "Pending publisher", ar: "بانتظار الناشر" }]),
+  };
+}
+
+export function generateMusicVideoExtra(country?: Country): { scene: string; callTime: string; payEn: string; payAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const pay = int(150, 800);
+  return {
+    scene: `Crowd ${pick(["A", "B"])}`,
+    callTime: `${todayISO(int(1, 30))} 16:00`,
+    payEn: `${moneyFmt(pay)} ${c.currency}`, payAr: moneyAr(pay, c.currency),
+  };
+}
+
+export function generateMusicFanClub(): { club: string; members: string; perks: Paired } {
+  return {
+    club: "Abadi Army",
+    members: `${int(1000, 200000).toLocaleString("en-US")}`,
+    perks: { en: "Presale + soundcheck", ar: "بيع مسبق + تجربة صوت" },
+  };
+}
+
+export function generateMusicMerchDrop(country?: Country): { itemEn: string; itemAr: string; sizes: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 350);
+  return {
+    itemEn: "Tour tee", itemAr: "تيشيرت الجولة",
+    sizes: "S–XXL",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateMusicSoundcheck(): { venueEn: string; venueAr: string; time: string; duration: string } {
+  return {
+    venueEn: "Boulevard Hall", venueAr: "قاعة البوليفارد",
+    time: generateTime24(),
+    duration: "60 min",
+  };
+}
+
+export function generateMusicEncoreVote(): Paired {
+  return {
+    en: `Encore? ${pick(["YES 82%", "YES 64%"]) as string}`,
+    ar: `إعادة؟ ${pick(["نعم ٨٢٪", "نعم ٦٤٪"]) as string}`,
+  };
+}
+
+export function generateMusicAfterparty(): { venueEn: string; venueAr: string; djEn: string; djAr: string; entryEn: string; entryAr: string } {
+  const fee = pick([0, 100, 250]);
+  return {
+    venueEn: "White Lounge", venueAr: "الصالة البيضاء",
+    djEn: "DJ Noor", djAr: "دي جي نور",
+    entryEn: fee === 0 ? "Guest list" : `${moneyFmt(fee)} SAR`,
+    entryAr: fee === 0 ? "قائمة ضيوف" : moneyAr(fee, "SAR"),
+  };
+}
+
+// ============================================================ wave 33: film
+// Shoot days / permits / edit. Paired EN ⇄ AR.
+
+export function generateFilmScript(): { titleEn: string; titleAr: string; pages: string; draft: string; status: Paired } {
+  return {
+    titleEn: "Night of the Dunes", titleAr: "ليلة الكثبان",
+    pages: `${int(70, 130)} pp`,
+    draft: `D${int(1, 9)}`,
+    status: pick([{ en: "Locked", ar: "مغلق" }, { en: "Rewrite", ar: "إعادة كتابة" }]),
+  };
+}
+
+export function generateFilmShootDay(): { day: string; scenes: string; locationEn: string; locationAr: string; callTime: string } {
+  return {
+    day: `Day ${int(1, 40)}`,
+    scenes: `Sc ${int(1, 120)}–${int(121, 140)}`,
+    locationEn: pick(["AlUla canyon", "Jeddah old town"]) as string,
+    locationAr: pick(["وادي العلا", "جدة القديمة"]) as string,
+    callTime: "05:30",
+  };
+}
+
+export function generateFilmCallSheet(): { callNo: string; crew: string; locationEn: string; locationAr: string; date: string } {
+  return {
+    callNo: `CS-${String(int(100, 999))}`,
+    crew: `${int(20, 200)} crew`,
+    locationEn: "AlUla", locationAr: "العلا",
+    date: todayISO(int(1, 60)),
+  };
+}
+
+export function generateFilmLocationPermit(country?: Country): { locationEn: string; locationAr: string; date: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(0, 20000);
+  return {
+    locationEn: "Al Balad alley 7", locationAr: "زقاق البلد ٧",
+    date: todayISO(int(7, 180)),
+    feeEn: fee === 0 ? "Free (heritage support)" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني (دعم تراثي)" : moneyAr(fee, c.currency),
+  };
+}
+
+export function generateFilmCastingCall(country?: Country): { roleEn: string; roleAr: string; age: string; payEn: string; payAr: string; date: string } {
+  const c = country ?? pick(COUNTRIES);
+  const pay = int(300, 5000);
+  return {
+    roleEn: pick(["Bedouin elder", "Young diver"]) as string,
+    roleAr: pick(["شيخ بدوي", "غواص شاب"]) as string,
+    age: `${int(18, 80)}y`,
+    payEn: `${moneyFmt(pay)} ${c.currency}/day`, payAr: `${moneyAr(pay, c.currency)}/يوم`,
+    date: todayISO(int(3, 90)),
+  };
+}
+
+export function generateFilmExtraBooking(country?: Country): { scene: string; count: string; payEn: string; payAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const pay = int(150, 600);
+  return {
+    scene: "Souk crowd",
+    count: `${int(10, 300)} extras`,
+    payEn: `${moneyFmt(pay)} ${c.currency}/day`, payAr: `${moneyAr(pay, c.currency)}/يوم`,
+  };
+}
+
+export function generateFilmEquipmentRental(country?: Country): { kit: string; days: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const days = int(1, 30);
+  const price = days * int(800, 3000);
+  return {
+    kit: "Alexa + anamorphic",
+    days: `${days}d`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateFilmAerialUnit(country?: Country): { drone: string; pilot: Paired; permit: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(500, 5000);
+  return {
+    drone: "Inspire 3",
+    pilot: { en: "Licensed GACA", ar: "مرخص من الطيران المدني" },
+    permit: `GACA-${String(int(10000, 99999))}`,
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+  };
+}
+
+export function generateFilmEditSuite(): { suite: string; hours: string; editorEn: string; editorAr: string } {
+  const ed = generatePerson();
+  return {
+    suite: `Suite ${"AB"[int(0, 1)]}`,
+    hours: `${int(4, 200)}h logged`,
+    editorEn: ed.fullEn, editorAr: ed.fullAr,
+  };
+}
+
+export function generateFilmColorGrade(): Paired {
+  return {
+    en: `Desert LUT v${int(1, 9)} — ${pick(["approved", "1 note"]) as string}`,
+    ar: `لوت صحراوي v${toArabicDigits(String(int(1, 9)))} — ${pick(["معتمد", "ملاحظة واحدة"]) as string}`,
+  };
+}
+
+export function generateFilmSubtitleOrder(country?: Country): { minutes: string; langs: string; priceEn: string; priceAr: string; due: string } {
+  const c = country ?? pick(COUNTRIES);
+  const mins = int(30, 180);
+  return {
+    minutes: `${mins} min`,
+    langs: "AR↔EN",
+    priceEn: `${moneyFmt(mins * 12)} ${c.currency}`, priceAr: moneyAr(mins * 12, c.currency),
+    due: todayISO(int(3, 30)),
+  };
+}
+
+export function generateFilmDubSession(): { studio: string; hours: string; directorEn: string; directorAr: string } {
+  const d = generatePerson();
+  return {
+    studio: "Dub Room 2",
+    hours: `${int(1, 8)}h`,
+    directorEn: d.fullEn, directorAr: d.fullAr,
+  };
+}
+
+export function generateFilmPosterKeyart(): { size: string; designerEn: string; designerAr: string; rounds: string } {
+  const d = generatePerson();
+  return {
+    size: "27×40in",
+    designerEn: d.fullEn, designerAr: d.fullAr,
+    rounds: `R${int(1, 6)}`,
+  };
+}
+
+export function generateFilmTrailerCut(): { cutdown: string; duration: string; due: string } {
+  return {
+    cutdown: `Trailer ${pick([1, 2])}`,
+    duration: `${pick([60, 90, 150])}s`,
+    due: todayISO(int(3, 45)),
+  };
+}
+
+export function generateFilmFestivalSubmission(country?: Country): { festivalEn: string; festivalAr: string; feeEn: string; feeAr: string; deadline: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 50, 120]);
+  return {
+    festivalEn: "Red Sea IFF", festivalAr: "مهرجان البحر الأحمر",
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+    deadline: todayISO(int(10, 200)),
+    status: pick([{ en: "Submitted", ar: "مُقدم" }, { en: "Selected", ar: "مُختار" }]),
+  };
+}
+
+export function generateFilmPremiereInvite(): { filmEn: string; filmAr: string; venueEn: string; venueAr: string; date: string; seat: string } {
+  return {
+    filmEn: "Night of the Dunes", filmAr: "ليلة الكثبان",
+    venueEn: "Vox Red Sea", venueAr: "فوكس البحر الأحمر",
+    date: todayISO(int(5, 200)),
+    seat: `${"ABC"[int(0, 2)]}${int(1, 30)}`,
+  };
+}
+
+export function generateFilmPressJunket(): { junket: string; outletEn: string; outletAr: string; slot: string } {
+  return {
+    junket: `Day ${int(1, 3)}`,
+    outletEn: pick(["MBC", "Arab News"]) as string,
+    outletAr: pick(["إم بي سي", "عرب نيوز"]) as string,
+    slot: `${generateTime24()} 10 min`,
+  };
+}
+
+export function generateFilmBoxOffice(country?: Country): { weekend: string; admissions: string; grossEn: string; grossAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const gross = int(500000, 20000000);
+  return {
+    weekend: `${todayISO(int(-14, 0))}→${todayISO(0)}`,
+    admissions: int(20000, 900000).toLocaleString("en-US"),
+    grossEn: `${moneyFmt(gross)} ${c.currency}`, grossAr: moneyAr(gross, c.currency),
+  };
+}
+
+export function generateFilmStreamingDeal(country?: Country): { platformEn: string; platformAr: string; window: string; feeEn: string; feeAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(200000, 9000000);
+  return {
+    platformEn: pick(["Shahid", "Netflix MENA"]) as string,
+    platformAr: pick(["شاهد", "نتفليكس الشرق"]) as string,
+    window: `${pick([6, 12, 24])} months`,
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+  };
+}
+
+export function generateFilmWrapParty(): { venueEn: string; venueAr: string; date: string; guests: string } {
+  return {
+    venueEn: "Desert camp", venueAr: "مخيم صحراوي",
+    date: todayISO(int(3, 120)),
+    guests: `${int(50, 400)} guests`,
+  };
+}
+
+// ============================================================ wave 33: photography
+// Sessions / studios / prints. Paired EN ⇄ AR.
+
+export function generatePhotoSession(country?: Country): { typeEn: string; typeAr: string; photographerEn: string; photographerAr: string; duration: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const ph = generatePerson();
+  const price = int(300, 3000);
+  return {
+    typeEn: pick(["Wedding", "Newborn", "Product"]) as string,
+    typeAr: pick(["زفاف", "مواليد", "منتجات"]) as string,
+    photographerEn: ph.fullEn, photographerAr: ph.fullAr,
+    duration: `${pick([1, 2, 4, 8])}h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhotoStudioRental(country?: Country): { studio: string; hours: string; priceEn: string; priceAr: string; backdrop: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const hours = int(1, 12);
+  return {
+    studio: `Studio ${"ABC"[int(0, 2)]} — cyclorama`,
+    hours: `${hours}h`,
+    priceEn: `${moneyFmt(hours * 120)} ${c.currency}`, priceAr: moneyAr(hours * 120, c.currency),
+    backdrop: { en: "White + beige", ar: "أبيض + بيج" },
+  };
+}
+
+export function generatePhotoPrints(country?: Country): { size: string; qty: string; priceEn: string; priceAr: string; finish: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const qty = int(10, 500);
+  return {
+    size: pick(["4×6in", "A4", "30×40cm"]) as string,
+    qty: `${qty}`,
+    priceEn: `${moneyFmt(qty * 2)} ${c.currency}`, priceAr: moneyAr(qty * 2, c.currency),
+    finish: pick([{ en: "Matte", ar: "مطفي" }, { en: "Glossy", ar: "لامع" }]),
+  };
+}
+
+export function generatePhotoAlbum(country?: Country): { pages: string; cover: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(400, 2500);
+  return {
+    pages: `${pick([20, 40, 80])} pages`,
+    cover: pick([{ en: "Italian leather", ar: "جلد إيطالي" }, { en: "Linen", ar: "كتان" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhotoAerialPermit(country?: Country): { areaEn: string; areaAr: string; date: string; feeEn: string; feeAr: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 200, 500]);
+  return {
+    areaEn: "AlUla heritage zone", areaAr: "منطقة العلا التراثية",
+    date: todayISO(int(7, 120)),
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+    status: pick([{ en: "Approved", ar: "معتمد" }, { en: "No-fly window", ar: "نافذة حظر" }]),
+  };
+}
+
+export function generatePhotoPassportBooth(country?: Country): { photos: string; priceEn: string; priceAr: string; waitMin: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = pick([15, 25, 40]);
+  return {
+    photos: "6 pcs",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    waitMin: `${int(0, 20)} min`,
+  };
+}
+
+export function generatePhotoProductShoot(country?: Country): { skus: string; shots: string; priceEn: string; priceAr: string; turnaround: string } {
+  const c = country ?? pick(COUNTRIES);
+  const skus = int(1, 100);
+  return {
+    skus: `${skus} SKUs`,
+    shots: `${skus * 3} shots`,
+    priceEn: `${moneyFmt(skus * 25)} ${c.currency}`, priceAr: moneyAr(skus * 25, c.currency),
+    turnaround: `${int(2, 14)} days`,
+  };
+}
+
+export function generatePhotoFoodShoot(country?: Country): { dishes: string; stylist: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const dishes = int(3, 20);
+  return {
+    dishes: `${dishes} dishes`,
+    stylist: { en: "Included", ar: "مشمول" },
+    priceEn: `${moneyFmt(dishes * 150)} ${c.currency}`, priceAr: moneyAr(dishes * 150, c.currency),
+  };
+}
+
+export function generatePhotoRealEstateShoot(country?: Country): { beds: string; drone: Paired; priceEn: string; priceAr: string; delivery: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(400, 2000);
+  return {
+    beds: `${pick([1, 2, 3, 4, 5])}BR`,
+    drone: { en: "+ drone", ar: "+ درون" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    delivery: "48h",
+  };
+}
+
+export function generatePhotoCarShoot(country?: Country): { car: string; locationEn: string; locationAr: string; goldenHour: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const car = generateCarMakeModel();
+  const price = int(800, 5000);
+  return {
+    car: `${car.makeEn} ${car.year}`,
+    locationEn: "Desert road", locationAr: "طريق صحراوي",
+    goldenHour: "17:30–18:30",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhotoNewbornShoot(country?: Country): { ageDays: string; wraps: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(400, 1800);
+  return {
+    ageDays: `${int(5, 21)} days old`,
+    wraps: `${pick([2, 3, 4])} wraps`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhotoGraduationShoot(country?: Country): { gown: string; campusEn: string; campusAr: string; priceEn: string; priceAr: string; prints: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(250, 1200);
+  return {
+    gown: "Black gown + cap",
+    campusEn: "KSU", campusAr: "جامعة الملك سعود",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    prints: "10 prints",
+  };
+}
+
+export function generatePhotoSportsGallery(): { match: string; shots: string; delivery: string } {
+  return {
+    match: "FLC vs NSR",
+    shots: `${int(200, 3000)} shots`,
+    delivery: "Same night",
+  };
+}
+
+export function generatePhotoExhibitionPrint(country?: Country): { print: string; edition: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(300, 5000);
+  return {
+    print: "Desert minimal 60×90",
+    edition: `Ed ${int(1, 50)}/50`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhotoBackupVault(): { tb: string; copies: string; verified: Paired } {
+  return {
+    tb: `${(1 + R() * 19).toFixed(0)} TB`,
+    copies: "3-2-1",
+    verified: { en: "Checksum OK", ar: "البصمة سليمة" },
+  };
+}
+
+export function generatePhotoCulling(): { shots: string; keepers: string; turnaround: string } {
+  const shots = int(500, 8000);
+  const keep = Math.round(shots * (0.05 + R() * 0.2));
+  return {
+    shots: shots.toLocaleString("en-US"),
+    keepers: keep.toLocaleString("en-US"),
+    turnaround: `${int(1, 7)} days`,
+  };
+}
+
+export function generatePhotoRetouchPack(country?: Country): { images: string; revisions: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const images = int(5, 100);
+  return {
+    images: `${images}`,
+    revisions: "2 rounds",
+    priceEn: `${moneyFmt(images * 15)} ${c.currency}`, priceAr: moneyAr(images * 15, c.currency),
+  };
+}
+
+export function generatePhotoWorkshopSeat(country?: Country): { topic: string; coachEn: string; coachAr: string; slot: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const co = generatePerson();
+  const price = int(150, 900);
+  return {
+    topic: "Lightroom desert tones",
+    coachEn: co.fullEn, coachAr: co.fullAr,
+    slot: `Fri ${generateTime24()} 3h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generatePhotoModelRelease(country?: Country): { modelEn: string; modelAr: string; usage: Paired; feeEn: string; feeAr: string; signed: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const m = generatePerson();
+  const fee = int(200, 2000);
+  return {
+    modelEn: m.fullEn, modelAr: m.fullAr,
+    usage: { en: "Commercial 1y", ar: "تجاري سنة" },
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+    signed: { en: "E-signed", ar: "موقع إلكترونيًا" },
+  };
+}
+
+export function generatePhotoSunsetSlot(): { locationEn: string; locationAr: string; goldenHour: string; crowd: Paired } {
+  return {
+    locationEn: "Edge of the World", locationAr: "نهاية العالم",
+    goldenHour: "17:45–18:30",
+    crowd: { en: "Moderate — weekday", ar: "متوسط — أيام الأسبوع" },
+  };
+}
+
+
+// ============================================================ wave 34: publishing
+// Manuscripts / print / royalties / fairs. Paired EN ⇄ AR.
+
+export function generatePublishManuscript(): { titleEn: string; titleAr: string; authorEn: string; authorAr: string; words: string; status: Paired } {
+  const a = generatePerson();
+  return {
+    titleEn: pick(["Desert Light", "The Date Palm House"]) as string,
+    titleAr: pick(["نور الصحراء", "بيت النخلة"]) as string,
+    authorEn: a.fullEn, authorAr: a.fullAr,
+    words: `${int(20000, 120000).toLocaleString("en-US")} words`,
+    status: pick([{ en: "Editing", ar: "تحرير" }, { en: "Layout", ar: "إخراج" }]),
+  };
+}
+
+export function generatePublishIsbnRequest(): { titleEn: string; titleAr: string; isbn: string; publisherEn: string; publisherAr: string; status: Paired } {
+  return {
+    titleEn: "Desert Light", titleAr: "نور الصحراء",
+    isbn: generateIsbn13(),
+    publisherEn: "Obeikan", publisherAr: "العبيكان",
+    status: pick([{ en: "Assigned", ar: "مخصص" }, { en: "Pending deposit", ar: "بانتظار الإيداع" }]),
+  };
+}
+
+export function generatePublishPrintRun(country?: Country): { copies: string; printerEn: string; printerAr: string; costEn: string; costAr: string; eta: string } {
+  const c = country ?? pick(COUNTRIES);
+  const copies = pick([1000, 3000, 5000, 10000]);
+  const cost = copies * (4 + R() * 6);
+  return {
+    copies: copies.toLocaleString("en-US"),
+    printerEn: "Riyadh Print House", printerAr: "مطابع الرياض",
+    costEn: `${moneyFmt(cost)} ${c.currency}`, costAr: moneyAr(cost, c.currency),
+    eta: todayISO(int(14, 90)),
+  };
+}
+
+export function generatePublishRoyalty(country?: Country): { rate: string; copiesSold: string; payoutEn: string; payoutAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const sold = int(500, 50000);
+  const payout = sold * (2 + R() * 8);
+  return {
+    rate: `${pick([8, 10, 12, 15])}%`,
+    copiesSold: sold.toLocaleString("en-US"),
+    payoutEn: `${moneyFmt(payout)} ${c.currency}`, payoutAr: moneyAr(payout, c.currency),
+  };
+}
+
+export function generatePublishEditingRound(): { round: string; editorEn: string; editorAr: string; due: string; status: Paired } {
+  const ed = generatePerson();
+  return {
+    round: `R${int(1, 4)}`,
+    editorEn: ed.fullEn, editorAr: ed.fullAr,
+    due: todayISO(int(7, 90)),
+    status: pick([{ en: "In markup", ar: "بالتصحيح" }, { en: "Clean", ar: "نظيفة" }]),
+  };
+}
+
+export function generatePublishCoverBrief(): { conceptEn: string; conceptAr: string; designerEn: string; designerAr: string; due: string } {
+  const d = generatePerson();
+  return {
+    conceptEn: "Minimal dunes + gold foil", conceptAr: "كثبان بسيطة + ذهبي",
+    designerEn: d.fullEn, designerAr: d.fullAr,
+    due: todayISO(int(7, 60)),
+  };
+}
+
+export function generatePublishChapter(): { no: string; titleEn: string; titleAr: string; words: string } {
+  return {
+    no: `Ch ${int(1, 30)}`,
+    titleEn: pick(["The Well", "Harvest Moon"]) as string,
+    titleAr: pick(["البئر", "قمر الحصاد"]) as string,
+    words: `${int(1500, 9000).toLocaleString("en-US")}`,
+  };
+}
+
+export function generatePublishTranslationRights(country?: Country): { lang: Paired; publisherEn: string; publisherAr: string; advanceEn: string; advanceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const adv = int(5000, 200000);
+  return {
+    lang: pick([{ en: "Urdu", ar: "أردية" }, { en: "Malay", ar: "ملايو" }]),
+    publisherEn: "Regional house", publisherAr: "دار إقليمية",
+    advanceEn: `${moneyFmt(adv)} ${c.currency}`, advanceAr: moneyAr(adv, c.currency),
+  };
+}
+
+export function generatePublishLaunchEvent(): { venueEn: string; venueAr: string; date: string; guests: string } {
+  return {
+    venueEn: "King Fahd Library hall", venueAr: "قاعة مكتبة الملك فهد",
+    date: `${todayISO(int(10, 200))} 19:00`,
+    guests: `${int(50, 800)} guests`,
+  };
+}
+
+export function generatePublishBestsellerRank(): { list: string; rank: string; weeks: string } {
+  return {
+    list: pick(["Jarir Top 10", "Noon Books"]) as string,
+    rank: `#${int(1, 10)}`,
+    weeks: `${int(1, 40)}w`,
+  };
+}
+
+export function generatePublishReviewQuote(): Paired {
+  return pick([
+    { en: '"A quiet triumph" — press', ar: "«انتصار هادئ» — الصحافة" },
+    { en: '"Reads in one sitting" — blog', ar: "«يُقرأ بجلسة واحدة» — مدونة" },
+  ]);
+}
+
+export function generatePublishLibraryOrder(): { copies: string; libraryEn: string; libraryAr: string; discount: string } {
+  return {
+    copies: `${int(10, 500)}`,
+    libraryEn: "KFUPM Library", libraryAr: "مكتبة الملك فهد للبترول",
+    discount: `${pick([10, 20, 30])}%`,
+  };
+}
+
+export function generatePublishEbookPrice(country?: Country): { listEn: string; listAr: string; saleEn: string; saleAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const list = int(20, 90);
+  const sale = Math.round(list * 0.7);
+  return {
+    listEn: `${moneyFmt(list)} ${c.currency}`, listAr: moneyAr(list, c.currency),
+    saleEn: `${moneyFmt(sale)} ${c.currency}`, saleAr: moneyAr(sale, c.currency),
+  };
+}
+
+export function generatePublishAudiobook(): { narratorEn: string; narratorAr: string; hours: string; studio: string } {
+  const n = generatePerson();
+  return {
+    narratorEn: n.fullEn, narratorAr: n.fullAr,
+    hours: `${(3 + R() * 12).toFixed(1)}h`,
+    studio: `Studio ${"AB"[int(0, 1)]}`,
+  };
+}
+
+export function generatePublishReprint(): { edition: string; fixes: string; qty: string } {
+  return {
+    edition: `Ed ${int(2, 9)}`,
+    fixes: `${int(0, 40)} typos fixed`,
+    qty: int(1000, 10000).toLocaleString("en-US"),
+  };
+}
+
+export function generatePublishReturns(country?: Country): { copies: string; reason: Paired; creditEn: string; creditAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const copies = int(10, 2000);
+  return {
+    copies: copies.toLocaleString("en-US"),
+    reason: pick([{ en: "Overstock", ar: "فائض مخزون" }, { en: "Damaged", ar: "تالف" }]),
+    creditEn: `${moneyFmt(copies * 12)} ${c.currency}`, creditAr: moneyAr(copies * 12, c.currency),
+  };
+}
+
+export function generatePublishFairSlot(): { fairEn: string; fairAr: string; booth: string; dates: string } {
+  return {
+    fairEn: "Riyadh Book Fair", fairAr: "معرض الرياض للكتاب",
+    booth: `H${int(1, 9)}-${int(10, 99)}`,
+    dates: `${todayISO(int(20, 200))}→${todayISO(int(25, 210))}`,
+  };
+}
+
+export function generatePublishSchoolAdoption(): { title: string; schools: string; copies: string } {
+  return {
+    title: "Desert Light",
+    schools: `${int(5, 200)} schools`,
+    copies: int(500, 50000).toLocaleString("en-US"),
+  };
+}
+
+export function generatePublishPiracyTakedown(): { link: string; host: Paired; status: Paired } {
+  return {
+    link: `https://dl.example/${generateHex(8)}`,
+    host: { en: "File host", ar: "مستضيف ملفات" },
+    status: pick([{ en: "Removed", ar: "أُزيل" }, { en: "Disputed", ar: "متنازع عليه" }]),
+  };
+}
+
+export function generatePublishAuthorTour(): { cities: string; dates: string; escort: Paired } {
+  return {
+    cities: "Riyadh → Jeddah → Dammam",
+    dates: `${todayISO(int(10, 100))}→${todayISO(int(20, 120))}`,
+    escort: { en: "Publisher escort", ar: "مرافق من الناشر" },
+  };
+}
+
+// ============================================================ wave 34: marketing
+// Campaigns / SEO / ads / research. Paired EN ⇄ AR.
+
+export function generateMarketingCampaign(country?: Country): { nameEn: string; nameAr: string; channel: Paired; budgetEn: string; budgetAr: string; dates: string } {
+  const c = country ?? pick(COUNTRIES);
+  const budget = int(10000, 900000);
+  return {
+    nameEn: pick(["Ramadan push", "Back to school"]) as string,
+    nameAr: pick(["دفعة رمضان", "العودة للمدارس"]) as string,
+    channel: pick([{ en: "Snap + TikTok", ar: "سناب + تيك توك" }, { en: "Google + X", ar: "جوجل + إكس" }]),
+    budgetEn: `${moneyFmt(budget)} ${c.currency}`, budgetAr: moneyAr(budget, c.currency),
+    dates: `${todayISO(int(1, 30))}→${todayISO(int(31, 90))}`,
+  };
+}
+
+export function generateMarketingBrief(): { objective: Paired; audience: string; kpi: Paired } {
+  return {
+    objective: { en: "+20% checkouts", ar: "+٢٠٪ إتمام طلبات" },
+    audience: "18–34, Riyadh/Jeddah",
+    kpi: { en: "ROAS ≥ 4", ar: "عائد ≥ ٤" },
+  };
+}
+
+export function generateMarketingPersona(): { nameEn: string; nameAr: string; age: string; pain: Paired; channel: Paired } {
+  const p = generatePerson();
+  return {
+    nameEn: p.fullEn, nameAr: p.fullAr,
+    age: `${int(18, 55)}`,
+    pain: { en: "Late delivery", ar: "تأخر التوصيل" },
+    channel: { en: "TikTok", ar: "تيك توك" },
+  };
+}
+
+export function generateMarketingContentCalendar(): { week: string; posts: string; themes: Paired } {
+  return {
+    week: `W${int(1, 52)}`,
+    posts: `${pick([3, 5, 7])}/week`,
+    themes: { en: "UGC + offers + BTS", ar: "محتوى عملاء + عروض + كواليس" },
+  };
+}
+
+export function generateMarketingSeoKeyword(): { keyword: string; volume: string; difficulty: string } {
+  return {
+    keyword: pick(["عباية سوداء", "thobe tailor Riyadh"]) as string,
+    volume: `${int(1000, 200000).toLocaleString("en-US")}/mo`,
+    difficulty: `${int(5, 95)}/100`,
+  };
+}
+
+export function generateMarketingAdGroup(country?: Country): { adgroup: string; cpcEn: string; cpcAr: string; ctr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const cpc = 0.5 + R() * 8;
+  return {
+    adgroup: "Brand — exact",
+    cpcEn: `${moneyFmt(cpc)} ${c.currency}`, cpcAr: moneyAr(cpc, c.currency),
+    ctr: `${(1 + R() * 9).toFixed(1)}%`,
+  };
+}
+
+export function generateMarketingEmailDrip(): { step: string; subject: Paired; openRate: string } {
+  return {
+    step: `D+${pick([0, 1, 3, 7])}`,
+    subject: pick([
+      { en: "Your cart misses you — 10% off", ar: "سلتك تفتقدك — خصم ١٠٪" },
+      { en: "New Ramadan hours", ar: "ساعات رمضان الجديدة" },
+    ]),
+    openRate: `${(15 + R() * 50).toFixed(1)}%`,
+  };
+}
+
+export function generateMarketingLandingTest(): { variant: string; convRate: string; winner: Paired } {
+  return {
+    variant: `B — short form`,
+    convRate: `${(2 + R() * 10).toFixed(1)}%`,
+    winner: { en: "B wins 95% sig.", ar: "B يفوز بدلالة ٩٥٪" },
+  };
+}
+
+export function generateMarketingInfluencerDeal(country?: Country): { handle: string; followers: string; feeEn: string; feeAr: string; deliverable: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(1000, 100000);
+  return {
+    handle: `@${generateUsername("lifestyle", "ksa")}`,
+    followers: `${int(10, 5000)}K`,
+    feeEn: `${moneyFmt(fee)} ${c.currency}/post`, feeAr: `${moneyAr(fee, c.currency)}/منشور`,
+    deliverable: { en: "1 Reel + 3 Stories", ar: "ريل ١ + ٣ ستوري" },
+  };
+}
+
+export function generateMarketingPromoBlast(): { code: string; discount: string; ends: string } {
+  return {
+    code: `MKT${int(10, 50)}`,
+    discount: `${pick([10, 15, 20, 30])}%`,
+    ends: todayISO(int(2, 30)),
+  };
+}
+
+export function generateMarketingWebinar(): { titleEn: string; titleAr: string; date: string; registrants: string } {
+  return {
+    titleEn: "Checkout teardown live", titleAr: "تشريح الدفع مباشر",
+    date: `${todayISO(int(7, 90))} 19:00`,
+    registrants: `${int(50, 5000)}`,
+  };
+}
+
+export function generateMarketingSurveyBlast(): { responses: string; incentive: Paired; closeDate: string } {
+  return {
+    responses: `${int(100, 20000)}`,
+    incentive: { en: "10% coupon", ar: "قسيمة ١٠٪" },
+    closeDate: todayISO(int(5, 45)),
+  };
+}
+
+export function generateMarketingFocusGroup(): { segment: string; venueEn: string; venueAr: string; date: string; incentiveEn: string; incentiveAr: string } {
+  const fee = int(150, 600);
+  return {
+    segment: "Mums 25–40",
+    venueEn: "Riyadh hub room B", venueAr: "قاعة الرياض ب",
+    date: todayISO(int(5, 60)),
+    incentiveEn: `${moneyFmt(fee)} SAR`, incentiveAr: moneyAr(fee, "SAR"),
+  };
+}
+
+export function generateMarketingBillboard(country?: Country): { locationEn: string; locationAr: string; weeks: string; priceEn: string; priceAr: string; impressions: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(20000, 400000);
+  return {
+    locationEn: "King Fahd Rd unipole", locationAr: "لوحة طريق الملك فهد",
+    weeks: `${pick([2, 4, 8])}w`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    impressions: `${int(500000, 9000000).toLocaleString("en-US")}`,
+  };
+}
+
+export function generateMarketingRadioSpot(country?: Country): { station: string; secs: string; plays: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const plays = int(10, 300);
+  return {
+    station: pick(["MBC FM", "Rotana"]) as string,
+    secs: `${pick([15, 30, 60])}s`,
+    plays: `${plays}`,
+    priceEn: `${moneyFmt(plays * 120)} ${c.currency}`, priceAr: moneyAr(plays * 120, c.currency),
+  };
+}
+
+export function generateMarketingSmsBlast(country?: Country): { segments: string; chars: string; costEn: string; costAr: string; eta: string } {
+  const c = country ?? pick(COUNTRIES);
+  const segs = int(5000, 500000);
+  return {
+    segments: segs.toLocaleString("en-US"),
+    chars: "140",
+    costEn: `${moneyFmt(segs * 0.08)} ${c.currency}`, costAr: moneyAr(segs * 0.08, c.currency),
+    eta: `${int(1, 12)}h`,
+  };
+}
+
+export function generateMarketingReferralProgram(country?: Country): { rewardEn: string; rewardAr: string; threshold: string; payout: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const reward = int(25, 300);
+  return {
+    rewardEn: `${moneyFmt(reward)} ${c.currency}`, rewardAr: moneyAr(reward, c.currency),
+    threshold: `${pick([1, 3, 5])} paid friends`,
+    payout: { en: "Wallet credit", ar: "رصيد محفظة" },
+  };
+}
+
+export function generateMarketingBrandAudit(): { score: string; gaps: string; priority: Paired } {
+  return {
+    score: `${int(40, 98)}/100`,
+    gaps: `${int(1, 12)} gaps`,
+    priority: { en: "Fix checkout copy first", ar: "أصلح نص الدفع أولًا" },
+  };
+}
+
+export function generateMarketingCompetitorWatch(): { brand: string; move: Paired; impact: Paired } {
+  return {
+    brand: pick(["Noon", "Extra", "Zid"]) as string,
+    move: { en: "Free returns 30d", ar: "إرجاع مجاني ٣٠ يومًا" },
+    impact: { en: "Watch conversion", ar: "راقب التحويل" },
+  };
+}
+
+export function generateMarketingMonthlyReport(country?: Country): { spendEn: string; spendAr: string; leads: string; roas: string } {
+  const c = country ?? pick(COUNTRIES);
+  const spend = int(20000, 900000);
+  return {
+    spendEn: `${moneyFmt(spend)} ${c.currency}`, spendAr: moneyAr(spend, c.currency),
+    leads: int(500, 100000).toLocaleString("en-US"),
+    roas: `${(2 + R() * 6).toFixed(1)}x`,
+  };
+}
+
+// ============================================================ wave 34: support
+// Tickets / SLA / CSAT. Paired EN ⇄ AR.
+
+export function generateSupportTicket(): { id: string; channel: Paired; priority: Paired; status: Paired } {
+  return {
+    id: `T-${String(int(100000, 999999))}`,
+    channel: pick([{ en: "WhatsApp", ar: "واتساب" }, { en: "X DM", ar: "خاص إكس" }, { en: "Phone", ar: "هاتف" }]),
+    priority: pick([{ en: "P1", ar: "أولى" }, { en: "P2", ar: "ثانية" }, { en: "P3", ar: "ثالثة" }]),
+    status: pick([{ en: "Open", ar: "مفتوح" }, { en: "Pending vendor", ar: "بانتظار المورد" }, { en: "Resolved", ar: "محلول" }]),
+  };
+}
+
+export function generateSupportSlaClock(): { breachIn: string; policy: string; status: Paired } {
+  return {
+    breachIn: `${int(1, 72)}h`,
+    policy: pick(["P1 4h", "P2 24h", "P3 72h"]) as string,
+    status: pick([{ en: "On track", ar: "ضمن المسار" }, { en: "At risk", ar: "معرض للخرق" }]),
+  };
+}
+
+export function generateSupportCsat(): { score: string; comment: Paired; agentEn: string; agentAr: string } {
+  const a = generatePerson();
+  return {
+    score: `${int(1, 5)}/5`,
+    comment: pick([{ en: "Fast + polite", ar: "سريع + مهذب" }, { en: "Asked twice", ar: "سأل مرتين" }]),
+    agentEn: a.fullEn, agentAr: a.fullAr,
+  };
+}
+
+export function generateSupportEscalation(): { ticket: string; from: string; to: string; reason: Paired } {
+  return {
+    ticket: `T-${String(int(100000, 999999))}`,
+    from: "L1",
+    to: "L2",
+    reason: pick([{ en: "Refund > 5k", ar: "استرداد > ٥ آلاف" }, { en: "Legal threat", ar: "تهديد قانوني" }]),
+  };
+}
+
+export function generateSupportMacroReply(): Paired {
+  return pick([
+    { en: "Thanks — checking now, update in 2h", ar: "شكرًا — أتحقق الآن، تحديث خلال ساعتين" },
+    { en: "Refund issued 3–5 days", ar: "تم إصدار الاسترداد ٣–٥ أيام" },
+  ]);
+}
+
+export function generateSupportKnowledgeArticle(): { titleEn: string; titleAr: string; views: string; helpfulPct: string } {
+  return {
+    titleEn: "Track your order", titleAr: "تتبع طلبك",
+    views: int(1000, 200000).toLocaleString("en-US"),
+    helpfulPct: `${int(50, 99)}%`,
+  };
+}
+
+export function generateSupportLiveChat(): { queue: string; waitMin: string; agentEn: string; agentAr: string } {
+  const a = generatePerson();
+  return {
+    queue: `${int(0, 200)} waiting`,
+    waitMin: `${int(0, 25)} min`,
+    agentEn: a.fullEn, agentAr: a.fullAr,
+  };
+}
+
+export function generateSupportCallback(): { ticket: string; number: string; slot: string; status: Paired } {
+  return {
+    ticket: `T-${String(int(100000, 999999))}`,
+    number: generatePhone(pick(COUNTRIES)),
+    slot: `${todayISO(int(0, 3))} ${generateTime24()}`,
+    status: pick([{ en: "Scheduled", ar: "مجدولة" }, { en: "Done", ar: "تمت" }]),
+  };
+}
+
+export function generateSupportRefundApproval(country?: Country): { ticket: string; amountEn: string; amountAr: string; approverEn: string; approverAr: string; status: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(20, 9000);
+  const ap = generatePerson();
+  return {
+    ticket: `T-${String(int(100000, 999999))}`,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    approverEn: ap.fullEn, approverAr: ap.fullAr,
+    status: pick([{ en: "Approved", ar: "معتمد" }, { en: "Needs L2", ar: "يحتاج مستوى ٢" }]),
+  };
+}
+
+export function generateSupportWarrantyCheck(): { serial: string; validTill: string; coverage: Paired } {
+  return {
+    serial: `SN${String(int(10000000, 99999999))}`,
+    validTill: todayISO(int(30, 700)),
+    coverage: pick([{ en: "Parts + labor", ar: "قطع + عمل" }, { en: "Expired", ar: "منتهية" }]),
+  };
+}
+
+export function generateSupportRmaLabel(): { rma: string; courierEn: string; courierAr: string; eta: string } {
+  return {
+    rma: `RMA-${String(int(10000, 99999))}`,
+    courierEn: pick(["SMSA", "Aramex"]) as string,
+    courierAr: pick(["سمسا", "أرامكس"]) as string,
+    eta: todayISO(int(2, 14)),
+  };
+}
+
+export function generateSupportOutageNotice(): Paired {
+  return pick([
+    { en: "Checkout degraded — retry", ar: "الدفع متدهور — أعد المحاولة" },
+    { en: "Resolved 14:20", ar: "تم الحل ١٤:٢٠" },
+  ]);
+}
+
+export function generateSupportStatusUpdate(): { ticket: string; ageHrs: string; update: Paired } {
+  return {
+    ticket: `T-${String(int(100000, 999999))}`,
+    ageHrs: `${int(1, 120)}h`,
+    update: { en: "Waiting on courier scan", ar: "بانتظار مسح الناقل" },
+  };
+}
+
+export function generateSupportChurnRisk(): { account: string; health: Paired; action: Paired } {
+  return {
+    account: `ACC-${int(1000, 9999)}`,
+    health: { en: "At risk — 2 late tickets", ar: "معرض — تذكرتان متأخرتان" },
+    action: { en: "Call + credit 100", ar: "اتصل + رصيد ١٠٠" },
+  };
+}
+
+export function generateSupportQaReview(): { ticket: string; score: string; feedback: Paired } {
+  return {
+    ticket: `T-${String(int(100000, 999999))}`,
+    score: `${int(60, 100)}/100`,
+    feedback: pick([{ en: "Empathy good, no ETA given", ar: "تعاطف جيد، بلا موعد" }, { en: "Perfect", ar: "مثالي" }]),
+  };
+}
+
+export function generateSupportCoachingTip(): Paired {
+  return pick([
+    { en: "Always give an ETA", ar: "أعطِ موعدًا دائمًا" },
+    { en: "Summarize before closing", ar: "لخص قبل الإغلاق" },
+  ]);
+}
+
+export function generateSupportAfterHours(): Paired {
+  return { en: "After 22:00 — bot + on-call", ar: "بعد ٢٢:٠٠ — بوت + مناوب" };
+}
+
+export function generateSupportLanguageLine(): { lang: Paired; waitMin: string; interpreter: string } {
+  return {
+    lang: pick([{ en: "Urdu", ar: "أردية" }, { en: "Tagalog", ar: "تاجالوج" }]),
+    waitMin: `${int(0, 15)} min`,
+    interpreter: `IN-${int(100, 999)}`,
+  };
+}
+
+export function generateSupportVipQueue(): { tier: string; sla: string; agentEn: string; agentAr: string } {
+  const a = generatePerson();
+  return {
+    tier: pick(["Gold", "VIP"]) as string,
+    sla: "15 min",
+    agentEn: a.fullEn, agentAr: a.fullAr,
+  };
+}
+
+export function generateSupportClosureSurvey(): { ticket: string; rating: string; comment: Paired } {
+  return {
+    ticket: `T-${String(int(100000, 999999))}`,
+    rating: `${int(1, 5)}/5`,
+    comment: { en: "Thanks!", ar: "شكرًا!" },
+  };
+}
+
+// ============================================================ wave 34: crypto
+// Wallets / gas / staking / bridges. Test vectors only, no advice. Paired EN ⇄ AR.
+
+export function generateCryptoWallet(): { address: string; chain: string; balance: string } {
+  return {
+    address: `0x${generateHex(40)}`,
+    chain: pick(["Ethereum", "BSC", "Polygon"]) as string,
+    balance: `${(R() * 5).toFixed(4)}`,
+  };
+}
+
+export function generateCryptoAddressQr(): { address: string; qr: string; chain: string } {
+  const a = `0x${generateHex(40)}`;
+  return { address: a, qr: `QR-${a.slice(2, 10).toUpperCase()}`, chain: "Ethereum" };
+}
+
+export function generateCryptoGasQuote(): { chain: string; gwei: string; feeEn: string; feeAr: string } {
+  const gwei = (5 + R() * 120).toFixed(0);
+  return {
+    chain: "Ethereum",
+    gwei: `${gwei} Gwei`,
+    feeEn: `$${(Number(gwei) * 0.0004).toFixed(2)}`, feeAr: `${toArabicDigits((Number(gwei) * 0.0004).toFixed(2))} $`,
+  };
+}
+
+export function generateCryptoSwapQuote(): { pair: string; rate: string; slippage: string; eta: string } {
+  return {
+    pair: "SAR → USDT",
+    rate: `${(3.7 + R() * 0.1).toFixed(3)}`,
+    slippage: `${(0.1 + R() * 2).toFixed(1)}%`,
+    eta: `${int(1, 10)} min`,
+  };
+}
+
+export function generateCryptoBridgeTransfer(): { from: string; to: string; amount: string; eta: string; status: Paired } {
+  return {
+    from: "Ethereum", to: "BSC",
+    amount: `${(0.01 + R() * 2).toFixed(3)}`,
+    eta: `${int(5, 60)} min`,
+    status: pick([{ en: "Relayed", ar: "تم التمرير" }, { en: "Waiting confirmations", ar: "بانتظار التأكيدات" }]),
+  };
+}
+
+export function generateCryptoStakingPosition(): { asset: string; apy: string; rewardsEn: string; rewardsAr: string; lock: string } {
+  return {
+    asset: pick(["ETH", "MATIC"]) as string,
+    apy: `${(2 + R() * 8).toFixed(1)}%`,
+    rewardsEn: `+${(R() * 0.5).toFixed(4)}`, rewardsAr: `+${toArabicDigits((R() * 0.5).toFixed(4))}`,
+    lock: `${pick([0, 30, 90])}d`,
+  };
+}
+
+export function generateCryptoAirdrop(): { token: string; amount: string; eligible: Paired; claimBy: string } {
+  return {
+    token: `TKN-${generateHex(4).toUpperCase()}`,
+    amount: `${int(10, 5000)}`,
+    eligible: { en: "Eligible — snapshot taken", ar: "مؤهل — تم أخذ لقطة" },
+    claimBy: todayISO(int(7, 120)),
+  };
+}
+
+export function generateCryptoNftMint(): { collection: string; tokenId: string; priceEn: string; priceAr: string; royalty: string } {
+  return {
+    collection: pick(["Dune Riders", "Neon Souq"]) as string,
+    tokenId: `#${int(1, 10000)}`,
+    priceEn: `${(0.01 + R() * 2).toFixed(3)} ETH`, priceAr: `${toArabicDigits((0.01 + R() * 2).toFixed(3))} إيثيريوم`,
+    royalty: `${pick([5, 7.5, 10])}%`,
+  };
+}
+
+export function generateCryptoNftListing(): { marketplace: string; floorEn: string; floorAr: string; lastSaleEn: string; lastSaleAr: string } {
+  return {
+    marketplace: "OpenSea",
+    floorEn: `${(0.01 + R()).toFixed(3)} ETH`, floorAr: `${toArabicDigits((0.01 + R()).toFixed(3))} إيثيريوم`,
+    lastSaleEn: `${(0.01 + R() * 3).toFixed(3)} ETH`, lastSaleAr: `${toArabicDigits((0.01 + R() * 3).toFixed(3))} إيثيريوم`,
+  };
+}
+
+export function generateCryptoKycTier(): { tier: string; limitEn: string; limitAr: string; status: Paired } {
+  return {
+    tier: `L${pick([1, 2, 3])}`,
+    limitEn: `$${int(1000, 1000000).toLocaleString("en-US")}/day`, limitAr: `${toArabicDigits(int(1000, 1000000).toLocaleString("en-US"))} $/يوم`,
+    status: pick([{ en: "Verified", ar: "موثق" }, { en: "Pending selfie", ar: "بانتظار سيلفي" }]),
+  };
+}
+
+export function generateCryptoDepositTag(): { tag: string; memo: string; verified: Paired } {
+  return {
+    tag: String(int(100000, 999999)),
+    memo: `ref-${generateHex(6)}`,
+    verified: { en: "Matches — proceed", ar: "مطابق — تابع" },
+  };
+}
+
+export function generateCryptoWithdrawal(): { txid: string; amount: string; networkFee: string; eta: string; status: Paired } {
+  return {
+    txid: `0x${generateHex(64)}`,
+    amount: `${(0.01 + R() * 3).toFixed(4)}`,
+    networkFee: `${(0.0001 + R() * 0.01).toFixed(5)}`,
+    eta: `${int(2, 60)} min`,
+    status: pick([{ en: "Broadcast", ar: "تم البث" }, { en: "Manual review", ar: "مراجعة يدوية" }]),
+  };
+}
+
+export function generateCryptoLedgerBackup(): { words: string; verified: Paired; storedAt: Paired } {
+  return {
+    words: "24 words",
+    verified: { en: "Checksum OK", ar: "البصمة سليمة" },
+    storedAt: { en: "Steel plate — vault", ar: "لوحة فولاذية — خزنة" },
+  };
+}
+
+export function generateCryptoHardwareWallet(): { model: string; firmware: string; status: Paired } {
+  return {
+    model: pick(["Ledger-style", "Trezor-style"]) as string,
+    firmware: `v${int(1, 9)}.${int(0, 20)}`,
+    status: pick([{ en: "Genuine", ar: "أصلي" }, { en: "Update available", ar: "يتوفر تحديث" }]),
+  };
+}
+
+export function generateCryptoDappConnection(): { dapp: string; chain: string; permissions: Paired } {
+  return {
+    dapp: pick(["DEX demo", "Bridge demo"]) as string,
+    chain: "Ethereum",
+    permissions: { en: "View + spend capped", ar: "عرض + إنفاق بسقف" },
+  };
+}
+
+export function generateCryptoAllowanceRevoke(): { spender: string; token: string; status: Paired } {
+  return {
+    spender: `0x${generateHex(40).slice(0, 40)}`,
+    token: "USDT",
+    status: { en: "Revoked", ar: "تم الإلغاء" },
+  };
+}
+
+export function generateCryptoTaxLot(country?: Country): { qty: string; costBasisEn: string; costBasisAr: string; proceedsEn: string; proceedsAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const qty = (0.01 + R() * 2).toFixed(3);
+  const cost = Number(qty) * 60000;
+  return {
+    qty,
+    costBasisEn: `${moneyFmt(cost)} ${c.currency}`, costBasisAr: moneyAr(cost, c.currency),
+    proceedsEn: `${moneyFmt(cost * 1.1)} ${c.currency}`, proceedsAr: moneyAr(cost * 1.1, c.currency),
+  };
+}
+
+export function generateCryptoScamFlag(): Paired {
+  return {
+    en: "Phishing domain blocked — never share seed",
+    ar: "نطاق تصيد محظور — لا تشارك العبارة أبدًا",
+  };
+}
+
+export function generateCryptoTestnetFaucet(): { chain: string; amount: string; txid: string; cooldown: string } {
+  return {
+    chain: pick(["Sepolia", "BSC testnet"]) as string,
+    amount: "0.1 tETH",
+    txid: `0x${generateHex(64).slice(0, 64)}`,
+    cooldown: "24h",
+  };
+}
+
+export function generateCryptoNodeStatus(): { client: string; peers: string; syncPct: string; status: Paired } {
+  return {
+    client: `geth ${int(1, 9)}.${int(0, 20)}.0`,
+    peers: `${int(5, 200)}`,
+    syncPct: `${int(90, 100)}%`,
+    status: { en: "Synced", ar: "متزامن" },
+  };
+}
+
+
+// ============================================================ wave 35: recipes
+// Home cooking instructions (distinct from restaurant orders). Paired EN ⇄ AR.
+
+export function generateRecipeCard(): { titleEn: string; titleAr: string; cuisineEn: string; cuisineAr: string; servings: string; timeMin: string } {
+  const d = pick([
+    { en: "Chicken kabsa", ar: "كبسة دجاج" },
+    { en: "Margherita pizza", ar: "بيتزا مارجريتا" },
+    { en: "Lentil soup", ar: "شوربة عدس" },
+    { en: "Date cake", ar: "كيك تمر" },
+  ]);
+  return {
+    titleEn: d.en, titleAr: d.ar,
+    cuisineEn: pick(["Najdi", "Italian", "Levantine"]) as string,
+    cuisineAr: pick(["نجدي", "إيطالي", "شامي"]) as string,
+    servings: `${pick([2, 4, 6, 8])}`,
+    timeMin: `${pick([15, 30, 45, 60, 90])} min`,
+  };
+}
+
+export function generateRecipeIngredients(): { mainEn: string; mainAr: string; qty: string; unit: string } {
+  return {
+    mainEn: pick(["Chicken 1kg", "Rice 3 cups", "Tomatoes 500g"]) as string,
+    mainAr: pick(["دجاج ١كغ", "أرز ٣ أكواب", "طماطم ٥٠٠غ"]) as string,
+    qty: `${(0.5 + R() * 4).toFixed(1)}`,
+    unit: pick(["kg", "cups", "tbsp"]) as string,
+  };
+}
+
+export function generateRecipeStep(): { no: string; textEn: string; textAr: string; timer: string } {
+  return {
+    no: `Step ${int(1, 12)}`,
+    textEn: pick(["Sear chicken 8 min", "Simmer rice 20 min", "Rest 10 min"]) as string,
+    textAr: pick(["حمّر الدجاج ٨ دقائق", "اترك الأرز ٢٠ دقيقة", "أرحه ١٠ دقائق"]) as string,
+    timer: `${pick([5, 8, 10, 20])} min`,
+  };
+}
+
+export function generateRecipeServingCalc(): { servings: string; perPerson: string; scaledEn: string; scaledAr: string } {
+  const base = pick([2, 4]);
+  const target = pick([4, 6, 8, 12]);
+  return {
+    servings: `${base}→${target}`,
+    perPerson: `${int(200, 600)} g`,
+    scaledEn: `Multiply ×${(target / base).toFixed(1)}`,
+    scaledAr: `اضرب ×${toArabicDigits(((target / base)).toFixed(1))}`,
+  };
+}
+
+export function generateRecipeNutritionPerServing(): { kcal: string; protein: string; carbs: string } {
+  return {
+    kcal: `${int(250, 1100)} kcal`,
+    protein: `${int(5, 60)}g protein`,
+    carbs: `${int(10, 150)}g carbs`,
+  };
+}
+
+export function generateRecipeSubstitution(): Paired {
+  return pick([
+    { en: "No ghee? Use butter 1:1", ar: "لا سمن؟ استخدم زبدة ١:١" },
+    { en: "No basmati? Use sella", ar: "لا بسمتي؟ استخدم سيلا" },
+  ]);
+}
+
+export function generateRecipeShoppingList(): { items: string; estEn: string; estAr: string; storeEn: string; storeAr: string } {
+  const c = pick(COUNTRIES);
+  const total = int(30, 300);
+  return {
+    items: `${int(4, 15)} items`,
+    estEn: `${moneyFmt(total)} ${c.currency}`, estAr: moneyAr(total, c.currency),
+    storeEn: pick(["Panda", "Othaim", "Carrefour"]) as string,
+    storeAr: pick(["بنده", "العثيم", "كارفور"]) as string,
+  };
+}
+
+export function generateRecipeEquipment(): Paired {
+  return pick([
+    { en: "Pressure cooker 8L", ar: "قدر ضغط ٨ لتر" },
+    { en: "Cast-iron pot", ar: "قدر حديد زهر" },
+  ]);
+}
+
+export function generateRecipeSpiceMix(): { mixEn: string; mixAr: string; ratio: string } {
+  return {
+    mixEn: "Kabsa spice", mixAr: "بهار كبسة",
+    ratio: "2:1:1 cardamom/clove/cinnamon",
+  };
+}
+
+export function generateRecipeLeftoverPlan(): Paired {
+  return {
+    en: "Fridge 3 days — reheat 75°C",
+    ar: "ثلاجة ٣ أيام — أعد التسخين ٧٥°م",
+  };
+}
+
+export function generateRecipeFreezerLabel(): { dish: string; date: string; useBy: string } {
+  return {
+    dish: pick(["Kabsa", "Soup"]) as string,
+    date: todayISO(0),
+    useBy: todayISO(int(30, 180)),
+  };
+}
+
+export function generateRecipeKidFriendly(): Paired {
+  return pick([
+    { en: "Mild — no chili", ar: "خفيف — بلا فلفل" },
+    { en: "Cut small — choking safe", ar: "قطع صغيرة — آمن للبلع" },
+  ]);
+}
+
+export function generateRecipeAirFryerConvert(): Paired {
+  return {
+    en: "200°C 12 min — shake halfway",
+    ar: "٢٠٠°م ١٢ دقيقة — رُجّ بالنصف",
+  };
+}
+
+export function generateRecipePressureCook(): Paired {
+  return {
+    en: "High 12 min + 10 min natural release",
+    ar: "ضغط عالٍ ١٢ دقيقة + ١٠ دقائق تفريغ طبيعي",
+  };
+}
+
+export function generateRecipeTasteCheck(): Paired {
+  return {
+    en: "Salt? Acid? Heat? — adjust",
+    ar: "ملح؟ حموضة؟ حرارة؟ — اضبط",
+  };
+}
+
+export function generateRecipePlating(): Paired {
+  return {
+    en: "Mound rice — meat on top — nuts",
+    ar: "كوّم الأرز — اللحم فوق — مكسرات",
+  };
+}
+
+export function generateRecipeTeaPairing(): Paired {
+  return pick([
+    { en: "Mint tea after heavy rice", ar: "شاي نعناع بعد الأرز الثقيل" },
+    { en: "Qahwa before dessert", ar: "قهوة قبل الحلو" },
+  ]);
+}
+
+export function generateRecipeRamadanPrep(): Paired {
+  return {
+    en: `Prep ${int(10, 60)} sambousa — freeze flat`,
+    ar: `جهز ${toArabicDigits(String(int(10, 60)))} سمبوسة — جمّدها مسطحة`,
+  };
+}
+
+export function generateRecipeFailFix(): Paired {
+  return pick([
+    { en: "Too salty? Add potato 15 min", ar: "مالح؟ أضف بطاطس ١٥ دقيقة" },
+    { en: "Too dry? Stock ½ cup", ar: "جاف؟ مرق نصف كوب" },
+  ]);
+}
+
+export function generateRecipeRatingCard(): { stars: string; review: Paired } {
+  return {
+    stars: `${pick([3, 4, 5])}/5`,
+    review: pick([{ en: "Family approved", ar: "موافقة العائلة" }, { en: "Needs more baharat", ar: "يحتاج بهارات أكثر" }]),
+  };
+}
+
+// ============================================================ wave 35: auctions
+// Live bidding mechanics (distinct from shop flash sales). Paired EN ⇄ AR.
+
+export function generateAuctionLot(): { lot: string; titleEn: string; titleAr: string; estimateEn: string; estimateAr: string } {
+  const lo = int(5000, 900000);
+  const hi = Math.round(lo * (1.2 + R()));
+  return {
+    lot: `Lot ${int(1, 300)}`,
+    titleEn: pick(["Desert Rose diamond ring", "Classic Land Cruiser FJ40", "Signed oud"]) as string,
+    titleAr: pick(["خاتم ألماس وردة الصحراء", "لاندكروزر كلاسيك FJ40", "عود موقع"]) as string,
+    estimateEn: `${moneyFmt(lo)}–${moneyFmt(hi)} SAR`, estimateAr: `${moneyAr(lo, "SAR")}–${moneyAr(hi, "SAR")}`,
+  };
+}
+
+export function generateAuctionPaddle(): { paddle: string; bidderEn: string; bidderAr: string; approved: Paired } {
+  const p = generatePerson();
+  return {
+    paddle: `P-${int(10, 999)}`,
+    bidderEn: p.fullEn, bidderAr: p.fullAr,
+    approved: { en: "KYC + deposit held", ar: "تحقق + تأمين محجوز" },
+  };
+}
+
+export function generateAuctionReserve(): { reserveEn: string; reserveAr: string; status: Paired } {
+  const r = int(10000, 500000);
+  return {
+    reserveEn: `${moneyFmt(r)} SAR reserve`, reserveAr: `حد أدنى ${moneyAr(r, "SAR")}`,
+    status: pick([{ en: "Met", ar: "تحقق" }, { en: "Not met — passed in", ar: "لم يتحقق — سُحب" }]),
+  };
+}
+
+export function generateAuctionBid(): { lot: string; amountEn: string; amountAr: string; increment: string; timeLeft: string } {
+  const amt = int(10000, 1000000);
+  return {
+    lot: `Lot ${int(1, 300)}`,
+    amountEn: `${moneyFmt(amt)} SAR`, amountAr: moneyAr(amt, "SAR"),
+    increment: `+${moneyFmt(int(500, 25000))} SAR`,
+    timeLeft: `${int(0, 90)}s`,
+  };
+}
+
+export function generateAuctionHammer(): { lot: string; hammerEn: string; hammerAr: string; totalEn: string; totalAr: string } {
+  const hammer = int(20000, 1200000);
+  const premium = Math.round(hammer * 0.15);
+  return {
+    lot: `Lot ${int(1, 300)}`,
+    hammerEn: `${moneyFmt(hammer)} SAR`, hammerAr: moneyAr(hammer, "SAR"),
+    totalEn: `${moneyFmt(hammer + premium)} SAR incl. premium`, totalAr: `${moneyAr(hammer + premium, "SAR")} شامل العمولة`,
+  };
+}
+
+export function generateAuctionProxyBid(): { maxEn: string; maxAr: string; status: Paired } {
+  const m = int(20000, 800000);
+  return {
+    maxEn: `${moneyFmt(m)} SAR max`, maxAr: `حد أعلى ${moneyAr(m, "SAR")}`,
+    status: pick([{ en: "Winning", ar: "فائز" }, { en: "Outbid", ar: "تمت المزايدة عليك" }]),
+  };
+}
+
+export function generateAuctionCatalogue(): { sale: string; lots: string; viewing: string } {
+  return {
+    sale: `SA-${new Date().getFullYear()}-${int(1, 9)}`,
+    lots: `${int(40, 400)} lots`,
+    viewing: `${todayISO(int(3, 40))}→${todayISO(int(4, 45))} 10:00–18:00`,
+  };
+}
+
+export function generateAuctionConditionReport(): { lot: string; grade: Paired; notes: Paired } {
+  return {
+    lot: `Lot ${int(1, 300)}`,
+    grade: pick([{ en: "Excellent", ar: "ممتازة" }, { en: "As-is", ar: "على حالتها" }]),
+    notes: { en: "Light patina, serviced 2024", ar: "قدم خفيف، صيانة ٢٠٢٤" },
+  };
+}
+
+export function generateAuctionPhoneBid(): { desk: string; lot: string; status: Paired } {
+  return {
+    desk: `Phone ${int(1, 12)}`,
+    lot: `Lot ${int(1, 300)}`,
+    status: pick([{ en: "Line open", ar: "الخط مفتوح" }, { en: "Bid taken", ar: "تم أخذ المزايدة" }]),
+  };
+}
+
+export function generateAuctionOnlineBid(): { user: string; lot: string; maxEn: string; maxAr: string } {
+  return {
+    user: generateUsername("bidder", "ksa"),
+    lot: `Lot ${int(1, 300)}`,
+    maxEn: `${moneyFmt(int(10000, 500000))} SAR`, maxAr: moneyAr(int(10000, 500000), "SAR"),
+  };
+}
+
+export function generateAuctionInvoice2(country?: Country): { inv: string; hammerEn: string; hammerAr: string; feesEn: string; feesAr: string; totalEn: string; totalAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const hammer = int(20000, 800000);
+  const fees = Math.round(hammer * 0.2);
+  return {
+    inv: `AI-${new Date().getFullYear()}-${String(int(1000, 9999))}`,
+    hammerEn: `${moneyFmt(hammer)} ${c.currency}`, hammerAr: moneyAr(hammer, c.currency),
+    feesEn: `${moneyFmt(fees)} ${c.currency}`, feesAr: moneyAr(fees, c.currency),
+    totalEn: `${moneyFmt(hammer + fees)} ${c.currency}`, totalAr: moneyAr(hammer + fees, c.currency),
+  };
+}
+
+export function generateAuctionPaymentDeadline(): Paired {
+  return {
+    en: `Pay within ${pick([3, 7])} days — or lot reoffered`,
+    ar: `ادفع خلال ${toArabicDigits(String(pick([3, 7])))} أيام — وإلا أُعيد العرض`,
+  };
+}
+
+export function generateAuctionShippingQuote(country?: Country): { lot: string; method: Paired; priceEn: string; priceAr: string; eta: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 5000);
+  return {
+    lot: `Lot ${int(1, 300)}`,
+    method: pick([{ en: "Armored + insured", ar: "مصفحة + مؤمنة" }, { en: "Standard insured", ar: "قياسية مؤمنة" }]),
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    eta: `${int(3, 30)} working days`,
+  };
+}
+
+export function generateAuctionNoSale(): Paired {
+  return {
+    en: "Passed in — offer after sale",
+    ar: "لم يُبع — عرض بعد المزاد",
+  };
+}
+
+export function generateAuctionWithdrawal(): { lot: string; reason: Paired; feeEn: string; feeAr: string } {
+  return {
+    lot: `Lot ${int(1, 300)}`,
+    reason: pick([{ en: "Title issue", ar: "مشكلة ملكية" }, { en: "Seller withdrew", ar: "انسحاب البائع" }]),
+    feeEn: `${moneyFmt(500)} SAR`, feeAr: moneyAr(500, "SAR"),
+  };
+}
+
+export function generateAuctionBidderApproval(): { paddle: string; limitEn: string; limitAr: string; status: Paired } {
+  return {
+    paddle: `P-${int(10, 999)}`,
+    limitEn: `Up to ${moneyFmt(int(50000, 2000000))} SAR`, limitAr: `حتى ${moneyAr(int(50000, 2000000), "SAR")}`,
+    status: pick([{ en: "Approved", ar: "معتمد" }, { en: "Needs bank ref", ar: "يحتاج مرجعًا بنكيًا" }]),
+  };
+}
+
+export function generateAuctionLiveChat(): Paired {
+  return {
+    en: `Chat: "is the dial original?" — answered`,
+    ar: `الدردشة: "هل الميناء أصلي؟" — تمت الإجابة`,
+  };
+}
+
+export function generateAuctionResultSheet(): { sold: string; rate: string; topLot: string } {
+  const offered = int(50, 300);
+  const sold = int(20, offered);
+  return {
+    sold: `${sold}/${offered}`,
+    rate: `${Math.round((sold / offered) * 100)}%`,
+    topLot: `Lot ${int(1, 300)}`,
+  };
+}
+
+export function generateAuctionAfterSaleOffer(country?: Country): { lot: string; offerEn: string; offerAr: string; validTill: string } {
+  const c = country ?? pick(COUNTRIES);
+  const offer = int(15000, 600000);
+  return {
+    lot: `Lot ${int(1, 300)}`,
+    offerEn: `${moneyFmt(offer)} ${c.currency}`, offerAr: moneyAr(offer, c.currency),
+    validTill: todayISO(int(3, 14)),
+  };
+}
+
+export function generateAuctionCollectionSlip(): { slip: string; lot: string; idChecked: Paired } {
+  return {
+    slip: `COL-${String(int(10000, 99999))}`,
+    lot: `Lot ${int(1, 300)}`,
+    idChecked: { en: "ID + paddle verified", ar: "تم التحقق من الهوية والمضرب" },
+  };
+}
+
+// ============================================================ wave 35: crafts
+// Maker / DIY / kilns / laser. Paired EN ⇄ AR.
+
+export function generateCraftProject(): { project: string; craftEn: string; craftAr: string; difficulty: Paired } {
+  return {
+    project: `PRJ-${int(100, 999)}`,
+    craftEn: pick(["Walnut cutting board", "3D phone stand", "Clay mug set"]) as string,
+    craftAr: pick(["لوح تقطيع جوز", "حامل جوال مطبوع", "طقم أكواب طينية"]) as string,
+    difficulty: pick([{ en: "Beginner 2h", ar: "مبتدئ ساعتان" }, { en: "Intermediate 6h", ar: "متوسط ٦ ساعات" }]),
+  };
+}
+
+export function generateCraftMaterialList(): { board: string; finish: Paired; qty: string } {
+  return {
+    board: `Walnut 30×20×2cm`,
+    finish: { en: "Food-safe oil", ar: "زيت آمن للطعام" },
+    qty: `${int(1, 10)} pcs`,
+  };
+}
+
+export function generateCraftWorkshopSeat2(country?: Country): { topic: string; coachEn: string; coachAr: string; slot: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const co = generatePerson();
+  const price = int(150, 900);
+  return {
+    topic: pick(["Intro pottery wheel", "Laser 101"]) as string,
+    coachEn: co.fullEn, coachAr: co.fullAr,
+    slot: `Fri ${generateTime24()} 3h`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateCraft3dPrintJob(): { model: string; grams: string; hours: string; priceEn: string; priceAr: string } {
+  return {
+    model: `stand_v${int(1, 9)}.stl`,
+    grams: `${int(20, 400)} g PLA`,
+    hours: `${(1 + R() * 20).toFixed(1)}h`,
+    priceEn: `${moneyFmt(int(20, 400))} SAR`, priceAr: moneyAr(int(20, 400), "SAR"),
+  };
+}
+
+export function generateCraftLaserCut(): { sheet: string; minutes: string; priceEn: string; priceAr: string } {
+  return {
+    sheet: "Plywood 3mm A3",
+    minutes: `${int(5, 90)} min`,
+    priceEn: `${moneyFmt(int(30, 400))} SAR`, priceAr: moneyAr(int(30, 400), "SAR"),
+  };
+}
+
+export function generateCraftKilnFiring(): { load: string; cone: string; ready: string; result: Paired } {
+  return {
+    load: `Kiln ${int(1, 4)} — ${int(10, 200)} pcs`,
+    cone: `Cone ${pick([6, 10])}`,
+    ready: todayISO(int(2, 21)),
+    result: pick([{ en: "No cracks", ar: "بلا تشقق" }, { en: "1 cracked — reglaze", ar: "واحدة مشققة — إعادة تزجيج" }]),
+  };
+}
+
+export function generateCraftGlazeMix(): Paired {
+  return {
+    en: "Celadon 60/30/10 + test tile",
+    ar: "سيلادون ٦٠/٣٠/١٠ + بلاطة اختبار",
+  };
+}
+
+export function generateCraftSewingPattern(): { pattern: string; size: string; fabricM: string } {
+  return {
+    pattern: `Tote-${String(int(100, 999))}`,
+    size: "38×40cm",
+    fabricM: `${(0.5 + R() * 2).toFixed(1)} m canvas`,
+  };
+}
+
+export function generateCraftKnittingOrder(): { item: string; yarn: string; eta: string } {
+  return {
+    item: pick(["Baby blanket", "Beanie"]) as string,
+    yarn: `${int(2, 10)} skeins wool`,
+    eta: todayISO(int(7, 60)),
+  };
+}
+
+export function generateCraftCandleBatch(): { scentEn: string; scentAr: string; qty: string; cureBy: string } {
+  return {
+    scentEn: pick(["Oud + amber", "Taif rose"]) as string,
+    scentAr: pick(["عود + عنبر", "ورد طائفي"]) as string,
+    qty: `${int(6, 200)} tins`,
+    cureBy: todayISO(int(7, 30)),
+  };
+}
+
+export function generateCraftSoapBatch(): { base: Paired; bars: string; cureBy: string } {
+  return {
+    base: { en: "Olive + laurel", ar: "زيتون + غار" },
+    bars: `${int(12, 300)}`,
+    cureBy: todayISO(int(14, 60)),
+  };
+}
+
+export function generateCraftResinPour(): Paired {
+  return {
+    en: "Coasters set — 48h cure, no bubbles",
+    ar: "طقم قواعد أكواب — تصلب ٤٨ ساعة، بلا فقاعات",
+  };
+}
+
+export function generateCraftToolLoan(): { tool: string; days: string; depositEn: string; depositAr: string } {
+  return {
+    tool: pick(["Router", "Kiln shelf kit"]) as string,
+    days: `${pick([1, 3, 7])} days`,
+    depositEn: `${moneyFmt(int(100, 1000))} SAR`, depositAr: moneyAr(int(100, 1000), "SAR"),
+  };
+}
+
+export function generateCraftScrapSwap(): Paired {
+  return {
+    en: `Swap Sat — bring ${int(1, 10)} kg offcuts`,
+    ar: `تبادل السبت — أحضر ${toArabicDigits(String(int(1, 10)))} كغ قصاصات`,
+  };
+}
+
+export function generateCraftSafetyCheck2(): Paired {
+  return { en: "Goggles + dust mask + ventilation", ar: "نظارة + كمامة غبار + تهوية" };
+}
+
+export function generateCraftPhotoListing(): { shots: string; bg: Paired; priceEn: string; priceAr: string } {
+  return {
+    shots: `${pick([5, 10, 20])} on white`,
+    bg: { en: "Seamless + side light", ar: "خلفية + إضاءة جانبية" },
+    priceEn: `${moneyFmt(int(100, 800))} SAR`, priceAr: moneyAr(int(100, 800), "SAR"),
+  };
+}
+
+export function generateCraftEtsyFees(country?: Country): { soldEn: string; soldAr: string; feesEn: string; feesAr: string; payoutEn: string; payoutAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const sold = int(100, 5000);
+  const fees = Math.round(sold * 0.12);
+  return {
+    soldEn: `${moneyFmt(sold)} ${c.currency}`, soldAr: moneyAr(sold, c.currency),
+    feesEn: `${moneyFmt(fees)} ${c.currency}`, feesAr: moneyAr(fees, c.currency),
+    payoutEn: `${moneyFmt(sold - fees)} ${c.currency}`, payoutAr: moneyAr(sold - fees, c.currency),
+  };
+}
+
+export function generateCraftCommissionQueue(): { queue: string; slot: string; depositEn: string; depositAr: string } {
+  return {
+    queue: `${int(2, 30)} waiting`,
+    slot: todayISO(int(14, 180)),
+    depositEn: `${moneyFmt(200)} SAR`, depositAr: moneyAr(200, "SAR"),
+  };
+}
+
+export function generateCraftGiftWrap2(): Paired {
+  return { en: "Kraft + dried rose", ar: "كرافت + وردة مجففة" };
+}
+
+export function generateCraftMarketStall(country?: Country): { souq: string; table: string; feeEn: string; feeAr: string; date: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = int(100, 900);
+  return {
+    souq: pick(["Craft Souq Saturday", "Diriyah makers"]) as string,
+    table: `T-${int(1, 120)}`,
+    feeEn: `${moneyFmt(fee)} ${c.currency}`, feeAr: moneyAr(fee, c.currency),
+    date: todayISO(int(2, 90)),
+  };
+}
+
+// ============================================================ wave 35: repair
+// Home services: plumber / AC / appliance / handyman. Paired EN ⇄ AR.
+
+export function generateRepairTicket(): { ticket: string; tradeEn: string; tradeAr: string; priority: Paired } {
+  return {
+    ticket: `FIX-${String(int(10000, 99999))}`,
+    tradeEn: pick(["Plumbing", "AC", "Electrical", "Appliance"]) as string,
+    tradeAr: pick(["سباكة", "تكييف", "كهرباء", "أجهزة"]) as string,
+    priority: pick([{ en: "Same day", ar: "نفس اليوم" }, { en: "Scheduled", ar: "مجدولة" }]),
+  };
+}
+
+export function generateRepairVisitSlot(): { slot: string; techEn: string; techAr: string; window: string } {
+  const t = generatePerson("m");
+  return {
+    slot: todayISO(int(0, 14)),
+    techEn: t.fullEn, techAr: t.fullAr,
+    window: `${generateTime24()}–${generateTime24()} (±1h call ahead)`,
+  };
+}
+
+export function generateRepairDiagnosis(): { causeEn: string; causeAr: string; parts: string; laborHrs: string } {
+  return {
+    causeEn: pick(["Clogged trap", "Low refrigerant", "Blown capacitor"]) as string,
+    causeAr: pick(["سيفون مسدود", "فريون ناقص", "مكثف تالف"]) as string,
+    parts: `${int(0, 5)} parts`,
+    laborHrs: `${(0.5 + R() * 4).toFixed(1)}h`,
+  };
+}
+
+export function generateRepairQuote(country?: Country): { visitEn: string; visitAr: string; partsEn: string; partsAr: string; totalEn: string; totalAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const visit = pick([0, 50, 100]);
+  const parts = int(0, 900);
+  return {
+    visitEn: visit === 0 ? "Free inspection" : `${moneyFmt(visit)} ${c.currency}`,
+    visitAr: visit === 0 ? "فحص مجاني" : moneyAr(visit, c.currency),
+    partsEn: `${moneyFmt(parts)} ${c.currency}`, partsAr: moneyAr(parts, c.currency),
+    totalEn: `${moneyFmt(visit + parts + 120)} ${c.currency}`, totalAr: moneyAr(visit + parts + 120, c.currency),
+  };
+}
+
+export function generateRepairSparePart(): { part: string; sku: string; warranty: Paired; stock: Paired } {
+  return {
+    part: pick(["PPR elbow 25mm", "AC capacitor 45µF", "Heating element"]) as string,
+    sku: `SP-${String(int(10000, 99999))}`,
+    warranty: { en: "1 year", ar: "سنة" },
+    stock: pick([{ en: "In van", ar: "بالسيارة" }, { en: "Order 2 days", ar: "طلب يومان" }]),
+  };
+}
+
+export function generateRepairAcGas(): { psiLow: string; psiHigh: string; addedKg: string; result: Paired } {
+  return {
+    psiLow: `${int(60, 90)} psi`,
+    psiHigh: `${int(220, 320)} psi`,
+    addedKg: `${(0.2 + R() * 1.5).toFixed(1)} kg R410a`,
+    result: { en: "Cooling 24→19°C", ar: "التبريد ٢٤←١٩°م" },
+  };
+}
+
+export function generateRepairWaterHeater(): Paired {
+  return pick([
+    { en: "Element replaced — heats in 20 min", ar: "تم تغيير الهيتر — يسخن بـ٢٠ دقيقة" },
+    { en: "Thermostat set 60°C — anti-scald", ar: "الثرموستات ٦٠°م — ضد الحروق" },
+  ]);
+}
+
+export function generateRepairApplianceBoard(): { board: string; faultEn: string; faultAr: string; action: Paired } {
+  return {
+    board: `PCB-${String(int(1000, 9999))}`,
+    faultEn: "Relay burnt", faultAr: "مرحل محروق",
+    action: pick([{ en: "Replaced", ar: "تم الاستبدال" }, { en: "New unit advised", ar: "يُنصح بجهاز جديد" }]),
+  };
+}
+
+export function generateRepairWarrantyClaim2(): { claim: string; device: string; status: Paired } {
+  return {
+    claim: `WR-${String(int(10000, 99999))}`,
+    device: pick(["Split AC 24k", "Washer 8kg"]) as string,
+    status: pick([{ en: "Covered — 0 SAR", ar: "مغطى — صفر" }, { en: "Out of warranty", ar: "خارج الضمان" }]),
+  };
+}
+
+export function generateRepairInvoiceSmall(country?: Country): { inv: string; laborEn: string; laborAr: string; totalEn: string; totalAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const labor = int(80, 600);
+  return {
+    inv: `INV-${new Date().getFullYear()}-${String(int(1000, 9999))}`,
+    laborEn: `${moneyFmt(labor)} ${c.currency}`, laborAr: moneyAr(labor, c.currency),
+    totalEn: `${moneyFmt(labor + 45)} ${c.currency}`, totalAr: moneyAr(labor + 45, c.currency),
+  };
+}
+
+export function generateRepairNoFixNoFee(): Paired {
+  return { en: "No fix = no labor fee", ar: "بلا إصلاح = بلا أجرة عمل" };
+}
+
+export function generateRepairFollowUp(): { ticket: string; checkIn: string; rating: string } {
+  return {
+    ticket: `FIX-${String(int(10000, 99999))}`,
+    checkIn: `+${pick([2, 7])} days`,
+    rating: `${pick([4, 5])}/5`,
+  };
+}
+
+export function generateRepairHandymanPack(country?: Country): { hours: string; priceEn: string; priceAr: string; tasks: string } {
+  const c = country ?? pick(COUNTRIES);
+  const hours = pick([2, 4, 8]);
+  return {
+    hours: `${hours}h`,
+    priceEn: `${moneyFmt(hours * 90)} ${c.currency}`, priceAr: moneyAr(hours * 90, c.currency),
+    tasks: `${int(2, 12)} small tasks`,
+  };
+}
+
+export function generateRepairEmergencyPipe(): Paired {
+  return {
+    en: "Burst pipe — shut main + call now",
+    ar: "ماسورة منفجرة — اقفل الرئيسي واتصل الآن",
+  };
+}
+
+export function generateRepairMoldTreatment(): { area: string; product: string; safeAfter: string } {
+  return {
+    area: `${int(1, 20)} m² bathroom`,
+    product: "Anti-mold + ventilation check",
+    safeAfter: "24h",
+  };
+}
+
+export function generateRepairPestVisit(): { pestEn: string; pestAr: string; method: Paired; revisit: string } {
+  return {
+    pestEn: pick(["Cockroaches", "Ants"]) as string,
+    pestAr: pick(["صراصير", "نمل"]) as string,
+    method: { en: "Gel + spray, pet-safe", ar: "جل + رش، آمن للحيوانات" },
+    revisit: `+${pick([14, 30])} days`,
+  };
+}
+
+export function generateRepairFilterChange(): Paired {
+  return {
+    en: `AC filters ×${pick([2, 3, 4])} washed + drain flushed`,
+    ar: `فلاتر مكيف ×${toArabicDigits(String(pick([2, 3, 4])))} مغسولة + تسليك تصريف`,
+  };
+}
+
+export function generateRepairQuoteCompare(): { quotes: string; rangeEn: string; rangeAr: string; advice: Paired } {
+  return {
+    quotes: "3 quotes",
+    rangeEn: `${moneyFmt(150)}–${moneyFmt(900)} SAR`, rangeAr: `${moneyAr(150, "SAR")}–${moneyAr(900, "SAR")}`,
+    advice: { en: "Pick middle + warranty", ar: "اختر الأوسط + ضمان" },
+  };
+}
+
+export function generateRepairLoyaltyCard(country?: Country): { stamps: string; reward: Paired; expiry: string } {
+  void country;
+  return {
+    stamps: `${int(1, 10)}/10`,
+    reward: { en: "10th visit free labor", ar: "الزيارة العاشرة عمل مجاني" },
+    expiry: todayISO(int(100, 500)),
+  };
+}
+
+export function generateRepairAftercare(): Paired {
+  return { en: "7-day workmanship guarantee", ar: "ضمان شغل ٧ أيام" };
+}
+
+
+// ============================================================ wave 36: surveying
+// GIS / parcels / benchmarks / drones. Paired EN ⇄ AR.
+
+export function generateSurveyMonument(): { id: string; type: Paired; condition: Paired } {
+  return {
+    id: `SM-${int(1000, 9999)}`,
+    type: pick([{ en: "Brass disk", ar: "قرص نحاسي" }, { en: "Concrete pillar", ar: "عمود خرساني" }]),
+    condition: pick([{ en: "Good", ar: "جيدة" }, { en: "Disturbed — reset", ar: "متزحزح — أعد التثبيت" }]),
+  };
+}
+
+export function generateSurveyParcel(): { parcelNo: string; area: string; zoneEn: string; zoneAr: string; ownerType: Paired } {
+  return {
+    parcelNo: `P-${int(100000, 999999)}`,
+    area: `${int(200, 20000).toLocaleString("en-US")} sqm`,
+    zoneEn: pick(["R1 residential", "C2 commercial"]) as string,
+    zoneAr: pick(["سكني R1", "تجاري C2"]) as string,
+    ownerType: pick([{ en: "Private", ar: "خاص" }, { en: "Municipal", ar: "بلدي" }]),
+  };
+}
+
+export function generateSurveyBenchmark(): { bm: string; elevation: string; order: string } {
+  return {
+    bm: `BM-${int(1, 500)}`,
+    elevation: `${(500 + R() * 2000).toFixed(3)} m AMSL`,
+    order: pick(["First", "Second"]) as string,
+  };
+}
+
+export function generateSurveyTotalStation(): { setup: string; backsight: string; check: Paired } {
+  return {
+    setup: `STN-${int(1, 50)}`,
+    backsight: `BS-${int(1, 50)}`,
+    check: { en: `Misclosure ${(R() * 0.02).toFixed(3)} m — OK`, ar: `الخطأ ${toArabicDigits((R() * 0.02).toFixed(3))} م — سليم` },
+  };
+}
+
+export function generateSurveyGpsSession(): { receiver: string; duration: string; pdop: string; fix: Paired } {
+  return {
+    receiver: `R${int(10, 99)}`,
+    duration: `${pick([30, 60, 120])} min static`,
+    pdop: (1 + R() * 3).toFixed(1),
+    fix: { en: "Fixed", ar: "ثابت" },
+  };
+}
+
+export function generateSurveyDroneFlight(): { areaHa: string; gsdCm: string; overlap: string; images: string } {
+  return {
+    areaHa: `${int(5, 500)} ha`,
+    gsdCm: `${(1 + R() * 9).toFixed(1)} cm/px`,
+    overlap: "80/70",
+    images: `${int(100, 8000).toLocaleString("en-US")}`,
+  };
+}
+
+export function generateSurveyLidarTile(): { tile: string; density: string; accuracy: string } {
+  return {
+    tile: `T_${int(100, 999)}_${int(100, 999)}`,
+    density: `${int(4, 40)} pts/m²`,
+    accuracy: `±${(0.02 + R() * 0.08).toFixed(2)} m`,
+  };
+}
+
+export function generateSurveyContourMap(): { interval: string; datum: string; sheet: string } {
+  return {
+    interval: `${pick([0.5, 1, 5])} m`,
+    datum: "Ain el Abd / UTM 38N",
+    sheet: `SH-${int(100, 999)}`,
+  };
+}
+
+export function generateSurveySetbackCheck(): { parcel: string; requiredM: string; actualM: string; verdict: Paired } {
+  const req = pick([3, 4, 6]);
+  const act = req + Math.round((R() - 0.5) * 4 * 10) / 10;
+  return {
+    parcel: `P-${int(100000, 999999)}`,
+    requiredM: `${req} m`,
+    actualM: `${act.toFixed(1)} m`,
+    verdict: act >= req ? { en: "Compliant", ar: "متوافق" } : { en: "Violation — shift wall", ar: "مخالفة — أزح الجدار" },
+  };
+}
+
+export function generateSurveyEasement(): { width: string; purpose: Paired; registered: Paired } {
+  return {
+    width: `${pick([3, 6, 10])} m`,
+    purpose: pick([{ en: "Power corridor", ar: "ممر كهرباء" }, { en: "Drainage", ar: "تصريف" }]),
+    registered: { en: "Deed noted", ar: "مثبت بالصك" },
+  };
+}
+
+export function generateSurveyMergeSplit(): { fromParcels: string; toParcels: string; deed: string } {
+  return {
+    fromParcels: `P-${int(100000, 999999)} + P-${int(100000, 999999)}`,
+    toParcels: `P-${int(100000, 999999)}`,
+    deed: `Merge ${todayISO(int(30, 300))}`,
+  };
+}
+
+export function generateSurveyRightOfWay(): { road: string; width: string; status: Paired } {
+  return {
+    road: pick(["Northern Ring widening", "Diriyah access"]) as string,
+    width: `${pick([20, 40, 60])} m`,
+    status: pick([{ en: "Expropriated — compensated", ar: "منزوع — تم التعويض" }, { en: "Negotiation", ar: "تفاوض" }]),
+  };
+}
+
+export function generateSurveyFloodZone(): { zone: string; bfe: string; insuranceReq: Paired } {
+  return {
+    zone: pick(["X (minimal)", "A (100-yr)"]) as string,
+    bfe: `${int(590, 640)} m`,
+    insuranceReq: { en: "Required for A", ar: "مطلوب لـA" },
+  };
+}
+
+export function generateSurveyCoordinateConvert(): { from: string; to: string; easting: string; northing: string } {
+  return {
+    from: "24.7136N 46.6753E",
+    to: "UTM 38N Ain el Abd",
+    easting: `${int(600000, 750000)}`,
+    northing: `${int(2700000, 2800000)}`,
+  };
+}
+
+export function generateSurveyLevelLoop(): { misclosure: string; tolerance: string; verdict: Paired } {
+  const mis = (R() * 0.02).toFixed(3);
+  return {
+    misclosure: `${mis} m`,
+    tolerance: "±0.012 m",
+    verdict: Number(mis) <= 0.012 ? { en: "Pass", ar: "ناجح" } : { en: "Re-run", ar: "أعد" },
+  };
+}
+
+export function generateSurveyStakeout(): { points: string; offset: string; tolerance: string } {
+  return {
+    points: `${int(5, 200)} pts`,
+    offset: "0.00 (on line)",
+    tolerance: "±2 cm",
+  };
+}
+
+export function generateSurveyAsBuilt(): { structure: string; deviations: string; status: Paired } {
+  return {
+    structure: pick(["Villa", "Warehouse"]) as string,
+    deviations: `${(R() * 0.05).toFixed(2)} m max`,
+    status: pick([{ en: "Accepted", ar: "مقبول" }, { en: "Rework axis B", ar: "أعد المحور B" }]),
+  };
+}
+
+export function generateSurveyGisLayer(): { layer: string; features: string; updated: string } {
+  return {
+    layer: pick(["parcels", "centerlines", "manholes"]) as string,
+    features: int(1000, 500000).toLocaleString("en-US"),
+    updated: todayISO(int(0, 30)),
+  };
+}
+
+export function generateSurveyMetadata(): { projection: string; datum: string; captured: string } {
+  return {
+    projection: "UTM 38N",
+    datum: "Ain el Abd 1970",
+    captured: todayISO(int(0, 90)),
+  };
+}
+
+export function generateSurveyFieldBook(): { page: string; crew: string; weather: Paired } {
+  return {
+    page: `FB-${int(1, 40)} p${int(1, 100)}`,
+    crew: `${int(2, 6)} surveyors`,
+    weather: pick([{ en: "Clear 38°C", ar: "صحو ٣٨°م" }, { en: "Dust — short day", ar: "غبار — يوم قصير" }]),
+  };
+}
+
+// ============================================================ wave 36: procurement
+// B2B RFQ / bids / LPO / GRN. Paired EN ⇄ AR.
+
+export function generateProcureRequisition(): { prNo: string; requesterEn: string; requestAr: string; costCenter: string; status: Paired } {
+  const r = generatePerson();
+  return {
+    prNo: `PR-${new Date().getFullYear()}-${String(int(1000, 9999))}`,
+    requesterEn: r.fullEn, requestAr: r.fullAr,
+    costCenter: `CC-${int(100, 999)}`,
+    status: pick([{ en: "Approved", ar: "معتمدة" }, { en: "Pending budget", ar: "بانتظار الميزانية" }]),
+  };
+}
+
+export function generateProcureRfq(): { rfqNo: string; items: string; due: string; bidders: string } {
+  return {
+    rfqNo: `RFQ-${String(int(10000, 99999))}`,
+    items: `${int(1, 80)} lines`,
+    due: todayISO(int(7, 60)),
+    bidders: `${int(3, 12)} invited`,
+  };
+}
+
+export function generateProcureVendorBid(country?: Country): { vendorEn: string; vendorAr: string; amountEn: string; amountAr: string; leadTime: string; score: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(20000, 9000000);
+  return {
+    vendorEn: pick(["Desert Supplies", "Rowad Trading"]) as string,
+    vendorAr: pick(["تموين الصحراء", "رواد للتجارة"]) as string,
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    leadTime: `${int(7, 120)} days`,
+    score: `${int(60, 100)}/100`,
+  };
+}
+
+export function generateProcureBidTab(): { rfq: string; lines: string; awardedVendor: string } {
+  return {
+    rfq: `RFQ-${String(int(10000, 99999))}`,
+    lines: `${int(1, 40)} lines`,
+    awardedVendor: "Lowest compliant",
+  };
+}
+
+export function generateProcureLpo(country?: Country): { lpoNo: string; vendorEn: string; vendorAr: string; amountEn: string; amountAr: string; delivery: string } {
+  const c = country ?? pick(COUNTRIES);
+  const amt = int(10000, 5000000);
+  return {
+    lpoNo: `LPO-${new Date().getFullYear()}-${String(int(1000, 9999))}`,
+    vendorEn: "Rowad Trading", vendorAr: "رواد للتجارة",
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+    delivery: todayISO(int(14, 180)),
+  };
+}
+
+export function generateProcureGrn(): { grn: string; lpo: string; qtyReceived: string; discrepancy: Paired } {
+  return {
+    grn: `GRN-${String(int(10000, 99999))}`,
+    lpo: `LPO-${new Date().getFullYear()}-${String(int(1000, 9999))}`,
+    qtyReceived: `${int(90, 100)}%`,
+    discrepancy: { en: "Short 2 boxes", ar: "نقص صندوقان" },
+  };
+}
+
+export function generateProcureThreeWayMatch(): { po: string; grn: string; invoice: string; verdict: Paired } {
+  return {
+    po: `LPO-${new Date().getFullYear()}-${String(int(1000, 9999))}`,
+    grn: `GRN-${String(int(10000, 99999))}`,
+    invoice: `INV-${String(int(10000, 99999))}`,
+    verdict: pick([{ en: "Match — pay", ar: "مطابق — ادفع" }, { en: "Price variance — hold", ar: "فرق سعر — علق" }]),
+  };
+}
+
+export function generateProcureVendorOnboard(): { vendorEn: string; vendorAr: string; cr: string; iban: string; approved: Paired } {
+  return {
+    vendorEn: "New vendor LLC", vendorAr: "مورد جديد",
+    cr: `CR${String(int(1000000000, 1999999999))}`,
+    iban: generateIban("SA"),
+    approved: { en: "Approved", ar: "معتمد" },
+  };
+}
+
+export function generateProcureFramework(): { agreement: string; categories: string; expiry: string } {
+  return {
+    agreement: `FW-${new Date().getFullYear()}-${int(1, 9)}`,
+    categories: "MEP spares + consumables",
+    expiry: todayISO(int(200, 700)),
+  };
+}
+
+export function generateProcureCatalogItem(country?: Country): { sku: string; priceEn: string; priceAr: string; moq: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(5, 900);
+  return {
+    sku: `CAT-${String(int(10000, 99999))}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    moq: `${pick([1, 10, 100])} pcs`,
+  };
+}
+
+export function generateProcureSpotBuy(country?: Country): { item: string; priceEn: string; priceAr: string; justification: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(500, 80000);
+  return {
+    item: "Emergency pump",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    justification: { en: "Line down", ar: "الخط متوقف" },
+  };
+}
+
+export function generateProcureSavings(country?: Country): { baselineEn: string; baselineAr: string; negotiatedEn: string; negotiatedAr: string; pct: string } {
+  const c = country ?? pick(COUNTRIES);
+  const base = int(100000, 2000000);
+  const neg = Math.round(base * (0.85 + R() * 0.1));
+  return {
+    baselineEn: `${moneyFmt(base)} ${c.currency}`, baselineAr: moneyAr(base, c.currency),
+    negotiatedEn: `${moneyFmt(neg)} ${c.currency}`, negotiatedAr: moneyAr(neg, c.currency),
+    pct: `${Math.round(((base - neg) / base) * 100)}%`,
+  };
+}
+
+export function generateProcureLeadTime(): { category: string; avgDays: string; sla: string } {
+  return {
+    category: pick(["MEP", "IT"]) as string,
+    avgDays: `${int(10, 90)} days`,
+    sla: `${int(15, 120)} days`,
+  };
+}
+
+export function generateProcureExpediteFee(country?: Country): { order: string; premiumEn: string; premiumAr: string; eta: string } {
+  const c = country ?? pick(COUNTRIES);
+  const prem = int(1000, 50000);
+  return {
+    order: `LPO-${new Date().getFullYear()}-${String(int(1000, 9999))}`,
+    premiumEn: `+${moneyFmt(prem)} ${c.currency}`, premiumAr: `+${moneyAr(prem, c.currency)}`,
+    eta: todayISO(int(2, 21)),
+  };
+}
+
+export function generateProcurePenalty(country?: Country): { delayDays: string; rate: string; amountEn: string; amountAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const days = int(1, 60);
+  const amt = days * int(500, 5000);
+  return {
+    delayDays: `${days}d`,
+    rate: "0.5%/day capped 10%",
+    amountEn: `${moneyFmt(amt)} ${c.currency}`, amountAr: moneyAr(amt, c.currency),
+  };
+}
+
+export function generateProcureRetention(): { pct: string; releaseDate: string; status: Paired } {
+  return {
+    pct: `${pick([5, 10])}%`,
+    releaseDate: todayISO(int(100, 700)),
+    status: pick([{ en: "Held", ar: "محجوز" }, { en: "Released", ar: "مفرج عنه" }]),
+  };
+}
+
+export function generateProcurePerformanceBond(country?: Country): { bondPct: string; bankEn: string; bankAr: string; expiry: string } {
+  const c = country ?? pick(COUNTRIES);
+  void c;
+  return {
+    bondPct: `${pick([5, 10])}%`,
+    bankEn: "Al Rajhi", bankAr: "الراجحي",
+    expiry: todayISO(int(200, 900)),
+  };
+}
+
+export function generateProcureBlacklist(): { vendor: string; reason: Paired; till: string } {
+  return {
+    vendor: "Vendor X LLC",
+    reason: pick([{ en: "Fake certs", ar: "شهادات مزيفة" }, { en: "No-show", ar: "تخلف" }]),
+    till: todayISO(int(100, 900)),
+  };
+}
+
+export function generateProcureSpendCube(country?: Country): { category: string; ytdEn: string; ytdAr: string; budgetPct: string } {
+  const c = country ?? pick(COUNTRIES);
+  const ytd = int(500000, 9000000);
+  return {
+    category: "Facilities",
+    ytdEn: `${moneyFmt(ytd)} ${c.currency}`, ytdAr: moneyAr(ytd, c.currency),
+    budgetPct: `${int(20, 120)}%`,
+  };
+}
+
+export function generateProcureAuditTrail(): { doc: string; actorEn: string; actorAr: string; action: Paired; time: string } {
+  const a = generatePerson();
+  return {
+    doc: `LPO-${new Date().getFullYear()}-${String(int(1000, 9999))}`,
+    actorEn: a.fullEn, actorAr: a.fullAr,
+    action: pick([{ en: "Approved", ar: "اعتمد" }, { en: "Returned", ar: "أعاد" }]),
+    time: `${todayISO(int(0, 30))} ${generateTime24()}`,
+  };
+}
+
+// ============================================================ wave 36: board games
+// Tabletop / clubs / tournaments. Paired EN ⇄ AR. (Distinct from video gaming.)
+
+export function generateBoardGameTitle(): { titleEn: string; titleAr: string; players: string; minutes: string; age: string } {
+  return {
+    titleEn: pick(["Catan", "Azul", "Ticket to Ride", "Carcassonne"]) as string,
+    titleAr: pick(["كاتان", "أزول", "تذكرة للركوب", "قرقسون"]) as string,
+    players: `${pick(["2–4", "2–6"])}`,
+    minutes: `${pick([30, 60, 90, 120])} min`,
+    age: `${pick([8, 10, 14])}+`,
+  };
+}
+
+export function generateBoardGameCafe2(country?: Country): { cafeEn: string; cafeAr: string; table: string; feeEn: string; feeAr: string; slot: string } {
+  const c = country ?? pick(COUNTRIES);
+  const fee = pick([0, 25, 40]);
+  return {
+    cafeEn: "Tabletop House", cafeAr: "بيت الطاولة",
+    table: `T-${int(1, 30)}`,
+    feeEn: fee === 0 ? "Free" : `${moneyFmt(fee)} ${c.currency}`,
+    feeAr: fee === 0 ? "مجاني" : moneyAr(fee, c.currency),
+    slot: `${todayISO(int(0, 14))} 19:00–23:00`,
+  };
+}
+
+export function generateBoardGameNight2(): { group: string; game: string; date: string; seats: string } {
+  return {
+    group: pick(["Riyadh Biweekly", "Jeddah Fridays"]) as string,
+    game: "Catan + expansion",
+    date: todayISO(int(1, 30)),
+    seats: `${int(2, 8)}/${int(4, 12)}`,
+  };
+}
+
+export function generateBoardGameTourney(): { event: string; game: string; rounds: string; entryFeeEn: string; entryFeeAr: string } {
+  return {
+    event: pick(["National Qualifier", "Mall Open"]) as string,
+    game: "Chess Rapid",
+    rounds: `${pick([5, 7, 9])} rounds Swiss`,
+    entryFeeEn: `${moneyFmt(pick([0, 50, 150]))} SAR`,
+    entryFeeAr: `${moneyAr(pick([0, 50, 150]), "SAR")}`,
+  };
+}
+
+export function generateBoardGameRanking(): { player: string; elo: string; club: string } {
+  return {
+    player: generateUsername("knight", "ruh"),
+    elo: `${int(800, 2400)}`,
+    club: pick(["Riyadh Knights", "Jeddah Rooks"]) as string,
+  };
+}
+
+export function generateBoardGameClub2(): { clubEn: string; clubAr: string; night: string; members: string } {
+  return {
+    clubEn: "Riyadh Knights", clubAr: "فرسان الرياض",
+    night: "Thu 19:00",
+    members: `${int(10, 300)}`,
+  };
+}
+
+export function generateBoardGameShelf(): { titles: string; available: string; loanDays: string } {
+  return {
+    titles: `${int(50, 800)} titles`,
+    available: `${int(10, 500)} on shelf`,
+    loanDays: "14 days",
+  };
+}
+
+export function generateBoardGameRulesQuery(): Paired {
+  return pick([
+    { en: "Longest road counts ties? — yes, shared", ar: "أطول طريق يحتسب التعادل؟ — نعم، مشترك" },
+    { en: "Robber on 7 — discard over 7", ar: "اللص عند ٧ — تخلص فوق ٧" },
+  ]);
+}
+
+export function generateBoardGameExpansion2(country?: Country): { base: string; expansion: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(80, 400);
+  return {
+    base: "Catan",
+    expansion: pick(["Seafarers", "Cities & Knights"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBoardGameKickstarter2(): { pledge: string; goalEn: string; goalAr: string; backers: string; ends: string } {
+  const goal = int(50000, 2000000);
+  return {
+    pledge: `Pledge ${pick(["Standard", "Deluxe"])}`,
+    goalEn: `${moneyFmt(goal)} SAR`, goalAr: moneyAr(goal, "SAR"),
+    backers: int(100, 30000).toLocaleString("en-US"),
+    ends: todayISO(int(5, 60)),
+  };
+}
+
+export function generateBoardGameTrade(): { have: string; want: string; condition: Paired; meetup: string } {
+  return {
+    have: "Azul (punched, unsleeved)",
+    want: "Splendor + Cities",
+    condition: { en: "Like new", ar: "كالجديد" },
+    meetup: pick(["Riyadh", "Ship SPL"]) as string,
+  };
+}
+
+export function generateBoardGamePaintCommission(country?: Country): { minis: string; schemeEn: string; schemeAr: string; priceEn: string; priceAr: string; eta: string } {
+  const c = country ?? pick(COUNTRIES);
+  const minis = int(1, 60);
+  return {
+    minis: `${minis}`,
+    schemeEn: "Desert + wash", schemeAr: "صحراوي + غسلة",
+    priceEn: `${moneyFmt(minis * 25)} ${c.currency}`, priceAr: moneyAr(minis * 25, c.currency),
+    eta: todayISO(int(7, 60)),
+  };
+}
+
+export function generateBoardGameSleeves(country?: Country): { cards: string; packs: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const cards = pick([100, 200, 500]);
+  return {
+    cards: `${cards}`,
+    packs: `${Math.ceil(cards / 100)} packs`,
+    priceEn: `${moneyFmt(Math.ceil(cards / 100) * 18)} ${c.currency}`, priceAr: moneyAr(Math.ceil(cards / 100) * 18, c.currency),
+  };
+}
+
+export function generateBoardGameTimer(): { app: string; increment: string; flagfall: string } {
+  return {
+    app: "Chess Clock",
+    increment: `+${pick([0, 5, 10, 30])}s`,
+    flagfall: "10 min rapid",
+  };
+}
+
+export function generateBoardGameScoreSheet(): { game: string; winner: string; margin: string } {
+  return {
+    game: "Azul",
+    winner: generateUsername("blue", "tiles"),
+    margin: `+${int(1, 40)} pts`,
+  };
+}
+
+export function generateBoardGameHouseRule(): Paired {
+  return {
+    en: "Home: no take-backs after release",
+    ar: "بيتي: ممنوع التراجع بعد الترك",
+  };
+}
+
+export function generateBoardGameGiftPick(country?: Country): { recipient: string; complexity: Paired; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(100, 600);
+  return {
+    recipient: "Age 10+, new gamer",
+    complexity: { en: "Gateway (45 min teach)", ar: "مدخل (شرح ٤٥ دقيقة)" },
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateBoardGameSnack2(): Paired {
+  return { en: "Karak + dates — spill-safe cups", ar: "كرك + تمر — أكواب آمنة" };
+}
+
+export function generateBoardGameLostPiece(): { game: string; piece: string; replacement: Paired } {
+  return {
+    game: "Catan",
+    piece: "Red settlement ×1",
+    replacement: { en: "3D print 2 SAR", ar: "اطبع ٢ ر.س" },
+  };
+}
+
+export function generateBoardGameNightPhoto(): { shots: string; consent: Paired; shared: string } {
+  return {
+    shots: `${int(5, 100)}`,
+    consent: { en: "All OK, blur kids", ar: "الكل موافق، طمّس الأطفال" },
+    shared: "Club album",
+  };
+}
+
+// ============================================================ wave 36: dental
+// Clinic ops for dentist apps. Paired EN ⇄ AR. (Distinct from general health.)
+
+export function generateDentalCheckup(): { clinicEn: string; clinicAr: string; dentistEn: string; dentistAr: string; date: string; finding: Paired } {
+  const d = generatePerson();
+  return {
+    clinicEn: pick(["Riyadh Dental", "Jeddah Smile"]) as string,
+    clinicAr: pick(["أسنان الرياض", "ابتسامة جدة"]) as string,
+    dentistEn: "Dr. " + d.fullEn, dentistAr: "د. " + d.fullAr,
+    date: `${todayISO(int(1, 90))} ${generateTime24()}`,
+    finding: pick([{ en: "2 early caries", ar: "تسوسان مبكران" }, { en: "Healthy — 6mo recall", ar: "سليم — مراجعة ٦ أشهر" }]),
+  };
+}
+
+export function generateDentalCleaning(country?: Country): { session: string; priceEn: string; priceAr: string; nextDue: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(150, 600);
+  return {
+    session: "Scale + polish 45m",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    nextDue: todayISO(int(150, 220)),
+  };
+}
+
+export function generateDentalXray(country?: Country): { typeEn: string; typeAr: string; priceEn: string; priceAr: string; doseNote: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(100, 800);
+  return {
+    typeEn: pick(["OPG", "CBCT small FOV"]) as string,
+    typeAr: pick(["بانوراما", "مقطعية صغيرة"]) as string,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    doseNote: { en: "Low dose — apron on", ar: "جرعة منخفضة — مريلة مثبتة" },
+  };
+}
+
+export function generateDentalFilling(country?: Country): { tooth: string; materialEn: string; materialAr: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(200, 900);
+  const fdi = `${int(1, 4)}${int(1, 8)}`;
+  return {
+    tooth: `FDI ${fdi}`,
+    materialEn: "Composite", materialAr: "حشوة تجميلية",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateDentalCrown(country?: Country): { tooth: string; materialEn: string; materialAr: string; priceEn: string; priceAr: string; tempDate: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(1200, 4500);
+  const fdi = `${int(1, 4)}${int(1, 8)}`;
+  return {
+    tooth: `FDI ${fdi}`,
+    materialEn: "Zirconia", materialAr: "زيركون",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    tempDate: todayISO(int(1, 14)),
+  };
+}
+
+export function generateDentalImplantQuote(country?: Country): { implant: string; packageEn: string; packageAr: string; priceEn: string; priceAr: string; visits: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(3500, 9000);
+  return {
+    implant: pick(["Straumann", "Osstem"]) as string,
+    packageEn: "Implant + abutment + crown", packageAr: "غرسة + دعامة + تاج",
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    visits: `${pick([3, 4, 5])} visits`,
+  };
+}
+
+export function generateDentalBracesPlan(country?: Country): { typeEn: string; typeAr: string; months: string; priceEn: string; priceAr: string; visits: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(8000, 25000);
+  return {
+    typeEn: pick(["Metal", "Clear aligners"]) as string,
+    typeAr: pick(["معدني", "تقويم شفاف"]) as string,
+    months: `${int(12, 30)} mo`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    visits: "Monthly",
+  };
+}
+
+export function generateDentalAlignerStage(): { stage: string; trays: string; changeEvery: string; checkDate: string } {
+  return {
+    stage: `Stage ${int(1, 40)}/40`,
+    trays: `U${int(1, 40)}/L${int(1, 40)}`,
+    changeEvery: `${pick([7, 10, 14])} days`,
+    checkDate: todayISO(int(14, 120)),
+  };
+}
+
+export function generateDentalWhitening(country?: Country): { shadeFrom: string; shadeTo: string; sessions: string; priceEn: string; priceAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(600, 2500);
+  return {
+    shadeFrom: `A${pick([2, 3])}`,
+    shadeTo: "B1",
+    sessions: `${pick([1, 2, 3])}×45m`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+  };
+}
+
+export function generateDentalExtraction(): { tooth: string; difficulty: Paired; aftercare: Paired } {
+  const fdi = `${int(1, 4)}${int(1, 8)}`;
+  return {
+    tooth: `FDI ${fdi}`,
+    difficulty: pick([{ en: "Simple", ar: "بسيط" }, { en: "Surgical wisdom", ar: "ضرس عقل جراحي" }]),
+    aftercare: { en: "Gauze 30m + soft diet 3d", ar: "شاش ٣٠د + طعام لين ٣ أيام" },
+  };
+}
+
+export function generateDentalRootCanal(country?: Country): { tooth: string; visits: string; priceEn: string; priceAr: string; crownNeeded: Paired } {
+  const c = country ?? pick(COUNTRIES);
+  const price = int(900, 3000);
+  const fdi = `${int(1, 4)}${int(1, 8)}`;
+  return {
+    tooth: `FDI ${fdi}`,
+    visits: `${pick([1, 2, 3])}`,
+    priceEn: `${moneyFmt(price)} ${c.currency}`, priceAr: moneyAr(price, c.currency),
+    crownNeeded: { en: "Crown advised", ar: "يُنصح بتاج" },
+  };
+}
+
+export function generateDentalKidsVisit(): { childEn: string; childAr: string; cooperation: Paired; fluoride: Paired; sticker: string } {
+  const ch = generatePerson();
+  return {
+    childEn: ch.fullEn, childAr: ch.fullAr,
+    cooperation: { en: "Brave — sticker earned", ar: "شجاع — يستحق ملصقًا" },
+    fluoride: { en: "Varnish applied", ar: "تم تطبيق الفلورايد" },
+    sticker: pick(["Star", "Dinosaur"]) as string,
+  };
+}
+
+export function generateDentalEmergencySlot(): { painScore: string; slot: string; triage: Paired } {
+  return {
+    painScore: `${int(4, 10)}/10`,
+    slot: `Today ${generateTime24()}`,
+    triage: pick([{ en: "Swelling — priority", ar: "تورم — أولوية" }, { en: "Lost crown — same day", ar: "تاج مفقود — نفس اليوم" }]),
+  };
+}
+
+export function generateDentalSterilization(): { pouch: string; indicator: Paired; expiry: string } {
+  return {
+    pouch: `PCH-${String(int(10000, 99999))}`,
+    indicator: { en: "Pass (black stripes)", ar: "ناجح (خطوط سوداء)" },
+    expiry: todayISO(int(20, 200)),
+  };
+}
+
+export function generateDentalLabWork(): { crownId: string; shade: string; labEn: string; labAr: string; due: string } {
+  return {
+    crownId: `CR-${String(int(1000, 9999))}`,
+    shade: `Vita ${"ABCD"[int(0, 3)]}${int(1, 4)}`,
+    labEn: "Riyadh Ceramics", labAr: "سيراميك الرياض",
+    due: todayISO(int(3, 21)),
+  };
+}
+
+export function generateDentalConsent(): { procedure: Paired; risks: Paired; signed: Paired } {
+  return {
+    procedure: { en: "Extraction + sedation options", ar: "خلع + خيارات تخدير" },
+    risks: { en: "Numbness, dry socket explained", ar: "شُرح الخدر والتهاب السنخ" },
+    signed: { en: "E-signed", ar: "موقع إلكترونيًا" },
+  };
+}
+
+export function generateDentalInsurancePredetermination(country?: Country): { code: string; coveredEn: string; coveredAr: string; patientEn: string; patientAr: string } {
+  const c = country ?? pick(COUNTRIES);
+  const total = int(500, 5000);
+  const covered = Math.round(total * 0.7);
+  return {
+    code: "D2750",
+    coveredEn: `${moneyFmt(covered)} ${c.currency}`, coveredAr: moneyAr(covered, c.currency),
+    patientEn: `${moneyFmt(total - covered)} ${c.currency}`, patientAr: moneyAr(total - covered, c.currency),
+  };
+}
+
+export function generateDentalRecall(): { patientEn: string; patientAr: string; intervalMo: string; due: string; channel: Paired } {
+  const p = generatePerson();
+  return {
+    patientEn: p.fullEn, patientAr: p.fullAr,
+    intervalMo: `${pick([6, 12])}mo`,
+    due: todayISO(int(10, 300)),
+    channel: { en: "SMS + call", ar: "رسالة + اتصال" },
+  };
+}
+
+export function generateDentalHygienePlan(): { routine: Paired; interdental: Paired; fluoride: Paired } {
+  return {
+    routine: { en: "Brush 2×2min electric", ar: "فرشاة ٢×٢ دقيقة كهربائية" },
+    interdental: { en: "Floss picks nightly", ar: "خيط ليلي" },
+    fluoride: { en: "1450ppm paste", ar: "معجون ١٤٥٠ جزء/مليون" },
+  };
+}
+
+export function generateDentalSecondOpinion(): Paired {
+  return pick([
+    { en: "Plan A: crown — Plan B: onlay, cheaper", ar: "خطة أ: تاج — خطة ب: حشوة جزئية، أرخص" },
+    { en: "Both agree — proceed", ar: "كلتاهما متفقتان — تابع" },
+  ]);
+}
+
