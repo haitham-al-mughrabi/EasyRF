@@ -617,7 +617,20 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
   const NEW_PY = "__new__";
   const isPyTarget = useMemo(() => (newFileMode ? newAbs : targetFile).toLowerCase().endsWith(".py"), [newFileMode, newAbs, targetFile]);
   const isPyEdit = !!editName && isPyTarget && !newFileMode;
-  const effImpl = editName && !isPyEdit ? "robot" : impl;
+  // A .py target can only hold Python keywords: force the Python editor for
+  // both create and edit so the same fields show in both modes. Resource
+  // targets keep the user-chosen implementation, except an existing keyword
+  // being edited is always Robot steps.
+  const effImpl = isPyTarget ? "python" : (editName ? "robot" : impl);
+
+  // Creating inside a .py file targets the same file: point the Python
+  // library picker at it so create and edit share one code path.
+  useEffect(() => {
+    if (!isPyTarget || newFileMode || editName) return;
+    setPyFile(toRootRel(targetFile));
+    setPyCodeTouched(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPyTarget, targetFile, newFileMode, editName]);
   const isNewPy = !pyFile || pyFile === NEW_PY;
 
   /** Existing .py libraries: proven keyword sources first, then any project file. */
@@ -702,19 +715,27 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     : pyFile;
 
   const pyPreview = useMemo(() => {
+    if (!pyCode.trim()) return "";
+    // Same-file Python target: the code itself is the preview, no Library
+    // import line is added on save.
+    if (isPyTarget) return pyCode.trim() + "\n";
     const stmt = `Library     ${pyTargetRel}`;
-    return pyCode.trim() ? `${pyCode.trim()}\n\n# added to ${targetFile.split("/").slice(-1)} *** Settings *** on save:\n# ${stmt}` : "";
-  }, [pyCode, pyTargetRel, targetFile]);
+    return `${pyCode.trim()}\n\n# added to ${targetFile.split("/").slice(-1)} *** Settings *** on save:\n# ${stmt}`;
+  }, [pyCode, pyTargetRel, targetFile, isPyTarget]);
 
   useEffect(() => {
     if (!editName || newFileMode) { setOriginalBlock(""); setOriginalLoading(false); return; }
     const pyTarget = targetFile.toLowerCase().endsWith(".py");
     if (pyTarget) {
-      // Python keywords have no Robot block: preview the raw function source
-      // and pre-fill name/doc/args from the parsed symbol table.
+      // Same-field editing: load the function source into the shared Python
+      // editor (same fields as create) plus name/doc/args from the index.
       setOriginalLoading(true);
       setOriginalBlock("");
-      setPreviewTab("original");
+      setPreviewTab("edited");
+      const rel = toRootRel(targetFile);
+      setPyFile(rel);
+      setPyCodeTouched(true);
+      setPyFuncTouched(true);
       const meta = fileKwMeta.find((k) => k.name.toLowerCase() === editName.toLowerCase())
         ?? kws.filter((k) => (k.source ?? "").replace(/\\/g, "/").endsWith(toRootRel(targetFile).replace(/\\/g, "/")))
           .map((k) => ({ name: k.name, args: k.args ?? [], doc: k.doc ?? "", line: k.line ?? 0 }))
@@ -728,12 +749,30 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
         setRows([]);
         setSelRow(-1);
         clearStepCreator();
+        setPyFunc(toSnakeCase(meta.name));
       } else {
         setName(editName);
+        setPyFunc(toSnakeCase(editName));
       }
       api.readFile(targetFile).then((content) => {
         const block = extractPyKeywordBlock(content, editName, lineHint);
         setOriginalBlock(block ?? "");
+        if (block) {
+          setPyCode(block);
+          const m = block.match(/def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/);
+          if (m && m[1]) setPyFunc(m[1]);
+        } else {
+          // Fallback to a fresh function scaffold so the editor is never empty.
+          const style = detectPyStyle(content);
+          const sargs = (meta?.args ?? []).map((a) => ({ kind: "$" as const, name: a, def: "" }));
+          setPyCode(buildPythonFunction({
+            rfName: meta?.name ?? editName,
+            funcName: toSnakeCase(meta?.name ?? editName),
+            doc: meta?.doc ?? "",
+            args: sargs,
+            method: style === "class",
+          }));
+        }
       }).catch((e) => setError(String(e))).finally(() => setOriginalLoading(false));
       return;
     }
@@ -766,6 +805,11 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     setOriginalLoading(false);
     setPreviewTab("edited");
     setPreviewCopied(false);
+    setPyFunc("");
+    setPyFuncTouched(false);
+    setPyCode("");
+    setPyCodeTouched(false);
+    setSavedNote("");
     clearStepCreator();
   }
 
@@ -1139,6 +1183,44 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     if (!rel.toLowerCase().endsWith(".py")) rel = `${rel}.py`;
     rel = rel.replace(/^\/+/, "");
     const abs = joinRoot(root, rel);
+    const norm = (p: string): string => p.replace(/\\/g, "/").replace(/\/$/, "");
+    // Same-file .py target (create or edit inside the library itself):
+    // replace the existing function when editing, else append. No Library
+    // import is added because the keyword lives in the target already.
+    if (norm(abs) === norm(target)) {
+      const cur = await api.readFile(target).catch(() => "");
+      const codeTouched = pyCodeTouched && pyCode.trim().length > 0;
+      const style = detectPyStyle(cur);
+      const newBlock = (codeTouched
+        ? pyCode.trim() + "\n"
+        : buildPythonFunction({
+            rfName,
+            funcName,
+            doc,
+            args: args.map((a) => ({ kind: a.kind, name: a.name, def: a.def })),
+            method: style === "class",
+          }));
+      if (isPyEdit && editName) {
+        const oldBlock = originalBlock || extractPyKeywordBlock(cur, editName) || "";
+        if (oldBlock && cur.includes(oldBlock)) {
+          await api.writeFile(target, cur.replace(oldBlock, newBlock.trim()));
+          setSavedNote(t("note.kwSavedClean"));
+          onReloadIndex();
+          onSaved(target);
+          return;
+        }
+        // Renamed or block not located: fall through to duplicate check + append.
+        if (pyFuncExists(cur, funcName, rfName)) throw new Error(`"${funcName}" ${t("kw.errPyExists")} ${rel}`);
+        await api.writeFile(target, appendPythonFunction(ensureDecoImport(cur), newBlock, style));
+      } else {
+        if (pyFuncExists(cur, funcName, rfName)) throw new Error(`"${funcName}" ${t("kw.errPyExists")} ${rel}`);
+        await api.writeFile(target, appendPythonFunction(ensureDecoImport(cur), newBlock, style));
+      }
+      setSavedNote(t("note.kwSavedClean"));
+      onReloadIndex();
+      onSaved(target);
+      return;
+    }
     const codeTouched = pyCodeTouched && pyCode.trim().length > 0;
     if (isNewPy) {
       const stem = rel.split("/").pop()!.replace(/\.py$/i, "");
@@ -1220,9 +1302,13 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
       return;
     }
     // Guard: a Python file has no *** Keywords *** section — writing a Robot
-    // block into it would corrupt the library. Edit the .py directly instead.
+    // or JavaScript block into it would corrupt the library.
     const saveTarget = newFileMode ? newAbs : targetFile;
-    if (!newFileMode && saveTarget.toLowerCase().endsWith(".py") && editName) {
+    if (!newFileMode && saveTarget.toLowerCase().endsWith(".py") && editName && effImpl !== "python") {
+      setError(t("kw.errPyEdit"));
+      return;
+    }
+    if (!newFileMode && saveTarget.toLowerCase().endsWith(".py") && !editName && effImpl !== "python") {
       setError(t("kw.errPyEdit"));
       return;
     }
@@ -1309,35 +1395,36 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                 </div>
               )}
               <label style={{ fontSize: 12 }}>{t("kw.name")}</label>
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("kw.namePh")} style={{ width: "100%" }} disabled={isPyEdit} title={isPyEdit ? t("kw.pyEditNote") : undefined} />
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("kw.namePh")} style={{ width: "100%" }} />
               <label style={{ fontSize: 12 }}>{t("kw.doc")}</label>
-              <textarea value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("kw.docPh")} style={{ width: "100%", minHeight: 64 }} disabled={isPyEdit} title={isPyEdit ? t("kw.pyEditNote") : undefined} />
-              {!editName ? (
-                <div style={{ marginTop: 8 }}>
-                  <div style={{ fontSize: 12 }}>{t("kw.impl")}</div>
-                  <div className="row wrap" style={{ marginTop: 4 }}>
-                    {(["robot", "python", "javascript"] as const).map((m) => (
-                      <button key={m} className={impl === m ? "primary" : ""} onClick={() => setImpl(m)}>
+              <textarea value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("kw.docPh")} style={{ width: "100%", minHeight: 64 }} />
+              <div style={{ marginTop: 8 }}>
+                <div style={{ fontSize: 12 }}>{t("kw.impl")}</div>
+                <div className="row wrap" style={{ marginTop: 4 }}>
+                  {(["robot", "python", "javascript"] as const).map((m) => {
+                    const locked = !!editName || isPyTarget;
+                    const selected = effImpl === m;
+                    return (
+                      <button key={m} className={selected ? "primary" : ""} onClick={() => { if (!locked) setImpl(m); }} disabled={locked}
+                        title={locked ? (isPyTarget ? t("kw.pyTargetLocked") : t("kw.implLocked")) : t(m === "robot" ? "kw.implRobot" : m === "python" ? "kw.implPython" : "kw.implJs")}>
                         {t(m === "robot" ? "kw.implRobot" : m === "python" ? "kw.implPython" : "kw.implJs")}
                       </button>
-                    ))}
-                  </div>
-                  <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{t("kw.implHint")}</div>
+                    );
+                  })}
                 </div>
-              ) : isPyEdit ? (
-                <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>{t("kw.pyEditNote")}</div>
-              ) : (
-                <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>{t("kw.implLocked")}</div>
-              )}
+                <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
+                  {isPyTarget ? t("kw.pyTargetLocked") : editName ? t("kw.implLocked") : t("kw.implHint")}
+                </div>
+              </div>
             </div>
 
             <div className="kwbuilder-section">
               <h4>{t("kw.args")} <span className="count">({args.length})</span><span className="spacer" />
-                {!isPyEdit && <button onClick={addArg} title={t("kw.addArg")}>{t("kw.addArg")}</button>}
+                <button onClick={addArg} title={t("kw.addArg")}>{t("kw.addArg")}</button>
               </h4>
               {args.map((a, i) => (
                 <div key={i} className="row" style={{ marginBottom: 2 }}>
-                  <select value={a.kind} onChange={(e) => updateArg(i, { kind: e.target.value as ArgKind })} title={t("kw.type")} disabled={isPyEdit}
+                  <select value={a.kind} onChange={(e) => updateArg(i, { kind: e.target.value as ArgKind })} title={t("kw.type")}
                     style={{ fontFamily: "var(--mono)", fontSize: 12 }}>
                     <option value="$">$ scalar</option>
                     <option value="@">@ list</option>
@@ -1345,15 +1432,15 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                     <option value="%">% env</option>
                   </select>
                   <input value={a.name} onChange={(e) => updateArg(i, { name: cleanBare(e.target.value) })}
-                    placeholder="alert_title" dir="ltr" disabled={isPyEdit}
+                    placeholder="alert_title" dir="ltr"
                     style={{ flex: 2, fontFamily: "var(--mono)", fontSize: 12 }} />
                   <span className="muted">=</span>
                   <input value={a.def} onChange={(e) => updateArg(i, { def: e.target.value.trim() })}
-                    placeholder={t("kw.default")} dir="ltr" disabled={isPyEdit}
+                    placeholder={t("kw.default")} dir="ltr"
                     style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-                  {!isPyEdit && <button title={t("common.moveUp")} onClick={() => moveArg(i, -1)}>↑</button>}
-                  {!isPyEdit && <button title={t("common.moveDown")} onClick={() => moveArg(i, 1)}>↓</button>}
-                  {!isPyEdit && <button title={t("common.delete")} onClick={() => delArg(i)}>✕</button>}
+                  <button title={t("common.moveUp")} onClick={() => moveArg(i, -1)}>↑</button>
+                  <button title={t("common.moveDown")} onClick={() => moveArg(i, 1)}>↓</button>
+                  <button title={t("common.delete")} onClick={() => delArg(i)}>✕</button>
                 </div>
               ))}
               {!args.length && <div className="muted" style={{ fontSize: 11 }}>—</div>}
@@ -1361,11 +1448,11 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
 
             <div className="kwbuilder-section">
               <h4>{t("kw.return")} <span className="count">({returns.length})</span><span className="spacer" />
-                {!isPyEdit && <button onClick={addRet} title={t("kw.addReturn")}>{t("kw.addReturn")}</button>}
+                <button onClick={addRet} title={t("kw.addReturn")}>{t("kw.addReturn")}</button>
               </h4>
               {returns.map((r, i) => (
                 <div key={i} className="row" style={{ marginBottom: 2 }}>
-                  <select value={r.kind} onChange={(e) => updateRet(i, { kind: e.target.value as ArgKind })} title={t("kw.type")} disabled={isPyEdit}
+                  <select value={r.kind} onChange={(e) => updateRet(i, { kind: e.target.value as ArgKind })} title={t("kw.type")}
                     style={{ fontFamily: "var(--mono)", fontSize: 12 }}>
                     <option value="$">$ scalar</option>
                     <option value="@">@ list</option>
@@ -1373,11 +1460,11 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                     <option value="%">% env</option>
                   </select>
                   <input value={r.name} onChange={(e) => updateRet(i, { name: cleanBare(e.target.value) })}
-                    placeholder="result" dir="ltr" disabled={isPyEdit}
+                    placeholder="result" dir="ltr"
                     style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-                  {!isPyEdit && <button title={t("common.moveUp")} onClick={() => moveRet(i, -1)}>↑</button>}
-                  {!isPyEdit && <button title={t("common.moveDown")} onClick={() => moveRet(i, 1)}>↓</button>}
-                  {!isPyEdit && <button title={t("common.delete")} onClick={() => delRet(i)}>✕</button>}
+                  <button title={t("common.moveUp")} onClick={() => moveRet(i, -1)}>↑</button>
+                  <button title={t("common.moveDown")} onClick={() => moveRet(i, 1)}>↓</button>
+                  <button title={t("common.delete")} onClick={() => delRet(i)}>✕</button>
                 </div>
               ))}
               {!returns.length && <div className="muted" style={{ fontSize: 11 }}>—</div>}
@@ -1386,17 +1473,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
 
           {/* ---- middle: step creator + steps + preview ---- */}
           <div className="kwbuilder-col mid">
-            {isPyEdit ? (<>
-            <div className="kwbuilder-section">
-              <h4>{editName} <span className="pill">Python</span><span className="spacer" />
-                <button onClick={() => onSaved(targetFile)} title={t("kw.openFile")}>{t("kw.openFile")}</button>
-              </h4>
-              <div className="muted" style={{ fontSize: 11 }}>{t("kw.pyEditNote")}</div>
-              {doc && <div style={{ fontSize: 12 }} dir="auto">{doc}</div>}
-              {!!args.length && <div className="muted" style={{ fontSize: 11 }} dir="ltr">[Arguments] {argsToString(args)}</div>}
-              <pre className="log kwbuilder-preview" dir="ltr" style={{ maxHeight: 380 }}>{originalLoading ? t("kw.originalLoading") : (originalBlock || t("kw.noOriginal"))}</pre>
-            </div>
-            </>) : effImpl === "robot" ? (<>
+            {effImpl === "robot" ? (<>
             <div className="kwbuilder-section step-creator">
               <h4>{t("kw.creator")} {editingStep >= 0 && <span className="count">· #{editingStep + 1}</span>}<span className="spacer" />
                 {editingStep >= 0 && <button onClick={clearStepCreator}>{t("kw.clearStep")}</button>}
@@ -1578,18 +1655,29 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
             </div>
             </>) : effImpl === "python" ? (<>
             <div className="kwbuilder-section">
-              <h4>{t("kw.implPython")}<span className="spacer" />
+              <h4>{t("kw.implPython")}{isPyEdit && <span className="pill" style={{ marginInlineStart: 6 }}>{editName}</span>}<span className="spacer" />
                 <button
                   onClick={() => { setPyCode(scaffoldPyCode()); setPyCodeTouched(false); setPyFuncTouched(false); }}
                   title={t("kw.pyRegen")}>{t("kw.pyRegen")}</button>
+                {isPyEdit && <button onClick={() => onSaved(targetFile)} title={t("kw.openFile")}>{t("kw.openFile")}</button>}
               </h4>
+              {isPyEdit && <div className="muted" style={{ fontSize: 11 }}>{t("kw.pyEditNote")}</div>}
+              {isPyTarget ? (
+                <label style={{ fontSize: 12 }}>{t("kw.pyFile")}
+                  <input value={toRootRel(targetFile)} disabled dir="ltr"
+                    title={t("kw.pyTargetLocked")}
+                    style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
+                </label>
+              ) : (
               <label style={{ fontSize: 12 }}>{t("kw.pyFile")}
                 <select value={pyFile} onChange={(e) => { setPyFile(e.target.value); setPyCodeTouched(false); }}
                   dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }}>
                   <option value="__new__">{t("kw.pyNew")}</option>
                   {pyCandidates.map((p) => <option key={p} value={p}>{p}</option>)}
+                  {pyFile && pyFile !== "__new__" && !pyCandidates.includes(pyFile) && <option value={pyFile}>{pyFile}</option>}
                 </select>
               </label>
+              )}
               {isNewPy && (
                 <label style={{ fontSize: 12 }}>{t("kw.pyNewName")}
                   <input value={pyNewName} onChange={(e) => setPyNewName(e.target.value)} placeholder={t("kw.pyNewPh")}
@@ -1677,25 +1765,19 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                   }}
                   title={t("kw.copyPreview")}>{previewCopied ? t("kw.copied") : t("kw.copy")}</button>
               </h4>
-              {isPyEdit && (
-                <div className="muted" style={{ fontSize: 11, background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 6, padding: "6px 8px" }}>
-                  {t("kw.pyEditNote")}{" "}
-                  <button onClick={() => onSaved(targetFile)} title={t("kw.openFile")}>{t("kw.openFile")}</button>
-                </div>
-              )}
               {previewTab === "original" && editName && !newFileMode ? (
                 <pre className="log kwbuilder-preview" dir="ltr">{originalLoading ? t("kw.originalLoading") : (originalBlock || t("kw.noOriginal"))}</pre>
               ) : (
                 <pre className="log kwbuilder-preview">{effImpl === "python" ? pyPreview : effImpl === "javascript" ? jsBlockPreview : preview}</pre>
               )}
-              {editName && !newFileMode && previewTab === "edited" && originalBlock && !isPyEdit && (
+              {editName && !newFileMode && previewTab === "edited" && originalBlock && (
                 <div className="muted" style={{ fontSize: 11 }}>{t("kw.editedHint")}</div>
               )}
             </div>
           </div>
 
           {/* ---- right: library (Robot steps only) ---- */}
-          {effImpl === "robot" && !isPyEdit && (
+          {effImpl === "robot" && (
           <div className="kwbuilder-col right builder-browser">
             <div className="kwbuilder-section" style={{ flex: 1, minHeight: 0 }}>
               <h4>{t("kw.library")}</h4>
@@ -1723,11 +1805,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
           {savedNote && <div style={{ color: "var(--green)", fontSize: 12 }}>{savedNote}</div>}
           <span className="spacer" />
           <button onClick={onClose}>{t("common.cancel")}</button>
-          {isPyEdit ? (
-            <button className="primary" onClick={() => onSaved(targetFile)}>{t("kw.openFile")}</button>
-          ) : (
-            <button className="primary" onClick={save} disabled={busy}>{busy ? t("kw.saving") : editName ? t("kw.update") : t("kw.add")}</button>
-          )}
+          <button className="primary" onClick={save} disabled={busy}>{busy ? t("kw.saving") : editName ? t("kw.update") : t("kw.add")}</button>
         </div>
       </div>
     </div>
