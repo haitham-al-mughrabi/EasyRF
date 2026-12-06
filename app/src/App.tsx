@@ -495,17 +495,34 @@ export default function App() {
 
   // Keep the active tab visible: dock strips scroll horizontally with a hidden
   // scrollbar, so without this the active tab can sit off-screen (e.g. Data Gen
-  // at the far right of a crowded bottom dock). `nearest` never yanks the page.
+  // at the far right of a crowded bottom dock). Runs post-paint and verifies
+  // with rect math, so it holds even when scrollIntoView no-ops in the webview.
   useEffect(() => {
-    for (const z of ["left", "right", "bottom"] as DockZone[]) {
-      try {
-        const id = activeOf(z);
-        if (!id) continue;
-        document
-          .querySelector(`.docktabbar[data-zone="${z}"] [data-panel-tab="${id}"]`)
-          ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-      } catch { /* ignore */ }
-    }
+    const follow = () => {
+      for (const z of ["left", "right", "bottom"] as DockZone[]) {
+        try {
+          const bar = document.querySelector(`.docktabbar[data-zone="${z}"]`) as HTMLElement | null;
+          const id = activeOf(z);
+          if (!bar || !id) continue;
+          const el = bar.querySelector(`[data-panel-tab="${id}"]`) as HTMLElement | null;
+          if (!el) continue;
+          el.scrollIntoView({ block: "nearest", inline: "nearest" });
+          // Fallback: rect-delta math is direction-agnostic (holds in LTR and
+          // in RTL, where scrollLeft goes negative in Chromium/WKWebView).
+          const barRect = bar.getBoundingClientRect();
+          const elRect = el.getBoundingClientRect();
+          if (elRect.left < barRect.left) bar.scrollLeft += elRect.left - barRect.left - 8;
+          else if (elRect.right > barRect.right) bar.scrollLeft += elRect.right - barRect.right + 8;
+        } catch { /* ignore */ }
+      }
+    };
+    const raf = requestAnimationFrame(follow);
+    // Window/dock resizes can also push the active tab out of view.
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => follow()) : null;
+    try {
+      document.querySelectorAll(".docktabbar").forEach((b) => ro?.observe(b));
+    } catch { /* ignore */ }
+    return () => { cancelAnimationFrame(raf); ro?.disconnect(); };
     // Re-run when tab order, visibility or the active tab in any zone changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout.zones, layout.active, hiddenPanels]);
