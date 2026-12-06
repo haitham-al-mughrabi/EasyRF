@@ -4,6 +4,7 @@ import { suggestTemplate } from "./fileTemplates";
 import { useT, type TKey } from "./i18n";
 import { FolderIcon } from "./icons";
 import { Bot, FileCode, FileText, Folder, Package, Variable } from "lucide-react";
+import { joinRoot, stripRootPrefix } from "./paths";
 
 export type NewFileKind = "resource" | "robot" | "pylib" | "variables" | "folder" | "file";
 
@@ -575,11 +576,7 @@ export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }
     );
   }
 
-  const rel = (abs: string) => {
-    const b = root.replace(/\/$/, "").replace(/\\/g, "/");
-    const s = abs.replace(/\\/g, "/");
-    return s.startsWith(b) ? s.slice(b.length).replace(/^[/]/, "") || "." : abs;
-  };
+  const rel = (abs: string) => stripRootPrefix(root, abs) || ".";
 
   return (
     <div>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type KwDef } from "./api";
 import BrowserPanel from "./BrowserPanel";
 import { useT } from "./i18n";
+import { joinRoot, resolveRooted } from "./paths";
 
 export type TestIndex = { keywords: KwDef[]; variables: { name: string; source: string; line: number; value: string }[] } | null;
 
@@ -201,7 +202,7 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
   }
 
   async function addNewVariable(name: string, value: string, targetRel: string) {
-    const abs = `${root.replace(/\/$/, "")}/${targetRel.replace(/^[/\\]/, "")}`;
+    const abs = joinRoot(root, targetRel);
     await api.addVariable(abs, name, value);
     onReloadIndex();
     setSavedNote(t("note.varAdded", { n: name + (value ? ` = ${value}` : ""), t: targetRel }));
@@ -239,7 +240,7 @@ export default function TestBuilder({ root, defaultFile, index, onReloadIndex, o
       let target = targetFile;
       if (newFileMode) {
         if (!newPath.trim()) throw new Error(t("err.newFileRequired"));
-        target = newPath.trim().startsWith("/") || /^[A-Za-z]:/.test(newPath) ? newPath.trim() : `${root.replace(/\/$/, "")}/${newPath.trim()}`;
+        target = newPath.trim().startsWith("/") || /^[A-Za-z]:/.test(newPath) ? newPath.trim() : joinRoot(root, newPath.trim());
         try {
           await api.readFile(target);
         } catch {

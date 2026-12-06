@@ -3,17 +3,18 @@ import { api } from "./api";
 import { humanSize } from "./FileDialogs";
 import { imageMimeFor } from "./imageUtils";
 import { useT } from "./i18n";
-import { FileImage, Search } from "lucide-react";
+import { FileImage, Search, Info, RotateCw, ExternalLink, X } from "lucide-react";
 import FileDetailsDialog from "./FileDetails";
 
 // Raster images the system webview renders natively. See ./imageUtils.ts
 // (SVG stays a text file: it opens in the editor so its source is editable).
 const ZOOMS = [0.25, 0.5, 1, 2, 4];
 
-export default function ImageViewer({ path, onRevealExplorer, onClose }: {
+export default function ImageViewer({ path, onRevealExplorer, onClose, onError }: {
   path: string;
   onRevealExplorer: () => void;
   onClose: () => void;
+  onError?: (msg: string) => void;
 }) {
   const { t } = useT();
   const [dataUrl, setDataUrl] = useState<string | null>(null);
@@ -73,17 +74,18 @@ export default function ImageViewer({ path, onRevealExplorer, onClose }: {
           {size != null ? ` · ${humanSize(size)}` : ""}
         </span>
         <span style={{ flex: 1 }} />
-        <button className="icon-btn" onClick={() => setShowDetails(true)} title={t("details.title")} aria-label={t("details.title")}><span aria-hidden>ⓘ</span></button>
-        <button className="icon-btn" onClick={load} title={t("viewer.reload")} aria-label={t("viewer.reload")}><span aria-hidden>↻</span></button>
+        <button className="icon-btn" onClick={() => setShowDetails(true)} title={t("details.title")} aria-label={t("details.title")}><Info size={14} aria-hidden /></button>
+        <button className="icon-btn" onClick={load} title={t("viewer.reload")} aria-label={t("viewer.reload")}><RotateCw size={14} aria-hidden /></button>
         <button className="icon-btn" onClick={onRevealExplorer} title={t("tab.revealExplorer")} aria-label={t("tab.revealExplorer")}><Search size={14} aria-hidden /></button>
-        <button className="icon-btn" onClick={() => { void api.openPath(path).catch(() => {}); }} title={t("viewer.openBrowser")} aria-label={t("viewer.openBrowser")}><span aria-hidden>↗</span></button>
-        <button className="icon-btn" onClick={onClose} title={t("tab.close")} aria-label={t("tab.close")}><span aria-hidden>✕</span></button>
+        <button className="icon-btn" onClick={() => { void api.openPath(path).catch((e: any) => onError?.(String(e?.message ?? e))); }} title={t("viewer.openBrowser")} aria-label={t("viewer.openBrowser")}><ExternalLink size={14} aria-hidden /></button>
+        <button className="icon-btn" onClick={onClose} title={t("tab.close")} aria-label={t("tab.close")}><X size={14} aria-hidden /></button>
       </div>
       {showDetails && (
         <FileDetailsDialog
           path={path}
           extra={dims ? [{ label: t("details.dimensions"), value: `${dims.w} × ${dims.h}px` }] : undefined}
           onClose={() => setShowDetails(false)}
+          onError={onError}
         />
       )}
       <div className={`image-canvas${fit ? " fit" : ""}`}>
@@ -93,7 +95,7 @@ export default function ImageViewer({ path, onRevealExplorer, onClose }: {
               <div className="empty-title"><FileImage size={14} /> {path.split("/").slice(-1)[0]}</div>
               <div className="muted">{loadError}</div>
               <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
-                <button className="primary" onClick={() => { void api.openPath(path).catch(() => {}); }}>{t("viewer.openBrowser")}</button>
+                <button className="primary" onClick={() => { void api.openPath(path).catch((e: any) => onError?.(String(e?.message ?? e))); }}>{t("viewer.openBrowser")}</button>
                 <button onClick={onClose}>{t("tab.close")}</button>
               </div>
             </div>
@@ -107,7 +109,7 @@ export default function ImageViewer({ path, onRevealExplorer, onClose }: {
               <div className="muted">{t("image.unsupported")}</div>
               {size != null && <div className="muted" dir="ltr">{humanSize(size)}</div>}
               <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
-                <button className="primary" onClick={() => { void api.openPath(path).catch(() => {}); }}>{t("viewer.openBrowser")}</button>
+                <button className="primary" onClick={() => { void api.openPath(path).catch((e: any) => onError?.(String(e?.message ?? e))); }}>{t("viewer.openBrowser")}</button>
                 <button onClick={onClose}>{t("tab.close")}</button>
               </div>
             </div>

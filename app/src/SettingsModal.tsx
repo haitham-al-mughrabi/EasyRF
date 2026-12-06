@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Settings, ToastDesign, ToastKind, ToastPosition } from "./settings";
+import type { PanelId, Settings, ToastDesign, ToastKind, ToastPosition } from "./settings";
 import { DEFAULT_SETTINGS, AI_PRESETS } from "./settings";
 import { WIDGET_DEFS } from "./WidgetsPanel";
 
@@ -18,6 +18,22 @@ const PRAYER_METHODS = [
 import { useT } from "./i18n";
 import ShortcutsEditor from "./ShortcutsModal";
 import { sanitizeShortcutMap } from "./shortcuts";
+import type { LucideIcon } from "lucide-react";
+import {
+  Bell,
+  Bot,
+  GitBranch,
+  KanbanSquare,
+  Languages,
+  LayoutDashboard,
+  LayoutGrid,
+  Palette,
+  Pencil,
+  Keyboard,
+  Save,
+  Gauge,
+  Sparkles,
+} from "lucide-react";
 import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors } from "./themes";
 import { ICON_PACKS, normalizeIconPack, packPreview } from "./icons";
 
@@ -34,21 +50,21 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   settings: Settings; onChange: (s: Settings) => void; onClose: () => void; onTestToast?: (msg: string, kind: ToastKind) => void; initialTab?: string;
 }) {
   const { t, lang } = useT();
-  const TABS = [
-    { id: "editor", label: t("settings.tab.editor") },
-    { id: "shortcuts", label: t("settings.tab.shortcuts") },
-    { id: "autosave", label: t("settings.tab.autosave") },
-    { id: "robot", label: t("settings.tab.robot") },
-    { id: "ai", label: t("settings.tab.ai") },
-    { id: "git", label: t("settings.tab.git") },
-    { id: "kanban", label: t("settings.tab.kanban") },
-    { id: "widgets", label: t("settings.tab.widgets") },
-    { id: "panels", label: t("settings.tab.panels") },
-    { id: "statusbar", label: t("settings.tab.statusbar") },
-    { id: "notifications", label: t("settings.tab.notifications") },
-    { id: "appearance", label: t("settings.tab.appearance") },
-    { id: "language", label: t("settings.tab.language") },
-  ] as const;
+  const TABS: { id: string; label: string; Icon: LucideIcon }[] = [
+    { id: "editor", label: t("settings.tab.editor"), Icon: Pencil },
+    { id: "shortcuts", label: t("settings.tab.shortcuts"), Icon: Keyboard },
+    { id: "autosave", label: t("settings.tab.autosave"), Icon: Save },
+    { id: "robot", label: t("settings.tab.robot"), Icon: Bot },
+    { id: "ai", label: t("settings.tab.ai"), Icon: Sparkles },
+    { id: "git", label: t("settings.tab.git"), Icon: GitBranch },
+    { id: "kanban", label: t("settings.tab.kanban"), Icon: KanbanSquare },
+    { id: "widgets", label: t("settings.tab.widgets"), Icon: LayoutGrid },
+    { id: "panels", label: t("settings.tab.panels"), Icon: LayoutDashboard },
+    { id: "statusbar", label: t("settings.tab.statusbar"), Icon: Gauge },
+    { id: "notifications", label: t("settings.tab.notifications"), Icon: Bell },
+    { id: "appearance", label: t("settings.tab.appearance"), Icon: Palette },
+    { id: "language", label: t("settings.tab.language"), Icon: Languages },
+  ];
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(
     ((initialTab as (typeof TABS)[number]["id"]) ?? "editor"),
   );
@@ -71,7 +87,10 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
         <div className="settings-layout">
           <div className="settings-side">
             {TABS.map((tb) => (
-              <button key={tb.id} className={tab === tb.id ? "active" : ""} onClick={() => setTab(tb.id)}>{tb.label}</button>
+              <button key={tb.id} className={tab === tb.id ? "active" : ""} onClick={() => setTab(tb.id)}>
+                <tb.Icon size={15} strokeWidth={2} aria-hidden="true" style={{ flex: "none" }} />
+                <span>{tb.label}</span>
+              </button>
             ))}
           </div>
           <div className="settings-body">
@@ -128,135 +147,135 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.formatOnSaveHint")}</div>
                 <Field label="Font family">
-                  <input value={(settings.editor as any).fontFamily ?? ""} onChange={(e) => set("editor", "fontFamily" as any, e.target.value as any)}
+                  <input value={settings.editor.fontFamily ?? ""} onChange={(e) => set("editor", "fontFamily" as any, e.target.value as any)}
                     placeholder="JetBrains Mono, Fira Code, monospace" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
                 </Field>
                 <Field label="Line height">
-                  <input type="number" min={14} max={40} value={(settings.editor as any).lineHeight ?? 20}
+                  <input type="number" min={14} max={40} value={settings.editor.lineHeight ?? 20}
                     onChange={(e) => set("editor", "lineHeight" as any, (Number(e.target.value) || 20) as any)} style={{ width: 70 }} />
                 </Field>
                 <Field label="Cursor style">
-                  <select value={(settings.editor as any).cursorStyle ?? "line"} onChange={(e) => set("editor", "cursorStyle" as any, e.target.value as any)}>
+                  <select value={settings.editor.cursorStyle ?? "line"} onChange={(e) => set("editor", "cursorStyle" as any, e.target.value as any)}>
                     {["line", "block", "underline", "line-thin", "block-outline", "underline-thin"].map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </Field>
                 <Field label="Render whitespace">
-                  <select value={(settings.editor as any).renderWhitespace ?? "selection"} onChange={(e) => set("editor", "renderWhitespace" as any, e.target.value as any)}>
+                  <select value={settings.editor.renderWhitespace ?? "selection"} onChange={(e) => set("editor", "renderWhitespace" as any, e.target.value as any)}>
                     {["none", "boundary", "selection", "trailing", "all"].map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </Field>
                 <Field label="Line numbers">
-                  <select value={(settings.editor as any).lineNumbers ?? "on"} onChange={(e) => set("editor", "lineNumbers" as any, e.target.value as any)}>
+                  <select value={settings.editor.lineNumbers ?? "on"} onChange={(e) => set("editor", "lineNumbers" as any, e.target.value as any)}>
                     {["on", "off", "relative", "interval"].map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </Field>
                 <Field label="Tab size (RF = 4)">
-                  <input type="number" min={2} max={8} value={(settings.editor as any).tabSize ?? 4}
+                  <input type="number" min={2} max={8} value={settings.editor.tabSize ?? 4}
                     onChange={(e) => set("editor", "tabSize" as any, (Number(e.target.value) || 4) as any)} style={{ width: 70 }} />
                 </Field>
                 <Field label="Rulers (comma, e.g. 100,120)">
-                  <input value={((settings.editor as any).rulers ?? []).join(",")} onChange={(e) => {
+                  <input value={(settings.editor.rulers ?? []).join(",")} onChange={(e) => {
                     const rulers = e.target.value.split(",").map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n > 0 && n < 300).slice(0, 5);
-                    onChange({ ...settings, editor: { ...settings.editor, rulers } as any });
+                    onChange({ ...settings, editor: { ...settings.editor, rulers } });
                   }} placeholder="100" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
                 </Field>
                 <Field label="Mouse wheel zoom">
-                  <input type="checkbox" checked={(settings.editor as any).mouseWheelZoom !== false} onChange={(e) => set("editor", "mouseWheelZoom" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.mouseWheelZoom !== false} onChange={(e) => set("editor", "mouseWheelZoom" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Gutter icons (▶/✓/✗)">
-                  <input type="checkbox" checked={(settings.editor as any).glyphMargin !== false} onChange={(e) => set("editor", "glyphMargin" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.glyphMargin !== false} onChange={(e) => set("editor", "glyphMargin" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="CodeLens (Run/refs above tests)">
-                  <input type="checkbox" checked={(settings.editor as any).codeLens !== false} onChange={(e) => set("editor", "codeLens" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.codeLens !== false} onChange={(e) => set("editor", "codeLens" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="ErrorLens (inline messages)">
-                  <input type="checkbox" checked={(settings.editor as any).errorLens !== false} onChange={(e) => set("editor", "errorLens" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.errorLens !== false} onChange={(e) => set("editor", "errorLens" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Font ligatures">
-                  <input type="checkbox" checked={(settings.editor as any).fontLigatures !== false} onChange={(e) => set("editor", "fontLigatures" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.fontLigatures !== false} onChange={(e) => set("editor", "fontLigatures" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Sticky scroll">
-                  <input type="checkbox" checked={(settings.editor as any).stickyScroll !== false} onChange={(e) => set("editor", "stickyScroll" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.stickyScroll !== false} onChange={(e) => set("editor", "stickyScroll" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Bracket colorization">
-                  <input type="checkbox" checked={(settings.editor as any).bracketColorization !== false} onChange={(e) => set("editor", "bracketColorization" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.bracketColorization !== false} onChange={(e) => set("editor", "bracketColorization" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Indent guides">
-                  <input type="checkbox" checked={(settings.editor as any).indentGuides !== false} onChange={(e) => set("editor", "indentGuides" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.indentGuides !== false} onChange={(e) => set("editor", "indentGuides" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Ghost completions">
-                  <input type="checkbox" checked={(settings.editor as any).inlineCompletions !== false} onChange={(e) => set("editor", "inlineCompletions" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.inlineCompletions !== false} onChange={(e) => set("editor", "inlineCompletions" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Color preview">
-                  <input type="checkbox" checked={(settings.editor as any).colorPreview !== false} onChange={(e) => set("editor", "colorPreview" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.colorPreview !== false} onChange={(e) => set("editor", "colorPreview" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Auto-close END on Enter">
-                  <input type="checkbox" checked={(settings.editor as any).autoCloseEnd !== false} onChange={(e) => set("editor", "autoCloseEnd" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.autoCloseEnd !== false} onChange={(e) => set("editor", "autoCloseEnd" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Align cells on save">
-                  <input type="checkbox" checked={!!(settings.editor as any).alignOnSave} onChange={(e) => set("editor", "alignOnSave" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={!!settings.editor.alignOnSave} onChange={(e) => set("editor", "alignOnSave" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Tab jumps between cells">
-                  <input type="checkbox" checked={(settings.editor as any).cellNavOnTab !== false} onChange={(e) => set("editor", "cellNavOnTab" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.cellNavOnTab !== false} onChange={(e) => set("editor", "cellNavOnTab" as any, e.target.checked as any)} />
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>Off = Tab always inserts spaces at the cursor.</div>
                 <Field label="Formatter">
-                  <select value={(settings.editor as any).formatter ?? "builtin"} onChange={(e) => set("editor", "formatter" as any, e.target.value as any)}>
+                  <select value={settings.editor.formatter ?? "builtin"} onChange={(e) => set("editor", "formatter" as any, e.target.value as any)}>
                     <option value="builtin">Built-in (safe)</option>
                     <option value="robotidy">robotidy (external)</option>
                     <option value="robocop">robocop (external)</option>
                   </select>
                 </Field>
                 <Field label="Semantic highlight">
-                  <input type="checkbox" checked={(settings.editor as any).semanticHighlight !== false} onChange={(e) => set("editor", "semanticHighlight" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.semanticHighlight !== false} onChange={(e) => set("editor", "semanticHighlight" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Vim mode (h/j/k/l)">
-                  <input type="checkbox" checked={!!(settings.editor as any).vimMode} onChange={(e) => set("editor", "vimMode" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={!!settings.editor.vimMode} onChange={(e) => set("editor", "vimMode" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Trusted workspace (AI/ghost)">
-                  <input type="checkbox" checked={(settings.editor as any).trustedWorkspace !== false} onChange={(e) => set("editor", "trustedWorkspace" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.trustedWorkspace !== false} onChange={(e) => set("editor", "trustedWorkspace" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Per-language tab size (RF 4, YAML 2)">
-                  <input type="checkbox" checked={(settings.editor as any).perLangTabSize !== false} onChange={(e) => set("editor", "perLangTabSize" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.perLangTabSize !== false} onChange={(e) => set("editor", "perLangTabSize" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="EditorConfig support">
-                  <input type="checkbox" checked={(settings.editor as any).useEditorconfig !== false} onChange={(e) => set("editor", "useEditorconfig" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.useEditorconfig !== false} onChange={(e) => set("editor", "useEditorconfig" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Unicode highlight">
-                  <input type="checkbox" checked={(settings.editor as any).unicodeHighlight !== false} onChange={(e) => set("editor", "unicodeHighlight" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.unicodeHighlight !== false} onChange={(e) => set("editor", "unicodeHighlight" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Git blame lens">
-                  <input type="checkbox" checked={!!(settings.editor as any).blameLens} onChange={(e) => set("editor", "blameLens" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={!!settings.editor.blameLens} onChange={(e) => set("editor", "blameLens" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Coverage lens (unused)">
-                  <input type="checkbox" checked={(settings.editor as any).coverageLens !== false} onChange={(e) => set("editor", "coverageLens" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.coverageLens !== false} onChange={(e) => set("editor", "coverageLens" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Flaky badge in CodeLens">
-                  <input type="checkbox" checked={(settings.editor as any).flakyLens !== false} onChange={(e) => set("editor", "flakyLens" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.flakyLens !== false} onChange={(e) => set("editor", "flakyLens" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Dry-run lint">
-                  <input type="checkbox" checked={(settings.editor as any).dryRunLint !== false} onChange={(e) => set("editor", "dryRunLint" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.dryRunLint !== false} onChange={(e) => set("editor", "dryRunLint" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Drop .resource + paste TSV">
-                  <input type="checkbox" checked={(settings.editor as any).dropPaste !== false} onChange={(e) => set("editor", "dropPaste" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.dropPaste !== false} onChange={(e) => set("editor", "dropPaste" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Per-keyword timing">
-                  <input type="checkbox" checked={(settings.editor as any).keywordTiming !== false} onChange={(e) => set("editor", "keywordTiming" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.keywordTiming !== false} onChange={(e) => set("editor", "keywordTiming" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Doc preview markdown">
-                  <input type="checkbox" checked={(settings.editor as any).docPreview !== false} onChange={(e) => set("editor", "docPreview" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.docPreview !== false} onChange={(e) => set("editor", "docPreview" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Tag lens">
-                  <input type="checkbox" checked={(settings.editor as any).tagLens !== false} onChange={(e) => set("editor", "tagLens" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.tagLens !== false} onChange={(e) => set("editor", "tagLens" as any, e.target.checked as any)} />
                 </Field>
                 <Field label="Locator lens">
-                  <input type="checkbox" checked={(settings.editor as any).locatorLens !== false} onChange={(e) => set("editor", "locatorLens" as any, e.target.checked as any)} />
+                  <input type="checkbox" checked={settings.editor.locatorLens !== false} onChange={(e) => set("editor", "locatorLens" as any, e.target.checked as any)} />
                 </Field>
               </>
             )}
             {tab === "shortcuts" && (
               <ShortcutsEditor
-                value={sanitizeShortcutMap((settings as any).shortcuts)}
+                value={sanitizeShortcutMap(settings.shortcuts)}
                 onChange={(next) => onChange({ ...settings, shortcuts: sanitizeShortcutMap(next) })}
               />
             )}
@@ -322,11 +341,11 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             {tab === "appearance" && (
               <>
                 {(() => {
-                  const cur = normalizeAppThemeId((settings as any).appearance?.theme);
-                  const curEditor = (settings as any).appearance?.editorTheme ?? "auto";
-                  const curAccent = normalizeAccent((settings as any).appearance?.accent);
-                  const customDark = sanitizeCustomColors((settings as any).appearance?.customDark ?? {});
-                  const customLight = sanitizeCustomColors((settings as any).appearance?.customLight ?? {});
+                  const cur = normalizeAppThemeId(settings.appearance?.theme);
+                  const curEditor = settings.appearance?.editorTheme ?? "auto";
+                  const curAccent = normalizeAccent(settings.appearance?.accent);
+                  const customDark = sanitizeCustomColors(settings.appearance?.customDark ?? {});
+                  const customLight = sanitizeCustomColors(settings.appearance?.customLight ?? {});
                   const pick = (id: string) =>
                     onChange({ ...settings, appearance: { ...settings.appearance, theme: id } });
                   const pickEditor = (id: string) =>
@@ -335,7 +354,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                     onChange({ ...settings, appearance: { ...settings.appearance, accent: id } });
                   const setCustom = (themeId: string, key: string, value: string) => {
                     const field = themeId === "custom-light" ? "customLight" : "customDark";
-                    const prev = sanitizeCustomColors((settings as any).appearance?.[field] ?? {});
+                    const prev = sanitizeCustomColors(settings.appearance?.[field] ?? {});
                     const next = { ...prev, [key]: value.toLowerCase() };
                     onChange({ ...settings, appearance: { ...settings.appearance, [field]: next } });
                   };
@@ -410,7 +429,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                     || p.id.includes(q));
                   const showPacks = searching || packsOpen;
                   const packsActiveName = (() => {
-                    const ap = ICON_PACKS.find((p) => p.id === normalizeIconPack((settings as any).appearance?.iconPack));
+                    const ap = ICON_PACKS.find((p) => p.id === normalizeIconPack(settings.appearance?.iconPack));
                     return ap ? (lang === "ar" ? ap.nameAr : ap.name) : undefined;
                   })();
                   const midnightBg = APP_THEMES.find((t) => t.id === "midnight")?.monacoColors["editor.background"] ?? "#0a0e14";
@@ -678,7 +697,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                             {packsList.length ? (
                               <div className="iconpack-grid">
                                 {packsList.map((p) => {
-                            const active = normalizeIconPack((settings as any).appearance?.iconPack) === p.id;
+                            const active = normalizeIconPack(settings.appearance?.iconPack) === p.id;
                             const prev = packPreview(p);
                             return (
                               <button
@@ -731,11 +750,11 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             {tab === "panels" && (
               <>
                 {(() => {
-                  const hidden: string[] = Array.isArray((settings as any).panels?.hidden) ? (settings as any).panels.hidden : [];
+                  const hidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
                   const isHidden = (id: string) => hidden.includes(id);
                   const toggle = (id: string, show: boolean) => {
                     const next = show ? hidden.filter((p) => p !== id) : [...new Set([...hidden, id])];
-                    onChange({ ...settings, panels: { hidden: next as any } });
+                    onChange({ ...settings, panels: { hidden: next as PanelId[] } });
                   };
                   const titleFor = (id: string): string => {
                     switch (id) {
@@ -764,7 +783,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       default: return id;
                     }
                   };
-                  const zones = (settings as any).layout?.zones as Record<string, string[]> | undefined;
+                  const zones = settings.layout?.zones as Record<string, string[]> | undefined;
                   const groups: { key: string; label: string; ids: string[] }[] = [
                     { key: "left", label: t("dock.left"), ids: zones?.left ?? ["explorer"] },
                     { key: "right", label: t("dock.right"), ids: zones?.right ?? ["keywords", "ai"] },
@@ -778,11 +797,11 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                         {t("settings.panelsHint")} · {visibleCount}/{totalCount} {t("settings.panelsVisible")}
                       </div>
                       <div className="row" style={{ marginBottom: 8 }}>
-                        <button onClick={() => onChange({ ...settings, panels: { hidden: [] as any } })}>{t("settings.panelsShowAll")}</button>
+                        <button onClick={() => onChange({ ...settings, panels: { hidden: [] as PanelId[] } })}>{t("settings.panelsShowAll")}</button>
                         <button
                           onClick={() => {
                             const bottomIds = groups.find((g) => g.key === "bottom")?.ids ?? [];
-                            onChange({ ...settings, panels: { hidden: bottomIds as any } });
+                            onChange({ ...settings, panels: { hidden: bottomIds as PanelId[] } });
                           }}
                           title={t("settings.panelsHideBottomHint")}
                         >
@@ -801,7 +820,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                                 onClick={() => {
                                   const allHidden = g.ids.every((id) => isHidden(id));
                                   const next = allHidden ? hidden.filter((p) => !g.ids.includes(p)) : [...new Set([...hidden, ...g.ids])];
-                                  onChange({ ...settings, panels: { hidden: next as any } });
+                                  onChange({ ...settings, panels: { hidden: next as PanelId[] } });
                                 }}
                               >
                                 {g.ids.every((id) => isHidden(id)) ? t("settings.panelsShowAll") : t("settings.panelsHideAll")}
@@ -827,7 +846,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             {tab === "widgets" && (
               <>
                 {(() => {
-                  const hidden: string[] = Array.isArray((settings as any).widgets?.hidden) ? (settings as any).widgets.hidden : [];
+                  const hidden: string[] = Array.isArray(settings.widgets?.hidden) ? settings.widgets.hidden : [];
                   const isHidden = (id: string) => hidden.includes(id);
                   const toggle = (id: string, show: boolean) => {
                     const next = show ? hidden.filter((w) => w !== id) : [...new Set([...hidden, id])];

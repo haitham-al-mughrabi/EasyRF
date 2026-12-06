@@ -6,6 +6,7 @@ import type { Settings } from "./settings";
 import { useT } from "./i18n";
 import { FlaskConical, Folder, Timer, Zap } from "lucide-react";
 import { copyFallback } from "./dialog";
+import { joinRoot, stripRootPrefix } from "./paths";
 
 function quote(s: string) {
   return /\s/.test(s) ? `"${s}"` : s;
@@ -120,7 +121,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
         const found: string[] = [];
         const walk = (n: any) => {
           if (!n.is_dir && n.path.endsWith(".robot") && n.path.includes("Tests")) {
-            found.push(n.path.replace(root, "").replace(/^[/\\]/, ""));
+            found.push(stripRootPrefix(root, n.path));
           }
           (n.children ?? []).forEach(walk);
         };
@@ -368,7 +369,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
         // Best-effort completion summary for toast + auto-open of Results.
         // The nonce lets the host match completions to queued requests.
         try {
-          const xml = `${root.replace(/\/$/, "")}/${outputDir}/output.xml`;
+          const xml = joinRoot(root, outputDir, "output.xml");
           const s = await api.resultsSummary(xml);
           onFinished?.({ passed: s.passed, failed: s.failed, skipped: s.skipped }, nonce ?? 0);
         } catch {

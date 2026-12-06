@@ -3,6 +3,7 @@ import { api } from "./api";
 import { useT } from "./i18n";
 import { FlaskConical, Wrench } from "lucide-react";
 import { copyFallback } from "./dialog";
+import { joinRoot } from "./paths";
 
 type Dupe = { kind: string; name: string; defs: { file: string; line: number }[] };
 
@@ -78,7 +79,7 @@ export default function DupesPanel({ root, onJump }: {
             {g.defs.map((d, i) => (
               <div key={`${d.file}${d.line}${i}`} className="git-row">
                 <span className="git-path" dir="ltr" style={{ cursor: "pointer" }}
-                  onClick={() => onJump(`${root.replace(/\/$/, "")}/${d.file}`, d.line)}
+                  onClick={() => onJump(joinRoot(root, d.file), d.line)}
                   title={t("dupes.jumpHint", { n: d.line })}>
                   {d.file}:{d.line}
                 </span>

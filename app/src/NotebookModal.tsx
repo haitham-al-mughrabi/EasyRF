@@ -1,6 +1,7 @@
 // Notebook: cells of RF steps, run each cell as a temp suite.
 import { useState } from "react";
 import { api } from "./api";
+import { joinRoot } from "./paths";
 
 type Cell = { id: string; code: string; out: string; busy: boolean };
 
@@ -13,7 +14,7 @@ export default function NotebookModal({ root, onClose, onRunSuite }: { root: str
     if (!root || !c.code.trim()) return;
     setCells((p) => p.map((x) => (x.id === c.id ? { ...x, busy: true, out: "Running…" } : x)));
     try {
-      const path = `${root.replace(/\/$/, "")}/Results/notebook_${Date.now()}_${idx}.robot`;
+      const path = joinRoot(root, `Results/notebook_${Date.now()}_${idx}.robot`);
       const content = `*** Settings ***\nLibrary    BuiltIn\n\n*** Test Cases ***\nNotebook Cell ${idx + 1}\n    ${c.code.trim().split("\n").join("\n    ")}\n`;
       await api.createFile(path, null, content);
       setCells((p) => p.map((x) => (x.id === c.id ? { ...x, out: `Running ${path} — see Results panel.`, busy: false } : x)));

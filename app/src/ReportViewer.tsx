@@ -13,7 +13,7 @@ import { useT } from "./i18n";
 // leaving a silent white page.
 const LOAD_TIMEOUT_MS = 10000;
 
-export default function ReportViewer({ path, nonce }: { path: string; nonce: number }) {
+export default function ReportViewer({ path, nonce, onError }: { path: string; nonce: number; onError?: (msg: string) => void }) {
   const { t } = useT();
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -72,7 +72,7 @@ export default function ReportViewer({ path, nonce }: { path: string; nonce: num
           <div className="muted">{t("viewer.previewFailedHint")}</div>
           <div className="src" dir="ltr">{path}</div>
           <div className="row" style={{ marginTop: 8 }}>
-            <button className="primary" onClick={() => { void api.openPath(path).catch(() => {}); }}>{t("viewer.openBrowser")}</button>
+            <button className="primary" onClick={() => { void api.openPath(path).catch((e: any) => onError?.(String(e?.message ?? e))); }}>{t("viewer.openBrowser")}</button>
           </div>
         </div>
       )}

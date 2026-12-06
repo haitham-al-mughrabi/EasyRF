@@ -3,6 +3,7 @@ import { api, type EasyrfConfig, type ExecSchema, type ProjectConfig } from "./a
 import { useT } from "./i18n";
 import { copyFallback } from "./dialog";
 import { blankEnv, effectiveVars, envSummary, getAllEnvs, metaForVar, parseVarsMap, sanitizeEnv, serializeVarsMap } from "./env";
+import { joinRoot } from "./paths";
 
 const BASE_DEPS = "robotframework robotframework-browser robotframework-requests";
 const LOG_LEVELS = ["", "TRACE", "DEBUG", "INFO", "WARN", "ERROR"];
@@ -270,7 +271,7 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
       issues.push(t("env.verifyNoSuites"));
     } else {
       try {
-        const abs = suites.map((s) => `${root.replace(/\/$/, "")}/${s}`);
+        const abs = suites.map((s) => joinRoot(root, s));
         const found = await api.pathsExist(abs);
         const missing = suites.filter((_, i) => !found[i]);
         if (missing.length) issues.push(t("env.verifyMissing", { n: missing.join(", ") }));
@@ -290,7 +291,7 @@ export default function ProjectSetupModal({ root, config, onSaved, onClose, onOp
 
   async function importRobotArgs() {
     try {
-      const text = await api.readFile(`${root.replace(/\/$/, "")}/robot.args`);
+      const text = await api.readFile(joinRoot(root, "robot.args"));
       const lines = text.split("\n").map((l) => l.trim());
       const found: string[] = [];
       for (let i = 0; i < lines.length; i++) {

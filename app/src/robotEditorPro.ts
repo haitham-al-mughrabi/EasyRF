@@ -13,6 +13,7 @@ import {
   getKeywordAtLine,
 } from "./robotEditorFeatures";
 import { isRobotFile, matchSectionHeader } from "./robotLanguage";
+import { LIMITS } from "./limits";
 
 export type ProLookupRef = React.MutableRefObject<{
   root: string;
@@ -88,9 +89,9 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
         try {
           const st: any = ctx.settingsRef?.current?.editor ?? {};
           const enabled = st?.codeLens !== false;
-          if (!enabled || !model || model.getLineCount() > 6000) return { lenses: [], dispose: () => {} };
+          if (!enabled || !model || model.getLineCount() > LIMITS.featureLines) return { lenses: [], dispose: () => {} };
           const text: string = model.getValue?.() ?? "";
-          if (!text || text.length > 300_000) return { lenses: [], dispose: () => {} };
+          if (!text || text.length > LIMITS.featureChars) return { lenses: [], dispose: () => {} };
           const blocks = parseRobotBlocks(text);
           const lenses: any[] = [];
           const statusMap = ctx.testStatusRef?.current ?? {};
@@ -314,7 +315,7 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
     mon.languages.registerLinkProvider("robotframework", {
       provideLinks: (model: any) => {
         try {
-          if (!model || model.getLineCount() > 6000) return { links: [] };
+          if (!model || model.getLineCount() > LIMITS.featureLines) return { links: [] };
           const links: any[] = [];
           const n = Math.min(model.getLineCount(), 2000);
           for (let ln = 1; ln <= n; ln++) {
@@ -657,7 +658,7 @@ export function attachProEditorHandlers(ed: any, mon: any, ctx: ProCtx) {
         if (!enabled) return;
         const model = ed.getModel?.();
         const pos = ed.getPosition?.();
-        if (!model || !pos || model.getLineCount() > 6000) return;
+        if (!model || !pos || model.getLineCount() > LIMITS.featureLines) return;
         const file = fileForModel(ctx, model);
         if (file && !isRobotFile(file)) return;
         const line: string = model.getLineContent(pos.lineNumber) ?? "";
@@ -755,12 +756,14 @@ export function attachProEditorHandlers(ed: any, mon: any, ctx: ProCtx) {
   } catch { /* ignore */ }
 }
 
-function toggleSetting(ctx: ProCtx, key: string) {
+function toggleSetting(ctx: ProCtx, key: "codeLens" | "errorLens" | "glyphMargin") {
   try {
     const s = ctx.settingsRef?.current;
     const upd = (ctx.actionsRef.current as any)?.updateSettings;
     if (!s || !upd) return;
-    upd({ ...s, editor: { ...s.editor, [key]: !(s.editor as any)[key] } });
+    const editor = { ...s.editor };
+    editor[key] = !editor[key];
+    upd({ ...s, editor });
   } catch { /* ignore */ }
 }
 
@@ -778,7 +781,7 @@ export function syncErrorLens(mon: any, editors: { ed: any; file: string }[], en
         } catch { /* ignore */ }
         (ed as any).__errorLensIds = [];
         if (!enabled) continue;
-        if (!isRobotFile((ed as any)?.__file ?? "") && model.getLineCount?.() > 6000) continue;
+        if (!isRobotFile((ed as any)?.__file ?? "") && model.getLineCount?.() > LIMITS.featureLines) continue;
         let markers: any[] = [];
         try {
           markers = mon.editor.getModelMarkers?.({ resource: model.uri }) ?? [];
@@ -827,7 +830,7 @@ export function syncTestGutter(
         try {
           text = model.getValue?.() ?? "";
         } catch { /* ignore */ }
-        if (!text || text.length > 300_000) continue;
+        if (!text || text.length > LIMITS.featureChars) continue;
         const blocks = parseRobotBlocks(text).filter((b) => b.kind === "test");
         if (!blocks.length) continue;
         const glyphs: any[] = [];
@@ -902,9 +905,9 @@ void matchSectionHeader;
 export function findUnusedVariables(content: string): { line: number; name: string; startCol: number }[] {
   const out: { line: number; name: string; startCol: number }[] = [];
   try {
-    if (!content || content.length > 300_000) return out;
+    if (!content || content.length > LIMITS.featureChars) return out;
     const lines = content.split("\n");
-    if (lines.length > 6000) return out;
+    if (lines.length > LIMITS.featureLines) return out;
     let section = "";
     const defs: { line: number; name: string; startCol: number }[] = [];
     for (let li = 0; li < lines.length; li++) {

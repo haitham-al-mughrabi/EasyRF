@@ -6,6 +6,10 @@
 
 import { api } from "./api";
 import { API_KEYWORDS, BROWSER_KEYWORDS, BUILTIN_KEYWORDS, JS_EVAL_KEYWORDS, LIBRARY_NAMES, ROBOT_BDD, ROBOT_SETTINGS, getRobotCell, isSectionHeader, isRobotFile, matchSectionHeader } from "./robotLanguage";
+import { findSettingsAnchor, formatImportLine, getImportInsert, relativeImportPath } from "./robotImports";
+import { LIMITS } from "./limits";
+
+export { findSettingsAnchor, formatImportLine, getImportInsert, relativeImportPath };
 
 export type RobotBlockKind = "section" | "test" | "keyword" | "variable";
 
@@ -166,9 +170,9 @@ function controlCellOf(raw: string): { text: string; startCol: number } | null {
 export function scanControl(content: string): { pairs: ControlPair[]; mids: (ControlToken & { openLine: number })[] } {
   const pairs: ControlPair[] = [];
   const mids: (ControlToken & { openLine: number })[] = [];
-  if (!content || content.length > 300_000) return { pairs, mids };
+  if (!content || content.length > LIMITS.featureChars) return { pairs, mids };
   const lines = content.split("\n");
-  if (lines.length > 6000) return { pairs, mids };
+  if (lines.length > LIMITS.featureLines) return { pairs, mids };
   let section = "";
   const stack: { type: string; line: number; startCol: number; endCol: number }[] = [];
   for (let li = 0; li < lines.length; li++) {
@@ -244,7 +248,7 @@ function findKeyword(
 
 /** Pure safe formatter (also reused for format-on-save). Returns null when no change. */
 export function formatRobotText(original: string): string | null {
-  if (!original || original.length > 300_000) return null;
+  if (!original || original.length > LIMITS.featureChars) return null;
   const titleMap: Record<string, string> = {
     settings: "Settings",
     variables: "Variables",
@@ -301,7 +305,7 @@ export function formatRobotText(original: string): string | null {
 
 /** Trim trailing whitespace per line. Returns null when no change. */
 export function trimTrailingWhitespace(original: string): string | null {
-  if (!original || original.length > 500_000) return null;
+  if (!original || original.length > LIMITS.persistCleanupChars) return null;
   let changed = false;
   const next = original.split("\n").map((raw) => {
     const line = raw.replace(/[ \t]+$/g, "");
@@ -364,23 +368,6 @@ export function getKeywordAtLine(content: string, lineNo: number): string | null
   return cur;
 }
 
-/** Root-relative target → import path relative to the importing file (POSIX style). */
-export function relativeImportPath(fromAbsFile: string, rootAbs: string, targetRootRel: string): string {
-  const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
-  const root = norm(rootAbs);
-  const fromDir = norm(fromAbsFile).slice(0, norm(fromAbsFile).lastIndexOf("/"));
-  const targetAbs = `${root}/${targetRootRel.replace(/^\/+/, "")}`;
-  const a = fromDir.split("/").filter(Boolean);
-  const b = targetAbs.split("/").filter(Boolean);
-  let i = 0;
-  while (i < a.length && i < b.length && a[i] === b[i]) i++;
-  const up = a.length - i;
-  const parts = [...Array(up).fill(".."), ...b.slice(i)];
-  const rel = parts.join("/");
-  if (!rel.startsWith(".")) return rel; // same dir ("x.resource") or sub dir ("Sub/x.resource")
-  return rel.replace(/^\.\//, "");
-}
-
 export type RobotLookupRef = React.MutableRefObject<{
   root: string;
   file: string;
@@ -412,23 +399,7 @@ export function buildImportAction(
     const rel = relativeImportPath(curFile, root, source);
     const text: string = model.getValue() ?? "";
     const lines = text.split("\n");
-    const piped = lines.some((l) => /^\s*\|/.test(l) && /\S/.test(l));
-    const impRe = piped
-      ? /^\s*\|\s*(Resource|Library|Variables)\s*\|/
-      : /^\s*(Resource|Library|Variables)\s+\S+/;
-    let header = -1;
-    let lastImport = -1;
-    let nextSection = lines.length;
-    for (let i = 0; i < lines.length; i++) {
-      const secName = matchSectionHeader(lines[i]);
-      if (secName != null) {
-        if (header === -1 && /settings/i.test(secName)) header = i;
-        else if (header !== -1 && nextSection === lines.length) nextSection = i;
-      } else if (header !== -1 && nextSection === lines.length && impRe.test(lines[i])) {
-        lastImport = i;
-      }
-    }
-    const stmtLine = (s: string) => (piped ? `| ${s} | ${rel} |` : `${s}    ${rel}`);
+    const ins = getImportInsert(lines, statement, rel);
     const editFor = (ln: number, col: number, insert: string) => ({
       title,
       kind: "quickfix",
@@ -442,12 +413,10 @@ export function buildImportAction(
         ],
       },
     });
-    if (header === -1) {
-      return [editFor(1, 1, `*** Settings ***\n${stmtLine(statement)}\n\n`)];
+    if (ins.anchor.header === -1) {
+      return [editFor(1, 1, ins.text)];
     }
-    const anchor = lastImport !== -1 ? lastImport : header;
-    const maxCol = (model.getLineContent(anchor + 1) ?? "").length + 1;
-    return [editFor(anchor + 1, maxCol, `\n${stmtLine(statement)}`)];
+    return [editFor(ins.line, ins.col, ins.text)];
   } catch {
     return null;
   }
@@ -514,7 +483,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       provideFoldingRanges: (model: any) => {
         try {
           const text: string = model.getValue() ?? "";
-          if (text.length > 300_000) return [];
+          if (text.length > LIMITS.featureChars) return [];
           const blocks = parseRobotBlocks(text);
           const out = blocks
             .filter((b) => b.endLine > b.line)
@@ -778,7 +747,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
             const cell = controlCellOf(line);
             if (cell && col >= cell.startCol && col <= cell.startCol + cell.text.length) {
               const text: string = model.getValue?.() ?? "";
-              if (text && text.length <= 300_000) {
+              if (text && text.length <= LIMITS.featureChars) {
                 const { pairs, mids } = scanControl(text);
                 const ln = position.lineNumber;
                 for (const p of pairs) {
@@ -863,7 +832,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
         try {
           const out: any[][] = [];
           const text: string = model.getValue() ?? "";
-          const blocks = text.length > 300_000 ? [] : parseRobotBlocks(text);
+          const blocks = text.length > LIMITS.featureChars ? [] : parseRobotBlocks(text);
           for (const pos of positions) {
             const ranges: any[] = [];
             const line: string = model.getLineContent(pos.lineNumber) ?? "";
@@ -891,7 +860,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
               ranges.push(new mon.Range(pos.lineNumber, first, pos.lineNumber, line.length + 1));
             }
             // 3b) enclosing control block (FOR/IF/WHILE/TRY…END)
-            if (text.length <= 300_000) {
+            if (text.length <= LIMITS.featureChars) {
               const inner = scanControl(text)
                 .pairs.filter((p) => p.openLine <= pos.lineNumber && pos.lineNumber <= p.closeLine)
                 .sort((a, b) => b.openLine - a.openLine)[0];
@@ -1038,7 +1007,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
             if (!model || !root || !index) return { actions: [], dispose: () => {} };
             const curFile = fileForModel(model);
             if (!curFile || !isRobotFile(curFile) || curFile !== focusedFile) return { actions: [], dispose: () => {} };
-            if (model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
+            if (model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const line: string = model.getLineContent(range.startLineNumber) ?? "";
             // 1) variable under the cursor: offer its defining file's import.
             const varRe = /[$@&%]\{[^{}]*\}/g;
@@ -1154,7 +1123,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, _range: any, context: any) => {
           try {
-            if (!model || model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
+            if (!model || model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const actions: any[] = [];
             for (const marker of context?.markers ?? []) {
               if ((marker as any).source !== "rf" && (marker as any).owner !== "rf") continue;
@@ -1210,7 +1179,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, _range: any, context: any) => {
           try {
-            if (!model || model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
+            if (!model || model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const actions: any[] = [];
             for (const marker of context?.markers ?? []) {
               if ((marker as any).source !== "rf" && (marker as any).owner !== "rf") continue;
@@ -1252,7 +1221,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, _range: any, context: any) => {
           try {
-            if (!model || model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
+            if (!model || model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const actions: any[] = [];
             for (const marker of context?.markers ?? []) {
               if ((marker as any).source !== "rf" && (marker as any).owner !== "rf") continue;
@@ -1299,7 +1268,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, _range: any, context: any) => {
           try {
-            if (!model || model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
+            if (!model || model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const actions: any[] = [];
             for (const marker of context?.markers ?? []) {
               if ((marker as any).source !== "rf" && (marker as any).owner !== "rf") continue;
@@ -1351,7 +1320,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, _range: any, context: any) => {
           try {
-            if (!model || model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
+            if (!model || model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const actions: any[] = [];
             for (const marker of context?.markers ?? []) {
               if ((marker as any).source !== "rf" && (marker as any).owner !== "rf") continue;
@@ -1396,7 +1365,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, _range: any, context: any) => {
           try {
-            if (!model || model.getLineCount() > 6000) return { actions: [], dispose: () => {} };
+            if (!model || model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const actions: any[] = [];
             for (const marker of context?.markers ?? []) {
               if ((marker as any).source !== "rf" && (marker as any).owner !== "rf") continue;
@@ -1509,7 +1478,7 @@ export function toSpaceLines(lines: string[]): { changed: boolean; lines: string
 /** Nearest unclosed FOR/WHILE/IF/TRY/GROUP opener above `lineNo` (1-based),
  * or null. Pure helper behind the END completion. */
 export function findUnclosedOpener(lines: string[], lineNo: number): string | null {
-  if (!lines || lines.length > 6000) return null;
+  if (!lines || lines.length > LIMITS.featureLines) return null;
   let depth = 0;
   for (let ln = lineNo - 1; ln >= Math.max(1, lineNo - 200); ln--) {
     const t = lines[ln - 1] ?? "";
@@ -1541,9 +1510,9 @@ export type LibraryAlias = { alias: string; target: string; line: number };
 
 export function collectLibraryAliases(content: string): LibraryAlias[] {
   const out: LibraryAlias[] = [];
-  if (!content || content.length > 300_000) return out;
+  if (!content || content.length > LIMITS.featureChars) return out;
   const lines = content.split("\n");
-  if (lines.length > 6000) return out;
+  if (lines.length > LIMITS.featureLines) return out;
   let section = "";
   for (let li = 0; li < lines.length; li++) {
     const raw = lines[li] ?? "";
@@ -1606,9 +1575,9 @@ export type UnusedKeyword = { line: number; name: string };
  * their keywords by design). Dynamic dispatch disables the check file-wide. */
 export function findUnusedKeywords(content: string): UnusedKeyword[] {
   const res: UnusedKeyword[] = [];
-  if (!content || content.length > 300_000) return res;
+  if (!content || content.length > LIMITS.featureChars) return res;
   const lines = content.split("\n");
-  if (lines.length > 6000) return res;
+  if (lines.length > LIMITS.featureLines) return res;
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   type Def = { name: string; line: number };
   const defs: Def[] = [];
@@ -1673,7 +1642,7 @@ export function findUnusedKeywords(content: string): UnusedKeyword[] {
 export function countSectionBlocks(lines: string[], headerLine: number): { name: string; count: number; unit: string } | null {
   const raw = lines[headerLine - 1] ?? "";
   const sn = matchSectionHeader(raw);
-  if (sn == null || lines.length > 6000) return null;
+  if (sn == null || lines.length > LIMITS.featureLines) return null;
   let end = lines.length + 1;
   for (let j = headerLine + 1; j <= lines.length; j++) {
     if (matchSectionHeader(lines[j - 1] ?? "") != null) {
@@ -1704,9 +1673,9 @@ export function countSectionBlocks(lines: string[], headerLine: number): { name:
  * consistent re-use completions. Dynamic values are skipped. */
 export function collectFileTags(content: string): string[] {
   const out: string[] = [];
-  if (!content || content.length > 300_000) return out;
+  if (!content || content.length > LIMITS.featureChars) return out;
   const lines = content.split("\n");
-  if (lines.length > 6000) return out;
+  if (lines.length > LIMITS.featureLines) return out;
   const seen = new Set<string>();
   let section = "";
   const pushCells = (cells: { text: string }[], from: number) => {
@@ -1781,7 +1750,7 @@ export function moveBlock(ed: any, mon: any, dir: -1 | 1): void {
     const pos = ed.getPosition?.();
     if (!model || !pos) return;
     const text: string = model.getValue() ?? "";
-    if (!text || text.length > 300_000) return;
+    if (!text || text.length > LIMITS.featureChars) return;
     const blocks = parseRobotBlocks(text);
     const owner = blocks
       .filter((b) => b.kind !== "section" && b.line <= pos.lineNumber && pos.lineNumber <= b.endLine)
@@ -1871,7 +1840,7 @@ function gotoSiblingDef(ed: any, dir: -1 | 1) {
     const pos = ed.getPosition?.();
     if (!model || !pos) return;
     const text: string = model.getValue?.() ?? "";
-    if (!text || text.length > 300_000) return;
+    if (!text || text.length > LIMITS.featureChars) return;
     const defs = parseRobotBlocks(text)
       .filter((b) => b.kind === "test" || b.kind === "keyword")
       .sort((a, b) => a.line - b.line);
@@ -1898,7 +1867,7 @@ function gotoMatchingControl(ed: any) {
     const pos = ed.getPosition?.();
     if (!model || !pos) return;
     const text: string = model.getValue?.() ?? "";
-    if (!text || text.length > 300_000) return;
+    if (!text || text.length > LIMITS.featureChars) return;
     const { pairs, mids } = scanControl(text);
     if (!pairs.length && !mids.length) return;
     const ln = pos.lineNumber;
@@ -2093,7 +2062,7 @@ export function registerRobotEditorActions(
           const pos = ed.getPosition?.();
           if (!model || !pos) return;
           const text: string = model.getValue() ?? "";
-          if (text.length > 300_000) return;
+          if (text.length > LIMITS.featureChars) return;
           const owner = parseRobotBlocks(text)
             .filter(
               (b) =>
@@ -2281,7 +2250,7 @@ export function registerRobotEditorActions(
           const e = sel.endLineNumber;
           if (e - s > 200) return;
           const fresh: string = model.getValue() ?? "";
-          if (fresh.length > 300_000) return;
+          if (fresh.length > LIMITS.featureChars) return;
           const lines = fresh.split("\n");
           const picked = lines.slice(s - 1, e);
           if (!picked.length) return;
@@ -2403,7 +2372,7 @@ export function registerRobotEditorActions(
           const model = ed.getModel?.();
           if (!model) return;
           const text: string = model.getValue() ?? "";
-          if (!text || text.length > 300_000) return;
+          if (!text || text.length > LIMITS.featureChars) return;
           const unused = findUnusedKeywords(text);
           if (!unused.length) return;
           const blocks = parseRobotBlocks(text);
@@ -2498,9 +2467,9 @@ export type UnusedImport = { line: number; startCol: number; endCol: number; pat
 /** Resource imports whose keywords/variables are never used in this file. Pure helper (diagnostic + quick fix + action share it). */
 export function findUnusedImports(content: string, index: RfIndex): UnusedImport[] {
   const res: UnusedImport[] = [];
-  if (!content || content.length > 300_000 || !index) return res;
+  if (!content || content.length > LIMITS.featureChars || !index) return res;
   const lines = content.split("\n");
-  if (lines.length > 6000) return res;
+  if (lines.length > LIMITS.featureLines) return res;
   const norm = (p: string) => (p ?? "").toLowerCase().replace(/\\/g, "/");
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   type Imp = { line: number; startCol: number; endCol: number; path: string };
@@ -2709,9 +2678,9 @@ export type BufferVar = { name: string; line: number; kind: "variables" | "argum
  * the workspace index may not know yet. */
 export function collectBufferVariables(content: string): BufferVar[] {
   const out: BufferVar[] = [];
-  if (!content || content.length > 300_000) return out;
+  if (!content || content.length > LIMITS.featureChars) return out;
   const lines = content.split("\n");
-  if (lines.length > 6000) return out;
+  if (lines.length > LIMITS.featureLines) return out;
   const seen = new Set<string>();
   const push = (name: string, line: number, kind: BufferVar["kind"]) => {
     if (!name || seen.has(name)) return;
@@ -2849,7 +2818,7 @@ export function isJsEvalKeyword(name: string): boolean {
  * The row itself counts (its function cell is JS); `...` continuations resolve to
  * their parent call row. Anything else (blank, definition, other keyword) is -1. */
 export function findJsEvalRootLine(lines: string[], lineNo: number): number {
-  if (!lines || lineNo < 1 || lineNo > lines.length || lines.length > 6000) return -1;
+  if (!lines || lineNo < 1 || lineNo > lines.length || lines.length > LIMITS.featureLines) return -1;
   const cur = lines[lineNo - 1] ?? "";
   if (!cur.trim() || /^\s*#/.test(cur) || isSectionHeader(cur)) return -1;
   // Walk up over `...` continuation rows (and blank/comment gaps) to the call row.
@@ -2933,9 +2902,9 @@ function jsPrefixOf(cellTextBeforeCursor: string): Pick<JsCompletionContext, "pr
  * continuation row that continues its function body? Named-arg cells
  * (`arg=@{args}`) and the selector cell are NOT JavaScript. */
 export function getJsCompletionContext(content: string, lineNo: number, column: number): JsCompletionContext {
-  if (!content || content.length > 300_000) return JS_NO_CTX;
+  if (!content || content.length > LIMITS.featureChars) return JS_NO_CTX;
   const lines = content.split("\n");
-  if (lines.length > 6000 || lineNo < 1 || lineNo > lines.length) return JS_NO_CTX;
+  if (lines.length > LIMITS.featureLines || lineNo < 1 || lineNo > lines.length) return JS_NO_CTX;
   const rootLine = findJsEvalRootLine(lines, lineNo);
   if (rootLine < 0) return JS_NO_CTX;
   const root = lines[rootLine - 1] ?? "";
@@ -3008,9 +2977,9 @@ export function isJsCodeRow(lines: string[], idx: number): boolean {
  * `...` continuations of a JS call are blanked whole (they hold no prose);
  * on the parent call row only the JS function cells are blanked. */
 export function maskJsCode(content: string): string {
-  if (!content || content.length > 300_000) return content;
+  if (!content || content.length > LIMITS.featureChars) return content;
   const lines = content.split("\n");
-  if (lines.length > 6000) return content;
+  if (lines.length > LIMITS.featureLines) return content;
   const blank = (s: string) => " ".repeat(s.length);
   const out = lines.map((raw, idx) => {
     if (!raw.trim() || raw.length > 600) return raw; // spellcheck skips these anyway
@@ -3102,9 +3071,9 @@ export function buildKeywordStub(name: string, piped: boolean): string[] {
 
 /** Sort test (or keyword) blocks alphabetically within their section. Null when nothing to do. */
 export function sortNamedBlocks(original: string, kind: "test" | "keyword"): string | null {
-  if (!original || original.length > 300_000) return null;
+  if (!original || original.length > LIMITS.featureChars) return null;
   const lines = original.split("\n");
-  if (lines.length > 6000) return null;
+  if (lines.length > LIMITS.featureLines) return null;
   const all = parseRobotBlocks(original);
   const blocks = all.filter((b) => b.kind === kind);
   if (blocks.length < 2) return null;
@@ -3140,9 +3109,9 @@ export function sortNamedBlocks(original: string, kind: "test" | "keyword"): str
 
 export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] {
   const out: RfDiag[] = [];
-  if (!content || content.length > 300_000 || !index) return out;
+  if (!content || content.length > LIMITS.featureChars || !index) return out;
   const lines = content.split("\n");
-  if (lines.length > 6000) return out;
+  if (lines.length > LIMITS.featureLines) return out;
   const byName = new Map<string, { required: number; total: number }[]>();
   const allNames = new Set<string>();
   for (const k of index.keywords ?? []) {
@@ -4681,7 +4650,7 @@ export function syncRfMarkers(mon: any, editors: { ed: any; file: string }[], in
       try {
         text = model.getValue?.() ?? "";
       } catch { /* ignore */ }
-      if (!text || text.length > 300_000) {
+      if (!text || text.length > LIMITS.featureChars) {
         try {
           mon.editor.setModelMarkers(model, "rf", []);
         } catch { /* ignore */ }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type ChangedFile, type GraphCommit } from "./api";
 import { useT } from "./i18n";
 import { confirmNative } from "./dialog";
+import { joinRoot } from "./paths";
 import { Bookmark, History, Sparkles, Tag, Undo2, X } from "lucide-react";
 
 type GitStatus = {
@@ -206,7 +207,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
     setCommitFiles(null);
     try {
       if (untracked) {
-        const abs = `${root.replace(/\/$/, "")}/${path.replace(/^\/+/, "")}`;
+        const abs = joinRoot(root, path);
         const text = await api.readFile(abs);
         const lines = text.split("\n").length;
         const head = lines > 400 ? text.split("\n").slice(0, 400).join("\n") + `\n… (${lines - 400} more lines)` : text;

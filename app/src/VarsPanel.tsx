@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type VarDef } from "./api";
 import { useT } from "./i18n";
 import { copyFallback } from "./dialog";
+import { joinRoot } from "./paths";
 
 type Kind = "all" | "scalar" | "list" | "dict" | "env";
 
@@ -98,7 +99,7 @@ export default function VarsPanel({ root, onJump, onUsages }: {
           )}
           <span style={{ flex: 1 }} />
           <span className="git-path" dir="ltr" style={{ cursor: "pointer" }}
-            onClick={() => onJump(`${root.replace(/\/$/, "")}/${v.source}`, v.line)}
+            onClick={() => onJump(joinRoot(root, v.source), v.line)}
             title={t("vars.jumpHint", { n: v.source })}>
             {v.source}:{v.line}
           </span>

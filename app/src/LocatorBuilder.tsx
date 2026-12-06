@@ -5,6 +5,7 @@ import { useT } from "./i18n";
 import BrowserLink from "./BrowserLink";
 import type { Settings } from "./settings";
 import { AlertTriangle, Check, Copy, FileText, Pencil, Trash2, X } from "lucide-react";
+import { joinRoot, stripRootPrefix } from "./paths";
 import {
   composeSelector,
   decomposeSelector,
@@ -591,7 +592,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
     while (taken.has(finalName)) finalName = `${clean}_${i++}`;
     await api.upsertLocator(targetFile, finalName, locator.trim(), null);
     onReloadIndex();
-    return t("loc.saved", { n: finalName, f: targetFile.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "") });
+    return t("loc.saved", { n: finalName, f: stripRootPrefix(root, targetFile) });
   }
 
   async function save(stayOpen = false) {
@@ -628,17 +629,17 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
         const base = newName.trim().replace(/\\/g, "/").replace(/^\/+/, "");
         if (!base) throw new Error(t("loc.errFileRequired"));
         const file = base.toLowerCase().endsWith(".py") ? base : `${base}.py`;
-        target = `${(newDir || root).replace(/\/$/, "")}/${file}`;
+        target = joinRoot(newDir || root, file);
       }
       if (!target) throw new Error(t("loc.errFileRequired"));
       await api.upsertLocator(target, cleanName, selector.trim(), mode === "dynamic" ? paramsList.join(", ") : null);
       onReloadIndex();
       if (stayOpen) {
-        const msg = t("loc.saved", { n: cleanName, f: target.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "") });
+        const msg = t("loc.saved", { n: cleanName, f: stripRootPrefix(root, target) });
         startNew();
         setSavedNote(msg);
       } else {
-        setSavedNote(t("loc.saved", { n: cleanName, f: target.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "") }));
+        setSavedNote(t("loc.saved", { n: cleanName, f: stripRootPrefix(root, target) }));
         onSaved(target);
       }
     } catch (e: any) {
@@ -649,7 +650,7 @@ export default function LocatorBuilder({ root, defaultFile, index, onReloadIndex
   }
 
   const rootName = useMemo(() => root.split("/").filter(Boolean).pop() ?? root, [root]);
-  const targetRel = (targetFile || "").replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
+  const targetRel = stripRootPrefix(root, targetFile || "");
 
   return (
     <div className="modal-back">

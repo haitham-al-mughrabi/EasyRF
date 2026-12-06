@@ -2,6 +2,7 @@
 // Creates a temp test file in Results dir and runs it, shows output.
 import { useState } from "react";
 import { api } from "./api";
+import { joinRoot } from "./paths";
 
 export default function ReplModal({ root, onClose, onRun }: { root: string; onClose: () => void; onRun: (suiteFile: string) => void }) {
   const [kw, setKw] = useState("Log    hello from REPL");
@@ -14,7 +15,7 @@ export default function ReplModal({ root, onClose, onRun }: { root: string; onCl
     setOut("Running…");
     try {
       const ts = Date.now();
-      const path = `${root.replace(/\/$/, "")}/Results/repl_${ts}.robot`;
+      const path = joinRoot(root, `Results/repl_${ts}.robot`);
       const content = `*** Settings ***\nLibrary    BuiltIn\n\n*** Test Cases ***\nREPL Trial\n    ${kw.trim()}\n`;
       await api.createFile(path, null, content);
       setOut(`Created ${path}\nRunning…`);

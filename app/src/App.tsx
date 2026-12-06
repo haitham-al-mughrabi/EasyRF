@@ -73,7 +73,10 @@ import {
   libLang,
 } from "./robotLanguage";
 import { findMisspellings, loadCustomDict, suggestionsFor } from "./spellcheck";
-import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, relativeImportPath, syncRfMarkers, computeRfDiagnostics, formatElapsed, getTestAtLine, getKeywordAtLine, collectBufferVariables, findUnclosedOpener, collectLibraryAliases, aliasKeywordLabels, countSectionBlocks, collectFileTags, isRfDefinitionLine, getJsCompletionContext, maskJsCode, alignRobotLines } from "./robotEditorFeatures";
+import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, syncRfMarkers, computeRfDiagnostics, formatElapsed, getTestAtLine, getKeywordAtLine, collectBufferVariables, findUnclosedOpener, collectLibraryAliases, aliasKeywordLabels, countSectionBlocks, collectFileTags, isRfDefinitionLine, getJsCompletionContext, maskJsCode, alignRobotLines } from "./robotEditorFeatures";
+import { findSettingsAnchor, formatImportLine, getImportInsert, relativeImportPath, extractStatementPath } from "./robotImports";
+import { joinRoot, stripRootPrefix } from "./paths";
+import { LIMITS } from "./limits";
 import { registerRobotProFeatures, attachProEditorHandlers, syncErrorLens, syncTestGutter, listTestsInFile, listSymbolsInFile, syncProMarkers, syncBookmarkGutter, pushLocalHistory, getLocalHistorySnapshot, syncConflictMarkers } from "./robotEditorPro";
 import { registerSemanticTokens, registerCallHierarchy, syncUnicodeDecorations, docPreviewMarkdown, countTagInFile, isLocatorKeyword, findOutgoingCalls, findIncomingCalls as findIncomingCallsFn } from "./robotEditorSemantic";
 import { syncBreakpointGutter, syncDryRunMarkers, attachBreakpointHandler, getBreakpoints, toggleBreakpoint, clearBreakpoints } from "./robotEditorDebug";
@@ -93,8 +96,9 @@ import ImageViewer from "./ImageViewer";
 import { isImageFile } from "./imageUtils";
 import FileDetailsDialog, { FileDetailsCard, type DetailRow } from "./FileDetails";
 import { I18nProvider, dirFor, makeT } from "./i18n";
-import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, sanitizeNotifications, type Settings, type DockLayout, type DockZone, type PanelId, type ToastKind } from "./settings";
-import Toasts, { type ToastItem } from "./Toasts";
+import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
+import Toasts from "./Toasts";
+import { useToasts } from "./useToasts";
 import { normalizeAppThemeId, themeModeOf, resolveMonacoThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, APP_THEMES, normalizeAccent, accentOverrideVars, isCustomThemeId, buildCustomVars, buildCustomMonaco, sanitizeCustomColors } from "./themes";
 import { ICON_PACKS, normalizeIconPack } from "./icons";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
@@ -105,14 +109,14 @@ import { loadBridgePort } from "./browserBridge";
 export default function App() {
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
   const lang = settings.locale.lang;
-  const appThemeId = normalizeAppThemeId((settings as any).appearance?.theme);
-  const iconPack = normalizeIconPack((settings as any).appearance?.iconPack);
+  const appThemeId = normalizeAppThemeId(settings.appearance?.theme);
+  const iconPack = normalizeIconPack(settings.appearance?.iconPack);
   const themeMode = themeModeOf(appThemeId);
-  const editorMonacoId = resolveMonacoThemeId(appThemeId, (settings as any).appearance?.editorTheme);
-  const accentId = normalizeAccent((settings as any).appearance?.accent);
+  const editorMonacoId = resolveMonacoThemeId(appThemeId, settings.appearance?.editorTheme);
+  const accentId = normalizeAccent(settings.appearance?.accent);
   const customColors = (appThemeId === "custom-light"
-    ? (settings as any).appearance?.customLight
-    : (settings as any).appearance?.customDark) as Record<string, string> | undefined;
+    ? settings.appearance?.customLight
+    : settings.appearance?.customDark) as Record<string, string> | undefined;
   const customKey = appThemeId.startsWith("custom-") ? JSON.stringify(sanitizeCustomColors(customColors ?? {})) : "";
   // Legacy name kept for minimal downstream churn: "theme" is now the app theme id.
   const theme = appThemeId;
@@ -281,7 +285,7 @@ export default function App() {
   // Project-relative display path (the diagbar used to show the full
   // absolute path, which eats the whole bar on deep projects).
   function relPath(abs: string): string {
-    return abs.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
+    return stripRootPrefix(root, abs);
   }
   function revealInExplorer(path: string) {
     setRevealPath(path);
@@ -325,7 +329,7 @@ export default function App() {
   const [draggingId, setDraggingId] = useState<PanelId | null>(null);
   const layout: DockLayout = useMemo(() => sanitizeDockLayout(settings.layout), [settings.layout]);
   const hiddenPanels = useMemo(
-    () => new Set<string>(Array.isArray((settings as any).panels?.hidden) ? (settings as any).panels.hidden : []),
+    () => new Set<string>(Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : []),
     [settings],
   );
   const visibleTabs = useCallback(
@@ -367,10 +371,10 @@ export default function App() {
 
   function focusPanel(id: PanelId) {
     // A hidden panel is revealed first so palette / health links keep working.
-    const curHidden: string[] = Array.isArray((settings as any).panels?.hidden) ? (settings as any).panels.hidden : [];
+    const curHidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
     const panels = curHidden.includes(id)
       ? { hidden: curHidden.filter((p) => p !== id) as PanelId[] }
-      : (settings as any).panels;
+      : settings.panels;
     const zone = panelZone(id);
     if (layout.hidden[zone]) {
       updateSettings({
@@ -555,35 +559,7 @@ export default function App() {
   // Replaces window.prompt (broken in Tauri webviews): {title, initial, onSubmit}.
   const [promptDlg, setPromptDlg] = useState<{ title: string; initial: string; onSubmit: (v: string) => void } | null>(null);
   const [promptVal, setPromptVal] = useState("");
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const toastId = useRef(0);
-
-  function dismissToast(id: number) {
-    setToasts((prev) => prev.filter((x) => x.id !== id));
-  }
-
-  function cleanToastMessage(msg: string): string {
-    let s = String(msg ?? "").trim();
-    // Strip noisy prefixes from Rust/JS errors: "Error: ...", "invalid ...: ...".
-    s = s.replace(/^(Error|Internal error|Command failed)\s*:\s*/i, "").trim();
-    if (s.length > 420) s = `${s.slice(0, 417).trimEnd()}…`;
-    return s || "Something went wrong.";
-  }
-
-  function pushToast(raw: string, kind: ToastKind = "info") {
-    const message = kind === "error" ? cleanToastMessage(raw) : String(raw ?? "");
-    if (!message.trim()) return;
-    const id = ++toastId.current;
-    setToasts((prev) => [...prev.slice(-4), { id, kind, message }]);
-    const notif = sanitizeNotifications((settings as any)?.notifications);
-    const base = notif.durationMs;
-    const ms = kind === "error" ? Math.round(base * 1.5) : base;
-    setTimeout(() => dismissToast(id), ms);
-  }
-
-  function showToast(msg: string, kind: ToastKind = "info") {
-    pushToast(msg, kind);
-  }
+  const { toasts, showToast, pushToast, dismissToast } = useToasts(settings.notifications);
   const [recents, setRecents] = useState<RecentProject[]>(loadRecents);
   const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(null);
   const [opening, setOpening] = useState<{ path: string; stage: number; error?: string } | null>(null);
@@ -843,7 +819,7 @@ export default function App() {
             if (!target) return;
             const r = moveKeywordToFileEdit(text, kw);
             if (!r) { showToast("Could not move keyword", "info"); return; }
-            const abs = root ? `${root.replace(/\/$/, "")}/${target.replace(/^\/+/, "")}` : target;
+            const abs = root ? joinRoot(root, target) : target;
             // Read target, append block, write both.
             let existing = "";
             try { existing = await api.readFile(abs); } catch { existing = ""; }
@@ -922,29 +898,13 @@ export default function App() {
       if (!model) return;
       const text: string = model.getValue?.() ?? "";
       const lines = text.split("\n");
-      let header = -1;
-      for (let i = 0; i < lines.length; i++) {
-        if (/^\s*\|?\s*\*{3}\s*settings\s*\*{3}/i.test(lines[i] ?? "")) { header = i + 1; break; }
-      }
-      // Compute rel path from importing file to root-relative target.
-      let rel = relTarget.replace(/\\/g, "/").replace(/^\/+/, "");
-      try {
-        const fromDir = f.replace(/\\/g, "/").slice(0, f.replace(/\\/g, "/").lastIndexOf("/"));
-        const rootN = root.replace(/\\/g, "/").replace(/\/+$/, "");
-        const targetAbs = `${rootN}/${rel}`;
-        const a = fromDir.split("/").filter(Boolean);
-        const b = targetAbs.split("/").filter(Boolean);
-        let i = 0;
-        while (i < a.length && i < b.length && a[i] === b[i]) i++;
-        const up = a.length - i;
-        const parts = [...Array(up).fill(".."), ...b.slice(i)];
-        rel = parts.join("/") || rel;
-      } catch { /* keep as-is */ }
-      const stmt = `Resource    ${rel}`;
-      if (header === -1) ed.executeEdits("easyrf.insRes", [{ range: new mon.Range(1, 1, 1, 1), text: `*** Settings ***\n${stmt}\n\n` }]);
-      else {
-        const maxCol = model.getLineMaxColumn?.(header) ?? 1;
-        ed.executeEdits("easyrf.insRes", [{ range: new mon.Range(header, maxCol, header, maxCol), text: `\n${stmt}` }]);
+      // Root-relative target → file-relative path (single shared helper).
+      const rel = relativeImportPath(f, root, relTarget);
+      const ins = getImportInsert(lines, "Resource", rel);
+      if (ins.anchor.header === -1) {
+        ed.executeEdits("easyrf.insRes", [{ range: new mon.Range(1, 1, 1, 1), text: ins.text }]);
+      } else {
+        ed.executeEdits("easyrf.insRes", [{ range: new mon.Range(ins.line, ins.col, ins.line, ins.col), text: ins.text }]);
       }
       showToast(`Inserted Resource ${rel}`, "success");
     } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
@@ -991,7 +951,7 @@ export default function App() {
         for (const p of eds) {
           const model = p.ed?.getModel?.();
           if (!model || !p.f || !isRobotFile(p.f)) continue;
-          if (!p.c || p.c.length > 200_000) {
+          if (!p.c || p.c.length > LIMITS.spellcheckChars) {
             m.editor.setModelMarkers(model, "spell", []);
             continue;
           }
@@ -1048,7 +1008,7 @@ export default function App() {
           } catch { /* ignore */ }
           continue;
         }
-        if (!p.c || p.c.length > 300_000) continue;
+        if (!p.c || p.c.length > LIMITS.featureChars) continue;
         const lines = p.c.split("\n");
         let current = "";
         const decos: any[] = [];
@@ -1144,7 +1104,6 @@ export default function App() {
         try {
           const mon = monacoRef.current;
           if (!mon || !root || cancelled) return;
-          const base = root.replace(/\/$/, "");
           const eds = panes.map((s) => ({ id: s.id, ed: editorsRef.current[s.id], f: s.file }));
           for (const p of eds) {
             const model = p.ed?.getModel?.();
@@ -1154,7 +1113,7 @@ export default function App() {
               } catch { /* ignore */ }
               continue;
             }
-            let rel = p.f.startsWith(base) ? p.f.slice(base.length).replace(/^[/\\]/, "") : p.f;
+            let rel = stripRootPrefix(root, p.f);
             let diff = "";
             try {
               diff = await api.gitDiff(root, rel, false);
@@ -1190,7 +1149,7 @@ export default function App() {
       const eds = panes.map((s) => ({ id: s.id, ed: editorsRef.current[s.id], f: s.file, c: s.content, cursor: cursorLines[s.id] ?? 1 }));
       for (const p of eds) {
         const model = p.ed?.getModel?.();
-        if (!model || !p.f || !isRobotFile(p.f) || !p.c || p.c.length > 300_000) {
+        if (!model || !p.f || !isRobotFile(p.f) || !p.c || p.c.length > LIMITS.featureChars) {
           try {
             if (p.ed) blockDecosRef.current[p.id] = p.ed.deltaDecorations(blockDecosRef.current[p.id] ?? [], []);
           } catch { /* ignore */ }
@@ -1234,15 +1193,15 @@ export default function App() {
           syncTestGutter(m, eds, testStatusRef.current ?? {}, true);
           syncProMarkers(m, eds);
           syncBookmarkGutter(m, eds);
-          syncUnicodeDecorations(m, eds, (settings.editor as any).unicodeHighlight !== false);
+          syncUnicodeDecorations(m, eds, settings.editor.unicodeHighlight !== false);
           syncBreakpointGutter(m, eds);
           syncConflictMarkers(m, eds);
-          syncDryRunMarkers(m, eds, (settings.editor as any).dryRunLint !== false);
+          syncDryRunMarkers(m, eds, settings.editor.dryRunLint !== false);
           // NOTE: blame + coverage are slow (git/backend) — refreshed by the
           // heavy effect below (file/root/run changes), not on each keystroke.
           // Per-keyword timing: show elapsed of owning test after keyword def.
           try {
-            if ((settings.editor as any).keywordTiming !== false) {
+            if (settings.editor.keywordTiming !== false) {
               const status = testStatusRef.current ?? {};
               const statusNames = Object.keys(status);
               for (const { ed } of eds) {
@@ -1253,7 +1212,7 @@ export default function App() {
                   try { if (prev.length) ed.deltaDecorations?.(prev, []); } catch { /* ignore */ }
                   if (!statusNames.length) { (ed as any).__kwTimeIds = []; continue; }
                   const text: string = model.getValue?.() ?? "";
-                  if (!text || text.length > 300_000) { (ed as any).__kwTimeIds = []; continue; }
+                  if (!text || text.length > LIMITS.featureChars) { (ed as any).__kwTimeIds = []; continue; }
                   const blocks = parseRobotBlocks(text).filter((b) => b.kind === "keyword");
                   if (!blocks.length) { (ed as any).__kwTimeIds = []; continue; }
                   // One lowercase pass; cap work per sync.
@@ -1273,14 +1232,14 @@ export default function App() {
                     }
                     // Flaky badge from flakyMap.
                     const fl = (flakyMap as any)[b.name];
-                    if (fl && (settings.editor as any).flakyLens !== false) {
+                    if (fl && settings.editor.flakyLens !== false) {
                       let maxCol2 = 1;
                       try { maxCol2 = model.getLineMaxColumn?.(b.line) ?? 1; } catch { /* ignore */ }
                       decos.push({ range: new m.Range(b.line, maxCol2, b.line, maxCol2), options: { after: { content: `  ↻ flaky ${fl.fails}/${fl.runs}`, inlineClassName: "easyrf-flaky" } } });
                     }
                   }
                   // Test-level flaky badges.
-                  if ((settings.editor as any).flakyLens !== false) {
+                  if (settings.editor.flakyLens !== false) {
                     const tblocks = parseRobotBlocks(text).filter((x) => x.kind === "test").slice(0, 100);
                     for (const tb of tblocks) {
                       const fl = (flakyMap as any)[tb.name];
@@ -1300,7 +1259,7 @@ export default function App() {
         const order = panes.map((s) => s.file);
         const fi = order.indexOf(slot.file);
         setRfCount(fi >= 0 ? (counts[fi] ?? 0) : 0);
-        if (slot.file && isRobotFile(slot.file) && slot.content && slot.content.length <= 300_000) {
+        if (slot.file && isRobotFile(slot.file) && slot.content && slot.content.length <= LIMITS.featureChars) {
           setRfDiags(
             computeRfDiagnostics(slot.content, index)
               .filter((d) => d.severity === "warning")
@@ -1397,7 +1356,7 @@ export default function App() {
           const m = monacoRef.current;
           if (!m || !root || cancelled) return;
           const eds = panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file }));
-          if ((settings.editor as any).blameLens) await syncBlameLens(m, eds, root, true);
+          if (settings.editor.blameLens) await syncBlameLens(m, eds, root, true);
           else {
             for (const { ed } of eds) {
               try {
@@ -1407,7 +1366,7 @@ export default function App() {
               } catch { /* ignore */ }
             }
           }
-          if ((settings.editor as any).coverageLens !== false) await syncCoverageLens(m, eds, root, true);
+          if (settings.editor.coverageLens !== false) await syncCoverageLens(m, eds, root, true);
           else {
             for (const { ed } of eds) {
               try {
@@ -1425,7 +1384,7 @@ export default function App() {
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root, file, runSeq, (settings.editor as any).blameLens, (settings.editor as any).coverageLens]);
+  }, [root, file, runSeq, settings.editor.blameLens, settings.editor.coverageLens]);
 
   function indexSoon() {
     if (indexTimer.current) clearTimeout(indexTimer.current);
@@ -1440,10 +1399,10 @@ export default function App() {
 
   // EditorConfig: read root .editorconfig once, apply indent_style/size globally when enabled.
   useEffect(() => {
-    if (!root || (settings.editor as any).useEditorconfig === false) return;
+    if (!root || settings.editor.useEditorconfig === false) return;
     void (async () => {
       try {
-        const raw = await api.readFile(`${root.replace(/\/$/, "")}/.editorconfig`).catch(() => "");
+        const raw = await api.readFile(joinRoot(root, ".editorconfig")).catch(() => "");
         if (!raw) return;
         const lower = raw.toLowerCase();
         const styleM = lower.match(/indent_style\s*=\s*(tab|space)/);
@@ -1907,7 +1866,8 @@ export default function App() {
         return;
       }
       const base = root.replace(/\/$/, "");
-      if (abs === base || abs.startsWith(base + "/")) {
+      // Prefix-only containment (raw compare keeps native separators aligned).
+      if (abs === base || abs.startsWith(base + "/") || abs.startsWith(base + "\\")) {
         await openFile(abs);
         return;
       }
@@ -1955,8 +1915,11 @@ export default function App() {
     const dot = path.lastIndexOf(".");
     const next = dot === -1 ? `${path} copy` : `${path.slice(0, dot)} copy${path.slice(dot)}`;
     try {
+      // Prefer the live buffer when the file is open (unsaved typing is the
+      // truth); otherwise the last-saved cache; otherwise disk.
+      const open = panesRef.current.find((p) => p.file === path);
       const cached = contentCache.current.get(path);
-      const text = cached ?? await api.readFile(path);
+      const text = open ? open.content : (cached ?? await api.readFile(path));
       await api.writeFile(next, text);
     } catch (e: any) {
       showToast(String(e), "error");
@@ -2023,12 +1986,12 @@ export default function App() {
     const orig = text;
     try { pushLocalHistory(path, text); } catch { /* ignore */ }
     // Save-time cleanup for Robot files (all undoable in the editor buffer).
-    if ((path.endsWith(".robot") || path.endsWith(".resource")) && text.length <= 500_000) {
+    if ((path.endsWith(".robot") || path.endsWith(".resource")) && text.length <= LIMITS.persistCleanupChars) {
       if (settings.editor.trimTrailingWhitespace) {
         const t = trimTrailingWhitespace(text);
         if (t != null) text = t;
       }
-      if ((settings.editor as any).alignOnSave) {
+      if (settings.editor.alignOnSave) {
         try {
           const lines = text.split("\n");
           const { changed, lines: out } = alignRobotLines(lines);
@@ -2037,7 +2000,7 @@ export default function App() {
       }
       if (settings.editor.formatOnSave) {
         try {
-          const backend = (settings.editor as any).formatter ?? "builtin";
+          const backend = settings.editor.formatter ?? "builtin";
           if (backend === "builtin") {
             const f = formatRobotText(text);
             if (f != null) text = f;
@@ -2165,7 +2128,9 @@ export default function App() {
     const slot = paneOfRef(paneId);
     const havePane = panesRef.current.some((p) => p.id === paneId);
     if (slot.file && slot.file !== path && slot.content !== slot.saved && mayImplicitPersist(slot.content, slot.saved)) {
-      await persist(slot.file, slot.content, paneId).catch(() => {});
+      // Save failure aborts the switch: the buffer is unsaved, so the pane
+      // must keep showing it instead of loading the new file over it.
+      if (!(await tryPersist(slot.file, slot.content, paneId))) return;
     }
     // Idempotent functional add: safe against queued duplicate calls
     // (e.g. splitPane sets [path] then this runs with stale state).
@@ -2333,8 +2298,9 @@ export default function App() {
     const fromPane = paneOfRef(fromId) ?? panesRef.current[0];
     if (!fromPane) return;
     // Preserve unsaved edits before the new pane takes over the file.
+    // A failed save aborts the split so the buffer is never stranded.
     if (fromPane.file && fromPane.content !== fromPane.saved && mayImplicitPersist(fromPane.content, fromPane.saved)) {
-      await persist(fromPane.file, fromPane.content, fromPane.id).catch(() => {});
+      if (!(await tryPersist(fromPane.file, fromPane.content, fromPane.id))) return;
     }
     const id = addPane(fromPane.id, direction);
     setFocusedPane(id);
@@ -2394,6 +2360,9 @@ export default function App() {
   async function closePane(id: string) {
     const list = panesRef.current;
     if (list.length <= 1) return;
+    // Save first: on failure the pane (and its buffer) stays put instead of
+    // merging tabs away from an unsaved file.
+    if (!(await persistPaneDirty(id))) return;
     setSplitTree((prev) => removeSplit(prev, id));
     await persistPaneDirty(id);
     const cur = panesRef.current;
@@ -2438,7 +2407,14 @@ export default function App() {
 
   async function duplicateTest(testName: string) {
     if (!root || !file.endsWith(".robot")) return;
-    if (dirty) await persist(file, content);
+    if (dirty) {
+      try {
+        await persist(file, content);
+      } catch (e: any) {
+        showToast(String(e?.message ?? e), "error");
+        return;
+      }
+    }
     try {
       const block = await api.getTestBlock(file, testName);
       if (!block) {
@@ -2461,7 +2437,14 @@ export default function App() {
 
   async function duplicateKeyword(kwName: string) {
     if (!root || file.endsWith(".py")) return;
-    if (dirty) await persist(file, content);
+    if (dirty) {
+      try {
+        await persist(file, content);
+      } catch (e: any) {
+        showToast(String(e?.message ?? e), "error");
+        return;
+      }
+    }
     try {
       const block = await api.getKeywordBlock(file, kwName);
       if (!block) {
@@ -2484,7 +2467,7 @@ export default function App() {
 
   function runCurrentFile() {
     if (!root || !file.endsWith(".robot")) return;
-    const rel = file.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
+    const rel = stripRootPrefix(root, file);
     setRunRequest({ suites: [rel], tests: [], vars: [], nonce: Date.now() });
     openRun();
   }
@@ -2509,7 +2492,7 @@ export default function App() {
       const bps = getBreakpoints(target);
       if (bps.length) showToast(`Breakpoints at ${bps.slice(0, 5).join(", ")} — running "${testName}" (stop simulated)`, "info");
     } catch { /* ignore */ }
-    const rel = target.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
+    const rel = stripRootPrefix(root, target);
     setRunRequest({ suites: [rel], tests: [testName], vars: [], nonce: Date.now() });
     openRun();
   }
@@ -2602,10 +2585,9 @@ export default function App() {
 
   function rerunSuite(suiteName: string) {
     if (!root || !suiteName.trim() || !tree) return;
-    const base = root.replace(/\/$/, "");
     const matches: { rel: string; depth: number }[] = [];
     const visit = (n: TreeNode, depth: number) => {
-      const rel = n.path.startsWith(base) ? n.path.slice(base.length).replace(/^[/\\]/, "") : n.path;
+      const rel = stripRootPrefix(root, n.path);
       if (n.is_dir) {
         if (n.name === suiteName) matches.push({ rel, depth });
         for (const c of n.children ?? []) visit(c, depth + 1);
@@ -2646,7 +2628,7 @@ export default function App() {
       showToast(t("runner.initial"), "warning");
       return;
     }
-    const rel = file.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
+    const rel = stripRootPrefix(root, file);
     try {
       const runs = await api.listRuns(root).catch(() => []);
       const latest = runs?.[0];
@@ -2685,7 +2667,14 @@ export default function App() {
 
   async function fixMissingImports() {
     if (!root || !file) return;
-    if (dirty) await persist(file, content);
+    if (dirty) {
+      try {
+        await persist(file, content);
+      } catch (e: any) {
+        showToast(String(e?.message ?? e), "error");
+        return;
+      }
+    }
     try {
       const stmts = await api.importsForBody(root, file, content);
       if (!stmts.length) {
@@ -2731,12 +2720,12 @@ export default function App() {
     const { kind, name, relSource } = pendingDelete;
     setPendingDelete(null);
     try {
-      const removed = await api.removeBlock(`${root}/${relSource}`, kind, name);
+      const removed = await api.removeBlock(joinRoot(root, relSource), kind, name);
       if (!removed) {
         showToast("Nothing removed — block not found (file may have changed).", "warning");
         return;
       }
-      if (file && relSource === file.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "")) {
+      if (file && relSource === stripRootPrefix(root, file)) {
         try {
           const opened = await api.openFileFull(file, root || undefined);
           applyFreshText(file, opened.content, true);
@@ -2807,7 +2796,7 @@ export default function App() {
   );
 
   const paletteCommands: PaletteCommand[] = useMemo(() => {
-    const relOf = (p: string) => p.replace(root.replace(/\/$/, ""), "").replace(/^[/\\]/, "");
+    const relOf = (p: string) => stripRootPrefix(root, p);
     const cmds: PaletteCommand[] = [
       { id: "open", title: t("cmd.open"), hint: "folder", run: () => browseOpen() },
       { id: "openNewWindow", title: t("cmd.openNewWindow"), hint: "folder", run: () => browseOpenNew() },
@@ -2920,10 +2909,10 @@ export default function App() {
         const anyVisible = !h.left || !h.right || !h.bottom;
         updateSettings({ ...s, layout: { ...s.layout, hidden: { left: anyVisible, right: anyVisible, bottom: anyVisible } } });
       } },
-      { id: "toggle-codelens", title: "Toggle CodeLens", hint: "pro", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, codeLens: !(s.editor as any).codeLens } }); } },
-      { id: "toggle-errorlens", title: "Toggle Inline Errors (ErrorLens)", hint: "pro", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, errorLens: !(s.editor as any).errorLens } }); } },
-      { id: "toggle-glyph", title: "Toggle Gutter Icons", hint: "pro", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, glyphMargin: !(s.editor as any).glyphMargin } }); } },
-      { id: "toggle-vim", title: "Toggle Vim Mode", hint: "h/j/k/l", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...(s.editor as any), vimMode: !(s.editor as any).vimMode } }); } },
+      { id: "toggle-codelens", title: "Toggle CodeLens", hint: "pro", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, codeLens: !s.editor.codeLens } }); } },
+      { id: "toggle-errorlens", title: "Toggle Inline Errors (ErrorLens)", hint: "pro", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, errorLens: !s.editor.errorLens } }); } },
+      { id: "toggle-glyph", title: "Toggle Gutter Icons", hint: "pro", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, glyphMargin: !s.editor.glyphMargin } }); } },
+      { id: "toggle-vim", title: "Toggle Vim Mode", hint: "h/j/k/l", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, vimMode: !s.editor.vimMode } }); } },
       { id: "grid-view", title: "Grid View (Variables/Tests table)…", hint: "table", run: () => setShowGrid(true) },
       { id: "diff-view", title: "Diff: Buffer vs Disk/HEAD…", hint: "diff", run: () => setShowDiff(true) },
       { id: "repl", title: "REPL: Try a Keyword…", hint: "run one line", run: () => setShowRepl(true) },
@@ -2982,7 +2971,8 @@ export default function App() {
         void (async () => {
           try {
             if (!file || !root) return;
-            const rel = file.startsWith(root) ? file.slice(root.length).replace(/^[/\\]/, "") : file.split("/").slice(-1)[0];
+            const _rel = stripRootPrefix(root, file);
+            const rel = _rel !== file ? _rel : file.split("/").slice(-1)[0];
             const base = await api.runShell(root, `git show HEAD:"${rel.replace(/"/g, "")}"`).then((r) => (r.code === 0 ? r.output : "")).catch(() => "");
             // Ours = buffer, theirs = disk, base = HEAD (best effort).
             const disk = await api.readFile(file).catch(() => content);
@@ -3016,7 +3006,7 @@ export default function App() {
       { id: "paste-tsv", title: "Paste TSV/Excel as RF Cells", hint: "drop/paste", run: () => {
         void (async () => {
           try {
-            if ((settingsRef.current as any)?.editor?.dropPaste === false) { showToast("Drop/paste helper is disabled in Settings", "info"); return; }
+            if (settingsRef.current.editor?.dropPaste === false) { showToast("Drop/paste helper is disabled in Settings", "info"); return; }
             const clip = await navigator.clipboard.readText().catch(() => "");
             if (!clip || !clip.includes("\t")) { showToast("Clipboard has no TSV (copy from Excel/Sheets first)", "info"); return; }
             const ed = editorsRef.current[focusedPane];
@@ -3122,13 +3112,13 @@ export default function App() {
         return;
       } else if (mod && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (file) void persist(file, content);
+        if (file) void persist(file, content).catch((e: any) => showToast(String(e?.message ?? e), "error"));
         return;
       }
       try {
-        const map = (settingsRef.current as any)?.shortcuts ?? {};
+        const map = settingsRef.current?.shortcuts ?? {};
         const hit = (id: string) => {
-          const b = map[id];
+          const b = (map as Record<string, string>)[id];
           if (!b) return false;
           // Lightweight matcher (mirrors shortcuts.matchesEvent for our bindings).
           const norm = String(b).toLowerCase();
@@ -3165,7 +3155,7 @@ export default function App() {
         else if (hit("inlineVar")) { e.preventDefault(); actionsRef.current?.inlineVariableHere?.(); }
         else if (hit("moveKw")) { e.preventDefault(); actionsRef.current?.moveKeywordHere?.(); }
         else if (hit("toggleBp")) { e.preventDefault(); actionsRef.current?.toggleBreakpointHere?.(); }
-        else if (hit("toggleVim")) { e.preventDefault(); const s = settingsRef.current; updateSettings({ ...s, editor: { ...(s.editor as any), vimMode: !(s.editor as any).vimMode } }); }
+        else if (hit("toggleVim")) { e.preventDefault(); const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, vimMode: !s.editor.vimMode } }); }
         else if (hit("closeTab")) { e.preventDefault(); if (file) closeTab(file); }
         else if (hit("newWindow")) { e.preventDefault(); void api.openNewWindow().catch((err: unknown) => showToast(String(err), "error")); }
         else if (!mod && !e.ctrlKey && !e.metaKey && e.altKey && /^[1-9]$/.test(e.key)) {
@@ -3249,18 +3239,44 @@ export default function App() {
     return content !== "" || saved === "";
   }
 
+  // Persist, surfacing failures. Returns false when the buffer could NOT be
+  // saved — callers must not discard the buffer (abort navigation/close).
+  async function tryPersist(path: string, text: string, paneId: string): Promise<boolean> {
+    try {
+      await persist(path, text, paneId);
+      return true;
+    } catch (e: any) {
+      showToast(String(e?.message ?? e), "error");
+      return false;
+    }
+  }
+
   // Persist a pane's dirty buffer (skipping files deleted on disk).
-  async function persistPaneDirty(paneId: string) {
+  // Toasts on failure so an implicit save never fails silently; callers
+  // that would drop the buffer must abort when this returns false.
+  async function persistPaneDirty(paneId: string): Promise<boolean> {
     const slot = paneOfRef(paneId);
     if (slot.file && slot.content !== slot.saved && mayImplicitPersist(slot.content, slot.saved)) {
-      await persist(slot.file, slot.content, paneId).catch(() => {});
+      try {
+        await persist(slot.file, slot.content, paneId);
+      } catch (e: any) {
+        showToast(String(e?.message ?? e), "error");
+        return false;
+      }
     }
+    return true;
   }
 
   // Close tabs in ONE pane only — the other panes keep their tabs and files.
   async function closePathsInPane(paths: string[], paneId: string) {
     if (!paths.length) return;
     const drop = new Set(paths);
+    // The shown file is about to lose its tab: save first, abort the close
+    // on failure so the unsaved buffer stays visible instead of dropped.
+    const shown = paneOfRef(paneId);
+    if (drop.has(shown.file)) {
+      if (!(await persistPaneDirty(paneId))) return;
+    }
     const tabs = paneOfRef(paneId).tabs;
     const otherTabs = panesRef.current.filter((p) => p.id !== paneId).flatMap((p) => p.tabs);
     // Set-dedupe also heals any duplicate entries already in state.
@@ -3293,8 +3309,8 @@ export default function App() {
       // already has it, and returns the full new buffer incl. the dropped line.
       const r = await api.prepareInsert(content, source, undefined, text);
       setContent(r.content);
-      const rel = r.statement.split(/\s+/).pop()?.replace(/\\/g, "/") ?? "";
-      if (rel && !fileImports.includes(rel)) setFileImports((p) => (p.includes(rel) ? p : [...p, rel]));
+      const rel = extractStatementPath(r.statement);
+      if (rel && !fileImportsRef.current.includes(rel)) setFileImports((p) => (p.includes(rel) ? p : [...p, rel]));
       // Toast only when something was actually added — the ✓ badge already
       // covers the already-imported case.
       if (!r.alreadyImported) showToast(t("toast.importAdded", { s: r.statement.trim() }), "success");
@@ -3551,11 +3567,11 @@ export default function App() {
       case "explorer": return renderExplorer();
       case "keywords": return <RightPanel projectRoot={root} index={index} importedSources={fileImports} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} onRenameVar={renameVariable} />;
       case "ai": return <AiPanel settings={settings} root={root} currentFile={file} currentContent={content} diagnostics={diagnostics.map((d) => `L${d.line}: ${d.message}`)} sessionKey={aiKey} onSessionKey={setAiKey} onInsertCode={(code) => void onInsert(code)} />;
-      case "results": return <Results root={root} refreshKey={runSeq} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunSuite={rerunSuite} onViewFile={(p) => void openFile(p)} onOpenRun={() => openRun()} />;
-      case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
+      case "results": return <Results root={root} refreshKey={runSeq} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunSuite={rerunSuite} onViewFile={(p) => void openFile(p)} onOpenRun={() => openRun()} onError={(m) => showToast(m, "error")} />;
+      case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "notes": return <NotesPanel root={root} onJump={openAt} />;
       case "kanban": return <KanbanPanel root={root} hidden={settings.kanban.hidden} onHiddenChange={(hidden) => updateSettings({ ...settings, kanban: { hidden } })} />;
-      case "terminal": return <Terminal root={root} onChanged={() => refreshTree()} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
+      case "terminal": return <Terminal root={root} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
       case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async (opts?: { worktree?: boolean }) => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, opts?.worktree === true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "stats": return <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
       case "problems": return renderProblems();
@@ -3596,7 +3612,7 @@ export default function App() {
         panel={id}
         title={panelTitle(id)}
         onHide={() => {
-          const curHidden: string[] = Array.isArray((settings as any).panels?.hidden) ? (settings as any).panels.hidden : [];
+          const curHidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
           if (!curHidden.includes(id)) {
             updateSettings({ ...settings, panels: { hidden: [...curHidden, id] as PanelId[] } });
           }
@@ -3794,7 +3810,7 @@ export default function App() {
             // so never call it in a loop. Huge files get no completions (typing stays fast).
             let fullText = "";
             try { fullText = model.getValue?.() ?? ""; } catch { fullText = ""; }
-            if (fullText.length > 300_000 || model.getLineCount() > 6000) return { suggestions: [] };
+            if (fullText.length > LIMITS.featureChars || model.getLineCount() > LIMITS.featureLines) return { suggestions: [] };
             // Per-model caches keyed by version: a keystroke changes the version,
             // cursor moves reuse the cache.
             const ver = model.getVersionId?.() ?? 0;
@@ -3815,23 +3831,7 @@ export default function App() {
               if (perModel.anchor !== undefined) return perModel.anchor;
               perModel.anchor = null;
               try {
-                let header = -1;
-                let lastImport = -1;
-                let piped = false;
-                const lines = fullText.split("\n");
-                for (let i = 0; i < lines.length; i++) {
-                  const ln: string = lines[i] ?? "";
-                  if (/^\s*\|/.test(ln) && /\S/.test(ln)) piped = true;
-                  if (matchSectionHeader(ln) != null) {
-                    if (header === -1 && /settings/i.test(ln)) header = i + 1;
-                    else if (header !== -1) break;
-                  } else if (header !== -1 && (piped
-                    ? /^\s*\|\s*(Resource|Library|Variables)\s*\|/.test(ln)
-                    : /^\s*(Resource|Library|Variables)\s+\S+/.test(ln))) {
-                    lastImport = i + 1;
-                  }
-                }
-                perModel.anchor = { header, lastImport, piped };
+                perModel.anchor = findSettingsAnchor(fullText.split("\n"));
               } catch { /* ignore */ }
               return perModel.anchor;
             };
@@ -3847,7 +3847,7 @@ export default function App() {
                 const anchor = importAnchorFor();
                 if (!anchor) return undefined;
                 const rel = relativeImportPath(cur, r, norm);
-                const stmtLine = anchor.piped ? `| ${statement} | ${rel} |` : `${statement}    ${rel}`;
+                const stmtLine = formatImportLine(anchor.piped, statement, rel);
                 if (anchor.header === -1) {
                   return [{ range: new mon.Range(1, 1, 1, 1), text: anchor.piped ? `| *** Settings *** |\n${stmtLine}\n\n` : `*** Settings ***\n${stmtLine}\n\n` }];
                 }
@@ -4499,7 +4499,7 @@ export default function App() {
           // 1c) JavaScript inside Evaluate/Execute JavaScript — DOM + language docs.
           try {
             const txt: string = model.getValue?.() ?? "";
-            if (txt && txt.length <= 300_000) {
+            if (txt && txt.length <= LIMITS.featureChars) {
               const jc = getJsCompletionContext(txt, position.lineNumber, position.column);
               if (jc.inJs) {
                 const beforeW = line.slice(0, col - 1).match(/[A-Za-z_$][A-Za-z0-9_$]*$/)?.[0] ?? "";
@@ -4716,7 +4716,7 @@ export default function App() {
           (e as any).__dropPasteAttached = true;
           e.onDropIntoEditor?.((ev: any) => {
             try {
-              if ((settingsRef.current as any)?.editor?.dropPaste === false) return;
+              if (settingsRef.current.editor?.dropPaste === false) return;
               const text = ev?.event?.dataTransfer?.getData?.("text/plain") ?? "";
               if (/\.resource\s*$/i.test(text.trim()) || /\.robot\s*$/i.test(text.trim())) {
                 // Let default drop happen; auto-import handled by completion path.
@@ -4956,6 +4956,7 @@ export default function App() {
             path={slot.file}
             onRevealExplorer={() => revealInExplorer(slot.file)}
             onClose={() => closeTab(slot.file, pane)}
+            onError={(m) => showToast(m, "error")}
           />
         </div>
       );
@@ -5049,7 +5050,7 @@ export default function App() {
           )}
           <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
         </div>
-        {preview ? <ReportViewer path={slot.file} nonce={previewNonce[slot.file] ?? 0} /> : code}
+        {preview ? <ReportViewer path={slot.file} nonce={previewNonce[slot.file] ?? 0} onError={(m) => showToast(m, "error")} /> : code}
       </div>
     );
   }
@@ -5447,7 +5448,7 @@ export default function App() {
         <UsagesModal name={usages.name} hits={usages.hits} onJump={openAt} onClose={() => setUsages(null)} />
       )}
       {detailsDlg && (
-        <FileDetailsDialog path={detailsDlg.path} extra={detailsDlg.extra} onClose={() => setDetailsDlg(null)} />
+        <FileDetailsDialog path={detailsDlg.path} extra={detailsDlg.extra} onClose={() => setDetailsDlg(null)} onError={(m) => showToast(m, "error")} />
       )}
       {renamePreview && (
         <div className="modal-back" onClick={() => setRenamePreview(null)}>
@@ -5473,8 +5474,8 @@ export default function App() {
       {toasts.length > 0 && (
         <Toasts
           toasts={toasts}
-          position={(settings as any)?.notifications?.position ?? "bottom-right"}
-          design={(settings as any)?.notifications?.design ?? "glass"}
+          position={settings.notifications?.position ?? "bottom-right"}
+          design={settings.notifications?.design ?? "glass"}
           onDismiss={dismissToast}
         />
       )}
@@ -5597,7 +5598,7 @@ export default function App() {
               else showToast(t("toast.sizedCreatedMany", { n: paths.length, b }), "success");
               // Small files open right away: text shows content, binaries
               // land on the placeholder card (never an error toast).
-              if (b <= 2 * 1024 * 1024 && paths[0]) openFile(paths[0]);
+              if (b <= LIMITS.backendMaxBytes && paths[0]) openFile(paths[0]);
             });
             void refreshGitBadges();
           }}

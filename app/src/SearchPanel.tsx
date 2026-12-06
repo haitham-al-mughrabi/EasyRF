@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
 import { confirmNative } from "./dialog";
+import { stripRootPrefix } from "./paths";
 
 type ReplaceHit = { file: string; line: number; before: string; after: string };
 
@@ -106,7 +107,7 @@ export default function SearchPanel({ root, onJump, onChanged }: {
                   <div key={`${h.file}${h.line}${i}`} className="kwrow" onClick={() => onJump(h.file, h.line)} title={t("tip.searchInspect", { f: h.file, l: h.line })}>
                     <div style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--red)", textDecoration: "line-through" }}>{h.before || "(empty)"}</div>
                     <div style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--green)" }}>→ {h.after || "(empty)"}</div>
-                    <div className="src">{h.file.replace(root, "").replace(/^[/\\]/, "")}:{h.line}</div>
+                    <div className="src">{stripRootPrefix(root, h.file)}:{h.line}</div>
                   </div>
                 ))}
               </div>
@@ -122,7 +123,7 @@ export default function SearchPanel({ root, onJump, onChanged }: {
           {hits.map((h, i) => (
             <div key={`${h.file}${h.line}${i}`} className="kwrow" onClick={() => onJump(h.file, h.line)} title={`${h.file}:${h.line}`}>
               <span style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{h.preview || "(empty line)"}</span>
-              <div className="src">{h.file.replace(root, "").replace(/^[/\\]/, "")}:{h.line}</div>
+              <div className="src">{stripRootPrefix(root, h.file)}:{h.line}</div>
             </div>
           ))}
           </div>

@@ -64,11 +64,15 @@ fn read_text_file(path: &str) -> Result<String, String> {
     })
 }
 
+/// Text reads above this are refused before paying for UTF-8/IPC.
+/// KEEP IN SYNC with `LIMITS.backendMaxBytes` in `app/src/limits.ts`.
+const MAX_TEXT_FILE_BYTES: u64 = 2 * 1024 * 1024;
+
 #[tauri::command]
 fn read_file(path: String) -> Result<String, String> {
     // Guard against accidentally loading huge binaries into the editor.
     if let Ok(m) = std::fs::metadata(&path) {
-        if m.len() > 2 * 1024 * 1024 {
+        if m.len() > MAX_TEXT_FILE_BYTES {
             return Err(format!("file too large ({} bytes) to open in the viewer", m.len()));
         }
     }
@@ -305,7 +309,7 @@ struct OpenedFile {
 #[tauri::command]
 fn open_file_full(path: String, project_root: Option<String>) -> Result<OpenedFile, String> {
     if let Ok(m) = std::fs::metadata(&path) {
-        if m.len() > 2 * 1024 * 1024 {
+        if m.len() > MAX_TEXT_FILE_BYTES {
             return Err(format!("file too large ({} bytes) to open in the viewer", m.len()));
         }
     }
@@ -469,10 +473,25 @@ fn validate_project(project_root: String) -> Result<Vec<FileDiags>, String> {
 
 fn resolve_import_stmt(source: &str, hint: Option<&str>) -> Result<(String, String), String> {
     // source may be absolute; rebase to root-rel using project-root heuristic:
-    // find ancestor containing robot.toml, else keep as-is.
+    // prefer the EasyRF marker (robot.toml/easyrf.toml), fall back to the
+    // broader RF marker (.git/robot.args) so plain checkouts still resolve.
+    // `to_root_import` additionally salvages POM/Libraries/... anchors when
+    // no marker is found (absolute drag from outside the project).
     let p = PathBuf::from(source);
-    let root = find_project_root(&p).unwrap_or_else(|| PathBuf::from("."));
+    let root = find_project_root(&p)
+        .or_else(|| find_rf_project_root(&p))
+        .unwrap_or_else(|| PathBuf::from("."));
     let rel = imports::to_root_import(&root.to_string_lossy(), &source.replace('\\', "/"));
+    if rel.trim().is_empty() {
+        return Err("could not resolve import: empty path".to_string());
+    }
+    // Absolute path that survived anchoring (outside any project layout):
+    // refuse to emit a broken absolute import instead of silently writing it.
+    let looks_absolute =
+        rel.starts_with('/') || (rel.len() > 2 && rel.chars().nth(1) == Some(':'));
+    if looks_absolute {
+        return Err(format!("source is outside the project, cannot make root-relative: {source}"));
+    }
     let kind = imports::import_kind_for_source(&rel, hint);
     let kind_s = match kind {
         parser::ImportKind::Resource => "Resource",
@@ -504,7 +523,7 @@ struct PreparedInsert {
 #[tauri::command]
 fn prepare_insert(content: String, source: String, hint: Option<String>, line_text: String) -> Result<PreparedInsert, String> {
     let (_kind, stmt) = resolve_import_stmt(&source, hint.as_deref())?;
-    let stmt_path = stmt.split_whitespace().last().unwrap_or("").to_string();
+    let stmt_path = imports::stmt_path_of(&stmt);
     let already_imported = imports::has_import(&content, &stmt_path);
     let mut next = if already_imported {
         content
@@ -1649,6 +1668,18 @@ Template Is Alive
     Log    Template OK    console=True
 "#;
 
+/// Implied excludes for the "minimal" kind: the full browser template minus
+/// sample flows (the starter smoke is healed by the caller below).
+/// Single source of truth — there is no separate template dir to drift
+/// (it was byte-identical to this output apart from a stale extra deletion).
+fn minimal_excludes() -> Vec<String> {
+    template_exclude_prefixes()
+        .into_iter()
+        .filter(|p| *p != "Tests")
+        .map(|s| s.to_string())
+        .collect()
+}
+
 #[tauri::command]
 fn scaffold_new_project(dest: String, template: Option<String>, exclude: Vec<String>) -> Result<(), String> {
     let dst = PathBuf::from(&dest);
@@ -1661,13 +1692,15 @@ fn scaffold_new_project(dest: String, template: Option<String>, exclude: Vec<Str
         }
     }
     let kind = template.as_deref().unwrap_or("browser");
-    let folder = match kind {
-        "minimal" => "new_project_minimal",
-        "selenium" => "new_project_selenium",
-        "api" => "new_project_api",
-        "simple" => "new_project_simple",
-        "data" => "new_project_data",
-        _ => "new_project",
+    // "minimal" reuses the browser template with sample flows stripped, so it
+    // can never drift out of sync with the full template.
+    let (folder, implied): (&str, Vec<String>) = match kind {
+        "minimal" => ("new_project", minimal_excludes()),
+        "selenium" => ("new_project_selenium", vec![]),
+        "api" => ("new_project_api", vec![]),
+        "simple" => ("new_project_simple", vec![]),
+        "data" => ("new_project_data", vec![]),
+        _ => ("new_project", vec![]),
     };
     let exe_template = std::env::current_exe()
         .ok()
@@ -1684,11 +1717,13 @@ fn scaffold_new_project(dest: String, template: Option<String>, exclude: Vec<Str
         .into_iter()
         .map(|s| s.to_string())
         .collect();
-    let mut skip: Vec<String> = exclude
-        .into_iter()
-        .filter(|x| allowed.contains(x.trim_matches('/')))
-        .map(|x| x.trim_matches('/').to_string())
-        .collect();
+    let mut skip: Vec<String> = implied;
+    skip.extend(
+        exclude
+            .into_iter()
+            .filter(|x| allowed.contains(x.trim_matches('/')))
+            .map(|x| x.trim_matches('/').to_string()),
+    );
     skip.dedup();
     copy_dir_all_except(&template_dir, &PathBuf::from(&dest), &template_dir, &skip)
         .map_err(|e| e.to_string())?;
@@ -1887,8 +1922,8 @@ fn apply_import_statements(target_file: String, statements: Vec<String>) -> Resu
     let mut next = content;
     let mut added: Vec<String> = Vec::new();
     for s in &statements {
-        let stmt_path = s.split_whitespace().last().unwrap_or("");
-        if imports::has_import(&next, stmt_path) {
+        let stmt_path = imports::stmt_path_of(s);
+        if imports::has_import(&next, &stmt_path) {
             continue;
         }
         next = imports::ensure_import(&next, s);
@@ -7268,6 +7303,88 @@ mod tests {
         assert!(!std::fs::read_to_string(dir2.join("Tests").join("Smoke.robot")).unwrap().contains("Template Is Alive"));
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    fn scaffold_file_set(root: &std::path::Path) -> std::collections::BTreeSet<String> {
+        fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut std::collections::BTreeSet<String>) {
+            for e in std::fs::read_dir(dir).unwrap() {
+                let e = e.unwrap();
+                let name = e.file_name();
+                if name == "__pycache__" || name == "target" || name == ".git" || name == ".DS_Store" {
+                    continue;
+                }
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, root, out);
+                } else if p.extension().map(|x| x != "pyc").unwrap_or(true) {
+                    out.insert(
+                        p.strip_prefix(root)
+                            .unwrap()
+                            .to_string_lossy()
+                            .replace('\\', "/"),
+                    );
+                }
+            }
+        }
+        let mut out = std::collections::BTreeSet::new();
+        walk(root, root, &mut out);
+        out
+    }
+
+    #[test]
+    fn scaffold_minimal_is_new_project_minus_samples() {
+        // Single source of truth: "minimal" reuses the browser template with
+        // sample flows stripped (no separate dir to drift). Locks the exact
+        // delta so a future sample addition fails loudly instead of silently
+        // desyncing the minimal variant.
+        let mk = |tag: &str, tpl: Option<String>| {
+            let dir = std::env::temp_dir().join(format!("easyrf-minimal-parity-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            scaffold_new_project(dir.to_string_lossy().to_string(), tpl, vec![]).unwrap();
+            dir
+        };
+        let full_dir = mk("full", Some("browser".to_string()));
+        let mini_dir = mk("mini", Some("minimal".to_string()));
+        let full = scaffold_file_set(&full_dir);
+        let mini = scaffold_file_set(&mini_dir);
+        assert!(mini.is_subset(&full), "minimal must be a subset of browser");
+        let missing: Vec<_> = full.difference(&mini).cloned().collect();
+        // 10 sample files + the Pages shell placeholder (`__init__.robot` is
+        // just an "# Init" comment; the empty Pages/Modules/Login/Shared shell
+        // *dirs* still ship since the copier creates dirs before skipping).
+        // Modules/__init__.robot survives (exact-file exclude, not a prefix).
+        let mut expected = vec![
+            "POM/Keywords/API/Actions/Health.resource",
+            "POM/Keywords/API/Calls/Shared/Health.resource",
+            "POM/Keywords/UI/Modules/Login.resource",
+            "POM/Keywords/UI/Pages/Login/Coordinator.resource",
+            "POM/Keywords/UI/Pages/Login/Shared_Login.resource",
+            "POM/Keywords/UI/Pages/Login/Training_Provider.resource",
+            "POM/Keywords/UI/Pages/Shared/Login.resource",
+            "POM/Keywords/UI/Pages/__init__.robot",
+            "POM/Locators/Shared/Login.py",
+            "POM/Locators/Shared/Main_Page_Navigation.py",
+            "POM/Locators/Shared/Shared_Calender.py",
+        ];
+        expected.sort();
+        let mut missing_sorted = missing.clone();
+        missing_sorted.sort();
+        assert_eq!(missing_sorted, expected, "minimal drifted from browser-minus-samples");
+        // Every shared file is byte-identical except the healed starter smoke.
+        for f in mini.intersection(&full) {
+            if f == "Tests/Smoke.robot" {
+                continue;
+            }
+            let a = std::fs::read(&full_dir.join(f)).unwrap();
+            let b = std::fs::read(&mini_dir.join(f)).unwrap();
+            assert_eq!(a, b, "{f} differs between browser and minimal");
+        }
+        let mini_smoke = std::fs::read_to_string(mini_dir.join("Tests/Smoke.robot")).unwrap();
+        assert!(mini_smoke.contains("Template Is Alive"), "got:\n{mini_smoke}");
+        let full_smoke = std::fs::read_to_string(full_dir.join("Tests/Smoke.robot")).unwrap();
+        assert!(!full_smoke.contains("Template Is Alive"), "full smoke must keep sample imports");
+        let _ = std::fs::remove_dir_all(&full_dir);
+        let _ = std::fs::remove_dir_all(&mini_dir);
     }
 
     #[test]

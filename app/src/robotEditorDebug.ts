@@ -3,6 +3,7 @@
 // run-to-cursor runs the test under cursor, dry-run surfaces syntax issues.
 import { parseRobotBlocks } from "./robotEditorFeatures";
 import { isRobotFile } from "./robotLanguage";
+import { LIMITS } from "./limits";
 
 const BP_KEY = "easyrf.breakpoints.v1";
 
@@ -97,7 +98,7 @@ export function syncBreakpointGutter(mon: any, editors: { ed: any; file: string 
 export function computeDryRunDiagnostics(content: string): { line: number; startCol: number; endCol: number; message: string }[] {
   const out: { line: number; startCol: number; endCol: number; message: string }[] = [];
   try {
-    if (!content || content.length > 300_000) return out;
+    if (!content || content.length > LIMITS.featureChars) return out;
     const blocks = parseRobotBlocks(content);
     for (const b of blocks) {
       if (b.kind === "test" && b.endLine <= b.line) {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useT } from "./i18n";
 import { confirmNative } from "./dialog";
 import { formatDateTime } from "./format";
+import { stripRootPrefix } from "./paths";
 
 type Bookmark = { id: string; label: string; file: string; line: number; updated: number };
 
@@ -36,7 +37,7 @@ function storeAll(root: string, list: Bookmark[]) {
 }
 
 function relOf(root: string, abs: string) {
-  return abs.startsWith(root) ? abs.slice(root.length).replace(/^[/\\]/, "") : abs;
+  return stripRootPrefix(root, abs);
 }
 
 // Bookmarks: pin files + lines per project, jump back in one click.

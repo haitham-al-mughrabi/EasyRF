@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
 import { copyFallback } from "./dialog";
+import { joinRoot } from "./paths";
 
 type TagEntry = { tag: string; count: number; files: { file: string; tests: string[] }[] };
 
@@ -100,7 +101,7 @@ export default function TagsPanel({ root, onJump, onRunTags, onRunTagsExclude, f
               {x.files.map((f) => (
                 <div key={f.file} style={{ marginBottom: 4 }}>
                   <span className="git-path" dir="ltr" style={{ cursor: "pointer", fontSize: 12 }}
-                    onClick={() => onJump(`${root.replace(/\/$/, "")}/${f.file}`, 1)}
+                    onClick={() => onJump(joinRoot(root, f.file), 1)}
                     title={t("tags.jumpHint", { n: f.file })}>
                     {f.file}
                   </span>

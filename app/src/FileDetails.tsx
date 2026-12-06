@@ -98,10 +98,11 @@ export function FileDetailsCard({ path, size, extra }: {
   );
 }
 
-export default function FileDetailsDialog({ path, extra, onClose }: {
+export default function FileDetailsDialog({ path, extra, onClose, onError }: {
   path: string;
   extra?: DetailRow[];
   onClose: () => void;
+  onError?: (msg: string) => void;
 }) {
   const { t } = useT();
   const parent = path.includes("/") ? path.split("/").slice(0, -1).join("/") || "/" : path;
@@ -120,7 +121,7 @@ export default function FileDetailsDialog({ path, extra, onClose }: {
         <FileDetailsCard path={path} extra={extra} />
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
           <button onClick={() => void copyPath()}>{t("tab.copyPath")}</button>
-          <button onClick={() => { void api.openPath(parent).catch(() => {}); }}>{t("details.openFolder")}</button>
+          <button onClick={() => { void api.openPath(parent).catch((e: any) => onError?.(String(e?.message ?? e))); }}>{t("details.openFolder")}</button>
           <button className="primary" onClick={onClose}>{t("common.close")}</button>
         </div>
       </div>

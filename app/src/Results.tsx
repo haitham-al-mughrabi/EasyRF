@@ -119,7 +119,7 @@ function SuiteNode({ suite, depth, filter, search, failedOnly, showSkipped, tag,
   );
 }
 
-export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRerunSuite, onViewFile, onOpenRun }: {
+export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRerunSuite, onViewFile, onOpenRun, onError }: {
   root: string;
   refreshKey?: number;
   onRerun: (r: RunRecord) => void;
@@ -127,6 +127,7 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
   onRerunSuite: (suite: string) => void;
   onViewFile?: (path: string) => void;
   onOpenRun?: () => void;
+  onError?: (msg: string) => void;
 }) {
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [xml, setXml] = useState("");
@@ -404,7 +405,7 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("results.filter")} style={{ flex: 1, minWidth: 140 }} />
               {filesExist.report && <button onClick={() => onViewFile?.(reportHtml)} title={reportHtml}><Eye size={13} /> {t("results.viewReport")}</button>}
               {filesExist.log && <button onClick={() => onViewFile?.(logHtml)} title={logHtml}><Eye size={13} /> {t("results.viewLog")}</button>}
-              <button onClick={() => { void api.openPath(logHtml).catch(() => {}); }} disabled={!filesExist.log} title={t("results.openLog")}>{t("results.openLog")}</button>
+              <button onClick={() => { void api.openPath(logHtml).catch((e: any) => onError?.(String(e?.message ?? e))); }} disabled={!filesExist.log} title={t("results.openLog")}>{t("results.openLog")}</button>
                 <button onClick={copySummary} title={t("results.copySummary")}>{copied ? t("results.copied") : t("results.copySummaryBtn")}</button>
               <button onClick={downloadSummary} title={t("results.downloadSummary")}>⤓ .md</button>
             </div>

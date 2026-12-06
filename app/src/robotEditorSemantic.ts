@@ -2,6 +2,7 @@
 // All defensive: any failure is a no-op.
 import { parseRobotBlocks, splitRfCells } from "./robotEditorFeatures";
 import { isRobotFile, matchSectionHeader } from "./robotLanguage";
+import { LIMITS } from "./limits";
 
 export type SemCtx = {
   settingsRef?: React.MutableRefObject<any>;
@@ -30,9 +31,9 @@ export function registerSemanticTokens(mon: any, ctx: SemCtx) {
       provideDocumentSemanticTokens: (model: any) => {
         try {
           if (ctx.settingsRef?.current?.editor?.semanticHighlight === false) return null;
-          if (!model || model.getLineCount() > 6000) return null;
+          if (!model || model.getLineCount() > LIMITS.featureLines) return null;
           const text: string = model.getValue?.() ?? "";
-          if (!text || text.length > 300_000) return null;
+          if (!text || text.length > LIMITS.featureChars) return null;
           const lines = text.split("\n");
           // Encode as delta line/start/len/type/mod — monaco accepts `data: Uint32Array`.
           const data: number[] = [];
@@ -255,7 +256,7 @@ export function syncUnicodeDecorations(mon: any, editors: { ed: any; file: strin
           if (prev.length) ed.deltaDecorations?.(prev, []);
         } catch { /* ignore */ }
         (ed as any).__unicodeIds = [];
-        if (!enabled || !isRobotFile((ed as any).__file ?? "") && model.getLineCount?.() > 6000) continue;
+        if (!enabled || !isRobotFile((ed as any).__file ?? "") && model.getLineCount?.() > LIMITS.featureLines) continue;
         // Only scan visible-ish range: first 2000 lines.
         const n = Math.min(model.getLineCount?.() ?? 0, 2000);
         const decos: any[] = [];

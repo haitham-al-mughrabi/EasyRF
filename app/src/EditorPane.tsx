@@ -2,6 +2,7 @@ import { memo } from "react";
 import Editor from "@monaco-editor/react";
 import { useT } from "./i18n";
 import { defineRobot, languageForFile } from "./robotLanguage";
+import { LIMITS } from "./limits";
 import type { EditorSettings } from "./settings";
 
 export { languageForFile };
@@ -22,15 +23,15 @@ type Props = {
 
 function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wordWrap, inlayHints, onChange, onMount }: Props) {
   const { t } = useT();
-  const tooLarge = content.length > 600_000;
+  const tooLarge = content.length > LIMITS.editorPlaintextChars;
   const language = tooLarge ? "plaintext" : languageForFile(file);
   // Per-language tab size: RF 4, Python 4, YAML 2, others default.
   const langTabSize = (() => {
-    if ((settings as any)?.perLangTabSize === false) return (settings as any)?.tabSize ?? fontSize ?? 4;
+    if (settings?.perLangTabSize === false) return settings?.tabSize ?? fontSize ?? 4;
     if (language === "yaml") return 2;
     if (language === "python") return 4;
     if (language === "robotframework") return 4;
-    return (settings as any)?.tabSize ?? 4;
+    return settings?.tabSize ?? 4;
   })();
   const effFontSize = settings?.fontSize ?? fontSize ?? 13;
   const effMinimap = settings?.minimap ?? minimap ?? false;
@@ -52,7 +53,7 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
   const effInsertSpaces = settings?.insertSpaces !== false;
   return (
     <div className="editorwrap">
-      {(settings as any)?.trustedWorkspace === false && (
+      {settings?.trustedWorkspace === false && (
         <div className="muted" style={{ padding: "4px 12px", fontSize: 11, background: "var(--yellow-soft)", color: "var(--yellow)" }}>
           Untrusted workspace — AI ghost completions disabled. Enable in Settings → Editor.
         </div>

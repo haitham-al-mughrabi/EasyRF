@@ -401,7 +401,9 @@ button.danger:hover:not(:disabled) { background: var(--red-soft); border-color: 
 .settings-modal { width: 800px; max-width: 96vw; }
 .settings-layout { display: flex; gap: 14px; min-height: 280px; margin-top: 8px; }
 .settings-side { display: flex; flex-direction: column; gap: 4px; min-width: 172px; }
-.settings-side button { text-align: left; border-color: transparent; background: transparent; color: var(--muted); padding: 7px 10px; }
+.settings-side button { display: flex; align-items: center; gap: 8px; text-align: left; border-color: transparent; background: transparent; color: var(--muted); padding: 7px 10px; }
+.settings-side button svg { flex: none; opacity: 0.9; }
+.settings-side button.active svg { opacity: 1; color: var(--accent); }
 .settings-side button:hover { color: var(--text); background: var(--panel2); }
 .settings-side button.active { border-color: var(--border); color: var(--text); background: var(--panel2); box-shadow: inset 2px 0 0 var(--accent); }
 .settings-body { flex: 1; min-width: 0; overflow-x: clip; background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; }

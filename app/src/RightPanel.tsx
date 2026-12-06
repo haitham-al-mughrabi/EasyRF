@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { KwDef, VarDef } from "./api";
 import { useT } from "./i18n";
 import { FileText, Folder, Package, Wrench } from "lucide-react";
+import { resolveRooted } from "./paths";
 
 type DirNode = { name: string; path: string; dirs: DirNode[]; files: FileNode[] };
 type Item = { label: string; sub?: string; line: number; args?: string[] };
@@ -137,11 +138,7 @@ export default function RightPanel({ projectRoot, index, importedSources, onRelo
   const vars = index?.variables ?? [];
 
   // Backend sources are root-relative; make them absolute for open/import.
-  const abs = (source: string) => {
-    const s = source.replace(/\\/g, "/");
-    if (s.startsWith("/")) return s;
-    return `${projectRoot.replace(/\/$/, "")}/${s}`;
-  };
+  const abs = (source: string) => resolveRooted(projectRoot, source);
   const insert = (text: string, relSource: string) => onInsert(text, abs(relSource));
   const goto = (relSource: string, line: number) => onGoto(abs(relSource), line);
 

@@ -38,7 +38,7 @@ pub fn classify(path: &str) -> Layer {
         } else {
             Layer::DbLegacy
         }
-    } else if p.contains("tests/") || p.ends_with(".robot") && p.contains("tests") {
+    } else if p.contains("tests/") || (p.ends_with(".robot") && p.contains("tests")) {
         Layer::Tests
     } else if p.contains("libraries/") {
         Layer::Libraries
@@ -114,13 +114,28 @@ pub fn validate_import(parent_file: &str, import_path: &str) -> Option<String> {
             }
         }
         Layer::Tests => {
-            if is_generic || is_pages || is_calls || is_db && !import_is(&low, "teardown") && !import_is(&low, "setup") {
-                // DB Commands/Calls/Pages/Generic banned; Actions/Modules allowed.
-                if is_db {
+            // Tests compose Modules + API/DB Actions only.
+            // Generic / Pages / API Calls / DB Commands are banned; DB Actions allowed.
+            // `is_db` alone covers both Commands and Actions, so split explicitly
+            // (matching `classify`: command wins when a path contains both).
+            let is_db_commands = is_db && import_is(&low, "command");
+            let is_db_actions = is_db && !is_db_commands && import_is(&low, "action");
+            let is_db_other = is_db && !is_db_commands && !is_db_actions;
+            // Narrow exemption: a DB helper whose own path carries setup/teardown
+            // (provisioning helpers) is allowed; everything else under DB that
+            // is not an Action is banned. Resources/.../Setup|Teardown helpers
+            // are not DB paths and were never banned.
+            let db_exempt = (is_db_commands || is_db_other)
+                && (import_is(&low, "setup") || import_is(&low, "teardown"));
+            let banned_db = (is_db_commands || is_db_other) && !db_exempt;
+            if is_generic || is_pages || is_calls || banned_db {
+                if banned_db {
                     return Some("Tests must use DB Actions, not DB Commands".into());
                 }
                 return Some("Tests may import only Modules/Actions (+ Libraries/Resources); never Calls/Pages/Generic".into());
             }
+            // DB Actions (and Modules/API Actions) fall through to allowed.
+            let _ = is_db_actions;
             None
         }
         _ => None,
@@ -144,8 +159,34 @@ mod tests {
     fn tests_must_not_import_calls_or_pages() {
         assert!(validate_import("Tests/Smoke.robot", "POM/Keywords/API/Calls/Shared/Health.resource").is_some());
         assert!(validate_import("Tests/Smoke.robot", "POM/Keywords/UI/Pages/Shared/Login.resource").is_some());
+        assert!(validate_import("Tests/Smoke.robot", "POM/Keywords/UI/Generic/Clickables.resource").is_some());
         assert!(validate_import("Tests/Smoke.robot", "POM/Keywords/UI/Modules/Login.resource").is_none());
         assert!(validate_import("Tests/Smoke.robot", "POM/Keywords/API/Actions/Health.resource").is_none());
+    }
+
+    #[test]
+    fn tests_db_actions_allowed_commands_banned() {
+        // DB Actions compose Commands — Tests may use the Actions layer.
+        assert!(validate_import(
+            "Tests/Smoke.robot",
+            "POM/Keywords/DB/Actions/Order.resource"
+        )
+        .is_none());
+        // DB Commands (single-action) are banned from Tests.
+        let err = validate_import(
+            "Tests/Smoke.robot",
+            "POM/Keywords/DB/Commands/Single.resource",
+        );
+        assert!(err.is_some(), "DB Commands must be banned from Tests");
+        assert!(err.unwrap().contains("DB Actions"));
+        // Legacy DB placeholder (neither Commands nor Actions) is also banned.
+        assert!(validate_import("Tests/Smoke.robot", "POM/Keywords/DB/__init__.robot").is_some());
+        // Resources Setup/Teardown helpers are not DB paths — always allowed.
+        assert!(validate_import(
+            "Tests/Smoke.robot",
+            "Resources/Configurations/Provisioning/Setup/Generic_Setup.resource"
+        )
+        .is_none());
     }
 
     #[test]

@@ -72,13 +72,13 @@ export function readAppTheme(settings: Settings): UiThemePush {
   } catch { /* ignore */ }
   const accent = vars["--accent"] || "#6b9bff";
   let packId = "lucide";
-  try { packId = normalizeIconPack((settings as any).appearance?.iconPack); } catch { /* ignore */ }
+  try { packId = normalizeIconPack(settings.appearance?.iconPack); } catch { /* ignore */ }
   const pack = getIconPack(packId);
   const mode = (document.documentElement.dataset.mode === "light" ? "light" : "dark") as "dark" | "light";
   let themeId = "midnight";
-  try { themeId = String((settings as any).appearance?.theme || "midnight"); } catch { /* ignore */ }
+  try { themeId = String(settings.appearance?.theme || "midnight"); } catch { /* ignore */ }
   let lang: "en" | "ar" = "en";
-  try { lang = (settings as any).locale?.lang === "ar" ? "ar" : "en"; } catch { /* ignore */ }
+  try { lang = settings.locale?.lang === "ar" ? "ar" : "en"; } catch { /* ignore */ }
   return {
     vars,
     mode,

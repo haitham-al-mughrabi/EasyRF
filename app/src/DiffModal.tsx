@@ -2,6 +2,7 @@
 import { DiffEditor } from "@monaco-editor/react";
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { stripRootPrefix } from "./paths";
 
 export default function DiffModal({ file, root, buffer, onClose, theme }: { file: string; root: string; buffer: string; onClose: () => void; theme: string }) {
   const [left, setLeft] = useState<string>("(loading…)");
@@ -17,8 +18,8 @@ export default function DiffModal({ file, root, buffer, onClose, theme }: { file
           if (alive) { setLeft(disk ?? ""); setRight(buffer ?? ""); }
         } else {
           // HEAD via git show (rel computed from project root).
-          const base = (root && file.startsWith(root) ? root : file.split("/").slice(0, -1).join("/") || "/").replace(/\/$/, "");
-          const rel = file.startsWith(base) ? file.slice(base.length).replace(/^[/\\]/, "") : file.split("/").slice(-1)[0];
+          const base = (root && stripRootPrefix(root, file) !== file ? root : file.split("/").slice(0, -1).join("/") || "/").replace(/\/$/, "");
+          const rel = stripRootPrefix(base, file) || file.split("/").slice(-1)[0];
           const res = await api.runShell(base, `git show HEAD:"${rel.replace(/"/g, "")}"`);
           if (alive) {
             if (res.code === 0 && res.output) { setLeft(res.output); setRight(buffer ?? ""); }

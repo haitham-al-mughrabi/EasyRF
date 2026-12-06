@@ -6,6 +6,8 @@ import { FileIcon, FolderIcon } from "./icons";
 import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind } from "./FileDialogs";
 import FileDetailsDialog from "./FileDetails";
 import { suggestTemplate } from "./fileTemplates";
+import { stripRootPrefix } from "./paths";
+import { LIMITS } from "./limits";
 
 function badge(path: string): { label: string; cls: string } | null {
   const p = path.replace(/\\/g, "/");
@@ -177,7 +179,7 @@ export function TreeView({
   }
 
   function rel(p: string) {
-    return p.replace(/\\/g, "/").replace(root.replace(/\\/g, "/"), "").replace(/^[/\\]/, "");
+    return stripRootPrefix(root, p);
   }
 
   function toggle(path: string) {
@@ -564,7 +566,7 @@ export function TreeView({
               else onNotify(t("toast.sizedCreatedMany", { n: paths.length, b }), "success");
               // Small files open right away: text shows content, binaries
               // land on the placeholder card (never an error toast).
-              if (b <= 2 * 1024 * 1024 && paths[0]) onOpen(paths[0]);
+              if (b <= LIMITS.backendMaxBytes && paths[0]) onOpen(paths[0]);
             });
           }}
         />

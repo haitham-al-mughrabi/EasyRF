@@ -2,6 +2,7 @@
 // All best-effort; missing backend data simply yields no decorations.
 import { api } from "./api";
 import { isRobotFile } from "./robotLanguage";
+import { stripRootPrefix } from "./paths";
 
 type BlameLine = { author: string; date: string; hash: string };
 
@@ -9,7 +10,7 @@ async function gitBlameLines(root: string, file: string): Promise<Record<number,
   const out: Record<number, BlameLine> = {};
   try {
     if (!root || !file) return out;
-    const rel = file.startsWith(root) ? file.slice(root.length).replace(/^[/\\]/, "") : file;
+    const rel = stripRootPrefix(root, file);
     const res = await api.runShell(root, `git blame --line-porcelain -- "${rel.replace(/"/g, "")}"`);
     if (res.code !== 0 || !res.output) return out;
     const lines = res.output.split("\n");

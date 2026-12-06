@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test:logic": "node scripts/pane-logic.test.mjs && node scripts/scaffold-logic.test.mjs && node scripts/complete-logic.test.mjs && node scripts/js-context.test.mjs && node scripts/editor-keys.test.mjs && node scripts/testdata-vectors.test.mjs",
+    "test:logic": "node scripts/pane-logic.test.mjs && node scripts/scaffold-logic.test.mjs && node scripts/complete-logic.test.mjs && node scripts/js-context.test.mjs && node scripts/editor-keys.test.mjs && node scripts/imports-logic.test.mjs && node scripts/settings-logic.test.mjs && node scripts/limits-logic.test.mjs && node scripts/toasts-logic.test.mjs && node scripts/paths-logic.test.mjs && node scripts/testdata-vectors.test.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },

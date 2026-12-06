@@ -3,6 +3,7 @@ import { api } from "./api";
 import { useT } from "./i18n";
 import { CircleDot, FileText, Package, type LucideIcon } from "lucide-react";
 import { confirmNative, copyFallback } from "./dialog";
+import { joinRoot } from "./paths";
 
 type FileImports = { file: string; imports: { kind: string; path: string; line: number; broken: boolean }[] };
 
@@ -35,7 +36,7 @@ export default function ImportsPanel({ root, onJump, onChanged }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root]);
 
-  const abs = (rel: string) => `${root.replace(/\/$/, "")}/${rel}`;
+  const abs = (rel: string) => joinRoot(root, rel);
 
   async function openTarget(fromRel: string, path: string) {
     try {
@@ -51,7 +52,7 @@ export default function ImportsPanel({ root, onJump, onChanged }: {
 
   async function createStub(path: string) {
     try {
-      const created = await api.createStubFile(`${root.replace(/\/$/, "")}/${path}`);
+      const created = await api.createStubFile(joinRoot(root, path));
       onChanged();
       refresh();
       setBusy(t("imports.created", { n: created }));
