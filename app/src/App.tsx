@@ -4066,11 +4066,27 @@ export default function App() {
               return perModel.anchor;
             };
             // additionalTextEdits that import `source` unless already imported / same file.
+            // Uses the requesting model's file (not the focused pane) so split-pane
+            // completions never insert an import computed from the wrong file.
+            // fileImportsRef only tracks the focused file — skip auto-import when
+            // completing in a background pane rather than corrupting it.
             const autoImportEdit = (sourceRaw: string, statement: "Resource" | "Variables"): any[] | undefined => {
               try {
                 if (!settingsRef.current.editor.autoImport) return undefined;
-                const { root: r, file: cur } = lookupRef.current;
-                if (!r || !cur) return undefined;
+                const { root: r } = lookupRef.current;
+                if (!r) return undefined;
+                let cur = lookupRef.current.file;
+                try {
+                  for (const [id, ed] of Object.entries(editorsRef.current ?? {})) {
+                    try {
+                      if (ed && (ed as any)?.getModel?.() === model) {
+                        cur = paneFilesRef.current?.[id] ?? cur;
+                        break;
+                      }
+                    } catch { /* ignore */ }
+                  }
+                } catch { /* ignore */ }
+                if (!cur || cur !== lookupRef.current.file) return undefined;
                 const norm = String(sourceRaw).replace(/\\/g, "/");
                 if (`${r}/${norm}`.replace(/\/\//g, "/") === cur) return undefined;
                 if ((fileImportsRef.current ?? []).some((p) => String(p).replace(/\\/g, "/") === norm)) return undefined;
@@ -4148,8 +4164,11 @@ export default function App() {
             }
 
             // --- 1b) END to close an unclosed FOR / IF / WHILE / TRY / GROUP ---
-            // Only when the line is blank or already an END prefix.
-            if (/^\s*(e(n(d?)?)?)?$/i.test(before)) {
+            // Exclusive END-only when the user typed an END prefix. A blank
+            // line falls through to normal keyword completions (which already
+            // include END) so keywords are never hidden inside blocks.
+            const endPrefix = (before.match(/[A-Za-z_]*$/) ?? [""])[0];
+            if (/^\s*(e|en|end)$/i.test(before) || (/^\s*e(n(d?)?)?$/i.test(before) && endPrefix !== "")) {
               try {
                 if ((settingsRef.current as any)?.editor?.completionRobot === false) { /* skip END closer, fall through */ } else {
                   const opener = findUnclosedOpener(fullText.split("\n"), lineNo);
@@ -4916,6 +4935,9 @@ export default function App() {
     e.onMouseDown((ev: any) => {
       if (focusedPane !== paneId) setFocusedPane(paneId);
       // ▶ gutter click: run the test on that line (plain click; Alt+click toggles breakpoint).
+      // Navigation (Ctrl/Cmd+Click, F12) is owned solely by the definition
+      // provider — no manual Alt+Click jump here, so Alt+Click stays free for
+      // multi-cursor (text) and breakpoint toggle (glyph).
       try {
         const t = ev.target?.type;
         const isGlyph = t === mon.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || t === 2;
@@ -4937,46 +4959,6 @@ export default function App() {
           } catch { /* ignore settings */ }
         }
       } catch { /* ignore */ }
-      // Manual Alt+Click jump. Ctrl/Cmd+Click is owned by the definition
-      // provider (F12 path) — handling it here too double-opens files.
-      // Alt/Meta on the glyph margin is owned by the breakpoint toggle.
-      const t2 = ev.target?.type;
-      const isGlyph2 = t2 === mon.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || t2 === 2;
-      if (isGlyph2 && (ev.event?.altKey || ev.event?.metaKey)) return;
-      if (!ev.event?.altKey) return;
-      try {
-        if ((settingsRef.current as any)?.editor?.definition === false) return;
-      } catch { /* ignore */ }
-      const pos = ev.target?.position;
-      const model = e.getModel?.();
-      if (!pos || !model) return;
-      const { root: r, index: idx } = lookupRef.current;
-      const cur = paneOfRef(paneId).file;
-      if (!r || !idx) return;
-      const line = model.getLineContent(pos.lineNumber);
-      const foundImp = findImportAtLine(line);
-      if (foundImp && foundImp.target && cur) {
-        const target = foundImp.target.replace(/^["']|["']$/g, "");
-        if (pos.column >= foundImp.startCol && pos.column < foundImp.startCol + foundImp.target.length) {
-          if (!target.includes("$") && !/^(https?:|\/|([A-Za-z]:))/.test(target)) {
-            api.resolveImportFile(cur, target, r || undefined).then((abs) => {
-              if (abs) openAt(abs, 1, paneId);
-            });
-            return;
-          }
-        }
-      }
-      const foundVar = findVariableAtCol(line, pos.column);
-      if (foundVar) {
-        const v = idx.variables.find((x) => x.name === foundVar.name);
-        if (v) {
-          openAt(`${r}/${v.source}`.replace(/\/\//g, "/"), v.line, paneId);
-          return;
-        }
-      }
-      const foundKw = findKeywordAtCol(line, pos.column, (idx.keywords ?? []).map((k: any) => k?.name).filter(Boolean));
-      const hit = foundKw ? (idx.keywords.find((k: any) => k?.name === foundKw.name) ?? idx.keywords.find((k: any) => k?.name?.toLowerCase() === foundKw.name.toLowerCase())) : undefined;
-      if (hit) openAt(`${r}/${hit.source}`.replace(/\/\//g, "/"), hit.line, paneId);
     });
     try {
       attachProEditorHandlers(e, mon, {

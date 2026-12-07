@@ -34,10 +34,6 @@ export type ProCtx = {
   settingsRef?: React.MutableRefObject<any>;
 };
 
-function isW(c: string | undefined) {
-  return c !== undefined && /[A-Za-z0-9_]/.test(c);
-}
-
 function fileForModel(ctx: ProCtx, model: any): string {
   try {
     for (const [id, ed] of Object.entries(ctx.editorsRef.current ?? {})) {
@@ -69,18 +65,6 @@ function countRefsInText(text: string, name: string): number {
   } catch {
     return 0;
   }
-}
-
-function importTargetAt(line: string): { stmt: string; target: string; startCol: number } | null {
-  const sm = line.match(/^\s*(Resource|Library|Variables)\s+(\S+)/);
-  if (sm) return { stmt: sm[1], target: sm[2], startCol: line.indexOf(sm[2]) + 1 };
-  if (/^\s*\|/.test(line)) {
-    const cells = splitRfCells(line);
-    if (cells.length >= 2 && /^(resource|library|variables)$/i.test(cells[0].text) && !cells[1].text.startsWith("#")) {
-      return { stmt: cells[0].text, target: cells[1].text, startCol: cells[1].startCol };
-    }
-  }
-  return null;
 }
 
 export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx: ProCtx) {
@@ -120,12 +104,8 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
               // Flaky from localStorage cache (set by App effect via computeFlaky).
               let flaky = "";
               try {
-                const raw = localStorage.getItem("easyrf.flaky.v1") ?? "";
-                if (raw) {
-                  const m = JSON.parse(raw) as Record<string, { runs: number; fails: number }>;
-                  const f = (m as any)[b.name];
-                  if (f && f.runs >= 2 && f.fails > 0 && f.fails < f.runs && st?.flakyLens !== false) flaky = `  •  ↻ flaky ${f.fails}/${f.runs}`;
-                }
+                const f = (flakyMap as any)[b.name];
+                if (f && f.runs >= 2 && f.fails > 0 && f.fails < f.runs && st?.flakyLens !== false) flaky = `  •  ↻ flaky ${f.fails}/${f.runs}`;
               } catch { /* ignore */ }
               lenses.push({
                 range: new mon.Range(b.line, 1, b.line, 1),
@@ -187,59 +167,38 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
         try {
           if ((ctx.settingsRef?.current as any)?.editor?.renameProvider === false) return null;
           if (!model || !newName || !newName.trim()) return null;
+          if ((model.getLineCount?.() ?? 0) > LIMITS.featureLines) return null;
           const line: string = model.getLineContent(position.lineNumber) ?? "";
           const col = position.column;
-          // Variable rename: ${OLD} -> ${NEW} everywhere in file.
-          const varRe = /[$@&%]\{[^{}]*\}/g;
-          let m: RegExpExecArray | null;
-          while ((m = varRe.exec(line))) {
-            const vs = m.index + 1;
-            const ve = vs + m[0].length;
-            if (col >= vs && col <= ve) {
-              const oldV = m[0];
-              const inner = newName.trim().replace(/^[$@&%]\{|}$/g, "");
-              const sigil = oldV[0];
-              const replacement = `${sigil}{${inner}}`;
-              const text: string = model.getValue?.() ?? "";
-              const edits: any[] = [];
-              const re = new RegExp(oldV.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
-              const lines = text.split("\n");
-              for (let i = 0; i < lines.length; i++) {
-                let idx = 0;
-                const l = lines[i];
-                let mm: RegExpExecArray | null;
-                const rx = new RegExp(oldV.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
-                while ((mm = rx.exec(l))) {
-                  edits.push({ resource: model.uri, versionId: model.getVersionId(), textEdit: { range: new mon.Range(i + 1, mm.index + 1, i + 1, mm.index + 1 + oldV.length), text: replacement } });
-                  if (edits.length >= 200) break;
-                  idx++;
-                  void idx;
-                }
+          // Variable rename: ${OLD} -> ${NEW} everywhere in file (shared helper).
+          const foundVarRn = findVariableAtCol(line, col);
+          if (foundVarRn) {
+            const oldV = foundVarRn.name;
+            const inner = newName.trim().replace(/^[$@&%]\{|}$/g, "");
+            const sigil = oldV[0];
+            const replacement = `${sigil}{${inner}}`;
+            const text: string = model.getValue?.() ?? "";
+            if (!text || text.length > LIMITS.featureChars) return null;
+            const edits: any[] = [];
+            const lines = text.split("\n");
+            for (let i = 0; i < lines.length; i++) {
+              const l = lines[i];
+              let mm: RegExpExecArray | null;
+              const rx = new RegExp(oldV.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
+              while ((mm = rx.exec(l))) {
+                edits.push({ resource: model.uri, versionId: model.getVersionId(), textEdit: { range: new mon.Range(i + 1, mm.index + 1, i + 1, mm.index + 1 + oldV.length), text: replacement } });
                 if (edits.length >= 200) break;
               }
-              void re;
-              if (!edits.length) return null;
-              return { edits };
+              if (edits.length >= 200) break;
             }
+            if (!edits.length) return null;
+            return { edits };
           }
           // Keyword rename: longest workspace match at cursor, same-file edits.
           const { index } = lookupRef.current;
-          const low = line.toLowerCase();
-          let best: string | null = null;
-          const names: string[] = [...((index?.keywords ?? []).map((k) => k.name))];
-          for (const n of names) {
-            if (!n) continue;
-            const nl = n.toLowerCase();
-            let i = low.indexOf(nl);
-            while (i !== -1) {
-              const en = i + nl.length;
-              if ((i === 0 || !isW(low[i - 1])) && (en >= low.length || !isW(low[en])) && col > i && col <= en) {
-                if (!best || n.length > best.length) best = n;
-              }
-              i = low.indexOf(nl, i + 1);
-            }
-          }
-          if (!best) return null;
+          const foundKwRn = findKeywordAtCol(line, col, (index?.keywords ?? []).map((k: any) => k?.name).filter(Boolean));
+          if (!foundKwRn) return null;
+          const best: string = foundKwRn.name;
           const cleanNew = newName.trim();
           if (!cleanNew || cleanNew.length > 120) return null;
           const matches = model.findMatches?.(best, false, false, false, null, false, 200) ?? [];
@@ -294,9 +253,6 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
   // Ctrl+Click, blocking definition navigation. Hover still advertises
   // ⌘/Ctrl+Click and definition navigates. `documentLinks` remains as a
   // lightweight alias of `definition` (off when definition is off).
-  try {
-    void importTargetAt;
-  } catch { /* ignore */ }
 
   // ---- Colors: #rrggbb / #rgb picker in Variables + anywhere. ----
   try {
@@ -390,6 +346,7 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
           if (st?.trustedWorkspace === false) return { items: [] };
           const enabled = st?.inlineCompletions !== false;
           if (!enabled || !model) return { items: [] };
+          if ((model.getLineCount?.() ?? 0) > LIMITS.featureLines) return { items: [] };
           const { index } = lookupRef.current;
           if (!index) return { items: [] };
           const line: string = model.getLineContent(position.lineNumber) ?? "";
@@ -619,10 +576,14 @@ export function attachProEditorHandlers(ed: any, mon: any, ctx: ProCtx) {
   } catch { /* ignore */ }
 
   // Enter after FOR/IF/WHILE/TRY/GROUP with autoCloseEnd → insert END skeleton.
+  // Skipped in Vim normal/visual mode (Enter there moves the cursor, never edits).
   try {
     ed.onKeyDown?.((e: any) => {
       try {
         if (e.keyCode !== mon.KeyCode.Enter) return;
+        try {
+          if ((ed as any)?.__vimMode && (ed as any).__vimMode !== "insert") return;
+        } catch { /* ignore */ }
         const enabled = (ctx.settingsRef?.current?.editor as any)?.autoCloseEnd !== false;
         if (!enabled) return;
         const model = ed.getModel?.();

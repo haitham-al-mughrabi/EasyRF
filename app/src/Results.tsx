@@ -1,6 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type ReportSuite, type ReportTest, type RunRecord } from "./api";
-import { AlertTriangle, CircleDot, Eye, FileText, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  CircleCheck,
+  CircleDot,
+  CircleMinus,
+  CircleX,
+  Download,
+  ExternalLink,
+  Eye,
+  FileText,
+  FlaskConical,
+  Gauge,
+  Hourglass,
+  ListChecks,
+  Play,
+  RotateCw,
+  Search,
+  Tags,
+  Timer,
+  X,
+} from "lucide-react";
 
 import { useT } from "./i18n";
 import { copyFallback } from "./dialog";
@@ -96,8 +117,8 @@ function SuiteNode({ suite, depth, filter, search, failedOnly, showSkipped, tag,
       <summary className="tnode" title={suite.name}>
         <FileText size={13} style={{ verticalAlign: "-2px" }} /> {suite.name || "(root)"} <span style={{ color: "var(--muted)" }}>({suite.tests.length}{countStr ? ` · ${countStr}` : ""})</span>
         {!!suite.name && (
-          <span style={{ marginInlineStart: 6, opacity: 0.7, cursor: "pointer" }} title={t("tip.rerunSuite", { n: suite.name })}
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); onRerunSuite(suite.name); }}>↻</span>
+          <span style={{ marginInlineStart: 6, opacity: 0.7, cursor: "pointer", display: "inline-flex", verticalAlign: "-2px" }} title={t("tip.rerunSuite", { n: suite.name })}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); onRerunSuite(suite.name); }}><RotateCw size={12} /></span>
         )}
       </summary>
       <div style={{ borderInlineStart: "1px solid var(--border)", paddingInlineStart: 4 }}>
@@ -118,6 +139,8 @@ function SuiteNode({ suite, depth, filter, search, failedOnly, showSkipped, tag,
     </details>
   );
 }
+
+type ResultsTab = "tests" | "summary" | "compare";
 
 export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRerunSuite, onViewFile, onOpenRun, onError }: {
   root: string;
@@ -145,6 +168,7 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<{ suite: string; test: ReportTest; key: string } | null>(null);
   const [tagFilter, setTagFilter] = useState("");
+  const [tab, setTab] = useState<ResultsTab>("tests");
   const [diff, setDiff] = useState<{
     label: string; newlyFailed: { suite: string; test: ReportTest }[]; fixed: { suite: string; test: ReportTest }[];
     added: { suite: string; test: ReportTest }[]; removed: { suite: string; name: string }[];
@@ -250,6 +274,38 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
     return [...s].sort((a, b) => a.localeCompare(b));
   }, [flat]);
   const slowest = useMemo(() => [...flat].sort((a, b) => b.test.elapsed_ms - a.test.elapsed_ms).slice(0, 5), [flat]);
+  const tagStats = useMemo(() => {
+    const m = new Map<string, { pass: number; fail: number; skip: number }>();
+    for (const x of flat) {
+      for (const tag of x.test.tags) {
+        let e = m.get(tag);
+        if (!e) {
+          e = { pass: 0, fail: 0, skip: 0 };
+          m.set(tag, e);
+        }
+        if (x.test.status === "PASS") e.pass++;
+        else if (isSkip(x.test)) e.skip++;
+        else e.fail++;
+      }
+    }
+    return [...m.entries()].sort((a, b) => (b[1].pass + b[1].fail + b[1].skip) - (a[1].pass + a[1].fail + a[1].skip));
+  }, [flat]);
+  const visibleCount = useMemo(() => {
+    const f = search.toLowerCase();
+    return flat.filter(
+      (x) =>
+        (!failedOnly || isFail(x.test)) &&
+        (!hideSkipped || !isSkip(x.test)) &&
+        (!tagFilter || x.test.tags.includes(tagFilter)) &&
+        (!f || x.test.name.toLowerCase().includes(f) || x.test.message.toLowerCase().includes(f))
+    ).length;
+  }, [flat, failedOnly, hideSkipped, tagFilter, search]);
+  const passPct = flat.length ? Math.round((100 * passed) / flat.length) : 0;
+  const runDuration = selectedRun?.elapsed_secs
+    ? fmtDur(selectedRun.elapsed_secs)
+    : flat.length
+      ? fmtMs(flat.reduce((a, x) => a + x.test.elapsed_ms, 0))
+      : "—";
   const [copied, setCopied] = useState(false);
 
   function summaryLines() {
@@ -320,52 +376,116 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
         if (!curMap.has(`${o.suite}\n${o.test.name}`)) removed.push({ suite: o.suite, name: o.test.name });
       }
       setDiff({ label, newlyFailed, fixed, added, removed });
+      setTab("compare");
     } catch (e: any) {
       setDiff(null);
       setErr(`${otherXml}: ${e}`);
     }
   }
 
+  function viewTest(suite: string, test: ReportTest) {
+    if (!tree) return;
+    setPicked({ suite, test, key: findKey(tree, suite, test.name) });
+    setTab("tests");
+  }
+
+  function clearFilters() {
+    setFailedOnly(false);
+    setHideSkipped(false);
+    setTagFilter("");
+    setSearch("");
+  }
+
   const logHtml = xml ? xml.replace(/output\.xml$/, "log.html") : "";
   const reportHtml = xml ? xml.replace(/output\.xml$/, "report.html") : "";
+  const runLabel = (r: RunRecord) => formatDateTime(new Date(r.ts * 1000), prefs);
+  const diffCount = diff ? diff.newlyFailed.length + diff.fixed.length + diff.added.length + diff.removed.length : 0;
 
   return (
     <div className="results-layout">
       <div className="runs-col">
-        <div className="row" style={{ justifyContent: "space-between" }}>
+        <div className="row res-history-head">
           <strong>{t("results.history")}</strong>
-          <button onClick={refresh} title={t("tip.reloadHistory")}>↻</button>
+          <button className="icon-btn" onClick={refresh} title={t("tip.reloadHistory")} aria-label={t("tip.reloadHistory")}>
+            <RotateCw size={13} />
+          </button>
         </div>
-        {!runs.length && <div className="muted">{t("results.empty")}</div>}
+        {!runs.length && !busy && <div className="muted">{t("results.empty")}</div>}
+        {busy && !runs.length && <div className="muted">{t("results.loading")}</div>}
         {runs.length > 1 && (
           <div className="trend" title={t("results.trend")}>
             {runs.slice(0, 12).reverse().map((r) => {
               const total = r.passed + r.failed + r.skipped || 1;
               const pct = Math.round((100 * r.passed) / total);
               return (
-                <span key={`${r.ts}${r.output_xml}`} className={`trend-bar${r.failed ? " bad" : ""}`}
-                  style={{ height: `${Math.max(8, pct)}%` }}
-                  title={`${formatDateTime(new Date(r.ts * 1000), prefs)} — ✓${r.passed} ✗${r.failed} ○${r.skipped}`} />
+                <span
+                  key={`${r.ts}${r.output_xml}`}
+                  role="button"
+                  tabIndex={0}
+                  className={`trend-bar${r.failed ? " bad" : ""}${xml === r.output_xml ? " sel" : ""}`}
+                  style={{ height: `${Math.max(8, pct)}%`, cursor: "pointer" }}
+                  title={`${runLabel(r)} — ✓${r.passed} ✗${r.failed} ○${r.skipped} · ${t("results.clickToView")}`}
+                  onClick={() => void load(r.output_xml, r)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      void load(r.output_xml, r);
+                    }
+                  }}
+                />
               );
             })}
           </div>
         )}
-        {runs.map((r) => (
-          <div key={`${r.ts}${r.code}`} className={`kwrow${xml === r.output_xml ? " picked" : ""}`} onClick={() => load(r.output_xml, r)} title={r.output_xml}>
-            <span className={r.failed ? "dot-fail" : "dot-pass"} /> {runsMissing.includes(r.output_xml) && <span title={t("results.noOutputRow")}>⚠ </span>}{formatDateTime(new Date(r.ts * 1000), prefs)}
-            <span style={{ marginInlineStart: 6, display: "inline-flex", gap: 4, opacity: 0.85 }}>
-              <span title={t("tip.compareRun")} style={{ cursor: "pointer" }}
-                onClick={(e) => { e.stopPropagation(); compareWith(r.output_xml, formatDateTime(new Date(r.ts * 1000), prefs)); }}>⇄</span>
-              <span title={t("tip.rerunSuites")} style={{ cursor: "pointer" }}
-                onClick={(e) => { e.stopPropagation(); onRerun(r); }}>↻</span>
-              {r.failed > 0 && (
-                <span title={t("tip.rerunFailed", { n: r.failed })} style={{ cursor: "pointer" }}
-                  onClick={(e) => { e.stopPropagation(); onRerunFailed(r.output_xml, r); }}>▶✗</span>
-              )}
-            </span>
-            <div className="src">✓{r.passed} ✗{r.failed}{r.skipped ? ` ○${r.skipped}` : ""}{r.elapsed_secs ? ` · ${fmtDur(r.elapsed_secs)}` : ""} · {r.suites.join(", ") || "suites"} · exit {r.code}</div>
-          </div>
-        ))}
+        {runs.map((r) => {
+          const total = r.passed + r.failed + r.skipped;
+          const pct = (v: number) => (total ? (100 * v) / total : 0);
+          const isMissing = runsMissing.includes(r.output_xml);
+          return (
+            <div
+              key={`${r.ts}${r.code}`}
+              className={`run-card${xml === r.output_xml ? " picked" : ""}`}
+              onClick={() => void load(r.output_xml, r)}
+              title={r.output_xml}
+            >
+              <div className="run-card-top">
+                <span className={r.failed ? "dot-fail" : "dot-pass"} />
+                <b>{runLabel(r)}</b>
+                <span className="run-card-actions">
+                  <span
+                    title={t("tip.compareRun")}
+                    onClick={(e) => { e.stopPropagation(); void compareWith(r.output_xml, runLabel(r)); }}
+                  >
+                    <ArrowLeftRight size={12} />
+                  </span>
+                  <span
+                    title={t("tip.rerunSuites")}
+                    onClick={(e) => { e.stopPropagation(); onRerun(r); }}
+                  >
+                    <RotateCw size={12} />
+                  </span>
+                  {r.failed > 0 && (
+                    <span
+                      title={t("tip.rerunFailed", { n: r.failed })}
+                      onClick={(e) => { e.stopPropagation(); onRerunFailed(r.output_xml, r); }}
+                    >
+                      <Play size={12} />
+                    </span>
+                  )}
+                </span>
+              </div>
+              <div className="segbar run-card-bar" aria-hidden>
+                <i className="seg-pass" style={{ width: `${pct(r.passed)}%` }} />
+                <i className="seg-fail" style={{ width: `${pct(r.failed)}%` }} />
+                <i className="seg-skip" style={{ width: `${pct(r.skipped)}%` }} />
+              </div>
+              <div className="src">
+                ✓{r.passed} ✗{r.failed}{r.skipped ? ` ○${r.skipped}` : ""}{r.elapsed_secs ? ` · ${fmtDur(r.elapsed_secs)}` : ""} · {r.suites.join(", ") || "suites"} · exit {r.code}
+              </div>
+              {isMissing && <div className="run-card-warn">⚠ {t("results.noOutputRow")}</div>}
+            </div>
+          );
+        })}
       </div>
 
       <div className="results-main">
@@ -386,98 +506,295 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
         )}
         {tree && (
           <>
-            <div className="cards">
-              <div className="card"><b style={{ color: "var(--green)" }}>{passed}</b>{t("results.passed")}</div>
-              <div className="card"><b style={{ color: failed ? "var(--red)" : "var(--muted)" }}>{failed}</b>{t("results.failed")}</div>
-              <div className="card"><b style={{ color: skipped ? "var(--yellow)" : "var(--muted)" }}>{skipped}</b>{t("results.skipped")}</div>
-              <div className="card"><b>{flat.length}</b>{t("results.tests")}</div>
+            <div className="res-head">
+              <span className={failed ? "dot-fail" : "dot-pass"} aria-hidden />
+              <div className="res-head-tx">
+                <b>{selectedRun ? runLabel(selectedRun) : xml.split("/").slice(-2).join("/")}</b>
+                <span className="muted">
+                  {(selectedRun?.suites.join(", ") || "")}{(selectedRun?.suites.length ? " · " : "")}{t("results.tests")}: {flat.length}{selectedRun ? ` · exit ${selectedRun.code}` : ""}
+                </span>
+              </div>
+              <span className={`res-pill${failed ? " bad" : " ok"}`}>
+                {failed ? `✗ ${failed} ${t("results.failed")}` : `✓ ${passed} ${t("results.passed")}`}
+              </span>
+              <span className="res-head-actions">
+                {filesExist.report && <button onClick={() => onViewFile?.(reportHtml)} title={reportHtml}><Eye size={13} /> {t("results.viewReport")}</button>}
+                {filesExist.log && <button onClick={() => onViewFile?.(logHtml)} title={logHtml}><Eye size={13} /> {t("results.viewLog")}</button>}
+                <button
+                  onClick={() => { void api.openPath(logHtml).catch((e: any) => onError?.(String(e?.message ?? e))); }}
+                  disabled={!filesExist.log}
+                  title={t("results.openLog")}
+                >
+                  <ExternalLink size={13} /> {t("results.openLog")}
+                </button>
+              </span>
             </div>
-            <div className="row" style={{ flexWrap: "wrap", marginBottom: 6 }}>
-              <button className={!failedOnly ? "active" : ""} onClick={() => setFailedOnly(false)}>{t("results.all")}</button>
-              <button className={failedOnly ? "active" : ""} onClick={() => setFailedOnly(true)}>{t("results.failedOnly")}</button>
-              <button className={hideSkipped ? "active" : ""} onClick={() => setHideSkipped(!hideSkipped)} title={t("results.hideSkipped")}>{t("results.hideSkippedBtn")}</button>
-              {allTags.length > 0 && (
-                <select value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} title={t("results.tagFilter")}>
-                  <option value="">{t("results.tagAll")}</option>
-                  {allTags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
-                </select>
+
+            <div className="res-tabs" role="tablist">
+              <button
+                role="tab"
+                aria-selected={tab === "tests"}
+                className={`res-tab${tab === "tests" ? " active" : ""}`}
+                onClick={() => setTab("tests")}
+              >
+                <ListChecks size={14} /> {t("results.tabTests")} <span className="res-tab-n">{flat.length}</span>
+              </button>
+              <button
+                role="tab"
+                aria-selected={tab === "summary"}
+                className={`res-tab${tab === "summary" ? " active" : ""}`}
+                onClick={() => setTab("summary")}
+              >
+                <Gauge size={14} /> {t("results.tabSummary")}
+              </button>
+              <button
+                role="tab"
+                aria-selected={tab === "compare"}
+                className={`res-tab${tab === "compare" ? " active" : ""}`}
+                onClick={() => setTab("compare")}
+              >
+                <ArrowLeftRight size={14} /> {t("results.tabCompare")}
+                {diff && diffCount > 0 && <span className="res-tab-dot" />}
+              </button>
+            </div>
+
+            <div className="res-tabbody">
+              {tab === "tests" && (
+                <>
+                  <div className="res-tools">
+                    <span className="seg" role="group" aria-label={t("results.filter")}>
+                      <button className={!failedOnly ? "on" : ""} onClick={() => setFailedOnly(false)}>{t("results.all")}</button>
+                      <button className={failedOnly ? "on" : ""} onClick={() => setFailedOnly(true)}>{t("results.failedOnly")}</button>
+                    </span>
+                    <button
+                      className={hideSkipped ? "active" : ""}
+                      onClick={() => setHideSkipped(!hideSkipped)}
+                      title={t("results.hideSkipped")}
+                    >
+                      {t("results.hideSkippedBtn")}
+                    </button>
+                    {allTags.length > 0 && (
+                      <select value={tagFilter} onChange={(e) => setTagFilter(e.target.value)} title={t("results.tagFilter")}>
+                        <option value="">{t("results.tagAll")}</option>
+                        {allTags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
+                      </select>
+                    )}
+                    <span className="res-search">
+                      <Search size={13} aria-hidden />
+                      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("results.filter")} aria-label={t("results.filter")} />
+                    </span>
+                  </div>
+                  {truncated && <div className="muted" style={{ marginBottom: 6 }}>{t("results.truncated")}</div>}
+                  {visibleCount === 0 ? (
+                    <div className="res-empty">
+                      <Search size={18} aria-hidden />
+                      <div>{t("results.noTestsMatch")}</div>
+                      <button onClick={clearFilters}>{t("results.clearFilters")}</button>
+                    </div>
+                  ) : (
+                    <SuiteNode suite={tree} depth={0} filter="" search={search} failedOnly={failedOnly} showSkipped={!hideSkipped} tag={tagFilter}
+                      picked={picked?.key} onPick={(t, s, key) => setPicked({ suite: s, test: t, key })} onRerunSuite={onRerunSuite} />
+                  )}
+                  {picked && (
+                    <div className="res-detail">
+                      <div className="res-detail-head">
+                        <CircleDot
+                          size={14}
+                          style={{ color: picked.test.status === "PASS" ? "var(--green)" : isSkip(picked.test) ? "var(--yellow)" : "var(--red)" }}
+                        />
+                        <b>{picked.test.name}</b>
+                        <span className={`res-pill sm${isFail(picked.test) ? " bad" : picked.test.status === "PASS" ? " ok" : " warn"}`}>
+                          {picked.test.status}
+                        </span>
+                        <span style={{ flex: 1 }} />
+                        <button className="icon-btn" onClick={() => setPicked(null)} aria-label={t("common.close")}>
+                          <X size={13} />
+                        </button>
+                      </div>
+                      <div className="src">
+                        {picked.suite} · {fmtMs(picked.test.elapsed_ms)}{picked.test.tags.length ? ` · tags: ${picked.test.tags.join(", ")}` : ""}
+                      </div>
+                      {picked.test.doc && <div style={{ marginTop: 4 }}>{picked.test.doc}</div>}
+                      {picked.test.message ? (
+                        <pre className="log" style={{ marginTop: 6 }}>{picked.test.message}</pre>
+                      ) : isSkip(picked.test) ? (
+                        <div className="muted">{t("results.skipNoReason")}</div>
+                      ) : (
+                        <div className="muted">{t("results.noFailure")}</div>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("results.filter")} style={{ flex: 1, minWidth: 140 }} />
-              {filesExist.report && <button onClick={() => onViewFile?.(reportHtml)} title={reportHtml}><Eye size={13} /> {t("results.viewReport")}</button>}
-              {filesExist.log && <button onClick={() => onViewFile?.(logHtml)} title={logHtml}><Eye size={13} /> {t("results.viewLog")}</button>}
-              <button onClick={() => { void api.openPath(logHtml).catch((e: any) => onError?.(String(e?.message ?? e))); }} disabled={!filesExist.log} title={t("results.openLog")}>{t("results.openLog")}</button>
-                <button onClick={copySummary} title={t("results.copySummary")}>{copied ? t("results.copied") : t("results.copySummaryBtn")}</button>
-              <button onClick={downloadSummary} title={t("results.downloadSummary")}>⤓ .md</button>
-            </div>
-            {truncated && <div className="muted">{t("results.truncated")}</div>}
-            {diff && (
-              <div className="diff-pane">
-                <div className="row" style={{ justifyContent: "space-between" }}>
-                  <strong>{t("results.diffVs", { n: diff.label })}</strong>
-                  <button onClick={() => setDiff(null)}><X size={13} /></button>
-                </div>
-                {!diff.newlyFailed.length && !diff.fixed.length && !diff.added.length && !diff.removed.length && (
-                  <div className="muted">{t("results.diffClean")}</div>
-                )}
-                {diff.newlyFailed.length > 0 && (
-                  <div style={{ display: "flex", alignItems: "center", gap: 5 }}><CircleDot size={13} style={{ color: "var(--red)" }} /> {t("results.diffNewFail", { n: diff.newlyFailed.length })}
-                    {diff.newlyFailed.map((x) => (
-                      <div key={`nf${x.suite}${x.test.name}`} className="tnode" style={{ cursor: "pointer" }}
-                        onClick={() => tree && setPicked({ suite: x.suite, test: x.test, key: findKey(tree, x.suite, x.test.name) })}>
-                        {x.test.name} <span className="muted">({x.suite})</span>
+
+              {tab === "summary" && (
+                <>
+                  <div className="res-cards">
+                    <div className="res-card ok">
+                      <span className="res-card-ic"><CircleCheck size={18} /></span>
+                      <span className="res-card-tx"><b>{passed}</b><span>{t("results.passed")}</span></span>
+                    </div>
+                    <div className="res-card bad">
+                      <span className="res-card-ic"><CircleX size={18} /></span>
+                      <span className="res-card-tx"><b>{failed}</b><span>{t("results.failed")}</span></span>
+                    </div>
+                    <div className="res-card warn">
+                      <span className="res-card-ic"><CircleMinus size={18} /></span>
+                      <span className="res-card-tx"><b>{skipped}</b><span>{t("results.skipped")}</span></span>
+                    </div>
+                    <div className="res-card info">
+                      <span className="res-card-ic"><FlaskConical size={18} /></span>
+                      <span className="res-card-tx"><b>{flat.length}</b><span>{t("results.tests")}</span></span>
+                    </div>
+                  </div>
+
+                  <div className="res-panel">
+                    <div className="res-panel-h">
+                      <span>{t("results.passRate")}</span>
+                      <b className={failed ? "bad" : "ok"}>{passPct}%</b>
+                    </div>
+                    <div className="res-ratebar" role="progressbar" aria-valuenow={passPct} aria-valuemin={0} aria-valuemax={100}>
+                      <i style={{ width: `${passPct}%` }} className={failed ? "bad" : ""} />
+                    </div>
+                    <div className="res-meta">
+                      <span><Timer size={13} /> {t("results.duration")}: <b>{runDuration}</b></span>
+                    </div>
+                  </div>
+
+                  {slowest.length > 0 && (
+                    <div className="res-panel">
+                      <div className="res-panel-h">
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                          <Hourglass size={13} /> {t("results.slowest")}
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                )}
-                {diff.fixed.length > 0 && (
-                  <div style={{ display: "flex", alignItems: "center", gap: 5 }}><CircleDot size={13} style={{ color: "var(--green)" }} /> {t("results.diffFixed", { n: diff.fixed.length })}
-                    {diff.fixed.map((x) => (
-                      <div key={`fx${x.suite}${x.test.name}`} className="tnode" style={{ cursor: "pointer" }}
-                        onClick={() => tree && setPicked({ suite: x.suite, test: x.test, key: findKey(tree, x.suite, x.test.name) })}>
-                        {x.test.name} <span className="muted">({x.suite})</span>
+                      {slowest.map((s) => {
+                        const max = slowest[0]?.test.elapsed_ms || 1;
+                        return (
+                          <button
+                            key={`${s.suite}${s.test.name}`}
+                            className="res-slowrow"
+                            title={`${s.suite} — ${t("results.clickToView")}`}
+                            onClick={() => viewTest(s.suite, s.test)}
+                          >
+                            <span className="res-slowname">{s.test.name}</span>
+                            <span className="res-slowbar"><i style={{ width: `${Math.max(4, (100 * s.test.elapsed_ms) / max)}%` }} /></span>
+                            <span className="res-slowtime">{fmtMs(s.test.elapsed_ms)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {tagStats.length > 0 && (
+                    <div className="res-panel">
+                      <div className="res-panel-h">
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                          <Tags size={13} /> {t("results.tagsBreakdown")}
+                        </span>
                       </div>
-                    ))}
+                      {tagStats.map(([tag, s]) => {
+                        const total = s.pass + s.fail + s.skip;
+                        return (
+                          <button
+                            key={tag}
+                            className="res-tagrow"
+                            title={`${tag} — ${t("results.clickToView")}`}
+                            onClick={() => { setTagFilter(tag); setFailedOnly(false); setTab("tests"); }}
+                          >
+                            <span className="res-tag">{tag}</span>
+                            <span className="segbar res-tagbar" aria-hidden>
+                              <i className="seg-pass" style={{ width: `${(100 * s.pass) / total}%` }} />
+                              <i className="seg-fail" style={{ width: `${(100 * s.fail) / total}%` }} />
+                              <i className="seg-skip" style={{ width: `${(100 * s.skip) / total}%` }} />
+                            </span>
+                            <span className="muted res-tagcounts">✓{s.pass} ✗{s.fail}{s.skip ? ` ○${s.skip}` : ""}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="row" style={{ marginTop: 4 }}>
+                    <button onClick={copySummary} title={t("results.copySummary")}>
+                      {copied ? t("results.copied") : t("results.copySummaryBtn")}
+                    </button>
+                    <button onClick={downloadSummary} title={t("results.downloadSummary")}>
+                      <Download size={13} /> .md
+                    </button>
                   </div>
-                )}
-                {(diff.added.length > 0 || diff.removed.length > 0) && (
-                  <div className="muted">
-                    {diff.added.length > 0 && <div>+ {t("results.diffAdded", { n: diff.added.length })}: {diff.added.slice(0, 10).map((x) => x.test.name).join(", ")}{diff.added.length > 10 ? "…" : ""}</div>}
-                    {diff.removed.length > 0 && <div>− {t("results.diffRemoved", { n: diff.removed.length })}: {diff.removed.slice(0, 10).map((x) => x.name).join(", ")}{diff.removed.length > 10 ? "…" : ""}</div>}
+                </>
+              )}
+
+              {tab === "compare" && (
+                diff ? (
+                  <div className="res-panel">
+                    <div className="res-panel-h">
+                      <span>{t("results.diffVs", { n: diff.label })}</span>
+                      <button className="icon-btn" onClick={() => setDiff(null)} aria-label={t("common.close")}>
+                        <X size={13} />
+                      </button>
+                    </div>
+                    {diffCount === 0 && <div className="muted">{t("results.diffClean")}</div>}
+                    {diff.newlyFailed.length > 0 && (
+                      <div className="res-diffgroup">
+                        <div className="res-diffhead bad"><CircleDot size={13} /> {t("results.diffNewFail", { n: diff.newlyFailed.length })}</div>
+                        {diff.newlyFailed.map((x) => (
+                          <div
+                            key={`nf${x.suite}${x.test.name}`}
+                            className="res-diffrow"
+                            onClick={() => tree && viewTest(x.suite, x.test)}
+                          >
+                            {x.test.name} <span className="muted">({x.suite})</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {diff.fixed.length > 0 && (
+                      <div className="res-diffgroup">
+                        <div className="res-diffhead ok"><CircleDot size={13} /> {t("results.diffFixed", { n: diff.fixed.length })}</div>
+                        {diff.fixed.map((x) => (
+                          <div
+                            key={`fx${x.suite}${x.test.name}`}
+                            className="res-diffrow"
+                            onClick={() => tree && viewTest(x.suite, x.test)}
+                          >
+                            {x.test.name} <span className="muted">({x.suite})</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {(diff.added.length > 0 || diff.removed.length > 0) && (
+                      <div className="muted res-diffgroup">
+                        {diff.added.length > 0 && <div>+ {t("results.diffAdded", { n: diff.added.length })}: {diff.added.slice(0, 10).map((x) => x.test.name).join(", ")}{diff.added.length > 10 ? "…" : ""}</div>}
+                        {diff.removed.length > 0 && <div>− {t("results.diffRemoved", { n: diff.removed.length })}: {diff.removed.slice(0, 10).map((x) => x.name).join(", ")}{diff.removed.length > 10 ? "…" : ""}</div>}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            )}
-            {slowest.length > 0 && !failedOnly && !search && !tagFilter && (
-              <div className="slowest">
-                <span className="muted">{t("results.slowest")}:</span>{" "}
-                {slowest.map((s) => (
-                  <button key={`${s.suite}${s.test.name}`} className="pill" style={{ cursor: "pointer" }}
-                    title={`${s.suite} — ${t("results.clickToView")}`}
-                    onClick={() => tree && setPicked({ suite: s.suite, test: s.test, key: findKey(tree, s.suite, s.test.name) })}>
-                    {s.test.name} · {fmtMs(s.test.elapsed_ms)}
-                  </button>
-                ))}
-              </div>
-            )}
-            <SuiteNode suite={tree} depth={0} filter="" search={search} failedOnly={failedOnly} showSkipped={!hideSkipped} tag={tagFilter}
-              picked={picked?.key} onPick={(t, s, key) => setPicked({ suite: s, test: t, key })} onRerunSuite={onRerunSuite} />
-            {picked && (
-              <div className="detail-pane">
-                <div className="row" style={{ justifyContent: "space-between" }}>
-                  <strong style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><CircleDot size={14} style={{ color: picked.test.status === "PASS" ? "var(--green)" : isSkip(picked.test) ? "var(--yellow)" : "var(--red)" }} /> {picked.test.name}</strong>
-                  <button onClick={() => setPicked(null)}><X size={13} /></button>
-                </div>
-                <div className="src">{picked.suite} · {picked.test.status} · {fmtMs(picked.test.elapsed_ms)}{picked.test.tags.length ? ` · tags: ${picked.test.tags.join(", ")}` : ""}</div>
-                {picked.test.doc && <div style={{ marginTop: 4 }}>{picked.test.doc}</div>}
-                {picked.test.message ? (
-                  <pre className="log" style={{ marginTop: 6 }}>{picked.test.message}</pre>
-                ) : isSkip(picked.test) ? (
-                  <div className="muted">{t("results.skipNoReason")}</div>
                 ) : (
-                  <div className="muted">{t("results.noFailure")}</div>
-                )}
-              </div>
-            )}
+                  <div className="res-empty">
+                    <ArrowLeftRight size={18} aria-hidden />
+                    <div>{t("results.compareEmpty")}</div>
+                    {runs.length > 1 && (
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          if (!e.target.value) return;
+                          const r = runs.find((x) => x.output_xml === e.target.value);
+                          if (r) void compareWith(r.output_xml, runLabel(r));
+                        }}
+                        aria-label={t("results.compareAgainst")}
+                      >
+                        <option value="">{t("results.compareAgainst")}</option>
+                        {runs.filter((r) => r.output_xml !== xml).map((r) => (
+                          <option key={r.output_xml} value={r.output_xml}>{runLabel(r)}</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                )
+              )}
+            </div>
           </>
         )}
       </div>

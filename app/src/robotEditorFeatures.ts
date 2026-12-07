@@ -816,21 +816,12 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
           const { index } = lookupRef.current;
           const line: string = model.getLineContent(position.lineNumber) ?? "";
           const col = position.column;
-          // Variable under cursor?
-          const varRe = /[$@&%]\{[^{}]*\}/g;
-          let m: RegExpExecArray | null;
-          let target: string | null = null;
-          while ((m = varRe.exec(line))) {
-            const vs = m.index + 1;
-            const ve = vs + m[0].length;
-            if (col >= vs && col <= ve) {
-              target = m[0];
-              break;
-            }
-          }
+          if (!line) return [];
+          // Variable under cursor? (shared helper; cheap single-regex pass)
+          const foundVarHl = findVariableAtCol(line, col);
           const Kind = mon.languages.DocumentHighlightKind?.Text ?? 1;
-          if (target) {
-            const matches = model.findMatches(target, false, false, false, null, false, 200);
+          if (foundVarHl) {
+            const matches = model.findMatches(foundVarHl.name, false, false, false, null, false, 200);
             return matches.map((r: any) => ({ range: r.range, kind: Kind }));
           }
           // Control structure under cursor? Highlight the matching opener/closer.
@@ -874,35 +865,17 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
               }
             }
           } catch { /* fall through to keyword matching */ }
-          // Keyword under cursor: longest workspace/builtin match at position.
-          const low = line.toLowerCase();
-          const isW = (c: string | undefined) => c !== undefined && /[A-Za-z0-9_]/.test(c);
-          let best: string | null = null;
-          let bestSpan: [number, number] | null = null;
-          const names: string[] = [
-            ...(index?.keywords ?? []).map((k) => k.name),
+          // Keyword under cursor: longest match (shared helper). Long lines skip
+          // the O(keywords) scan — variable/control above already handled them.
+          if (line.length > 500) return [];
+          const foundKwHl = findKeywordAtCol(line, col, [
+            ...(index?.keywords ?? []).map((k: any) => k?.name).filter(Boolean),
             ...BUILTIN_KEYWORDS.map((k) => k.name),
             ...BROWSER_KEYWORDS.map((k) => k.name),
             ...API_KEYWORDS.map((k) => k.name),
-          ];
-          for (const name of names) {
-            if (!name) continue;
-            const n = name.toLowerCase();
-            let i = low.indexOf(n);
-            while (i !== -1) {
-              const en = i + n.length;
-              const ok = (i === 0 || !isW(low[i - 1])) && (en >= low.length || !isW(low[en]));
-              if (ok && col > i && col <= en && (!best || n.length > best.length)) {
-                best = name;
-                bestSpan = [i + 1, en + 1];
-              }
-              i = low.indexOf(n, i + 1);
-            }
-            if (bestSpan && best && best.length >= 12) break;
-          }
-          if (!best || !bestSpan) return [];
-          const matches = model.findMatches(best, false, false, false, null, false, 200);
-          void bestSpan;
+          ]);
+          if (!foundKwHl) return [];
+          const matches = model.findMatches(foundKwHl.name, false, false, false, null, false, 200);
           return matches.map((r: any) => ({ range: r.range, kind: Kind }));
         } catch {
           return [];
@@ -929,16 +902,10 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
           for (const pos of positions) {
             const ranges: any[] = [];
             const line: string = model.getLineContent(pos.lineNumber) ?? "";
-            // 1) variable under cursor
-            const varRe = /[$@&%]\{[^{}]*\}/g;
-            let m: RegExpExecArray | null;
-            while ((m = varRe.exec(line))) {
-              const vs = m.index + 1;
-              const ve = vs + m[0].length;
-              if (pos.column >= vs && pos.column <= ve) {
-                ranges.push(new mon.Range(pos.lineNumber, vs, pos.lineNumber, ve));
-                break;
-              }
+            // 1) variable under cursor (shared helper)
+            const varSel = findVariableAtCol(line, pos.column);
+            if (varSel) {
+              ranges.push(new mon.Range(pos.lineNumber, varSel.startCol, pos.lineNumber, varSel.endCol));
             }
             // 2) current cell (pipe / 2-space separated)
             const before = line.slice(0, pos.column - 1);
