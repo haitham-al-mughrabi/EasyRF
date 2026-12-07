@@ -200,6 +200,151 @@ export type EditorSettings = {
   docPreview: boolean;
   tagLens: boolean;
   locatorLens: boolean;
+  // ---- Code Editor master switches (every feature can be turned off) ----
+  /** Hover docs on keywords/variables/settings. No hover popups when off. */
+  hover: boolean;
+  /** Parameter hints while typing `Keyword  arg`. Needs completion index. */
+  signatureHelp: boolean;
+  /** Outline / breadcrumbs / Cmd+Shift+O symbols (sections, tests, keywords, vars). */
+  documentSymbols: boolean;
+  /** Cmd+T workspace symbols (keywords + variables across files). Needs index. */
+  workspaceSymbols: boolean;
+  /** Code folding for sections, test/keyword blocks and FOR/IF/TRY..END. */
+  folding: boolean;
+  /** Expand selection: variable -> cell -> line -> control block -> test/keyword. */
+  selectionRanges: boolean;
+  /** Highlight same variable/keyword + matching FOR/IF <-> END under cursor. */
+  codeHighlights: boolean;
+  /** F12 / Ctrl+Click jump for keywords, variables and import paths. */
+  definition: boolean;
+  /** Shift+F12 same-file references peek. Project-wide Find Usages modal still works. */
+  references: boolean;
+  /** Ctrl+Click import paths without hover (DocumentLinkProvider). Needs definition paths. */
+  documentLinks: boolean;
+  /** Incoming (who calls this) / outgoing (what does this call) hierarchy. */
+  callHierarchy: boolean;
+  /** F2 inline rename in current file. Cross-file rename modal still works. */
+  renameProvider: boolean;
+  /** Lightbulb: import missing Resource/Variables for keyword/variable under cursor. */
+  quickfixImports: boolean;
+  /** Lightbulb: append missing `${args}` placeholders for too-few-args. Needs diagnostics. */
+  quickfixArgs: boolean;
+  /** Lightbulb: create `keyword` stub for Unknown keyword. Needs diagnostics. */
+  quickfixCreateKeyword: boolean;
+  /** Lightbulb: remove unused `Resource` import line. Needs diagnostics. */
+  quickfixRemoveUnused: boolean;
+  /** Lightbulb: Take Ours / Theirs / Both for `<<<<<<<` merge conflicts. Needs conflictMarkers. */
+  quickfixMerge: boolean;
+  /** Lightbulb: Fix spelling `word -> suggestion`. Needs spellcheck. */
+  quickfixSpelling: boolean;
+  /** Document formatting provider (Format Document). Safe trim/de-tab/section normalize. */
+  formatDocument: boolean;
+  /** Range formatting provider (Format Selection). Trims/de-tabs selected lines. */
+  formatRange: boolean;
+  /** Format while typing (Monaco formatOnType). */
+  formatOnType: boolean;
+  /** Format pasted text (Monaco formatOnPaste). */
+  formatOnPaste: boolean;
+  /** Auto-indent new lines (full RF-aware indent). */
+  autoIndent: boolean;
+  /** Auto-close `()[]{}` brackets. */
+  autoClosingBrackets: boolean;
+  /** Auto-close `""''` quotes. */
+  autoClosingQuotes: boolean;
+  /** Surround selection with brackets/quotes when typing opener. */
+  autoSurround: boolean;
+  /** Tab accepts the completion widget (otherwise Tab always indents/moves cell). */
+  tabCompletion: boolean;
+  /** Highlight + jump to matching bracket. */
+  matchBrackets: boolean;
+  /** Monaco word occurrences (single-file). Distinct from RF codeHighlights above. */
+  occurrencesHighlight: boolean;
+  /** Lightbulb widget (master UI for ALL quickfixes). Off hides 💡 even if fixes are on. */
+  lightbulb: boolean;
+  /** Right-click context menu (Monaco + EasyRF-Pro actions). */
+  contextMenu: boolean;
+  /** Copy as rich text with syntax colors. Plain text when off. */
+  copyWithSyntaxHighlighting: boolean;
+  /** Column/box selection (Alt+drag + Shift+Alt+arrows). */
+  columnSelection: boolean;
+  /** Alt+Click multi-cursor. */
+  multiCursor: boolean;
+  /** Highlight the active line. */
+  renderLineHighlight: boolean;
+  /** Smooth caret animation. */
+  cursorSmoothCaret: boolean;
+  /** Show suggestion widget while typing. Master for all completions UI. */
+  quickSuggestions: boolean;
+  /** Trigger completions on `space $ { @ & % [ * . :`. Off = only Ctrl+Space. */
+  suggestOnTrigger: boolean;
+  /** Word-based suggestions for non-RF files (Python/YAML/...). RF stays off to avoid dupes. */
+  wordBasedSuggestions: boolean;
+  /** Completion details pane + inline details. */
+  suggestPreview: boolean;
+  /** CodeLens: `▶ Run` above each Test/Task. Needs codeLens. */
+  codeLensTests: boolean;
+  /** CodeLens: `N refs • ▶ Run` above each Keyword + tag/locator lenses below. Needs codeLens. */
+  codeLensKeywords: boolean;
+  /** Test gutter: ✓/✗ + elapsed in glyph margin + overview ruler. Needs glyphMargin. */
+  testGutter: boolean;
+  /** SCM gutter: green/blue/red added/modified/deleted vs HEAD. Needs git repo + glyphMargin. */
+  scmGutter: boolean;
+  /** Subtle background on the test/keyword block under the cursor. */
+  currentBlockHighlight: boolean;
+  /** Standout color for TODO/FIXME/XXX/HACK/NOTE/BUG in comments. */
+  todoHighlight: boolean;
+  /** Master RF diagnostics (unknown keyword, arg counts, unclosed blocks, bad settings). Off = no `rf` squiggles; ErrorLens/quickfixes that depend on them go quiet too. */
+  diagnostics: boolean;
+  /** Layer rules (`Generic->Pages->Modules`, `Calls->Actions`) as `layer` squiggles. */
+  layerValidation: boolean;
+  /** Unused `${var}` in *** Variables *** as hints. */
+  unusedVariables: boolean;
+  /** Breakpoint gutter (red dots) + Alt+Click to toggle + F9. Needs glyphMargin. */
+  breakpointGutter: boolean;
+  /** Bookmark gutter (◆) from Bookmarks panel. Needs glyphMargin. */
+  bookmarkGutter: boolean;
+  /** Merge-conflict markers + whole-line/gutter highlight for `<<<<<<<`. */
+  conflictMarkers: boolean;
+  /** Inlay: `${VAR} -> = value`. Needs inlayHints. */
+  inlayVariables: boolean;
+  /** Inlay: `keyword  arg -> expected arg name`. Needs inlayHints. */
+  inlayArgs: boolean;
+  /** Completions: workspace keywords + variables (your project index). Needs completion. */
+  completionWorkspace: boolean;
+  /** Completions: BuiltIn/Collections/String/DateTime/OS stdlib. Needs completion. */
+  completionStdlib: boolean;
+  /** Completions: Browser (Playwright) + API (Requests) keywords. Needs completion. */
+  completionBrowserApi: boolean;
+  /** Completions: sections, settings, tags, control (FOR/IF/TRY), BDD, END, Alias.Keyword, scope=, timeouts, robot: tags. Needs completion. */
+  completionRobot: boolean;
+  /** Completions: RF + JS snippets. Needs completion. */
+  completionSnippets: boolean;
+  /** Completions: JS keywords/globals/members inside Evaluate JavaScript + fallback. Needs completion. */
+  completionJs: boolean;
+  /** Completions: `Resource`/`Variables` file paths + `Library` names. Needs completion. */
+  completionPaths: boolean;
+  /** Auto re-measure editor when splits resize. Off may clip editor in splits. */
+  automaticLayout: boolean;
+  /** Skip expensive features on huge files to keep typing fast. */
+  largeFileOptimizations: boolean;
+  /** Allow scrolling one screen past the last line. */
+  scrollBeyondLastLine: boolean;
+  /** Only highlight active line when editor is focused. Off = highlight even when unfocused (needs renderLineHighlight). */
+  renderLineHighlightOnlyWhenFocus: boolean;
+  /** Hide cursor position dot in overview ruler. Off = show it. */
+  hideCursorInOverviewRuler: boolean;
+  /** Right-side overview ruler (errors, git, tests, breakpoints). Off hides all ruler annotations. */
+  overviewRuler: boolean;
+  /** Scrollbar shadows. Visual only. */
+  scrollbarShadows: boolean;
+  /** 8px top padding inside editor. Off = text starts at very top. */
+  editorPadding: boolean;
+  /** Keep suggest/hover widgets inside split panes. Off may clip popups in splits. */
+  fixedOverflowWidgets: boolean;
+  /** Screen-reader support (auto/off). Off is faster but breaks screen readers. */
+  accessibilitySupport: boolean;
+  /** Guess indent from file content. On overrides Tab size / Insert spaces. */
+  detectIndentation: boolean;
 };
 
 export type Settings = {
@@ -220,7 +365,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  editor: { fontSize: 13, fontFamily: "", lineHeight: 20, cursorStyle: "line", cursorBlinking: "smooth", wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true, mouseWheelZoom: true, renderWhitespace: "selection", rulers: [], glyphMargin: true, codeLens: true, errorLens: true, fontLigatures: true, stickyScroll: true, bracketColorization: true, indentGuides: true, tabSize: 4, insertSpaces: true, trimAutoWhitespace: true, smoothScrolling: true, lineNumbers: "on", inlineCompletions: true, colorPreview: true, autoCloseEnd: true, alignOnSave: false, semanticHighlight: true, vimMode: false, trustedWorkspace: true, formatter: "builtin", perLangTabSize: true, useEditorconfig: true, unicodeHighlight: true, blameLens: false, coverageLens: true, flakyLens: true, dryRunLint: true, dropPaste: true, keywordTiming: true, docPreview: true, tagLens: true, locatorLens: true, cellNavOnTab: true },
+  editor: { fontSize: 13, fontFamily: "", lineHeight: 20, cursorStyle: "line", cursorBlinking: "smooth", wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true, mouseWheelZoom: true, renderWhitespace: "selection", rulers: [], glyphMargin: true, codeLens: true, errorLens: true, fontLigatures: true, stickyScroll: true, bracketColorization: true, indentGuides: true, tabSize: 4, insertSpaces: true, trimAutoWhitespace: true, smoothScrolling: true, lineNumbers: "on", inlineCompletions: true, colorPreview: true, autoCloseEnd: true, alignOnSave: false, semanticHighlight: true, vimMode: false, trustedWorkspace: true, formatter: "builtin", perLangTabSize: true, useEditorconfig: true, unicodeHighlight: true, blameLens: false, coverageLens: true, flakyLens: true, dryRunLint: true, dropPaste: true, keywordTiming: true, docPreview: true, tagLens: true, locatorLens: true, cellNavOnTab: true, hover: true, signatureHelp: true, documentSymbols: true, workspaceSymbols: true, folding: true, selectionRanges: true, codeHighlights: true, definition: true, references: true, documentLinks: true, callHierarchy: true, renameProvider: true, quickfixImports: true, quickfixArgs: true, quickfixCreateKeyword: true, quickfixRemoveUnused: true, quickfixMerge: true, quickfixSpelling: true, formatDocument: true, formatRange: true, formatOnType: true, formatOnPaste: true, autoIndent: true, autoClosingBrackets: true, autoClosingQuotes: true, autoSurround: true, tabCompletion: true, matchBrackets: true, occurrencesHighlight: true, lightbulb: true, contextMenu: true, copyWithSyntaxHighlighting: true, columnSelection: true, multiCursor: true, renderLineHighlight: true, cursorSmoothCaret: true, quickSuggestions: true, suggestOnTrigger: true, wordBasedSuggestions: true, suggestPreview: true, codeLensTests: true, codeLensKeywords: true, testGutter: true, scmGutter: true, currentBlockHighlight: true, todoHighlight: true, diagnostics: true, layerValidation: true, unusedVariables: true, breakpointGutter: true, bookmarkGutter: true, conflictMarkers: true, inlayVariables: true, inlayArgs: true, completionWorkspace: true, completionStdlib: true, completionBrowserApi: true, completionRobot: true, completionSnippets: true, completionJs: true, completionPaths: true, automaticLayout: true, largeFileOptimizations: true, scrollBeyondLastLine: false, renderLineHighlightOnlyWhenFocus: false, hideCursorInOverviewRuler: false, overviewRuler: true, scrollbarShadows: false, editorPadding: true, fixedOverflowWidgets: true, accessibilitySupport: true, detectIndentation: false },
   autosave: { enabled: true, delayMs: 1500 },
   robot: { python: "", logLevel: "INFO" },
   ai: { provider: "ollama", model: "llama3.1", endpoint: "http://localhost:11434" },
@@ -365,6 +510,78 @@ export function loadSettings(): Settings {
         docPreview: bool(editorRaw.docPreview, DEFAULT_SETTINGS.editor.docPreview),
         tagLens: bool(editorRaw.tagLens, DEFAULT_SETTINGS.editor.tagLens),
         locatorLens: bool(editorRaw.locatorLens, DEFAULT_SETTINGS.editor.locatorLens),
+        hover: bool((editorRaw as any).hover, DEFAULT_SETTINGS.editor.hover),
+        signatureHelp: bool((editorRaw as any).signatureHelp, DEFAULT_SETTINGS.editor.signatureHelp),
+        documentSymbols: bool((editorRaw as any).documentSymbols, DEFAULT_SETTINGS.editor.documentSymbols),
+        workspaceSymbols: bool((editorRaw as any).workspaceSymbols, DEFAULT_SETTINGS.editor.workspaceSymbols),
+        folding: bool((editorRaw as any).folding, DEFAULT_SETTINGS.editor.folding),
+        selectionRanges: bool((editorRaw as any).selectionRanges, DEFAULT_SETTINGS.editor.selectionRanges),
+        codeHighlights: bool((editorRaw as any).codeHighlights, DEFAULT_SETTINGS.editor.codeHighlights),
+        definition: bool((editorRaw as any).definition, DEFAULT_SETTINGS.editor.definition),
+        references: bool((editorRaw as any).references, DEFAULT_SETTINGS.editor.references),
+        documentLinks: bool((editorRaw as any).documentLinks, DEFAULT_SETTINGS.editor.documentLinks),
+        callHierarchy: bool((editorRaw as any).callHierarchy, DEFAULT_SETTINGS.editor.callHierarchy),
+        renameProvider: bool((editorRaw as any).renameProvider, DEFAULT_SETTINGS.editor.renameProvider),
+        quickfixImports: bool((editorRaw as any).quickfixImports, DEFAULT_SETTINGS.editor.quickfixImports),
+        quickfixArgs: bool((editorRaw as any).quickfixArgs, DEFAULT_SETTINGS.editor.quickfixArgs),
+        quickfixCreateKeyword: bool((editorRaw as any).quickfixCreateKeyword, DEFAULT_SETTINGS.editor.quickfixCreateKeyword),
+        quickfixRemoveUnused: bool((editorRaw as any).quickfixRemoveUnused, DEFAULT_SETTINGS.editor.quickfixRemoveUnused),
+        quickfixMerge: bool((editorRaw as any).quickfixMerge, DEFAULT_SETTINGS.editor.quickfixMerge),
+        quickfixSpelling: bool((editorRaw as any).quickfixSpelling, DEFAULT_SETTINGS.editor.quickfixSpelling),
+        formatDocument: bool((editorRaw as any).formatDocument, DEFAULT_SETTINGS.editor.formatDocument),
+        formatRange: bool((editorRaw as any).formatRange, DEFAULT_SETTINGS.editor.formatRange),
+        formatOnType: bool((editorRaw as any).formatOnType, DEFAULT_SETTINGS.editor.formatOnType),
+        formatOnPaste: bool((editorRaw as any).formatOnPaste, DEFAULT_SETTINGS.editor.formatOnPaste),
+        autoIndent: bool((editorRaw as any).autoIndent, DEFAULT_SETTINGS.editor.autoIndent),
+        autoClosingBrackets: bool((editorRaw as any).autoClosingBrackets, DEFAULT_SETTINGS.editor.autoClosingBrackets),
+        autoClosingQuotes: bool((editorRaw as any).autoClosingQuotes, DEFAULT_SETTINGS.editor.autoClosingQuotes),
+        autoSurround: bool((editorRaw as any).autoSurround, DEFAULT_SETTINGS.editor.autoSurround),
+        tabCompletion: bool((editorRaw as any).tabCompletion, DEFAULT_SETTINGS.editor.tabCompletion),
+        matchBrackets: bool((editorRaw as any).matchBrackets, DEFAULT_SETTINGS.editor.matchBrackets),
+        occurrencesHighlight: bool((editorRaw as any).occurrencesHighlight, DEFAULT_SETTINGS.editor.occurrencesHighlight),
+        lightbulb: bool((editorRaw as any).lightbulb, DEFAULT_SETTINGS.editor.lightbulb),
+        contextMenu: bool((editorRaw as any).contextMenu, DEFAULT_SETTINGS.editor.contextMenu),
+        copyWithSyntaxHighlighting: bool((editorRaw as any).copyWithSyntaxHighlighting, DEFAULT_SETTINGS.editor.copyWithSyntaxHighlighting),
+        columnSelection: bool((editorRaw as any).columnSelection, DEFAULT_SETTINGS.editor.columnSelection),
+        multiCursor: bool((editorRaw as any).multiCursor, DEFAULT_SETTINGS.editor.multiCursor),
+        renderLineHighlight: bool((editorRaw as any).renderLineHighlight, DEFAULT_SETTINGS.editor.renderLineHighlight),
+        cursorSmoothCaret: bool((editorRaw as any).cursorSmoothCaret, DEFAULT_SETTINGS.editor.cursorSmoothCaret),
+        quickSuggestions: bool((editorRaw as any).quickSuggestions, DEFAULT_SETTINGS.editor.quickSuggestions),
+        suggestOnTrigger: bool((editorRaw as any).suggestOnTrigger, DEFAULT_SETTINGS.editor.suggestOnTrigger),
+        wordBasedSuggestions: bool((editorRaw as any).wordBasedSuggestions, DEFAULT_SETTINGS.editor.wordBasedSuggestions),
+        suggestPreview: bool((editorRaw as any).suggestPreview, DEFAULT_SETTINGS.editor.suggestPreview),
+        codeLensTests: bool((editorRaw as any).codeLensTests, DEFAULT_SETTINGS.editor.codeLensTests),
+        codeLensKeywords: bool((editorRaw as any).codeLensKeywords, DEFAULT_SETTINGS.editor.codeLensKeywords),
+        testGutter: bool((editorRaw as any).testGutter, DEFAULT_SETTINGS.editor.testGutter),
+        scmGutter: bool((editorRaw as any).scmGutter, DEFAULT_SETTINGS.editor.scmGutter),
+        currentBlockHighlight: bool((editorRaw as any).currentBlockHighlight, DEFAULT_SETTINGS.editor.currentBlockHighlight),
+        todoHighlight: bool((editorRaw as any).todoHighlight, DEFAULT_SETTINGS.editor.todoHighlight),
+        diagnostics: bool((editorRaw as any).diagnostics, DEFAULT_SETTINGS.editor.diagnostics),
+        layerValidation: bool((editorRaw as any).layerValidation, DEFAULT_SETTINGS.editor.layerValidation),
+        unusedVariables: bool((editorRaw as any).unusedVariables, DEFAULT_SETTINGS.editor.unusedVariables),
+        breakpointGutter: bool((editorRaw as any).breakpointGutter, DEFAULT_SETTINGS.editor.breakpointGutter),
+        bookmarkGutter: bool((editorRaw as any).bookmarkGutter, DEFAULT_SETTINGS.editor.bookmarkGutter),
+        conflictMarkers: bool((editorRaw as any).conflictMarkers, DEFAULT_SETTINGS.editor.conflictMarkers),
+        inlayVariables: bool((editorRaw as any).inlayVariables, DEFAULT_SETTINGS.editor.inlayVariables),
+        inlayArgs: bool((editorRaw as any).inlayArgs, DEFAULT_SETTINGS.editor.inlayArgs),
+        completionWorkspace: bool((editorRaw as any).completionWorkspace, DEFAULT_SETTINGS.editor.completionWorkspace),
+        completionStdlib: bool((editorRaw as any).completionStdlib, DEFAULT_SETTINGS.editor.completionStdlib),
+        completionBrowserApi: bool((editorRaw as any).completionBrowserApi, DEFAULT_SETTINGS.editor.completionBrowserApi),
+        completionRobot: bool((editorRaw as any).completionRobot, DEFAULT_SETTINGS.editor.completionRobot),
+        completionSnippets: bool((editorRaw as any).completionSnippets, DEFAULT_SETTINGS.editor.completionSnippets),
+        completionJs: bool((editorRaw as any).completionJs, DEFAULT_SETTINGS.editor.completionJs),
+        completionPaths: bool((editorRaw as any).completionPaths, DEFAULT_SETTINGS.editor.completionPaths),
+        automaticLayout: bool((editorRaw as any).automaticLayout, DEFAULT_SETTINGS.editor.automaticLayout),
+        largeFileOptimizations: bool((editorRaw as any).largeFileOptimizations, DEFAULT_SETTINGS.editor.largeFileOptimizations),
+        scrollBeyondLastLine: bool((editorRaw as any).scrollBeyondLastLine, DEFAULT_SETTINGS.editor.scrollBeyondLastLine),
+        renderLineHighlightOnlyWhenFocus: bool((editorRaw as any).renderLineHighlightOnlyWhenFocus, DEFAULT_SETTINGS.editor.renderLineHighlightOnlyWhenFocus),
+        hideCursorInOverviewRuler: bool((editorRaw as any).hideCursorInOverviewRuler, DEFAULT_SETTINGS.editor.hideCursorInOverviewRuler),
+        overviewRuler: bool((editorRaw as any).overviewRuler, DEFAULT_SETTINGS.editor.overviewRuler),
+        scrollbarShadows: bool((editorRaw as any).scrollbarShadows, DEFAULT_SETTINGS.editor.scrollbarShadows),
+        editorPadding: bool((editorRaw as any).editorPadding, DEFAULT_SETTINGS.editor.editorPadding),
+        fixedOverflowWidgets: bool((editorRaw as any).fixedOverflowWidgets, DEFAULT_SETTINGS.editor.fixedOverflowWidgets),
+        accessibilitySupport: bool((editorRaw as any).accessibilitySupport, DEFAULT_SETTINGS.editor.accessibilitySupport),
+        detectIndentation: bool((editorRaw as any).detectIndentation, DEFAULT_SETTINGS.editor.detectIndentation),
       },
       autosave: { ...DEFAULT_SETTINGS.autosave, ...(p.autosave ?? {}) },
       robot: { ...DEFAULT_SETTINGS.robot, ...(p.robot ?? {}) },

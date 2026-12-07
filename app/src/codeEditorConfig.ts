@@ -1,0 +1,197 @@
+import type { EditorSettings } from "./settings";
+
+export type CodeEditorItem = {
+  key: keyof EditorSettings;
+  label: string;
+  doc: string;
+  requires?: string;
+};
+
+export type CodeEditorGroup = {
+  id: string;
+  title: string;
+  blurb: string;
+  items: CodeEditorItem[];
+};
+
+export const CODE_EDITOR_GROUPS: CodeEditorGroup[] = [
+  {
+    id: "completions",
+    title: "Completions & Suggestions",
+    blurb: "What the suggestion widget can offer. Master: Completion. Sub-switches need Completion ON. Auto-import needs Auto-import ON.",
+    items: [
+      { key: "completion", label: "Completion (master)", doc: "Master switch for the suggestion widget. When OFF, no keyword/variable/setting/JS suggestions are shown at all. All sub-switches below need this ON." },
+      { key: "quickSuggestions", label: "Show suggestions while typing", doc: "Show the widget automatically as you type. When OFF, use Ctrl+Space to trigger manually. Needs Completion ON.", requires: "Needs Completion" },
+      { key: "suggestOnTrigger", label: "Trigger on space / $ { @ : .", doc: "Suggest immediately after trigger characters (space, $, {, [, *, ., :). When OFF, suggestions only appear on Ctrl+Space or word characters. Needs Completion.", requires: "Needs Completion" },
+      { key: "suggestPreview", label: "Suggestion details pane", doc: "Shows documentation, detail column and inline details in the widget (preview + status bar). Visual only — suggestions still work when OFF. Needs Completion.", requires: "Needs Completion" },
+      { key: "completionWorkspace", label: "Workspace keywords + variables", doc: "Your project index: keywords and variables from .robot/.resource/.py across the workspace. Accepting a cross-file item inserts an import only when Auto-import is also ON. The most important source for real projects. Needs Completion; auto-import part needs Auto-import.", requires: "Needs Completion (+ Auto-import for the import edit)" },
+      { key: "completionArgs", label: "Argument placeholders", doc: "Insert `Keyword  ${arg1}  ${arg2}` snippet tab-stops when a keyword has known args. Needs Completion + Workspace/Stdlib data.", requires: "Needs Completion" },
+      { key: "autoImport", label: "Auto-import on accept", doc: "When you accept a workspace keyword/variable from another file, inserts `Resource` / `Variables <rel>` into *** Settings *** automatically. Needs Completion + Workspace.", requires: "Needs Completion" },
+      { key: "completionStdlib", label: "Stdlib keywords (BuiltIn etc.)", doc: "BuiltIn, Collections, String, DateTime, OperatingSystem (~150 keywords) so Log, Should Be Equal, etc. work before indexing finishes. Needs Completion.", requires: "Needs Completion" },
+      { key: "completionBrowserApi", label: "Browser + API keywords", doc: "Browser (Playwright, default UI lib) + Requests-style API keywords (GET/POST/...). Needs Completion.", requires: "Needs Completion" },
+      { key: "completionRobot", label: "Robot structure", doc: "Sections (*** Test Cases ***), Settings names, [Tags]/[Arguments], control (FOR/IF/TRY/END), BDD (GIVEN/WHEN), END-closer, Alias.Keyword, scope=, timeouts, robot: tags. Turning OFF gives you only keywords. Needs Completion.", requires: "Needs Completion" },
+      { key: "completionPaths", label: "File paths + Library names", doc: "Resource/Variables file paths in *** Settings *** value cells and Library names (Browser, Collections...). Needs Completion.", requires: "Needs Completion" },
+      { key: "completionSnippets", label: "Snippets (RF + JS)", doc: "Template snippets like FOR-loops and JS snippets inside Evaluate JavaScript. Needs Completion.", requires: "Needs Completion" },
+      { key: "completionJs", label: "JavaScript help", doc: "JS keywords, DOM globals (document/window/...), object members and fallback completions inside `Evaluate JavaScript` / `Wait For Function` rows. Needs Completion.", requires: "Needs Completion" },
+      { key: "wordBasedSuggestions", label: "Word-based suggestions (non-RF)", doc: "Falls back to words in the file for Python/YAML/JSON/etc. Robot Framework always stays OFF to avoid duplicates. Needs Completion.", requires: "Needs Completion" },
+      { key: "tabCompletion", label: "Tab accepts suggestion", doc: "When the widget is visible, Tab accepts the selected item. When OFF, Tab always indents / jumps cells (see Tab jumps between cells). Needs Completion.", requires: "Needs Completion" },
+      { key: "inlineCompletions", label: "Ghost completions", doc: "Faint inline keyword-tail preview as you type (e.g. type `Lo` -> ghost `g`). Tab to accept. Disabled in untrusted workspaces. Needs Completion + Trusted workspace.", requires: "Needs Completion + Trusted workspace" },
+    ],
+  },
+  {
+    id: "hover",
+    title: "Hover, Signature & Inlay",
+    blurb: "Popups and inline hints while reading/typing. Each can be turned off independently.",
+    items: [
+      { key: "hover", label: "Hover docs", doc: "Hover popup for keywords (doc + args + source:line), variables (= value), settings, control structures, import resolve path, tags and locators. When OFF, no hover popups. Jump still works via F12." },
+      { key: "signatureHelp", label: "Signature help (args while typing)", doc: "Shows `Keyword  arg1  arg2` with the active parameter highlighted as you type past the keyword. Triggered on space. Needs workspace index for custom keywords; stdlib works built-in." },
+      { key: "inlayHints", label: "Inlay hints (master)", doc: "Master for inline `= value` and `arg name` hints. When OFF, both sub-hints below are hidden even if enabled." },
+      { key: "inlayVariables", label: "Inlay: variable values", doc: "Shows `${VAR} -> = value` from the workspace index. Skips the definition line itself and long/circular values. Needs Inlay hints ON.", requires: "Needs Inlay hints" },
+      { key: "inlayArgs", label: "Inlay: expected arg names", doc: "Shows expected argument names after a known keyword (e.g. `Log  message -> message`). Needs Inlay hints ON + workspace index.", requires: "Needs Inlay hints" },
+      { key: "docPreview", label: "Markdown doc preview", doc: "Renders [Documentation] \\n breaks as markdown in hover. When OFF, raw text is shown. Needs Hover." , requires: "Needs Hover" },
+      { key: "tagLens", label: "Tag hover counts", doc: "Hovering a [Tags] row shows usage counts per tag in this file. Needs Hover.", requires: "Needs Hover" },
+      { key: "locatorLens", label: "Locator hover + lens", doc: "Hovering Click/Fill Text/... rows shows the selector and hints to test it in the Browser panel. Also enables the ◎ CodeLens. Needs Hover + CodeLens for the lens part.", requires: "Needs Hover" },
+    ],
+  },
+  {
+    id: "navigation",
+    title: "Navigation & Structure",
+    blurb: "Jump, outline, folding and selection. Go-to needs the workspace index.",
+    items: [
+      { key: "definition", label: "Go to definition (F12 / Ctrl+Click)", doc: "Jumps to keyword definitions, variable definitions and resolves Resource/Library/Variables paths. Includes the Alt/Ctrl+Click gutter handler. When OFF, F12 and Ctrl+Click do nothing." },
+      { key: "documentLinks", label: "Clickable import paths", doc: "Underlines import paths so Ctrl+Click opens them without hover. Lightweight companion to Go to definition. Needs Definition.", requires: "Needs Definition" },
+      { key: "references", label: "References peek (Shift+F12)", doc: "Same-file peek for variables/keywords/words under cursor. Project-wide Find Usages modal (Shift+F12 action) still works when this is OFF." },
+      { key: "documentSymbols", label: "Document symbols (Outline)", doc: "Outline / breadcrumbs / Go to Symbol (Cmd+Shift+O): sections, tests, keywords, variables. When OFF, the outline is empty." },
+      { key: "workspaceSymbols", label: "Workspace symbols (Cmd+T)", doc: "Fuzzy search keywords + variables across all files. Needs workspace index. When OFF, Cmd+T returns nothing." },
+      { key: "callHierarchy", label: "Call hierarchy", doc: "Incoming (who calls this) / Outgoing (what does this call) same-file analysis for palette actions. When OFF, those actions report nothing." },
+      { key: "folding", label: "Code folding", doc: "Fold sections, test/keyword blocks and FOR/IF/WHILE/TRY...END regions. Also controls the folding controls in the gutter. When OFF, no folding ranges." },
+      { key: "selectionRanges", label: "Expand selection", doc: "Shift+Alt+Right expands: variable -> cell -> trimmed line -> control block -> test/keyword block. When OFF, falls back to Monaco word/line expansion." },
+      { key: "codeHighlights", label: "Highlights under cursor", doc: "Highlights the same variable/keyword everywhere in the file and matching FOR/IF <-> END. Distinct from word occurrences below. When OFF, no RF highlights." },
+      { key: "occurrencesHighlight", label: "Word occurrences", doc: "Monaco built-in same-word occurrences (single-file). Complements RF highlights above. When OFF, no occurrence shading." },
+      { key: "renameProvider", label: "Inline rename (F2)", doc: "F2 renames a variable (${OLD} -> ${NEW}) or keyword everywhere in the current file (up to 200 edits). Cross-file rename modal still works when OFF." },
+    ],
+  },
+  {
+    id: "quickfix",
+    title: "Quick fixes (lightbulb 💡)",
+    blurb: "Master: Lightbulb. Each fix needs its diagnostic source noted below.",
+    items: [
+      { key: "lightbulb", label: "Lightbulb (master UI)", doc: "Master UI for ALL quickfixes. When OFF, the 💡 never appears even if individual fixes are ON. Turn individual fixes below ON/OFF to choose which appear." },
+      { key: "quickfixImports", label: "Fix: import missing keyword/variable", doc: "Offers `Import \"name\" from \"file.resource\"` inserting into *** Settings ***. Needs Lightbulb. Works best with Auto-import style paths." , requires: "Needs Lightbulb" },
+      { key: "quickfixArgs", label: "Fix: add missing args", doc: "Offers `Add missing arguments: ${a}  ${b}` when diagnostics says Too few arguments. Needs Lightbulb + Diagnostics.", requires: "Needs Lightbulb + Diagnostics" },
+      { key: "quickfixCreateKeyword", label: "Fix: create keyword stub", doc: "Offers `Create keyword \"Name\"` appending a *** Keywords *** stub for Unknown keyword. Needs Lightbulb + Diagnostics.", requires: "Needs Lightbulb + Diagnostics" },
+      { key: "quickfixRemoveUnused", label: "Fix: remove unused import", doc: "Offers to delete an Unused import line. Needs Lightbulb + Diagnostics.", requires: "Needs Lightbulb + Diagnostics" },
+      { key: "quickfixMerge", label: "Fix: merge conflicts", doc: "Offers Take Ours / Theirs / Both for <<<<<<< hunks. Needs Lightbulb + Conflict markers.", requires: "Needs Lightbulb + Conflict markers" },
+      { key: "quickfixSpelling", label: "Fix: spelling", doc: "Offers `Fix spelling: word -> suggestion` (up to 3). Needs Lightbulb + Spellcheck.", requires: "Needs Lightbulb + Spellcheck" },
+    ],
+  },
+  {
+    id: "diagnostics",
+    title: "Diagnostics, Lenses & Gutters",
+    blurb: "Squiggles and margin decorations. Master: Diagnostics for rf squiggles; Glyph margin for all gutters.",
+    items: [
+      { key: "diagnostics", label: "RF diagnostics (master)", doc: "Master for Unknown keyword, Too few args, unclosed FOR/IF/TRY, duplicate names, bad settings/timeouts. When OFF, no `rf` squiggles; ErrorLens and arg/create fixes that depend on them go quiet too." },
+      { key: "errorLens", label: "ErrorLens (inline messages)", doc: "Mirrors rf/dry/layer/conflict/spell markers as faded `◉ message` after the line. Markers still exist in Problems when OFF. Needs Diagnostics (or Dry-run/Layer/Conflict/Spell) to have anything to show.", requires: "Needs Diagnostics (or related source)" },
+      { key: "glyphMargin", label: "Glyph margin (master for gutters)", doc: "Master left margin for ALL glyphs: run ▶, test ✓/✗, breakpoints, bookmarks, SCM, blame heat, conflict. When OFF, all gutters below disappear even if enabled." },
+      { key: "codeLens", label: "CodeLens (master)", doc: "Master for lenses above lines. When OFF, no Run/refs/tag/locator lenses even if sub-lenses are ON." },
+      { key: "codeLensTests", label: "CodeLens: Run tests", doc: "Shows `▶ Run \"Test\" • ✓ 12ms • ↻ flaky` above each Test/Task. Click runs it. Needs CodeLens.", requires: "Needs CodeLens" },
+      { key: "codeLensKeywords", label: "CodeLens: keyword refs", doc: "Shows `N refs • ▶ Run` above each Keyword plus tag counts and ◎ locator lenses. Needs CodeLens (+ Tag/Locator/Flaky for those parts).", requires: "Needs CodeLens" },
+      { key: "testGutter", label: "Test gutter ✓/✗", doc: "Glyph ▶/✓/✗ + `12ms` inline + overview ruler for last-run status per test, plus bold definition lines for tests/keywords. Click ▶ reruns. When OFF, gutter and bold definitions disappear. Needs Glyph margin.", requires: "Needs Glyph margin" },
+      { key: "keywordTiming", label: "Per-keyword timing", doc: "Shows `~12ms in \"Test\"` after keyword defs from last run. Needs Test gutter data (last run).", requires: "Needs last run" },
+      { key: "flakyLens", label: "Flaky badges", doc: "Adds `↻ flaky 2/5` in CodeLens and after tests/keywords from last 5 runs. Needs CodeLens + Tests lens.", requires: "Needs CodeLens" },
+      { key: "scmGutter", label: "Git gutter (added/modified)", doc: "Green/blue/red margin for added/modified/deleted lines vs HEAD. Needs Glyph margin + git repo. Slow files refresh debounced.", requires: "Needs Glyph margin + git" },
+      { key: "currentBlockHighlight", label: "Current block highlight", doc: "Subtle background on the test/keyword block under the cursor. Visual only." },
+      { key: "todoHighlight", label: "TODO highlight", doc: "Standout color for TODO/FIXME/XXX/HACK/NOTE/BUG inside comments. Visual only." },
+      { key: "layerValidation", label: "Layer validation", doc: "Architecture rules (Generic->Pages->Modules, Calls->Actions, Tests only use Modules/Actions) as `layer` squiggles + Problems. Independent of RF diagnostics master." },
+      { key: "unusedVariables", label: "Unused variable hints", doc: "Hints for `${var}` defined in *** Variables *** but never used. Shown as `pro` hints + Problems." },
+      { key: "dryRunLint", label: "Dry-run lint", doc: "Info markers for empty tests (would fail --dryrun). Owner `dry`. Needs Diagnostics to be visible alongside rf squiggles." },
+      { key: "conflictMarkers", label: "Merge-conflict markers", doc: "Error squiggles + whole-line/gutter highlight for <<<<<<< hunks. Needed for the merge quickfixes. Independent of Diagnostics." },
+      { key: "breakpointGutter", label: "Breakpoint gutter", doc: "Red dots persisted per file, Alt+Click margin to toggle, F9 command. Needs Glyph margin.", requires: "Needs Glyph margin" },
+      { key: "bookmarkGutter", label: "Bookmark gutter ◆", doc: "Shows ◆ for lines saved in Bookmarks panel. Needs Glyph margin.", requires: "Needs Glyph margin" },
+      { key: "blameLens", label: "Git blame lens", doc: "Shows `author • date • hash` after each line + age heat in overview. Slow (git blame) — off by default. Needs git repo." },
+      { key: "coverageLens", label: "Coverage lens (unused)", doc: "Highlights definitions never used in the workspace as uncovered. Uses findUnused backend. Can be slow on huge workspaces." },
+    ],
+  },
+  {
+    id: "format",
+    title: "Formatting & Organize",
+    blurb: "Safe formatters and import tools. External tools need Python + robotidy/robocop installed.",
+    items: [
+      { key: "formatDocument", label: "Format document provider", doc: "Enables Format Document (safe: trims, de-tabs, normalizes *** Sections ***, final newline). When OFF, the format action does nothing. For full tidy use Tidy (backend) below." },
+      { key: "formatRange", label: "Format selection provider", doc: "Enables Format Selection (trims/de-tabs selected lines). When OFF, range format does nothing." },
+      { key: "formatOnSave", label: "Format on save", doc: "Runs the formatter (builtin/robotidy/robocop per Formatter setting) on save. Independent of Format document provider — disable both to stop all auto-formatting." },
+      { key: "formatOnType", label: "Format on type", doc: "Monaco formats the line as you type (e.g. auto-indent lists). When OFF, typing never reformats." },
+      { key: "formatOnPaste", label: "Format on paste", doc: "Monaco formats pasted text to match indentation. When OFF, paste is verbatim (except TSV auto-convert below)." },
+      { key: "trimTrailingWhitespace", label: "Trim trailing whitespace", doc: "Trims `\\s+$` per line. Used by save cleanup and range formatting. When OFF, trailing spaces stay." },
+      { key: "alignOnSave", label: "Align cells on save", doc: "Aligns RF cells to columns on save (alignRobotLines). Can create large diffs — off by default. Runs after Format on save." },
+    ],
+  },
+  {
+    id: "typing",
+    title: "Typing Aids & Cell Editing",
+    blurb: "RF-aware typing: cell jumps, auto-END, bracket closing and paste helpers.",
+    items: [
+      { key: "cellNavOnTab", label: "Tab jumps between cells", doc: "Tab moves to the next RF cell (2+ spaces), Shift+Tab to previous. When OFF, Tab always inserts spaces/tabs. Needs Tab completion OFF to avoid conflict when widget is open." },
+      { key: "autoCloseEnd", label: "Auto-close END on Enter", doc: "Pressing Enter after `FOR / WHILE / IF / TRY / GROUP` inserts an indented body + `END` skeleton and places the cursor inside. When OFF, Enter is a plain newline." },
+      { key: "autoIndent", label: "Auto-indent", doc: "Full RF-aware indent for new lines. When OFF, new lines start at column 1. Affects Enter and paste." },
+      { key: "autoClosingBrackets", label: "Auto-close brackets", doc: "Typing `(` `[` `{` inserts the closer. When OFF, closers must be typed manually." },
+      { key: "autoClosingQuotes", label: "Auto-close quotes", doc: "Typing `\"` `'` inserts the closer. When OFF, quotes stay single." },
+      { key: "autoSurround", label: "Auto-surround selection", doc: "Typing a bracket/quote around a selection wraps it instead of replacing. Needs Auto-close brackets/quotes." , requires: "Needs Auto-close" },
+      { key: "matchBrackets", label: "Match brackets", doc: "Highlights and jumps between matching brackets. Visual + navigation aid." },
+      { key: "dropPaste", label: "Drop .resource + paste TSV", doc: "Dropping a .resource/.robot file inserts an import; pasting TSV (Excel/Sheets) auto-converts tabs to RF cells. When OFF, drop/paste is verbatim." },
+    ],
+  },
+  {
+    id: "visual",
+    title: "Editor Visuals",
+    blurb: "Fonts, colors, minimap and chrome. Purely visual — safe to toggle.",
+    items: [
+      { key: "fontLigatures", label: "Font ligatures", doc: "Renders `->`, `!=`, `==` as single glyphs when the font supports them (Fira Code, JetBrains Mono). Needs a ligature font." },
+      { key: "stickyScroll", label: "Sticky scroll", doc: "Pins the current section/test/keyword header at the top while scrolling. Large files disable it for perf." },
+      { key: "bracketColorization", label: "Bracket colorization", doc: "Colors nested `()[]{}` pairs. Needs Indent guides for full effect." },
+      { key: "indentGuides", label: "Indent guides", doc: "Vertical lines for indentation + bracket pairs. Visual only." },
+      { key: "minimap", label: "Minimap", doc: "Overview minimap on the right. Auto-disabled for huge files." },
+      { key: "renderLineHighlight", label: "Active line highlight", doc: "Highlights the line the cursor is on (`editor.lineHighlightBackground`). When OFF, no line shading." },
+      { key: "cursorSmoothCaret", label: "Smooth caret animation", doc: "Animates cursor movement. When OFF, the cursor jumps instantly." },
+      { key: "mouseWheelZoom", label: "Mouse-wheel zoom", doc: "Ctrl/Cmd+wheel changes font size. When OFF, wheel always scrolls." },
+      { key: "contextMenu", label: "Context menu", doc: "Right-click menu (Monaco + EasyRF-Pro: Align, Go to, Toggle Lens, Paste TSV, Refactors). When OFF, right-click does nothing." },
+      { key: "copyWithSyntaxHighlighting", label: "Copy with colors", doc: "Copies rich text with syntax colors for docs/slides. Plain text when OFF." },
+      { key: "columnSelection", label: "Column selection", doc: "Alt+drag or Shift+Alt+arrows for rectangular selection. When OFF, only linear selection." },
+      { key: "multiCursor", label: "Multi-cursor (Alt+Click)", doc: "Alt+Click adds cursors. When OFF, Alt+Click does nothing (also frees Alt+Click for breakpoint toggle only)." },
+      { key: "semanticHighlight", label: "Semantic highlight", doc: "Colors variables, control words, settings, tags and deprecated aliases beyond the TextMate grammar. When OFF, only basic syntax colors." },
+      { key: "colorPreview", label: "Color preview + picker", doc: "Shows #rrggbb swatches and the color picker. When OFF, hex stays plain text (provider is skipped)." },
+      { key: "unicodeHighlight", label: "Unicode highlight", doc: "Underlines confusables/invisibles (NBSP, ZWSP, RTL marks, Greek/Cyrillic lookalikes) that break names at runtime." },
+      { key: "spellcheck", label: "Spellcheck", doc: "Underlines typos in comments/docs/names (never code, vars, paths, tags). Add words via Custom words. Needs dictionary; off = no spell squiggles or fixes." },
+    ],
+  },
+  {
+    id: "advanced",
+    title: "Advanced & Safety",
+    blurb: "Modes and trust. Vim changes key handling; trust gates AI features.",
+    items: [
+      { key: "vimMode", label: "Vim mode", doc: "Minimal Normal/Insert: h/j/k/l, w/b, 0/$, i/a/o, x/dd/yy/p, u, G/gg, counts. Esc returns to Normal (block cursor). When ON, single keys in Normal mode are intercepted." },
+      { key: "trustedWorkspace", label: "Trusted workspace", doc: "When OFF, AI ghost completions are disabled and a banner is shown. For untrusted projects. Needs Inline completions to have any effect.", requires: "Gates Ghost completions" },
+      { key: "useEditorconfig", label: "EditorConfig support", doc: "Reads root .editorconfig for indent_style/size when present. When OFF, Tab size / Insert spaces settings always win." },
+      { key: "smoothScrolling", label: "Smooth scrolling", doc: "Animates scroll. When OFF, scrolling jumps instantly (faster on low-end)." },
+      { key: "trimAutoWhitespace", label: "Trim auto whitespace", doc: "Removes auto-inserted indent when it is the only thing on the line. Companions Auto-indent." },
+      { key: "detectIndentation", label: "Detect indentation from file", doc: "Guesses indent from file content. When ON, it overrides Tab size / Insert spaces. Keep OFF to always use your settings." },
+      { key: "accessibilitySupport", label: "Accessibility support", doc: "Screen-reader support (auto). When OFF, accessibility tree is disabled for speed. Keep ON if you use a screen reader." },
+    ],
+  },
+  {
+    id: "chrome",
+    title: "Window, Scroll & Performance",
+    blurb: "Editor chrome and perf. Disabling saves resources but may clip or hide helpers. All safe to try — re-enable if layout looks broken.",
+    items: [
+      { key: "automaticLayout", label: "Auto layout (resize with splits)", doc: "Re-measures editor when panes resize. When OFF, editor may render clipped at old size after splitting/resizing. Keep ON if you use splits." },
+      { key: "largeFileOptimizations", label: "Large file optimizations", doc: "Skips expensive features (minimap/suggest/inlay/CodeLens/sticky) on huge files to keep typing fast. When OFF, all features run even on huge files — may lag." },
+      { key: "scrollBeyondLastLine", label: "Scroll beyond last line", doc: "Lets you scroll one screen past EOF. When OFF (default), scrolling stops at the last line." },
+      { key: "renderLineHighlightOnlyWhenFocus", label: "Only highlight when focused", doc: "Highlights active line only when editor has focus. When OFF (default), highlight stays even when unfocused. Needs Active line highlight.", requires: "Needs Active line highlight" },
+      { key: "hideCursorInOverviewRuler", label: "Hide cursor in overview ruler", doc: "Hides the cursor-position dot in the right ruler. When OFF (default), cursor position is shown." },
+      { key: "overviewRuler", label: "Overview ruler", doc: "Right-side ruler showing errors, git, tests, breakpoints, blame heat, conflicts. When OFF, lanes=0 and all ruler annotations disappear (glyph margin still shows)." },
+      { key: "scrollbarShadows", label: "Scrollbar shadows", doc: "Shows shadows at scroll edges. Visual only, default OFF." },
+      { key: "editorPadding", label: "Top padding", doc: "8px breathing room above first line. When OFF, text starts at the very top." },
+      { key: "fixedOverflowWidgets", label: "Overflow widgets fixed", doc: "Keeps suggest/hover/ghost popups inside split panes. When OFF, popups may clip at pane edges in splits. Keep ON if you use splits." },
+    ],
+  },
+];

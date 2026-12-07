@@ -105,11 +105,15 @@ export function registerSemanticTokens(mon: any, ctx: SemCtx) {
   } catch { /* ignore */ }
 }
 
-export function registerCallHierarchy(mon: any, lookupRef: any) {
+export function registerCallHierarchy(mon: any, lookupRef: any, settingsRef?: any) {
   try {
     mon.languages.registerCallHierarchyProvider?.("robotframework", {
       provideCallHierarchyItems: (model: any, position: any) => {
         try {
+          try {
+            const v = (settingsRef?.current as any)?.editor?.callHierarchy;
+            if (v === false) return null;
+          } catch { /* ignore */ }
           if (!model) return null;
           const line: string = model.getLineContent(position.lineNumber) ?? "";
           const col = position.column;

@@ -90,6 +90,9 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
           const st: any = ctx.settingsRef?.current?.editor ?? {};
           const enabled = st?.codeLens !== false;
           if (!enabled || !model || model.getLineCount() > LIMITS.featureLines) return { lenses: [], dispose: () => {} };
+          const showTests = st?.codeLensTests !== false;
+          const showKeywords = st?.codeLensKeywords !== false;
+          if (!showTests && !showKeywords && st?.tagLens === false && st?.locatorLens === false) return { lenses: [], dispose: () => {} };
           const text: string = model.getValue?.() ?? "";
           if (!text || text.length > LIMITS.featureChars) return { lenses: [], dispose: () => {} };
           const blocks = parseRobotBlocks(text);
@@ -101,6 +104,8 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
           } catch { /* ignore */ }
           for (const b of blocks) {
             if (b.kind !== "test" && b.kind !== "keyword") continue;
+            if (b.kind === "test" && !showTests) continue;
+            if (b.kind === "keyword" && !showKeywords) continue;
             const lineText = model.getLineContent?.(b.line) ?? "";
             void lineText;
             if (b.kind === "test") {
@@ -194,6 +199,7 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
     mon.languages.registerRenameProvider("robotframework", {
       provideRenameEdits: (model: any, position: any, newName: string) => {
         try {
+          if ((ctx.settingsRef?.current as any)?.editor?.renameProvider === false) return null;
           if (!model || !newName || !newName.trim()) return null;
           const line: string = model.getLineContent(position.lineNumber) ?? "";
           const col = position.column;
@@ -270,6 +276,7 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
     mon.languages.registerReferenceProvider("robotframework", {
       provideReferences: (model: any, position: any) => {
         try {
+          if ((ctx.settingsRef?.current as any)?.editor?.references === false) return [];
           if (!model) return [];
           const line: string = model.getLineContent(position.lineNumber) ?? "";
           const col = position.column;
@@ -315,6 +322,8 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
     mon.languages.registerLinkProvider("robotframework", {
       provideLinks: (model: any) => {
         try {
+          if ((ctx.settingsRef?.current as any)?.editor?.documentLinks === false) return { links: [] };
+          if ((ctx.settingsRef?.current as any)?.editor?.definition === false) return { links: [] };
           if (!model || model.getLineCount() > LIMITS.featureLines) return { links: [] };
           const links: any[] = [];
           const n = Math.min(model.getLineCount(), 2000);
@@ -338,6 +347,7 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
     mon.languages.registerColorProvider("robotframework", {
       provideDocumentColors: (model: any) => {
         try {
+          if ((ctx.settingsRef?.current as any)?.editor?.colorPreview === false) return [];
           if (!model || model.getLineCount() > 3000) return [];
           const out: any[] = [];
           const n = Math.min(model.getLineCount(), 1500);
@@ -384,6 +394,7 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
     mon.languages.registerWorkspaceSymbolProvider("robotframework", {
       provideWorkspaceSymbols: (query: string) => {
         try {
+          if ((ctx.settingsRef?.current as any)?.editor?.workspaceSymbols === false) return [];
           const { index } = lookupRef.current;
           if (!index) return [];
           const q = (query ?? "").toLowerCase().trim();
@@ -452,6 +463,8 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
     mon.languages.registerCodeActionProvider("robotframework", {
       provideCodeActions: (model: any, _range: any, context: any) => {
         try {
+          const cst: any = (ctx.settingsRef?.current as any)?.editor ?? {};
+          if (cst?.quickfixMerge === false || cst?.lightbulb === false || cst?.conflictMarkers === false) return { actions: [], dispose: () => {} };
           if (!model || model.getLineCount() > 10000) return { actions: [], dispose: () => {} };
           const actions: any[] = [];
           const markers = (context?.markers ?? []).filter(
@@ -935,13 +948,17 @@ export function findUnusedVariables(content: string): { line: number; name: stri
 }
 
 /** Pro markers: unused variables as hints (owner "pro"). Call after syncRfMarkers. */
-export function syncProMarkers(mon: any, editors: { ed: any; file: string }[]) {
+export function syncProMarkers(mon: any, editors: { ed: any; file: string }[], enabled = true) {
   try {
     if (!mon) return;
     for (const { ed } of editors) {
       try {
         const model = ed?.getModel?.();
         if (!model) continue;
+        if (!enabled) {
+          try { mon.editor.setModelMarkers(model, "pro", []); } catch { /* ignore */ }
+          continue;
+        }
         let text = "";
         try {
           text = model.getValue?.() ?? "";
@@ -968,9 +985,19 @@ export function syncProMarkers(mon: any, editors: { ed: any; file: string }[]) {
 }
 
 /** Bookmark gutter: ◆ in glyph margin for bookmarked lines (reads easyrf.bookmarks.v1). */
-export function syncBookmarkGutter(mon: any, editors: { ed: any; file: string }[]) {
+export function syncBookmarkGutter(mon: any, editors: { ed: any; file: string }[], enabled = true) {
   try {
     if (!mon) return;
+    if (!enabled) {
+      for (const { ed } of editors) {
+        try {
+          const prev: string[] = (ed as any).__bookmarkIds ?? [];
+          if (prev.length) ed.deltaDecorations?.(prev, []);
+          (ed as any).__bookmarkIds = [];
+        } catch { /* ignore */ }
+      }
+      return;
+    }
     let all: Record<string, { file: string; line: number }[]> = {};
     try {
       all = JSON.parse(localStorage.getItem("easyrf.bookmarks.v1") ?? "{}");
@@ -1043,13 +1070,20 @@ export function findConflictHunks(content: string): ConflictHunk[] {
 }
 
 /** Conflict markers (owner "conflict", error severity). Call after syncRfMarkers. */
-export function syncConflictMarkers(mon: any, editors: { ed: any; file: string }[]) {
+export function syncConflictMarkers(mon: any, editors: { ed: any; file: string }[], enabled = true) {
   try {
     if (!mon) return;
     for (const { ed } of editors) {
       try {
         const model = ed?.getModel?.();
         if (!model) continue;
+        if (!enabled) {
+          try { mon.editor.setModelMarkers(model, "conflict", []); } catch { /* ignore */ }
+          const prev0: string[] = (ed as any).__conflictIds ?? [];
+          try { if (prev0.length) ed.deltaDecorations?.(prev0, []); } catch { /* ignore */ }
+          (ed as any).__conflictIds = [];
+          continue;
+        }
         let text = "";
         try { text = model.getValue?.() ?? ""; } catch { /* ignore */ }
         const hunks = findConflictHunks(text).slice(0, 20);

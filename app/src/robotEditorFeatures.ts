@@ -382,7 +382,15 @@ export type RobotFeatureCtx = {
   editorsRef: React.MutableRefObject<Record<string, any>>;
   paneFilesRef: React.MutableRefObject<Record<string, string>>;
   actionsRef: React.MutableRefObject<any>;
+  settingsRef?: React.MutableRefObject<any>;
 };
+
+function edSetting(ctx: RobotFeatureCtx | undefined, key: string, def = true): boolean {
+  try {
+    const v = (ctx?.settingsRef?.current as any)?.editor?.[key];
+    return typeof v === "boolean" ? v : def;
+  } catch { return def; }
+}
 
 /** One-item quick-fix list that inserts `Resource|Variables  <rel>` into *** Settings ***.
  * Pipe-formatted files get pipe-styled inserts (`| Resource | <rel> |`). */
@@ -428,6 +436,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
     mon.languages.registerDocumentSymbolProvider("robotframework", {
       provideDocumentSymbols: (model: any) => {
         try {
+          if (!edSetting(ctx, "documentSymbols")) return [];
           const blocks = parseRobotBlocks(model.getValue() ?? "");
           const SymbolKind = mon.languages.SymbolKind;
           const sections = blocks.filter((b) => b.kind === "section");
@@ -482,6 +491,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
     mon.languages.registerFoldingRangeProvider("robotframework", {
       provideFoldingRanges: (model: any) => {
         try {
+          if (!edSetting(ctx, "folding")) return [];
           const text: string = model.getValue() ?? "";
           if (text.length > LIMITS.featureChars) return [];
           const blocks = parseRobotBlocks(text);
@@ -507,6 +517,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       signatureHelpTriggerCharacters: [" ", "\t"],
       provideSignatureHelp: (model: any, position: any) => {
         try {
+          if (!edSetting(ctx, "signatureHelp")) return null;
           const { index } = lookupRef.current;
           const line: string = model.getLineContent(position.lineNumber) ?? "";
           const before = line.slice(0, position.column - 1);
@@ -545,6 +556,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
     mon.languages.registerDocumentFormattingEditProvider("robotframework", {
       provideDocumentFormattingEdits: (model: any) => {
         try {
+          if (!edSetting(ctx, "formatDocument")) return [];
           const original: string = model.getValue() ?? "";
           const text = formatRobotText(original);
           if (!text) return [];
@@ -561,6 +573,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
     mon.languages.registerDocumentRangeFormattingEditProvider("robotframework", {
       provideDocumentRangeFormattingEdits: (model: any, range: any) => {
         try {
+          if (!edSetting(ctx, "formatRange")) return [];
           const out: any[] = [];
           const end = Math.min(range.endLineNumber, range.startLineNumber + 2000);
           for (let ln = range.startLineNumber; ln <= end; ln++) {
@@ -583,6 +596,10 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
     mon.languages.registerInlayHintsProvider("robotframework", {
       provideInlayHints: (model: any, range: any) => {
         try {
+          if (!edSetting(ctx, "inlayHints")) return { hints: [], dispose: () => {} };
+          const showVars = edSetting(ctx, "inlayVariables");
+          const showArgs = edSetting(ctx, "inlayArgs");
+          if (!showVars && !showArgs) return { hints: [], dispose: () => {} };
           const { index } = lookupRef.current;
           if (!index) return { hints: [], dispose: () => {} };
           const byName = new Map((index.variables ?? []).map((v) => [v.name, v]));
@@ -644,7 +661,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
             // 1) variable values (skip the name being defined: first cell of a
             // *** Variables *** row already shows its value on the same line,
             // so `= value` there only echoes and stacks up).
-            if (text.includes("{")) {
+            if (showVars && text.includes("{")) {
               let m: RegExpExecArray | null;
               VAR_RE.lastIndex = 0;
               let firstCell: { text: string; startCol: number } | null = null;
@@ -678,7 +695,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
             }
             if (hints.length >= 80) break;
             // 2) expected argument names after a workspace keyword (body lines only)
-            if (/^\s/.test(text) && kwByName.size) {
+            if (showArgs && /^\s/.test(text) && kwByName.size) {
               const cells = splitCells(text);
               let ki = 0;
               while (
@@ -722,6 +739,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
     mon.languages.registerDocumentHighlightProvider("robotframework", {
       provideDocumentHighlights: (model: any, position: any) => {
         try {
+          if (!edSetting(ctx, "codeHighlights")) return [];
           const { index } = lookupRef.current;
           const line: string = model.getLineContent(position.lineNumber) ?? "";
           const col = position.column;
@@ -830,6 +848,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
     mon.languages.registerSelectionRangeProvider("robotframework", {
       provideSelectionRanges: (model: any, positions: any[]) => {
         try {
+          if (!edSetting(ctx, "selectionRanges")) return null as any;
           const out: any[][] = [];
           const text: string = model.getValue() ?? "";
           const blocks = text.length > LIMITS.featureChars ? [] : parseRobotBlocks(text);
@@ -916,6 +935,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerDefinitionProvider("robotframework", {
         provideDefinition: async (model: any, position: any) => {
           try {
+            if (!edSetting(ctx, "definition")) return [];
             const { root, index } = lookupRef.current;
             if (!model || !root || !index) return [];
             const line: string = model.getLineContent(position.lineNumber) ?? "";
@@ -1003,6 +1023,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, range: any) => {
           try {
+            if (!edSetting(ctx, "quickfixImports") || !edSetting(ctx, "lightbulb")) return { actions: [], dispose: () => {} };
             const { root, file: focusedFile, index } = lookupRef.current;
             if (!model || !root || !index) return { actions: [], dispose: () => {} };
             const curFile = fileForModel(model);
@@ -1067,6 +1088,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, _range: any, context: any) => {
           try {
+            if (!edSetting(ctx, "quickfixArgs") || !edSetting(ctx, "lightbulb")) return { actions: [], dispose: () => {} };
             const { index } = lookupRef.current;
             if (!model || !index) return { actions: [], dispose: () => {} };
             const actions: any[] = [];
@@ -1123,6 +1145,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, _range: any, context: any) => {
           try {
+            if (!edSetting(ctx, "quickfixCreateKeyword") || !edSetting(ctx, "lightbulb")) return { actions: [], dispose: () => {} };
             if (!model || model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const actions: any[] = [];
             for (const marker of context?.markers ?? []) {
@@ -1179,6 +1202,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, _range: any, context: any) => {
           try {
+            if (!edSetting(ctx, "quickfixRemoveUnused") || !edSetting(ctx, "lightbulb")) return { actions: [], dispose: () => {} };
             if (!model || model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const actions: any[] = [];
             for (const marker of context?.markers ?? []) {
@@ -1221,6 +1245,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, _range: any, context: any) => {
           try {
+            if (!edSetting(ctx, "quickfixArgs") || !edSetting(ctx, "lightbulb")) return { actions: [], dispose: () => {} };
             if (!model || model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const actions: any[] = [];
             for (const marker of context?.markers ?? []) {
@@ -1268,6 +1293,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, _range: any, context: any) => {
           try {
+            if (!edSetting(ctx, "quickfixArgs") || !edSetting(ctx, "lightbulb")) return { actions: [], dispose: () => {} };
             if (!model || model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const actions: any[] = [];
             for (const marker of context?.markers ?? []) {
@@ -1320,6 +1346,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, _range: any, context: any) => {
           try {
+            if (!edSetting(ctx, "quickfixArgs") || !edSetting(ctx, "lightbulb")) return { actions: [], dispose: () => {} };
             if (!model || model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const actions: any[] = [];
             for (const marker of context?.markers ?? []) {
@@ -1365,6 +1392,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       mon.languages.registerCodeActionProvider("robotframework", {
         provideCodeActions: (model: any, _range: any, context: any) => {
           try {
+            if (!edSetting(ctx, "quickfixRemoveUnused") || !edSetting(ctx, "lightbulb")) return { actions: [], dispose: () => {} };
             if (!model || model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const actions: any[] = [];
             for (const marker of context?.markers ?? []) {
@@ -4636,10 +4664,20 @@ export function computeRfDiagnostics(content: string, index: RfIndex): RfDiag[] 
 }
 
 /** Mirror RF static checks inline (owner "rf"). Returns marker counts per editor. */
-export function syncRfMarkers(mon: any, editors: { ed: any; file: string }[], index: RfIndex): number[] {
+export function syncRfMarkers(mon: any, editors: { ed: any; file: string }[], index: RfIndex, enabled = true): number[] {
   const counts: number[] = [];
   try {
     if (!mon) return editors.map(() => 0);
+    if (!enabled) {
+      for (const { ed } of editors) {
+        try {
+          const model = ed?.getModel?.();
+          if (model) mon.editor.setModelMarkers(model, "rf", []);
+        } catch { /* ignore */ }
+        counts.push(0);
+      }
+      return counts;
+    }
     for (const { ed, file: f } of editors) {
       const model = ed?.getModel?.();
       if (!model || !f || !isRobotFile(f)) {

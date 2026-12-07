@@ -63,9 +63,19 @@ export function clearBreakpoints(file: string) {
   } catch { /* ignore */ }
 }
 
-export function syncBreakpointGutter(mon: any, editors: { ed: any; file: string }[]) {
+export function syncBreakpointGutter(mon: any, editors: { ed: any; file: string }[], enabled = true) {
   try {
     if (!mon) return;
+    if (!enabled) {
+      for (const { ed } of editors) {
+        try {
+          const prev: string[] = (ed as any).__bpIds ?? [];
+          if (prev.length) ed.deltaDecorations?.(prev, []);
+          (ed as any).__bpIds = [];
+        } catch { /* ignore */ }
+      }
+      return;
+    }
     const all = loadAll();
     for (const { ed, file } of editors) {
       try {
@@ -139,12 +149,16 @@ export function syncDryRunMarkers(mon: any, editors: { ed: any; file: string }[]
 }
 
 /** Attach Alt+Click breakpoint toggle on glyph margin. Call per editor mount. */
-export function attachBreakpointHandler(ed: any, mon: any, getFile: () => string) {
+export function attachBreakpointHandler(ed: any, mon: any, getFile: () => string, settingsRef?: any) {
   try {
     if ((ed as any).__bpAttached) return;
     (ed as any).__bpAttached = true;
     ed.onMouseDown?.((ev: any) => {
       try {
+        try {
+          const es: any = settingsRef?.current?.editor ?? null;
+          if (es && (es.breakpointGutter === false || es.glyphMargin === false)) return;
+        } catch { /* ignore */ }
         const t = ev.target?.type;
         const isGlyph = t === mon.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || t === 2;
         if (!isGlyph || !ev.target?.position) return;

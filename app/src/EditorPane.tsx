@@ -44,13 +44,45 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
   const effWhitespace = (settings?.renderWhitespace as any) || "selection";
   const effRulers = Array.isArray(settings?.rulers) ? settings.rulers : [];
   const effGlyph = settings?.glyphMargin !== false;
-  const effCodeLens = settings?.codeLens !== false && !tooLarge;
+  const effCodeLens = (settings as any)?.codeLens !== false && !tooLarge;
   const effLigatures = settings?.fontLigatures !== false;
   const effSticky = (settings?.stickyScroll !== false) && !tooLarge;
   const effBracketColor = settings?.bracketColorization !== false;
   const effGuides = settings?.indentGuides !== false;
   const effTabSize = langTabSize || 4;
   const effInsertSpaces = settings?.insertSpaces !== false;
+  const effFolding = (settings as any)?.folding !== false;
+  const effFormatOnType = (settings as any)?.formatOnType !== false;
+  const effFormatOnPaste = (settings as any)?.formatOnPaste !== false;
+  const effAutoIndent = (settings as any)?.autoIndent !== false ? "full" as const : "none" as const;
+  const effAutoBrackets = (settings as any)?.autoClosingBrackets !== false ? "always" as const : "never" as const;
+  const effAutoQuotes = (settings as any)?.autoClosingQuotes !== false ? "always" as const : "never" as const;
+  const effAutoSurround = (settings as any)?.autoSurround !== false ? "languageDefined" as const : "never" as const;
+  const effTabCompletion = (settings as any)?.tabCompletion !== false ? "on" as const : "off" as const;
+  const effMatchBrackets = (settings as any)?.matchBrackets !== false ? "always" as const : "never" as const;
+  const effOccurrences = (settings as any)?.occurrencesHighlight === false || tooLarge ? "off" as const : "singleFile" as const;
+  const effLightbulb = (settings as any)?.lightbulb !== false;
+  const effContextMenu = (settings as any)?.contextMenu !== false;
+  const effCopyRich = (settings as any)?.copyWithSyntaxHighlighting !== false;
+  const effColumnSel = (settings as any)?.columnSelection !== false;
+  const effMultiCursor = (settings as any)?.multiCursor !== false ? "alt" as const : "ctrlCmd" as const;
+  const effLineHighlight = (settings as any)?.renderLineHighlight !== false ? "all" as const : "none" as const;
+  const effSmoothCaret = (settings as any)?.cursorSmoothCaret !== false ? "on" as const : "off" as const;
+  const effQuickSuggest = (settings as any)?.quickSuggestions === false || (settings as any)?.completion === false || tooLarge ? false : true;
+  const effSuggestTrigger = (settings as any)?.suggestOnTrigger === false || (settings as any)?.completion === false || tooLarge ? false : true;
+  const effWordBased = (settings as any)?.wordBasedSuggestions === false ? "off" as const : (language === "robotframework" ? "off" as const : "matchingDocuments" as const);
+  const effSuggestPreview = (settings as any)?.suggestPreview !== false && !tooLarge;
+  const effAutoLayout = (settings as any)?.automaticLayout !== false;
+  const effLargeFileOpt = (settings as any)?.largeFileOptimizations !== false;
+  const effScrollBeyond = (settings as any)?.scrollBeyondLastLine === true;
+  const effLineHlFocusOnly = (settings as any)?.renderLineHighlightOnlyWhenFocus === true;
+  const effHideCursorRuler = (settings as any)?.hideCursorInOverviewRuler === true;
+  const effOverviewRuler = (settings as any)?.overviewRuler !== false;
+  const effScrollbarShadows = (settings as any)?.scrollbarShadows === true;
+  const effPaddingTop = (settings as any)?.editorPadding !== false ? 8 : 0;
+  const effFixedOverflow = (settings as any)?.fixedOverflowWidgets !== false;
+  const effAccessibility = (settings as any)?.accessibilitySupport !== false ? "auto" as const : "off" as const;
+  const effDetectIndent = (settings as any)?.detectIndentation === true;
   return (
     <div className="editorwrap">
       {settings?.trustedWorkspace === false && (
@@ -85,61 +117,61 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
           cursorBlinking: effBlinking,
           // Critical for split view: re-measure when the pane resizes,
           // otherwise the editor renders clipped at its old dimensions.
-          automaticLayout: true,
-          largeFileOptimizations: true,
+          automaticLayout: effAutoLayout,
+          largeFileOptimizations: effLargeFileOpt,
           renderWhitespace: effWhitespace,
-          renderLineHighlight: "all",
+          renderLineHighlight: effLineHighlight,
           smoothScrolling: settings?.smoothScrolling !== false,
-          cursorSmoothCaretAnimation: "on",
-          occurrencesHighlight: tooLarge ? "off" : "singleFile",
+          cursorSmoothCaretAnimation: effSmoothCaret,
+          occurrencesHighlight: effOccurrences,
           guides: { bracketPairs: effGuides, indentation: effGuides },
           bracketPairColorization: { enabled: effBracketColor },
-          matchBrackets: "always",
-          autoIndent: "full",
-          formatOnPaste: true,
-          formatOnType: true,
-          folding: true,
-          showFoldingControls: "always",
+          matchBrackets: effMatchBrackets,
+          autoIndent: effAutoIndent as any,
+          formatOnPaste: effFormatOnPaste,
+          formatOnType: effFormatOnType,
+          folding: effFolding,
+          showFoldingControls: effFolding ? "always" : "never",
           stickyScroll: { enabled: effSticky },
-          scrollBeyondLastLine: false,
-          padding: { top: 8 },
+          scrollBeyondLastLine: effScrollBeyond,
+          padding: { top: effPaddingTop },
           fontLigatures: effLigatures,
           lineNumbersMinChars: 3,
           lineNumbers: (settings?.lineNumbers as any) || "on",
-          suggestOnTriggerCharacters: !tooLarge,
-          quickSuggestions: !tooLarge,
+          suggestOnTriggerCharacters: effSuggestTrigger,
+          quickSuggestions: effQuickSuggest,
           // Robot has a semantic provider (deduped); word-based echo would
           // reintroduce the duplicates. Other languages (e.g. Python, which
           // has no semantic provider) still need word-based completions.
-          wordBasedSuggestions: language === "robotframework" ? "off" : "matchingDocuments",
-          suggest: { preview: !tooLarge, showStatusBar: true, showInlineDetails: true },
+          wordBasedSuggestions: effWordBased as any,
+          suggest: { preview: effSuggestPreview, showStatusBar: effSuggestPreview, showInlineDetails: effSuggestPreview },
           inlayHints: { enabled: effInlay && !tooLarge ? "on" : "off" },
           // Pro editing defaults.
           tabSize: effTabSize,
           insertSpaces: effInsertSpaces,
-          detectIndentation: false,
+          detectIndentation: effDetectIndent,
           trimAutoWhitespace: settings?.trimAutoWhitespace !== false,
-          autoClosingBrackets: "always",
-          autoClosingQuotes: "always",
-          autoSurround: "languageDefined",
-          tabCompletion: "on",
+          autoClosingBrackets: effAutoBrackets as any,
+          autoClosingQuotes: effAutoQuotes as any,
+          autoSurround: effAutoSurround as any,
+          tabCompletion: effTabCompletion as any,
           mouseWheelZoom: settings?.mouseWheelZoom !== false,
           glyphMargin: effGlyph,
           lineDecorationsWidth: 10,
           codeLens: effCodeLens,
-          lightbulb: { enabled: "on" as any },
-          fixedOverflowWidgets: true,
-          scrollbar: { verticalScrollbarSize: 12, horizontalScrollbarSize: 12, useShadows: false },
-          overviewRulerLanes: 3,
+          lightbulb: { enabled: (effLightbulb ? "on" : "off") as any },
+          fixedOverflowWidgets: effFixedOverflow,
+          scrollbar: { verticalScrollbarSize: 12, horizontalScrollbarSize: 12, useShadows: effScrollbarShadows },
+          overviewRulerLanes: effOverviewRuler ? 3 : 0,
           overviewRulerBorder: false,
-          renderLineHighlightOnlyWhenFocus: false,
-          hideCursorInOverviewRuler: false,
+          renderLineHighlightOnlyWhenFocus: effLineHlFocusOnly,
+          hideCursorInOverviewRuler: effHideCursorRuler,
           ...(effRulers.length ? { rulers: effRulers } : {}),
-          contextmenu: true,
-          copyWithSyntaxHighlighting: true,
-          multiCursorModifier: "alt",
-          columnSelection: true,
-          accessibilitySupport: "auto",
+          contextmenu: effContextMenu,
+          copyWithSyntaxHighlighting: effCopyRich,
+          multiCursorModifier: effMultiCursor,
+          columnSelection: effColumnSel,
+          accessibilitySupport: effAccessibility,
         }}
       />
     </div>

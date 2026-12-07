@@ -22,6 +22,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   Bell,
   Bot,
+  Code2,
   GitBranch,
   KanbanSquare,
   Languages,
@@ -35,6 +36,7 @@ import {
   Sparkles,
   Pin,
 } from "lucide-react";
+import { CODE_EDITOR_GROUPS } from "./codeEditorConfig";
 import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors } from "./themes";
 import { ICON_PACKS, normalizeIconPack, packPreview } from "./icons";
 
@@ -53,6 +55,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   const { t, lang } = useT();
   const TABS: { id: string; label: string; Icon: LucideIcon }[] = [
     { id: "editor", label: t("settings.tab.editor"), Icon: Pencil },
+    { id: "codeEditor", label: lang === "ar" ? "محرر الأكواد" : "Code editor", Icon: Code2 },
     { id: "shortcuts", label: t("settings.tab.shortcuts"), Icon: Keyboard },
     { id: "autosave", label: t("settings.tab.autosave"), Icon: Save },
     { id: "robot", label: t("settings.tab.robot"), Icon: Bot },
@@ -74,6 +77,8 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   const [lightOpen, setLightOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [packsOpen, setPacksOpen] = useState(false);
+  const [codeGroup, setCodeGroup] = useState(CODE_EDITOR_GROUPS[0]?.id ?? "completions");
+  const [codeQuery, setCodeQuery] = useState("");
   const set = <K extends keyof Settings, F extends keyof Settings[K]>(section: K, field: F, value: Settings[K][F]) =>
     onChange({ ...settings, [section]: { ...settings[section], [field]: value } });
 
@@ -272,6 +277,153 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 <Field label="Locator lens">
                   <input type="checkbox" checked={settings.editor.locatorLens !== false} onChange={(e) => set("editor", "locatorLens" as any, e.target.checked as any)} />
                 </Field>
+              </>
+            )}
+            {tab === "codeEditor" && (
+              <>
+                <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
+                  {lang === "ar"
+                    ? "كل ميزة في المحرر لها مفتاح تشغيل/إيقاف. عطّل ما لا تريده لتسريع المحرر وتبسيط الواجهة. المتطلبات مذكورة تحت كل خيار."
+                    : "Every code-editor feature has its own on/off switch. Turn off what you don't use to speed up the editor and declutter the UI. Dependencies are noted under each option."}{" "}
+                  <span style={{ opacity: 0.8 }}>
+                    {(() => {
+                      const keys = CODE_EDITOR_GROUPS.flatMap((g) => g.items.map((i) => i.key as string));
+                      const on = keys.filter((k) => (settings.editor as any)[k] !== false).length;
+                      return lang === "ar" ? `${on}/${keys.length} مفعّل` : `${on}/${keys.length} on`;
+                    })()}
+                  </span>
+                </div>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <button
+                    onClick={() => {
+                      const next: any = { ...settings.editor };
+                      for (const g of CODE_EDITOR_GROUPS) for (const it of g.items) next[it.key as string] = true;
+                      onChange({ ...settings, editor: next });
+                    }}
+                  >
+                    {lang === "ar" ? "تفعيل الكل" : "Enable all"}
+                  </button>
+                  <button
+                    onClick={() => {
+                      const next: any = { ...settings.editor };
+                      for (const g of CODE_EDITOR_GROUPS) for (const it of g.items) next[it.key as string] = false;
+                      onChange({ ...settings, editor: next });
+                    }}
+                  >
+                    {lang === "ar" ? "تعطيل الكل" : "Disable all"}
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (!confirm(lang === "ar" ? "إعادة ضبط محرر الأكواد للافتراضي؟" : "Reset code editor to defaults?")) return;
+                      const defEd = (DEFAULT_SETTINGS as any).editor;
+                      const keep = Object.fromEntries(Object.entries(defEd).filter(([k]) => CODE_EDITOR_GROUPS.some((g) => g.items.some((i) => (i.key as string) === k))));
+                      onChange(structuredClone({ ...settings, editor: { ...settings.editor, ...keep } }));
+                    }}
+                  >
+                    {lang === "ar" ? "افتراضي" : "Defaults"}
+                  </button>
+                  <span style={{ flex: 1 }} />
+                  <input
+                    value={codeQuery}
+                    onChange={(e) => setCodeQuery(e.target.value)}
+                    placeholder={lang === "ar" ? "بحث…" : "Search…"}
+                    style={{ width: 130, fontSize: 12 }}
+                  />
+                </div>
+                {/* Sub-tabs: one group at a time so the list never gets tall */}
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }} role="tablist" aria-label="Code editor groups">
+                  {CODE_EDITOR_GROUPS.map((g) => {
+                    const keys = g.items.map((i) => i.key as string);
+                    const onCount = keys.filter((k) => (settings.editor as any)[k] !== false).length;
+                    const active = g.id === codeGroup;
+                    return (
+                      <button
+                        key={g.id}
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setCodeGroup(g.id)}
+                        title={`${g.title} · ${onCount}/${keys.length} on\n${g.blurb}`}
+                        style={{
+                          padding: "4px 10px",
+                          borderRadius: 999,
+                          fontSize: 12,
+                          border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
+                          background: active ? "var(--accent-soft, var(--panel))" : "transparent",
+                          fontWeight: active ? 700 : 400,
+                          opacity: onCount === 0 ? 0.55 : 1,
+                        }}
+                      >
+                        {g.title} · {onCount}/{keys.length}
+                      </button>
+                    );
+                  })}
+                </div>
+                {(() => {
+                  const g = CODE_EDITOR_GROUPS.find((x) => x.id === codeGroup) ?? CODE_EDITOR_GROUPS[0];
+                  if (!g) return null;
+                  const q = codeQuery.trim().toLowerCase();
+                  const items = q
+                    ? g.items.filter((it) => `${it.label} ${it.doc} ${it.key}`.toLowerCase().includes(q))
+                    : g.items;
+                  const keys = g.items.map((i) => i.key as string);
+                  const onCount = keys.filter((k) => (settings.editor as any)[k] !== false).length;
+                  const allOn = onCount === keys.length;
+                  const allOff = onCount === 0;
+                  return (
+                    <div key={g.id} className="theme-group" style={{ marginBottom: 10 }} role="tabpanel">
+                      <div className="theme-group-head" style={{ cursor: "default" }}>
+                        <span style={{ fontWeight: 700 }}>{g.title}</span>
+                        <span className="muted">· {onCount}/{keys.length}</span>
+                        <span style={{ flex: 1 }} />
+                        <button
+                          onClick={() => {
+                            const next: any = { ...settings.editor };
+                            const target = allOn ? false : true;
+                            for (const it of g.items) next[it.key as string] = target;
+                            onChange({ ...settings, editor: next });
+                          }}
+                          title={allOn ? (lang === "ar" ? "تعطيل المجموعة" : "Disable group") : (lang === "ar" ? "تفعيل المجموعة" : "Enable group")}
+                        >
+                          {allOn ? (lang === "ar" ? "تعطيل" : "Disable") : allOff ? (lang === "ar" ? "تفعيل" : "Enable") : (lang === "ar" ? "تفعيل الكل" : "Enable all")}
+                        </button>
+                      </div>
+                      <div className="muted" style={{ fontSize: 12, margin: "2px 0 6px" }}>{g.blurb}</div>
+                      {q && items.length === 0 && (
+                        <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج في هذه المجموعة." : "No matches in this group."}</div>
+                      )}
+                      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                        {items.map((it) => {
+                          const checked = (settings.editor as any)[it.key] !== false;
+                          return (
+                            <label key={it.key as string} className="checkline" style={{ alignItems: "flex-start", gap: 8, padding: "5px 6px", border: "1px solid var(--border)", borderRadius: 8 }} title={it.doc}>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => onChange({ ...settings, editor: { ...settings.editor, [it.key]: e.target.checked } as any })}
+                                style={{ marginTop: 3 }}
+                              />
+                              <span style={{ flex: 1, minWidth: 0 }}>
+                                <span style={{ display: "block", fontWeight: 600, fontSize: 13 }}>{it.label}</span>
+                                <span className="muted" style={{ display: "block", fontSize: 12, lineHeight: 1.5 }}>{it.doc}</span>
+                                {it.requires && (
+                                  <span style={{ display: "block", fontSize: 11, marginTop: 2, color: "var(--yellow)" }}>⚠ {it.requires}</span>
+                                )}
+                                {!checked && (
+                                  <span className="muted" style={{ display: "block", fontSize: 11 }}>OFF</span>
+                                )}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 8 }}>
+                  {lang === "ar"
+                    ? "ملاحظة: إيقاف Master مثل Completion أو Diagnostics أو CodeLens أو Glyph margin يعطّل كل ما يعتمد عليه حتى لو كانت مفاتيحها الفرعية ON."
+                    : "Note: turning OFF a master like Completion, Diagnostics, CodeLens or Glyph margin disables everything that depends on it even if sub-switches are ON."}
+                </div>
               </>
             )}
             {tab === "shortcuts" && (

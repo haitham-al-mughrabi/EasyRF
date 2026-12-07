@@ -1084,14 +1084,15 @@ export default function App() {
     try {
       const mon = monacoRef.current;
       if (!mon) return;
+      const showLayer = (settings.editor as any)?.layerValidation !== false;
       syncLayerMarkers(
         mon,
         panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file })),
-        diagnostics,
+        showLayer ? diagnostics : [],
         file
       );
     } catch { /* ignore */ }
-  }, [diagnostics, file, panes]);
+  }, [diagnostics, file, panes, (settings.editor as any)?.layerValidation]);
 
   // ---- test gutter: ▶ in the glyph margin for every Test/Task (click to run) ----
   // + bold definition lines for tests *and* keywords.
@@ -1099,10 +1100,19 @@ export default function App() {
     try {
       const mon = monacoRef.current;
       if (!mon) return;
+      const edAll: any = settings.editor ?? {};
+      const showGutter = edAll?.testGutter !== false && edAll?.glyphMargin !== false;
+      const showTodo = edAll?.todoHighlight !== false;
       const eds = panes.map((s) => ({ id: s.id, ed: editorsRef.current[s.id], f: s.file, c: s.content }));
       for (const p of eds) {
         const model = p.ed?.getModel?.();
         if (!model || !p.f || !(p.f.endsWith(".robot") || p.f.endsWith(".resource"))) {
+          try {
+            if (p.ed) gutterDecosRef.current[p.id] = p.ed.deltaDecorations(gutterDecosRef.current[p.id] ?? [], []);
+          } catch { /* ignore */ }
+          continue;
+        }
+        if (!showGutter && !showTodo) {
           try {
             if (p.ed) gutterDecosRef.current[p.id] = p.ed.deltaDecorations(gutterDecosRef.current[p.id] ?? [], []);
           } catch { /* ignore */ }
@@ -1130,6 +1140,7 @@ export default function App() {
           const tr = raw.trim();
           // TODO-style markers inside comments get a standout color.
           // (`#` only starts a comment at line start or after whitespace.)
+          if (showTodo) {
           const hashM = /(^|\s)#/.exec(raw);
           if (hashM && hashM.index !== undefined && decos.length < 390) {
             const hashAt = hashM.index + hashM[1].length;
@@ -1142,11 +1153,13 @@ export default function App() {
               });
             }
           }
+          }
           if (!tr || tr.startsWith("#")) continue;
           if (!/^[^\s#*|]/.test(raw)) continue;
           const isTest = current === "test cases" || current === "tasks";
           const isKw = current === "keywords";
           if (!isTest && !isKw) continue;
+          if (!showGutter) continue;
           if (isTest && isSuite) {
             const st = testStatusRef.current[tr];
             const elapsed = st && Number.isFinite(st.elapsed) && st.elapsed > 0 ? formatElapsed(st.elapsed) : "";
@@ -1191,13 +1204,27 @@ export default function App() {
       }
       try {
         const mon2 = monacoRef.current;
-        if (mon2) syncTestGutter(mon2, panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file })), testStatusRef.current ?? {}, true);
+        if (mon2) syncTestGutter(mon2, panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file })), testStatusRef.current ?? {}, (settings.editor as any)?.testGutter !== false && (settings.editor as any)?.glyphMargin !== false);
       } catch { /* ignore */ }
     } catch { /* ignore */ }
-  }, [panes, runStatusNonce]);
+  }, [panes, runStatusNonce, settings.editor.testGutter, settings.editor.glyphMargin, settings.editor.todoHighlight]);
 
   // ---- SCM gutter: added / modified / deleted lines vs HEAD (disk state) ----
   useEffect(() => {
+    if ((settings.editor as any)?.scmGutter === false || (settings.editor as any)?.glyphMargin === false) {
+      try {
+        const mon0 = monacoRef.current;
+        if (mon0) {
+          for (const s of panes) {
+            try {
+              const ed = editorsRef.current[s.id];
+              if (ed) scmDecosRef.current[s.id] = ed.deltaDecorations(scmDecosRef.current[s.id] ?? [], []);
+            } catch { /* ignore */ }
+          }
+        }
+      } catch { /* ignore */ }
+      return;
+    }
     let cancelled = false;
     const t = setTimeout(() => {
       void (async () => {
@@ -1239,11 +1266,25 @@ export default function App() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [root, panes]);
+  }, [root, panes, (settings.editor as any)?.scmGutter, (settings.editor as any)?.glyphMargin]);
 
   // ---- current block highlight: subtle background on the test/keyword under the cursor ----
   useEffect(() => {
     try {
+      if ((settings.editor as any)?.currentBlockHighlight === false) {
+        try {
+          const mon0 = monacoRef.current;
+          if (mon0) {
+            for (const s of panes) {
+              try {
+                const ed = editorsRef.current[s.id];
+                if (ed) blockDecosRef.current[s.id] = ed.deltaDecorations(blockDecosRef.current[s.id] ?? [], []);
+              } catch { /* ignore */ }
+            }
+          }
+        } catch { /* ignore */ }
+        return;
+      }
       const mon = monacoRef.current;
       if (!mon) return;
       const eds = panes.map((s) => ({ id: s.id, ed: editorsRef.current[s.id], f: s.file, c: s.content, cursor: cursorLines[s.id] ?? 1 }));
@@ -1271,7 +1312,7 @@ export default function App() {
         } catch { /* ignore */ }
       }
     } catch { /* ignore */ }
-  }, [cursorLines, panes]);
+  }, [cursorLines, panes, (settings.editor as any)?.currentBlockHighlight]);
 
   // ---- RF static checks: arg counts, control blocks, unknown settings (owner "rf") ----
   useEffect(() => {
@@ -1287,15 +1328,16 @@ export default function App() {
         const m = monacoRef.current;
         if (!m) return;
         const eds = panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file }));
-        const counts = syncRfMarkers(m, eds, index);
+        const edS: any = settings.editor ?? {};
+        const counts = syncRfMarkers(m, eds, index, (edS as any)?.diagnostics !== false);
         try {
           syncErrorLens(m, eds, settings.editor.errorLens !== false);
-          syncTestGutter(m, eds, testStatusRef.current ?? {}, true);
-          syncProMarkers(m, eds);
-          syncBookmarkGutter(m, eds);
+          syncTestGutter(m, eds, testStatusRef.current ?? {}, (edS as any)?.testGutter !== false && (edS as any)?.glyphMargin !== false);
+          syncProMarkers(m, eds, (edS as any)?.unusedVariables !== false);
+          syncBookmarkGutter(m, eds, (edS as any)?.bookmarkGutter !== false && (edS as any)?.glyphMargin !== false);
           syncUnicodeDecorations(m, eds, settings.editor.unicodeHighlight !== false);
-          syncBreakpointGutter(m, eds);
-          syncConflictMarkers(m, eds);
+          syncBreakpointGutter(m, eds, (edS as any)?.breakpointGutter !== false && (edS as any)?.glyphMargin !== false);
+          syncConflictMarkers(m, eds, (edS as any)?.conflictMarkers !== false);
           syncDryRunMarkers(m, eds, settings.editor.dryRunLint !== false);
           // NOTE: blame + coverage are slow (git/backend) — refreshed by the
           // heavy effect below (file/root/run changes), not on each keystroke.
@@ -1375,7 +1417,7 @@ export default function App() {
       if (rfTimer.current) clearTimeout(rfTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panes, index, file, focusedPane, flakyMap, runStatusNonce]);
+  }, [panes, index, file, focusedPane, flakyMap, runStatusNonce, (settings.editor as any)?.diagnostics, (settings.editor as any)?.errorLens, (settings.editor as any)?.testGutter, (settings.editor as any)?.unusedVariables, (settings.editor as any)?.bookmarkGutter, (settings.editor as any)?.unicodeHighlight, (settings.editor as any)?.breakpointGutter, (settings.editor as any)?.conflictMarkers, (settings.editor as any)?.dryRunLint, (settings.editor as any)?.glyphMargin, (settings.editor as any)?.keywordTiming, (settings.editor as any)?.flakyLens]);
 
   // ---- last-run test status: map test name -> {status, elapsed} from latest output.xml ----
   useEffect(() => {
@@ -3966,6 +4008,17 @@ export default function App() {
             // --- 1) variable tail:  Log  hello ${use  /  ${user  /  ... @{li|
             const varTail = before.match(/([$@&%]\{[^}]*)$/);
             if (varTail && varTail[1] != null) {
+              try {
+                if ((settingsRef.current as any)?.editor?.completionWorkspace === false) {
+                  // Still show buffer-local + automatic when workspace is off.
+                  const needle0 = varTail[1];
+                  const startCol0 = before.length - needle0.length + 1;
+                  const range0 = rangeFor(startCol0);
+                  const all0 = buildVariableTailSuggestions(needle0, [], bufVarsFor());
+                  const localOnly = all0.filter((e) => (e as any).local);
+                  return { suggestions: localOnly.map((e) => ({ label: e.label, kind: mon.languages.CompletionItemKind.Variable, insertText: e.insertText, range: range0, detail: e.detail, documentation: e.documentation, sortText: e.sortText, filterText: e.filterText })) };
+                }
+              } catch { /* ignore */ }
               const needle = varTail[1];
               const startCol = before.length - needle.length + 1;
               const range = rangeFor(startCol);
@@ -3989,6 +4042,9 @@ export default function App() {
             }
             // bare sigil:  $  -> suggest ${ / @{ / &{ / %{
             if (/[$@&%]$/.test(before)) {
+              try {
+                if ((settingsRef.current as any)?.editor?.completionWorkspace === false) return { suggestions: [] };
+              } catch { /* ignore */ }
               const sigil = before[before.length - 1];
               const range = rangeFor(position.column);
               const pairs: Record<string, string> = { $: "${}", "@": "@{}", "&": "&{}", "%": "%{}" };
@@ -4009,28 +4065,33 @@ export default function App() {
             // Only when the line is blank or already an END prefix.
             if (/^\s*(e(n(d?)?)?)?$/i.test(before)) {
               try {
-                const opener = findUnclosedOpener(fullText.split("\n"), lineNo);
-                if (opener) {
-                  const word = (before.match(/[A-Za-z_]*$/) ?? [""])[0];
-                  const startCol = position.column - word.length;
-                  return {
-                    suggestions: [
-                      {
-                        label: "END",
-                        kind: mon.languages.CompletionItemKind.Keyword,
-                        insertText: "END",
-                        range: rangeFor(startCol),
-                        detail: `Close ${opener}`,
-                        sortText: "000000",
-                      },
-                    ],
-                  };
+                if ((settingsRef.current as any)?.editor?.completionRobot === false) { /* skip END closer, fall through */ } else {
+                  const opener = findUnclosedOpener(fullText.split("\n"), lineNo);
+                  if (opener) {
+                    const word = (before.match(/[A-Za-z_]*$/) ?? [""])[0];
+                    const startCol = position.column - word.length;
+                    return {
+                      suggestions: [
+                        {
+                          label: "END",
+                          kind: mon.languages.CompletionItemKind.Keyword,
+                          insertText: "END",
+                          range: rangeFor(startCol),
+                          detail: `Close ${opener}`,
+                          sortText: "000000",
+                        },
+                      ],
+                    };
+                  }
                 }
               } catch { /* ignore */ }
             }
 
             // --- 2) section header:  ***  /  *** Set
             if (/^\s*\*.*$/.test(before) && before.includes("*")) {
+              try {
+                if ((settingsRef.current as any)?.editor?.completionRobot === false) return { suggestions: [] };
+              } catch { /* ignore */ }
               const trimmed = before.trim();
               const startCol = Math.max(1, lineText.indexOf(trimmed) + 1 || 1);
               const range = rangeFor(lineText.slice(0, position.column - 1).match(/^\s*/)![0].length + 1 || startCol);
@@ -4057,7 +4118,9 @@ export default function App() {
             // --- 2b) JavaScript inside Browser Evaluate/Execute JavaScript / Wait For Function ---
             // The function cell (and its `...` continuations) is JS, not Robot:
             // offer language keywords, DOM globals, member completions and snippets.
+            const _completionJsOn = (() => { try { return (settingsRef.current as any)?.editor?.completionJs !== false; } catch { return true; } })();
             try {
+              if (!_completionJsOn) throw new Error("js-off-skip");
               const jsCtx = getJsCompletionContext(fullText, lineNo, position.column);
               if (jsCtx.inJs) {
                 const jsOut: any[] = [];
@@ -4097,7 +4160,7 @@ export default function App() {
                       documentation: g.doc,
                     }, 2);
                   }
-                  for (const s of JS_SNIPPETS) {
+                  if ((settingsRef.current as any)?.editor?.completionSnippets !== false) for (const s of JS_SNIPPETS) {
                     const sc = !needle ? 55 : fuzzyScore(needle, s.label);
                     if (sc < 0) continue;
                     jsOut.push({
@@ -4119,6 +4182,9 @@ export default function App() {
             } catch { /* fall through to Robot completions */ }
 
             if (/^\[/.test(cleanCell.trim()) || /\[ *\w*$/.test(before)) {
+              try {
+                if ((settingsRef.current as any)?.editor?.completionRobot === false) return { suggestions: [] };
+              } catch { /* ignore */ }
               const needle = cleanCell.trim().replace(/^\[/, "");
               return {
                 suggestions: ROBOT_TAGS.filter((t) => fuzzyScore(needle, t) >= 0 || !needle).map((t) => ({
@@ -4133,6 +4199,9 @@ export default function App() {
 
             // --- 4) first cell in *** Settings *** -> setting names
             if (section === "settings" && isFirstCell) {
+              try {
+                if ((settingsRef.current as any)?.editor?.completionRobot === false) return { suggestions: [] };
+              } catch { /* ignore */ }
               const needle = cleanCell.trim();
               const scored = ROBOT_SETTINGS.map((s) => ({ s, score: fuzzyScore(needle, s) })).filter((x) => x.score >= 0 || !needle);
               scored.sort((a, b) => b.score - a.score);
@@ -4150,6 +4219,8 @@ export default function App() {
 
             // --- 4b) value cell in *** Settings *** -> file paths / library names
             if (section === "settings" && !isFirstCell) {
+              const pathsOn = (() => { try { return (settingsRef.current as any)?.editor?.completionPaths !== false; } catch { return true; } })();
+              if (pathsOn) {
               const head = lineText
                 .slice(0, startCol - 1)
                 .split(/(?: {2,}|\t)|\|/)
@@ -4211,11 +4282,13 @@ export default function App() {
                   })),
                 };
               }
+              }
             }
 
             // --- 4c) library alias prefix:  Alias.  ->  Alias.Keyword
             const aliasDot = cleanCell.match(/^([A-Za-z_][\w]*)\.\s*([\w ]*)$/);
-            if (aliasDot) {
+            const _completionWsOn = (() => { try { return (settingsRef.current as any)?.editor?.completionWorkspace !== false; } catch { return true; } })();
+            if (_completionWsOn && aliasDot) {
               try {
                 const amap = new Map<string, string>();
                 for (const a of collectLibraryAliases(fullText)) {
@@ -4250,7 +4323,8 @@ export default function App() {
             }
 
             // --- 4d) reserved robot: tags (inside [Tags] / suite tag settings)
-            if (/^robot:/i.test(cleanCell.trim())) {
+            const _completionRobotOn = (() => { try { return (settingsRef.current as any)?.editor?.completionRobot !== false; } catch { return true; } })();
+            if (_completionRobotOn && /^robot:/i.test(cleanCell.trim())) {
               const headCell = (() => {
                 if (/^\s*\|/.test(lineText)) {
                   return (lineText.split("|").map((s) => s.trim()).filter(Boolean)[0] ?? "").toLowerCase();
@@ -4277,7 +4351,7 @@ export default function App() {
             }
 
             // --- 4e) VAR scope= values
-            if (/^scope=/i.test(cleanCell.trim())) {
+            if (_completionRobotOn && /^scope=/i.test(cleanCell.trim())) {
               const headCell = (() => {
                 if (/^\s*\|/.test(lineText)) {
                   return (lineText.split("|").map((s) => s.trim()).filter(Boolean)[0] ?? "").toLowerCase();
@@ -4303,7 +4377,7 @@ export default function App() {
             }
 
             // --- 4f) timeout durations (inside [Timeout] / suite timeout settings)
-            if (!isFirstCell) {
+            if (_completionRobotOn && !isFirstCell) {
               const headCell = (() => {
                 if (/^\s*\|/.test(lineText)) {
                   return (lineText.split("|").map((s) => s.trim()).filter(Boolean)[0] ?? "").toLowerCase();
@@ -4361,10 +4435,24 @@ export default function App() {
               showContinuation,
               showInVariants,
             });
+            // Sub-source filters for the Code Editor settings tab.
+            try {
+              const edc: any = (settingsRef.current as any)?.editor ?? {};
+              if (edc?.completionWorkspace === false) entries = entries.filter((e) => !(e as any).autoSrc);
+              if (edc?.completionStdlib === false) entries = entries.filter((e) => !String((e as any).detail ?? "").includes("BuiltIn"));
+              if (edc?.completionBrowserApi === false) entries = entries.filter((e) => { const d = String((e as any).detail ?? ""); return !d.includes("Browser") && !d.includes("Python · API"); });
+              if (edc?.completionRobot === false) entries = entries.filter((e) => { const d = String((e as any).detail ?? ""); const k = String((e as any).kind ?? ""); if (k === "value" && d.includes("Timeout")) return false; if (d.startsWith("Robot ·")) return false; if (d.includes("Reserved tag") || d.includes("VAR scope")) return false; if ((e as any).label === "..." || String((e as any).label ?? "").startsWith("IN")) { if (d.includes("Loop") || d.includes("Continue")) return false; } return true; });
+              if (edc?.completionSnippets === false) entries = entries.filter((e) => (e as any).kind !== "snippet" && !String((e as any).detail ?? "").toLowerCase().includes("snippet"));
+              if (edc?.completionJs === false) entries = entries.filter((e) => { const d = String((e as any).detail ?? ""); return !d.startsWith("JS"); });
+              // File tags live under Robot structure; hide them when Robot completions are off.
+              if (edc?.completionRobot === false) entries = entries.filter((e) => !String((e as any).detail ?? "").includes("Tag (this file)"));
+            } catch { /* ignore filter errors, show all */ }
             // JS fallback: JS-looking code with no Evaluate-call context
             // (missing parent row or `...` markers) still gets JS completions
             // merged below the Robot ones.
             try {
+              const edj: any = (settingsRef.current as any)?.editor ?? {};
+              if (edj?.completionJs === false) throw new Error("js-fb-off");
               const inCodeSection = section === "test cases" || section === "tasks" || section === "keywords";
               const bodyPos = /^\s/.test(lineText) || /^\s*\.\.\./.test(lineText);
               const headCell = headCellOf();
@@ -4372,7 +4460,10 @@ export default function App() {
               if (inCodeSection && bodyPos && !/^\[/.test(headCell) && looksLikeJsCodeCell(fbCell)) {
                 const cleanStartCol = startCol + (cell.length - cleanCell.length);
                 const cellBefore = lineText.slice(Math.max(0, cleanStartCol - 1), Math.max(0, position.column - 1));
-                const jsEntries = buildJsFallbackEntries(cellBefore);
+                let jsEntries = buildJsFallbackEntries(cellBefore);
+                try {
+                  if ((settingsRef.current as any)?.editor?.completionSnippets === false) jsEntries = jsEntries.filter((e) => (e as any).kind !== "snippet" && !String((e as any).detail ?? "").toLowerCase().includes("snippet"));
+                } catch { /* ignore */ }
                 if (jsEntries.length) {
                   const seenFb = new Set(entries.map((e) => e.label.toLowerCase()));
                   const fresh = jsEntries.filter((e) => !seenFb.has(e.label.toLowerCase()));
@@ -4429,6 +4520,10 @@ export default function App() {
         provideCodeActions: (model: any, _range: any, context: any) => {
           const actions: any[] = [];
           try {
+            try {
+              const se: any = (settingsRef.current as any)?.editor ?? {};
+              if (se?.quickfixSpelling === false || se?.lightbulb === false || se?.spellcheck === false) return { actions: [], dispose: () => {} };
+            } catch { /* ignore */ }
             for (const marker of context?.markers ?? []) {
               if ((marker as any).source !== "spell" && (marker as any).owner !== "spell") continue;
               let word = "";
@@ -4480,6 +4575,7 @@ export default function App() {
           editorsRef,
           paneFilesRef,
           actionsRef,
+          settingsRef,
         });
         registerRobotEditorActions(e, mon, { actionsRef, editorsRef, paneFilesRef, lookupRef });
         registerRobotProFeatures(mon, lookupRef, {
@@ -4490,10 +4586,13 @@ export default function App() {
           settingsRef,
         });
         registerSemanticTokens(mon, { settingsRef, lookupRef });
-        registerCallHierarchy(mon, lookupRef);
+        registerCallHierarchy(mon, lookupRef, settingsRef);
       } catch { /* ignore */ }
       mon.languages.registerHoverProvider("robotframework", {
         provideHover: (model: any, position: any) => {
+          try {
+            if ((settingsRef.current as any)?.editor?.hover === false) return null;
+          } catch { /* ignore */ }
           const { index: idx } = lookupRef.current;
           if (!model || !idx) return null;
           const line = model.getLineContent(position.lineNumber);
@@ -4752,20 +4851,27 @@ export default function App() {
         const t = ev.target?.type;
         const isGlyph = t === mon.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || t === 2;
         if (isGlyph && ev.target?.position && !(ev.event?.altKey || ev.event?.metaKey)) {
-          const model = e.getModel?.();
-          const ln = ev.target.position.lineNumber;
-          const name = getTestAtLine(model?.getValue?.() ?? "", ln);
-          if (name) {
-            const curFile = paneOfRef(paneId).file;
-            if (curFile.endsWith(".robot")) {
-              ev.event?.preventDefault?.();
-              actionsRef.current?.runSingleTest?.(name);
-              return;
+          try {
+            if ((settingsRef.current as any)?.editor?.testGutter === false) { /* gutter click disabled */ } else {
+              const model = e.getModel?.();
+              const ln = ev.target.position.lineNumber;
+              const name = getTestAtLine(model?.getValue?.() ?? "", ln);
+              if (name) {
+                const curFile = paneOfRef(paneId).file;
+                if (curFile.endsWith(".robot")) {
+                  ev.event?.preventDefault?.();
+                  actionsRef.current?.runSingleTest?.(name);
+                  return;
+                }
+              }
             }
-          }
+          } catch { /* ignore settings */ }
         }
       } catch { /* ignore */ }
       if (!(ev.event?.altKey || ev.event?.metaKey || ev.event?.ctrlKey)) return;
+      try {
+        if ((settingsRef.current as any)?.editor?.definition === false) return;
+      } catch { /* ignore */ }
       const pos = ev.target?.position;
       const model = e.getModel?.();
       if (!pos || !model) return;
@@ -4811,7 +4917,7 @@ export default function App() {
         settingsRef,
       });
       attachVimHandler(e, mon, settingsRef);
-      attachBreakpointHandler(e, mon, () => paneOfRef(paneId).file);
+      attachBreakpointHandler(e, mon, () => paneOfRef(paneId).file, settingsRef);
       // Drop .resource to import + paste TSV as cells.
       try {
         if (!(e as any).__dropPasteAttached) {
