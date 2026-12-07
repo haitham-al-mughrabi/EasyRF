@@ -171,13 +171,6 @@ export function registerCallHierarchy(mon: any, lookupRef: any, settingsRef?: an
     // Lightweight fallback: also expose incoming/outgoing via code lens counts (already in pro).
     void lookupRef;
   } catch { /* ignore */ }
-  // Provide real same-file incoming/outgoing via helper functions used by palette.
-  try {
-    mon.languages.registerCodeLensProvider?.("robotframework", {
-      provideCodeLenses: () => ({ lenses: [], dispose: () => {} }),
-      resolveCodeLens: (_m: any, l: any) => l,
-    });
-  } catch { /* ignore */ }
 }
 
 /** Incoming calls (same file text search). Pure helper for palette/actions. */

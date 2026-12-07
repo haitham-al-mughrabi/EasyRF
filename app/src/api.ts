@@ -16,6 +16,43 @@ export type RunRecord = { ts: number; suites: string[]; vars: string[]; log_leve
 export type SuiteTests = { suite: string; file: string; tests: { name: string; line: number; tags: string[] }[]; missing: boolean; truncated: boolean };
 export type RobotSuites = { files: string[]; truncated: boolean };
 export type ProjectTag = { tag: string; count: number; files: { file: string; tests: string[] }[] };
+export type DiskUsage = {
+  totalBytes: number;
+  fileCount: number;
+  dirCount: number;
+  byExt: Record<string, number>;
+  largest: { path: string; size: number }[];
+  truncated: boolean;
+};
+export type SystemStats = {
+  cpu_count: number;
+  cpuUsage: number;
+  cpuPerCore: number[];
+  memTotal: number;
+  memUsed: number;
+  memAvailable: number;
+  swapTotal: number;
+  swapUsed: number;
+  uptime: number;
+  os: string;
+  osVersion?: string | null;
+  appPid: number;
+  appCpu: number;
+  appMem: number;
+  appVirtualMem: number;
+};
+export type ProcessInfo = {
+  pid: number;
+  ppid?: number | null;
+  name: string;
+  cmd: string;
+  cpuUsage: number;
+  memBytes: number;
+  virtualMem: number;
+  status: string;
+  runTime: number;
+  kind: string;
+};
 export type VarSet = { name: string; vars: string[] };
 export type ExecVar = { name: string; token: string; default: string; line: number };
 export type ExecSchema = { path: string; vars: ExecVar[] };
@@ -214,6 +251,9 @@ export const api = {
   bridgeStop: () => invoke<string>("bridge_stop"),
   bridgeRequest: (clientId: string, action: string, payload?: any, tabId?: number | null, timeoutMs?: number) =>
     invoke<any>("bridge_request", { clientId, action, payload: payload ?? null, tabId: tabId ?? null, timeoutMs: timeoutMs ?? null }),
+  projectDiskUsage: (projectRoot: string) => invoke<DiskUsage>("project_disk_usage", { projectRoot }),
+  systemStats: () => invoke<SystemStats>("system_stats"),
+  processSnapshot: () => invoke<ProcessInfo[]>("process_snapshot"),
 };
 
 // Re-export settings provider type for convenience.

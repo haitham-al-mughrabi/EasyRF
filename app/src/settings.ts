@@ -42,7 +42,7 @@ export type DockZone = "left" | "right" | "bottom";
 export type PanelId =
   | "explorer" | "keywords" | "ai"
   | "results" | "search" | "notes" | "kanban" | "terminal" | "git" | "stats" | "problems"
-  | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health" | "libs" | "widgets" | "datagen";
+  | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health" | "libs" | "widgets" | "datagen" | "performance";
 
 export type DockLayout = {
   zones: Record<DockZone, PanelId[]>;
@@ -56,14 +56,14 @@ export type DockLayout = {
 export const ALL_PANELS: PanelId[] = [
   "explorer", "keywords", "ai",
   "results", "search", "notes", "kanban", "terminal", "git", "stats", "problems",
-  "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen",
+  "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance",
 ];
 
 export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   zones: {
     left: ["explorer"],
     right: ["keywords", "ai"],
-    bottom: ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen"],
+    bottom: ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance"],
   },
   active: { left: "explorer", right: "keywords", bottom: "results" },
   sizes: { left: 284, right: 348, bottom: 238 },
@@ -144,6 +144,27 @@ export type ToastKind = "success" | "error" | "info" | "warning";
 
 /** File-explorer icon pack id (see icons.ts). "none" hides icons. */
 export type IconPackId = string;
+
+/** Performance monitoring preferences (this machine). Controls the
+ *  Performance panel sampling cost and the status-bar mini readout. */
+export type PerformanceSettings = {
+  /** Master switch: when off the Performance panel shows a paused state and no timers run. */
+  enabled: boolean;
+  /** Live re-sample on an interval. Off = manual Refresh only (cheapest). */
+  autoRefresh: boolean;
+  /** Sampling interval in ms (1000–10000). */
+  refreshMs: number;
+  /** Sparkline history length (10–120 points). */
+  historyLen: number;
+  /** Show a tiny heap/DOM readout in the status bar. */
+  showInStatusbar: boolean;
+  /** Include project disk usage (walks the project dir, capped) in samples. */
+  includeProjectSize: boolean;
+  /** Include OS CPU/RAM + live process list (python/robot/pabot/…) in samples. */
+  includeProcesses: boolean;
+  /** Low-overhead mode: skips FPS probing + resource-entry scans. */
+  lowOverhead: boolean;
+};
 
 import type { ShortcutMap } from "./shortcuts";
 import { DEFAULT_SHORTCUTS, sanitizeShortcutMap } from "./shortcuts";
@@ -360,6 +381,7 @@ export type Settings = {
   locale: { lang: Lang; numerals: Numerals; calendar: CalendarKind };
   statusbar: StatusBarSettings;
   notifications: NotificationSettings;
+  performance: PerformanceSettings;
   layout: DockLayout;
   shortcuts: ShortcutMap;
 };
@@ -385,6 +407,7 @@ export const DEFAULT_SETTINGS: Settings = {
     use24Hour: false,
   },
   notifications: { position: "bottom-right", durationMs: 4000, design: "glass" },
+  performance: { enabled: true, autoRefresh: true, refreshMs: 2000, historyLen: 60, showInStatusbar: true, includeProjectSize: true, includeProcesses: true, lowOverhead: false },
   layout: DEFAULT_DOCK_LAYOUT,
   shortcuts: DEFAULT_SHORTCUTS,
 };
@@ -406,6 +429,23 @@ export function sanitizeNotifications(raw: unknown): NotificationSettings {
     ? (r.design as ToastDesign)
     : DEFAULT_SETTINGS.notifications.design;
   return { position, durationMs, design };
+}
+
+export function sanitizePerformance(raw: unknown): PerformanceSettings {
+  const r = (raw ?? {}) as Partial<PerformanceSettings>;
+  const bool = (v: unknown, fb: boolean) => (typeof v === "boolean" ? v : fb);
+  const num = (v: unknown, fb: number, lo: number, hi: number) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fb;
+  return {
+    enabled: bool((r as any).enabled, DEFAULT_SETTINGS.performance.enabled),
+    autoRefresh: bool((r as any).autoRefresh, DEFAULT_SETTINGS.performance.autoRefresh),
+    refreshMs: num((r as any).refreshMs, DEFAULT_SETTINGS.performance.refreshMs, 1000, 10000),
+    historyLen: num((r as any).historyLen, DEFAULT_SETTINGS.performance.historyLen, 10, 120),
+    showInStatusbar: bool((r as any).showInStatusbar, DEFAULT_SETTINGS.performance.showInStatusbar),
+    includeProjectSize: bool((r as any).includeProjectSize, DEFAULT_SETTINGS.performance.includeProjectSize),
+    includeProcesses: bool((r as any).includeProcesses, DEFAULT_SETTINGS.performance.includeProcesses),
+    lowOverhead: bool((r as any).lowOverhead, DEFAULT_SETTINGS.performance.lowOverhead),
+  };
 }
 
 const KEY = "easyrf.settings.v1";
@@ -606,6 +646,7 @@ export function loadSettings(): Settings {
       locale: { lang, numerals, calendar },
       statusbar: { ...DEFAULT_SETTINGS.statusbar, ...((p as any).statusbar ?? {}) },
       notifications: sanitizeNotifications((p as any).notifications),
+      performance: sanitizePerformance((p as any).performance),
       layout: sanitizeDockLayout((p as any).layout),
       shortcuts: sanitizeShortcutMap((p as any).shortcuts),
     };

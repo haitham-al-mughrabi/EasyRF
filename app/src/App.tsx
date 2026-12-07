@@ -35,6 +35,7 @@ import LibsPanel from "./LibsPanel";
 import BookmarksPanel from "./BookmarksPanel";
 import SnippetsPanel from "./SnippetsPanel";
 import DataGenPanel from "./DataGenPanel";
+import PerformancePanel from "./PerformancePanel";
 import PanelErrorBoundary from "./PanelError";
 import UsagesModal from "./UsagesModal";
 import ProjectWizard, { type TemplateId } from "./ProjectWizard";
@@ -618,6 +619,8 @@ export default function App() {
       case "libs": return t("tabs.libs");
       case "widgets": return t("tabs.widgets");
       case "datagen": return t("tabs.datagen");
+      case "performance": return (t as any)("tabs.performance") ?? "Performance";
+      default: return id;
     }
   }
   const [showWizard, setShowWizard] = useState(false);
@@ -689,6 +692,31 @@ export default function App() {
   const [runStatusNonce, setRunStatusNonce] = useState(0);
   // Browser-bridge presence for the status bar (cheap 5s poll, global).
   const [bridgeInfo, setBridgeInfo] = useState<{ running: boolean; count: number; names: string } | null>(null);
+  // Lightweight app-performance readout for the status bar (heap + DOM).
+  // Separate from the Performance panel's own sampler so the bar stays
+  // cheap: one 3s poll, no history, no project-size walk.
+  const [perfMini, setPerfMini] = useState<{ heap: number | null; dom: number } | null>(null);
+  useEffect(() => {
+    if (!settings.performance?.enabled || !settings.performance?.showInStatusbar) {
+      setPerfMini(null);
+      return;
+    }
+    let alive = true;
+    const poll = () => {
+      if (!alive) return;
+      try {
+        const mem = (performance as any).memory;
+        const heap = typeof mem?.usedJSHeapSize === "number" ? mem.usedJSHeapSize : null;
+        const dom = document.getElementsByTagName("*").length;
+        setPerfMini({ heap, dom });
+      } catch {
+        /* ignore */
+      }
+    };
+    poll();
+    const id = setInterval(poll, 3000);
+    return () => { alive = false; clearInterval(id); };
+  }, [settings.performance?.enabled, settings.performance?.showInStatusbar]);
   useEffect(() => {
     let alive = true;
     const poll = async () => {
@@ -1332,7 +1360,7 @@ export default function App() {
         const counts = syncRfMarkers(m, eds, index, (edS as any)?.diagnostics !== false);
         try {
           syncErrorLens(m, eds, settings.editor.errorLens !== false);
-          syncTestGutter(m, eds, testStatusRef.current ?? {}, (edS as any)?.testGutter !== false && (edS as any)?.glyphMargin !== false);
+          // NOTE: test gutter lives in the gutter effect above (single call site).
           syncProMarkers(m, eds, (edS as any)?.unusedVariables !== false);
           syncBookmarkGutter(m, eds, (edS as any)?.bookmarkGutter !== false && (edS as any)?.glyphMargin !== false);
           syncUnicodeDecorations(m, eds, settings.editor.unicodeHighlight !== false);
@@ -2983,6 +3011,7 @@ export default function App() {
       { id: "libs", title: t("cmd.libs"), hint: "panel", run: () => focusPanel("libs") },
       { id: "widgets", title: t("tabs.widgets"), hint: "panel", run: () => focusPanel("widgets") },
       { id: "datagen", title: t("cmd.datagen"), hint: "panel", run: () => focusPanel("datagen") },
+      { id: "performance", title: (t as any)("cmd.performance") ?? "Open performance monitor", hint: "panel", run: () => focusPanel("performance") },
       { id: "tidy-file", title: t("cmd.tidyFile"), hint: "format", run: () => tidyCurrentFile() },
       { id: "validate", title: t("cmd.validate"), hint: "project", run: () => validateWholeProject() },
       { id: "fix-imports", title: t("cmd.fixImports"), hint: "imports", run: () => fixMissingImports() },
@@ -3207,6 +3236,7 @@ export default function App() {
       { id: "pin-tab", title: t("cmd.pinTab"), hint: "tab", run: () => { if (file) togglePin(file); } },
       { id: "close-tab", title: t("cmd.closeTab"), hint: "tab", run: () => { if (file) closeTab(file); } },
       { id: "stats", title: t("cmd.stats"), run: () => focusPanel("stats") },
+      { id: "performance", title: (t as any)("cmd.performance") ?? "Open performance monitor", hint: "heap, runners, storage", run: () => focusPanel("performance") },
       { id: "reset-layout", title: t("cmd.resetLayout"), hint: "docks", run: () => resetLayout() },
       { id: "toggle-left", title: t("cmd.toggleLeft"), hint: "dock", run: () => toggleDock("left") },
       { id: "toggle-right", title: t("cmd.toggleRight"), hint: "dock", run: () => toggleDock("right") },
@@ -3741,6 +3771,33 @@ export default function App() {
       case "libs": return <LibsPanel root={root} python={settings.robot.python} onInsert={(text) => void onInsert(text)} />;
       case "widgets": return <WidgetsPanel root={root} settings={settings} onSettings={(s) => updateSettings(s)} onFocus={focusPanel} onOpenEnv={() => setShowEnv(true)} onOpenRun={openRun} refreshKey={saveSeq} onJump={(f, line) => openAt(f, line)} problems={{ fileCount: diagnostics.length + rfDiags.length, projectCount: problemsCount, fileName: file ?? "" }} />;
       case "datagen": return <DataGenPanel onInsert={(text) => void onInsert(text)} />;
+      case "performance": return (
+        <PerformancePanel
+          root={root}
+          settings={settings}
+          onSettings={updateSettings}
+          editor={{
+            panes: panes.length,
+            tabs: [...new Set(panes.flatMap((p) => [...p.tabs, p.file].filter(Boolean)))].length,
+            dirty: panes.filter((p) => p.content !== p.saved).length,
+            openChars: panes.reduce((a, p) => a + (p.content?.length ?? 0), 0),
+            pinned: pinned.length,
+            indexKeywords: index?.keywords.length ?? 0,
+            indexVars: index?.variables.length ?? 0,
+            diagnostics: diagnostics.length + rfDiags.length,
+            problems: problemsCount,
+          }}
+          runner={{
+            bridgeRunning: bridgeInfo?.running ?? false,
+            bridgeClients: bridgeInfo?.count ?? 0,
+            bridgeNames: bridgeInfo?.names ?? "",
+            queueLen: queue.length,
+            runSeq,
+            saveSeq,
+          }}
+          onJump={(p, line) => openAt(p, line)}
+        />
+      );
     }
   }
 
@@ -5545,6 +5602,11 @@ export default function App() {
         ]}
         center={[
           { label: <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Wrench size={12} /> {index?.keywords.length ?? 0} <Package size={12} /> {index?.variables.length ?? 0}</span>, title: "indexed keywords / variables — open panel", onClick: () => focusPanel("keywords") },
+          ...(perfMini ? [{
+            label: <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>◉ {perfMini.heap != null ? `${(perfMini.heap / 1048576).toFixed(0)}M` : "?"} · {perfMini.dom} DOM</span>,
+            title: "app performance — open Performance panel",
+            onClick: () => focusPanel("performance"),
+          }] : []),
           { label: <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><SquareTerminal size={12} /> {pyInfo}</span>, title: "python — open Env panel", onClick: () => setShowEnv(true) },
           ...(bridgeInfo ? [{
             label: !bridgeInfo.running ? t("sb.bridgeOff") : bridgeInfo.count ? String(bridgeInfo.count) : "0",

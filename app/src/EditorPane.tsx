@@ -108,7 +108,18 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
         onChange={(v) => onChange(v ?? "")}
         loading={<div className="muted" style={{ padding: 16 }}>{t("editor.opening")}</div>}
         options={{
-          minimap: { enabled: effMinimap && !tooLarge },
+          minimap: {
+            enabled: effMinimap && !tooLarge,
+            // Keep the minimap calm and contained: block rendering (no tiny
+            // red text), capped width, slider only on hover so it never
+            // fights the bottom panels for attention.
+            maxColumn: 100,
+            renderCharacters: false,
+            scale: 1,
+            showSlider: "mouseover",
+            side: "right",
+            size: "proportional",
+          },
           wordWrap: effWrap ? "on" : "off",
           fontSize: effFontSize,
           ...(effFamily ? { fontFamily: effFamily } : {}),

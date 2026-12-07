@@ -976,12 +976,37 @@ export function profileRows(p: Profile): { key: string; en: string; ar: string }
   ];
 }
 
-export function toRobotVars(rows: { key: string; en: string; ar: string }[], mode: LocaleMode, sep = " / "): string {
+export type RobotVarKind = "$" | "@" | "&";
+
+export function sanitizeRobotName(key: string): string {
+  let v = String(key ?? "").trim().replace(/[^A-Za-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").toUpperCase();
+  if (!v) v = "FIELD";
+  if (/^[0-9]/.test(v)) v = `FIELD_${v}`;
+  return v.slice(0, 64) || "FIELD";
+}
+
+export function toRobotVar(key: string, en: string, ar: string, mode: LocaleMode, sep = " / ", kind: RobotVarKind = "$"): string {
+  const name = sanitizeRobotName(key);
+  const flat = (s: string): string => String(s ?? "").replace(/\s*\n+\s*/g, " ").trim();
+  const enV = flat(en);
+  const arV = flat(ar);
+  if (kind === "@") {
+    if (mode === "pair" && enV !== arV) return `@{${name}}    ${enV}    ${arV}`;
+    const v = mode === "ar" ? arV : mode === "pair" ? (enV === arV ? enV : `${enV}${sep}${arV}`) : enV;
+    return `@{${name}}    ${v}`;
+  }
+  if (kind === "&") {
+    if (mode === "pair" && enV !== arV) return `&{${name}}    en=${enV}    ar=${arV}`;
+    const v = mode === "ar" ? arV : enV;
+    return `&{${name}}    value=${v}`;
+  }
+  const v = mode === "ar" ? arV : mode === "pair" ? (enV === arV ? enV : `${enV}${sep}${arV}`) : enV;
+  return `\${${name}}    ${v}`;
+}
+
+export function toRobotVars(rows: { key: string; en: string; ar: string }[], mode: LocaleMode, sep = " / ", kind: RobotVarKind = "$"): string {
   return rows
-    .map((r) => {
-      const v = mode === "ar" ? r.ar : mode === "pair" ? `${r.en}${sep}${r.ar}` : r.en;
-      return `\${${r.key}}    ${v}`;
-    })
+    .map((r) => toRobotVar(r.key, r.en, r.ar, mode, sep, kind))
     .join("\n");
 }
 

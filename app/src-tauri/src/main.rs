@@ -4624,6 +4624,322 @@ struct TagFileRef {
     tests: Vec<String>,
 }
 
+#[derive(Debug, Serialize)]
+struct DiskUsageLargest {
+    path: String,
+    size: u64,
+}
+
+#[derive(Debug, Serialize)]
+struct DiskUsage {
+    #[serde(rename = "totalBytes")]
+    total_bytes: u64,
+    #[serde(rename = "fileCount")]
+    file_count: usize,
+    #[serde(rename = "dirCount")]
+    dir_count: usize,
+    #[serde(rename = "byExt")]
+    by_ext: std::collections::BTreeMap<String, u64>,
+    largest: Vec<DiskUsageLargest>,
+    truncated: bool,
+}
+
+/// Project disk usage for the Performance panel: total bytes, file/dir
+/// counts, bytes by extension and the largest files. Skips `.git`,
+/// `node_modules` and `target` (tool state, not project content); everything
+/// else counts — including `Results/` runner output, which is usually the
+/// biggest storage consumer. Capped at 50k files so huge checkouts can't
+/// stall the UI.
+#[tauri::command]
+fn project_disk_usage(project_root: String) -> Result<DiskUsage, String> {
+    let root = PathBuf::from(&project_root);
+    if !root.is_dir() {
+        return Err(format!("not a directory: {project_root}"));
+    }
+    const CAP_FILES: usize = 50_000;
+    const SKIP_DIRS: [&str; 6] = [".git", "node_modules", "target", "__pycache__", ".venv", "venv"];
+    let mut total_bytes: u64 = 0;
+    let mut file_count: usize = 0;
+    let mut dir_count: usize = 0;
+    let mut by_ext: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
+    let mut largest: Vec<(PathBuf, u64)> = Vec::new();
+    let mut truncated = false;
+    let mut stack = vec![root.clone()];
+    let mut seen: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+    while let Some(dir) = stack.pop() {
+        let canon = match dir.canonicalize() {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+        if !seen.insert(canon) {
+            continue;
+        }
+        let rd = match std::fs::read_dir(&dir) {
+            Ok(r) => r,
+            Err(_) => continue,
+        };
+        for e in rd.filter_map(|x| x.ok()) {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name == ".DS_Store" {
+                continue;
+            }
+            let p = e.path();
+            // Don't follow symlinked dirs (infinite loops).
+            let is_symlink = std::fs::symlink_metadata(&p)
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false);
+            if p.is_dir() && !is_symlink {
+                if SKIP_DIRS.contains(&name.as_str()) || name == ".git" {
+                    continue;
+                }
+                // Skip hidden venv-style dirs.
+                let lower = name.to_lowercase();
+                if name.starts_with('.') && (lower == ".tox" || lower == "__pypackages__") {
+                    continue;
+                }
+                dir_count += 1;
+                stack.push(p);
+            } else if p.is_file() {
+                if file_count >= CAP_FILES {
+                    truncated = true;
+                    stack.clear();
+                    break;
+                }
+                let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+                file_count += 1;
+                total_bytes = total_bytes.saturating_add(size);
+                let ext = p
+                    .extension()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_lowercase();
+                let key = if ext.is_empty() { "(no ext)".to_string() } else { format!(".{ext}") };
+                *by_ext.entry(key).or_insert(0) += size;
+                if largest.len() < 20 {
+                    largest.push((p, size));
+                    if largest.len() == 20 {
+                        largest.sort_by_key(|(_, s)| std::cmp::Reverse(*s));
+                    }
+                } else if size > largest.last().map(|(_, s)| *s).unwrap_or(0) {
+                    largest.pop();
+                    largest.push((p, size));
+                    largest.sort_by_key(|(_, s)| std::cmp::Reverse(*s));
+                }
+            }
+        }
+    }
+    largest.sort_by_key(|(_, s)| std::cmp::Reverse(*s));
+    let largest = largest
+        .into_iter()
+        .map(|(p, size)| DiskUsageLargest {
+            path: p
+                .strip_prefix(&root)
+                .unwrap_or(&p)
+                .to_string_lossy()
+                .replace('\\', "/"),
+            size,
+        })
+        .collect();
+    Ok(DiskUsage {
+        total_bytes,
+        file_count,
+        dir_count,
+        by_ext,
+        largest,
+        truncated,
+    })
+}
+
+/// OS + app CPU/RAM snapshot for the Performance panel.
+/// Two-step CPU sampling (refresh → 250ms → refresh) so `cpu_usage` is real
+/// instead of 0 on first read. All byte counts are bytes.
+#[derive(Debug, Serialize)]
+struct SystemStats {
+    cpu_count: usize,
+    #[serde(rename = "cpuUsage")]
+    cpu_usage: f32,
+    #[serde(rename = "cpuPerCore")]
+    cpu_per_core: Vec<f32>,
+    #[serde(rename = "memTotal")]
+    mem_total: u64,
+    #[serde(rename = "memUsed")]
+    mem_used: u64,
+    #[serde(rename = "memAvailable")]
+    mem_available: u64,
+    #[serde(rename = "swapTotal")]
+    swap_total: u64,
+    #[serde(rename = "swapUsed")]
+    swap_used: u64,
+    uptime: u64,
+    os: String,
+    #[serde(rename = "osVersion")]
+    os_version: Option<String>,
+    #[serde(rename = "appPid")]
+    app_pid: u32,
+    #[serde(rename = "appCpu")]
+    app_cpu: f32,
+    #[serde(rename = "appMem")]
+    app_mem: u64,
+    #[serde(rename = "appVirtualMem")]
+    app_virtual_mem: u64,
+}
+
+#[tauri::command]
+async fn system_stats() -> Result<SystemStats, String> {
+    use sysinfo::{ProcessesToUpdate, System};
+    let mut sys = System::new_all();
+    sys.refresh_memory();
+    sys.refresh_cpu_usage();
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    sys.refresh_cpu_usage();
+    // Processes need a second pass too for accurate cpu_usage.
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    sys.refresh_memory();
+
+    let cpu_per_core: Vec<f32> = sys.cpus().iter().map(|c| c.cpu_usage()).collect();
+    let cpu_count = cpu_per_core.len();
+    let cpu_usage = sys.global_cpu_usage();
+    let me = std::process::id();
+    let (app_cpu, app_mem, app_virtual_mem) = sys
+        .process(sysinfo::Pid::from_u32(me))
+        .map(|p| (p.cpu_usage(), p.memory(), p.virtual_memory()))
+        .unwrap_or((0.0, 0, 0));
+    Ok(SystemStats {
+        cpu_count,
+        cpu_usage,
+        cpu_per_core,
+        mem_total: sys.total_memory(),
+        mem_used: sys.used_memory(),
+        mem_available: sys.available_memory(),
+        swap_total: sys.total_swap(),
+        swap_used: sys.used_swap(),
+        uptime: System::uptime(),
+        os: std::env::consts::OS.to_string(),
+        os_version: System::long_os_version(),
+        app_pid: me,
+        app_cpu,
+        app_mem,
+        app_virtual_mem,
+    })
+}
+
+fn classify_process(name: &str, cmd: &str, pid: u32) -> String {
+    if pid == std::process::id() {
+        return "app".to_string();
+    }
+    let n = name.to_lowercase();
+    let c = cmd.to_lowercase();
+    // Order matters: pabot/robot run *as* python, so check cmd first.
+    if c.contains("pabot") {
+        return "pabot".to_string();
+    }
+    if c.contains("robot") || n == "robot" {
+        return "robot".to_string();
+    }
+    if n.contains("python") || c.contains("python") || c.contains("robotidy") || c.contains("robocop") {
+        // robocop/robotidy are python CLIs shipped with the RF toolchain.
+        if c.contains("robocop") {
+            return "robocop".to_string();
+        }
+        if c.contains("robotidy") {
+            return "robotidy".to_string();
+        }
+        return "python".to_string();
+    }
+    if n.contains("node") || n.contains("bun") || n.contains("deno") {
+        return "node".to_string();
+    }
+    if n.contains("git") {
+        return "git".to_string();
+    }
+    if n.contains("ollama") || c.contains("ollama") {
+        return "ollama".to_string();
+    }
+    if n == "uv" || n.starts_with("uv-") || c.contains(" pip ") || c.ends_with(" pip") || n == "pip" {
+        return "pip".to_string();
+    }
+    "other".to_string()
+}
+
+/// Live process list for the Performance panel: the EasyRF app itself plus
+/// everything related to running/templating RF work — python, robot,
+/// pabot, robotidy/robocop, node (webview helpers), git, ollama — plus the
+/// top other consumers so unknown hogs are still visible. Capped at 60 rows,
+/// sorted by RAM desc. `cmd` is truncated to 220 chars to keep IPC small.
+#[derive(Debug, Serialize)]
+struct ProcessInfo {
+    pid: u32,
+    #[serde(rename = "ppid")]
+    ppid: Option<u32>,
+    name: String,
+    cmd: String,
+    #[serde(rename = "cpuUsage")]
+    cpu_usage: f32,
+    #[serde(rename = "memBytes")]
+    mem_bytes: u64,
+    #[serde(rename = "virtualMem")]
+    virtual_mem: u64,
+    status: String,
+    #[serde(rename = "runTime")]
+    run_time: u64,
+    kind: String,
+}
+
+#[tauri::command]
+async fn process_snapshot() -> Result<Vec<ProcessInfo>, String> {
+    use sysinfo::{ProcessesToUpdate, System};
+    let mut sys = System::new_all();
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    sys.refresh_processes(ProcessesToUpdate::All, true);
+    sys.refresh_cpu_usage();
+    let me = std::process::id();
+    let mut out: Vec<ProcessInfo> = Vec::new();
+    let mut others: Vec<ProcessInfo> = Vec::new();
+    for (pid, p) in sys.processes() {
+        let pid_u = pid.as_u32();
+        let name = p.name().to_string_lossy().to_string();
+        let cmd_vec: Vec<String> = p.cmd().iter().map(|s| s.to_string_lossy().to_string()).collect();
+        let cmd_full = cmd_vec.join(" ");
+        let kind = classify_process(&name, &cmd_full, pid_u);
+        let cmd = if cmd_full.len() > 220 {
+            format!("{}…", &cmd_full[..220])
+        } else {
+            cmd_full
+        };
+        let info = ProcessInfo {
+            pid: pid_u,
+            ppid: p.parent().map(|x| x.as_u32()),
+            name,
+            cmd,
+            cpu_usage: p.cpu_usage(),
+            mem_bytes: p.memory(),
+            virtual_mem: p.virtual_memory(),
+            status: format!("{:?}", p.status()),
+            run_time: p.run_time(),
+            kind: kind.clone(),
+        };
+        if pid_u == me || kind != "other" {
+            out.push(info);
+        } else {
+            others.push(info);
+        }
+    }
+    // Heaviest "other" processes still matter (e.g. a runaway ffmpeg).
+    others.sort_by_key(|p| std::cmp::Reverse(p.mem_bytes));
+    out.extend(others.into_iter().take(8));
+    out.sort_by(|a, b| {
+        b.mem_bytes
+            .cmp(&a.mem_bytes)
+            .then(b.cpu_usage.total_cmp(&a.cpu_usage))
+    });
+    out.truncate(60);
+    Ok(out)
+}
+
 #[derive(Debug, Serialize, Clone)]
 struct TagInfo {
     tag: String,
@@ -6592,6 +6908,7 @@ fn main() {
             keyword_block, get_keyword_block, upsert_keyword_in_file,
             imports_for_body, apply_import_statements,
             find_usages, project_stats, project_tags, project_imports, project_docs, project_duplicates, tidy_robot, lib_keywords, report_tree, list_runs,
+            project_disk_usage, system_stats, process_snapshot,
             test_block, get_test_block, upsert_test_in_file, list_tests, list_suite_tests, list_robot_suites,
             upsert_locator_in_file, get_locator, remove_locator,
             git_init, stop_run, rename_keyword, rename_variable, organize_imports, find_unused, ai_ask,

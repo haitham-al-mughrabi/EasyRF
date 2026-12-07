@@ -39,7 +39,7 @@ function soft(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-export const APP_THEMES: AppTheme[] = [
+const APP_THEMES_RAW: AppTheme[] = [
   // ---------------- DARK ----------------
   {
     id: "midnight",
@@ -3457,6 +3457,13 @@ export const APP_THEMES: AppTheme[] = [
     },
   },
 ];
+
+// Dedupe by id (first occurrence wins). The registry previously listed
+// gruvbox-light, everforest-light, catppuccin-latte and cobalt2 twice,
+// which rendered duplicate cards and duplicate React keys.
+export const APP_THEMES: AppTheme[] = APP_THEMES_RAW.filter(
+  (t, i, a) => a.findIndex((x) => x.id === t.id) === i,
+);
 
 export const DARK_THEMES = APP_THEMES.filter((t) => t.mode === "dark");
 export const LIGHT_THEMES = APP_THEMES.filter((t) => t.mode === "light");

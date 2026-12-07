@@ -20,6 +20,7 @@ import ShortcutsEditor from "./ShortcutsModal";
 import { sanitizeShortcutMap } from "./shortcuts";
 import type { LucideIcon } from "lucide-react";
 import {
+  Activity,
   Bell,
   Bot,
   Code2,
@@ -37,6 +38,7 @@ import {
   Pin,
 } from "lucide-react";
 import { CODE_EDITOR_GROUPS } from "./codeEditorConfig";
+import { CodeEditorPreview } from "./codeEditorPreview";
 import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors } from "./themes";
 import { ICON_PACKS, normalizeIconPack, packPreview } from "./icons";
 
@@ -65,6 +67,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
     { id: "widgets", label: t("settings.tab.widgets"), Icon: LayoutGrid },
     { id: "panels", label: t("settings.tab.panels"), Icon: LayoutDashboard },
     { id: "statusbar", label: t("settings.tab.statusbar"), Icon: Gauge },
+    { id: "performance", label: (t as any)("settings.tab.performance") ?? "Performance", Icon: Activity },
     { id: "notifications", label: t("settings.tab.notifications"), Icon: Bell },
     { id: "appearance", label: t("settings.tab.appearance"), Icon: Palette },
     { id: "language", label: t("settings.tab.language"), Icon: Languages },
@@ -102,6 +105,14 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
           <div className="settings-body">
             {tab === "editor" && (
               <>
+                <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
+                  {lang === "ar"
+                    ? "أساسيات المحرر فقط. كل مفاتيح التشغيل/الإيقاف انتقلت إلى تبويب «محرر الأكواد»."
+                    : "Editor basics only. All on/off feature switches now live in the “Code editor” tab."}{" "}
+                  <button onClick={() => setTab("codeEditor" as any)} style={{ marginInlineStart: 6 }}>
+                    {lang === "ar" ? "فتح محرر الأكواد" : "Open Code editor"}
+                  </button>
+                </div>
                 <Field label={t("settings.fontSize")}>
                   <input type="number" min={10} max={24} value={settings.editor.fontSize}
                     onChange={(e) => set("editor", "fontSize", Number(e.target.value) || 13)} style={{ width: 70 }} />
@@ -109,49 +120,6 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 <Field label={t("settings.wordWrap")}>
                   <input type="checkbox" checked={settings.editor.wordWrap} onChange={(e) => set("editor", "wordWrap", e.target.checked)} />
                 </Field>
-                <Field label={t("settings.minimap")}>
-                  <input type="checkbox" checked={settings.editor.minimap} onChange={(e) => set("editor", "minimap", e.target.checked)} />
-                </Field>
-                <Field label={t("settings.spellcheck")}>
-                  <input type="checkbox" checked={settings.editor.spellcheck} onChange={(e) => set("editor", "spellcheck", e.target.checked)} />
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.spellcheckHint")}</div>
-                <Field label={t("settings.completion")}>
-                  <input type="checkbox" checked={settings.editor.completion} onChange={(e) => set("editor", "completion", e.target.checked)} />
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.completionHint")}</div>
-                <Field label={t("settings.completionArgs")}>
-                  <input type="checkbox" checked={settings.editor.completionArgs} onChange={(e) => set("editor", "completionArgs", e.target.checked)} />
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.completionArgsHint")}</div>
-                <Field label={t("settings.autoImport")}>
-                  <input type="checkbox" checked={settings.editor.autoImport} onChange={(e) => set("editor", "autoImport", e.target.checked)} />
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.autoImportHint")}</div>
-                <Field label={t("settings.inlayHints")}>
-                  <input type="checkbox" checked={settings.editor.inlayHints} onChange={(e) => set("editor", "inlayHints", e.target.checked)} />
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.inlayHintsHint")}</div>
-                <Field label={t("settings.customWords")}>
-                  <input
-                    value={(settings.editor.customWords ?? []).join(", ")}
-                    onChange={(e) => {
-                      const words = e.target.value.split(/[,\\n]+/).map((w) => w.trim()).filter(Boolean).slice(0, 2000);
-                      onChange({ ...settings, editor: { ...settings.editor, customWords: words } });
-                    }}
-                    placeholder={t("settings.customWordsPh")}
-                    style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }}
-                  />
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.customWordsHint")}</div>
-                <Field label={t("settings.trimWhitespace")}>
-                  <input type="checkbox" checked={settings.editor.trimTrailingWhitespace} onChange={(e) => set("editor", "trimTrailingWhitespace", e.target.checked)} />
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.trimWhitespaceHint")}</div>
-                <Field label={t("settings.formatOnSave")}>
-                  <input type="checkbox" checked={settings.editor.formatOnSave} onChange={(e) => set("editor", "formatOnSave", e.target.checked)} />
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.formatOnSaveHint")}</div>
                 <Field label="Font family">
                   <input value={settings.editor.fontFamily ?? ""} onChange={(e) => set("editor", "fontFamily" as any, e.target.value as any)}
                     placeholder="JetBrains Mono, Fira Code, monospace" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
@@ -185,46 +153,18 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                     onChange({ ...settings, editor: { ...settings.editor, rulers } });
                   }} placeholder="100" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
                 </Field>
-                <Field label="Mouse wheel zoom">
-                  <input type="checkbox" checked={settings.editor.mouseWheelZoom !== false} onChange={(e) => set("editor", "mouseWheelZoom" as any, e.target.checked as any)} />
+                <Field label={t("settings.customWords")}>
+                  <input
+                    value={(settings.editor.customWords ?? []).join(", ")}
+                    onChange={(e) => {
+                      const words = e.target.value.split(/[,\\n]+/).map((w) => w.trim()).filter(Boolean).slice(0, 2000);
+                      onChange({ ...settings, editor: { ...settings.editor, customWords: words } });
+                    }}
+                    placeholder={t("settings.customWordsPh")}
+                    style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }}
+                  />
                 </Field>
-                <Field label="Gutter icons (▶/✓/✗)">
-                  <input type="checkbox" checked={settings.editor.glyphMargin !== false} onChange={(e) => set("editor", "glyphMargin" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="CodeLens (Run/refs above tests)">
-                  <input type="checkbox" checked={settings.editor.codeLens !== false} onChange={(e) => set("editor", "codeLens" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="ErrorLens (inline messages)">
-                  <input type="checkbox" checked={settings.editor.errorLens !== false} onChange={(e) => set("editor", "errorLens" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Font ligatures">
-                  <input type="checkbox" checked={settings.editor.fontLigatures !== false} onChange={(e) => set("editor", "fontLigatures" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Sticky scroll">
-                  <input type="checkbox" checked={settings.editor.stickyScroll !== false} onChange={(e) => set("editor", "stickyScroll" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Bracket colorization">
-                  <input type="checkbox" checked={settings.editor.bracketColorization !== false} onChange={(e) => set("editor", "bracketColorization" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Indent guides">
-                  <input type="checkbox" checked={settings.editor.indentGuides !== false} onChange={(e) => set("editor", "indentGuides" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Ghost completions">
-                  <input type="checkbox" checked={settings.editor.inlineCompletions !== false} onChange={(e) => set("editor", "inlineCompletions" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Color preview">
-                  <input type="checkbox" checked={settings.editor.colorPreview !== false} onChange={(e) => set("editor", "colorPreview" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Auto-close END on Enter">
-                  <input type="checkbox" checked={settings.editor.autoCloseEnd !== false} onChange={(e) => set("editor", "autoCloseEnd" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Align cells on save">
-                  <input type="checkbox" checked={!!settings.editor.alignOnSave} onChange={(e) => set("editor", "alignOnSave" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Tab jumps between cells">
-                  <input type="checkbox" checked={settings.editor.cellNavOnTab !== false} onChange={(e) => set("editor", "cellNavOnTab" as any, e.target.checked as any)} />
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>Off = Tab always inserts spaces at the cursor.</div>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.customWordsHint")}</div>
                 <Field label="Formatter">
                   <select value={settings.editor.formatter ?? "builtin"} onChange={(e) => set("editor", "formatter" as any, e.target.value as any)}>
                     <option value="builtin">Built-in (safe)</option>
@@ -232,50 +172,8 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                     <option value="robocop">robocop (external)</option>
                   </select>
                 </Field>
-                <Field label="Semantic highlight">
-                  <input type="checkbox" checked={settings.editor.semanticHighlight !== false} onChange={(e) => set("editor", "semanticHighlight" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Vim mode (h/j/k/l)">
-                  <input type="checkbox" checked={!!settings.editor.vimMode} onChange={(e) => set("editor", "vimMode" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Trusted workspace (AI/ghost)">
-                  <input type="checkbox" checked={settings.editor.trustedWorkspace !== false} onChange={(e) => set("editor", "trustedWorkspace" as any, e.target.checked as any)} />
-                </Field>
                 <Field label="Per-language tab size (RF 4, YAML 2)">
                   <input type="checkbox" checked={settings.editor.perLangTabSize !== false} onChange={(e) => set("editor", "perLangTabSize" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="EditorConfig support">
-                  <input type="checkbox" checked={settings.editor.useEditorconfig !== false} onChange={(e) => set("editor", "useEditorconfig" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Unicode highlight">
-                  <input type="checkbox" checked={settings.editor.unicodeHighlight !== false} onChange={(e) => set("editor", "unicodeHighlight" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Git blame lens">
-                  <input type="checkbox" checked={!!settings.editor.blameLens} onChange={(e) => set("editor", "blameLens" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Coverage lens (unused)">
-                  <input type="checkbox" checked={settings.editor.coverageLens !== false} onChange={(e) => set("editor", "coverageLens" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Flaky badge in CodeLens">
-                  <input type="checkbox" checked={settings.editor.flakyLens !== false} onChange={(e) => set("editor", "flakyLens" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Dry-run lint">
-                  <input type="checkbox" checked={settings.editor.dryRunLint !== false} onChange={(e) => set("editor", "dryRunLint" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Drop .resource + paste TSV">
-                  <input type="checkbox" checked={settings.editor.dropPaste !== false} onChange={(e) => set("editor", "dropPaste" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Per-keyword timing">
-                  <input type="checkbox" checked={settings.editor.keywordTiming !== false} onChange={(e) => set("editor", "keywordTiming" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Doc preview markdown">
-                  <input type="checkbox" checked={settings.editor.docPreview !== false} onChange={(e) => set("editor", "docPreview" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Tag lens">
-                  <input type="checkbox" checked={settings.editor.tagLens !== false} onChange={(e) => set("editor", "tagLens" as any, e.target.checked as any)} />
-                </Field>
-                <Field label="Locator lens">
-                  <input type="checkbox" checked={settings.editor.locatorLens !== false} onChange={(e) => set("editor", "locatorLens" as any, e.target.checked as any)} />
                 </Field>
               </>
             )}
@@ -416,6 +314,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           );
                         })}
                       </div>
+                      <CodeEditorPreview groupId={g.id} editor={settings.editor as any} />
                     </div>
                   );
                 })()}
@@ -1093,6 +992,59 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <input type="checkbox" checked={settings.statusbar.showStopwatch} onChange={(e) => set("statusbar", "showStopwatch", e.target.checked)} />
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.sbHint")}</div>
+              </>
+            )}
+            {tab === "performance" && (
+              <>
+                {(() => {
+                  const pf = settings.performance ?? DEFAULT_SETTINGS.performance;
+                  const setPf = (patch: Partial<typeof pf>) =>
+                    onChange({ ...settings, performance: { ...pf, ...patch } });
+                  return (
+                    <>
+                      <Field label={(t as any)("settings.perfEnabled")}>
+                        <input type="checkbox" checked={pf.enabled} onChange={(e) => setPf({ enabled: e.target.checked })} />
+                      </Field>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{(t as any)("settings.perfEnabledHint")}</div>
+                      <Field label={(t as any)("settings.perfAuto")}>
+                        <input type="checkbox" checked={pf.autoRefresh} onChange={(e) => setPf({ autoRefresh: e.target.checked })} />
+                      </Field>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{(t as any)("settings.perfAutoHint")}</div>
+                      <Field label={(t as any)("settings.perfInterval")}>
+                        <input
+                          type="number" min={1000} max={10000} step={500}
+                          value={pf.refreshMs}
+                          onChange={(e) => setPf({ refreshMs: Number(e.target.value) || DEFAULT_SETTINGS.performance.refreshMs })}
+                          style={{ width: 90 }} disabled={!pf.autoRefresh}
+                        />
+                      </Field>
+                      <Field label={(t as any)("settings.perfHistory")}>
+                        <input
+                          type="number" min={10} max={120} step={10}
+                          value={pf.historyLen}
+                          onChange={(e) => setPf({ historyLen: Number(e.target.value) || DEFAULT_SETTINGS.performance.historyLen })}
+                          style={{ width: 90 }}
+                        />
+                      </Field>
+                      <Field label={(t as any)("settings.perfStatusbar")}>
+                        <input type="checkbox" checked={pf.showInStatusbar} onChange={(e) => setPf({ showInStatusbar: e.target.checked })} />
+                      </Field>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{(t as any)("settings.perfStatusbarHint")}</div>
+                      <Field label={(t as any)("settings.perfProject")}>
+                        <input type="checkbox" checked={pf.includeProjectSize} onChange={(e) => setPf({ includeProjectSize: e.target.checked })} />
+                      </Field>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{(t as any)("settings.perfProjectHint")}</div>
+                      <Field label={(t as any)("settings.perfProcs")}>
+                        <input type="checkbox" checked={pf.includeProcesses !== false} onChange={(e) => setPf({ includeProcesses: e.target.checked })} />
+                      </Field>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{(t as any)("settings.perfProcsHint")}</div>
+                      <Field label={(t as any)("settings.perfLow")}>
+                        <input type="checkbox" checked={pf.lowOverhead} onChange={(e) => setPf({ lowOverhead: e.target.checked })} />
+                      </Field>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{(t as any)("settings.perfLowHint")}</div>
+                    </>
+                  );
+                })()}
               </>
             )}
             {tab === "notifications" && (

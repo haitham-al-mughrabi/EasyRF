@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useT } from "./i18n";
-import { Link2 } from "lucide-react";
+import { Check, Copy, Link2, Plus } from "lucide-react";
 import { copyFallback } from "./dialog";
 import {
   arabicCurrency,
@@ -313,6 +313,7 @@ import {
   randomBirthdateISO,
   randomFutureISO,
   randomPastISO,
+  sanitizeRobotName,
   setSeed,
   toArabicDigits,
   toPythonDict,
@@ -321,6 +322,7 @@ import {
   type ExportFormat,
   type Gender,
   type LocaleMode,
+  type RobotVarKind,
 } from "./testData";
 
 // Wave-ported generators (ported from the Python template data-generator
@@ -2684,6 +2686,8 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
   const [seedLocked, setSeedLocked] = useState(false);
   const [pairSep, setPairSep] = useState(" / ");
   const [robotHeader, setRobotHeader] = useState(true);
+  const [robotKind, setRobotKind] = useState<RobotVarKind>("$");
+  const [varNames, setVarNames] = useState<Record<string, string>>({});
   const [otpLen, setOtpLen] = useState<4 | 6 | 8>(6);
   const [pwLen, setPwLen] = useState(12);
   const [pwSymbols, setPwSymbols] = useState(true);
@@ -8273,10 +8277,43 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
     return toPythonDict(mappedRows());
   }
 
+  function defaultVarName(r: Row, idx: number): string {
+    const afterDot = r.key.includes(".") ? (r.key.split(".").pop() ?? "") : "";
+    let base = afterDot;
+    if (!base || /[-]/.test(r.key)) {
+      const tail = r.labelKey.split(".").pop() ?? `FIELD_${idx + 1}`;
+      base = tail.replace(/([a-z0-9])([A-Z])/g, "$1_$2");
+    }
+    return sanitizeRobotName(base || `FIELD_${idx + 1}`);
+  }
+
+  function varNameFor(r: Row, idx: number): string {
+    const o = varNames[r.key];
+    if (o != null && o.trim()) return sanitizeRobotName(o);
+    return defaultVarName(r, idx);
+  }
+
+  function uniqueVarNames(): string[] {
+    const seen = new Map<string, number>();
+    return rows.map((r, i) => {
+      let n = varNameFor(r, i);
+      const c = seen.get(n) ?? 0;
+      seen.set(n, c + 1);
+      if (c > 0) n = `${n}_${c + 1}`;
+      return n;
+    });
+  }
+
   function rfText(): string {
-    const rr = rows.map((r, i) => ({ key: `FIELD_${i + 1}`, en: r.en, ar: r.ar }));
-    const body = toRobotVars(rr, mode, pairSep);
+    const names = uniqueVarNames();
+    const rr = rows.map((r, i) => ({ key: names[i] ?? `FIELD_${i + 1}`, en: r.en, ar: r.ar }));
+    const body = toRobotVars(rr, mode, pairSep, robotKind);
     return robotHeader ? `*** Variables ***\n${body}` : body;
+  }
+
+  function robotLineFor(r: Row, idx: number, names?: string[]): string {
+    const key = names?.[idx] ?? varNameFor(r, idx);
+    return toRobotVars([{ key, en: r.en, ar: r.ar }], mode, pairSep, robotKind);
   }
 
   function viewText(): string {
@@ -8293,6 +8330,9 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
     if (format === "robot") return rfText();
     return rows.map((r) => dv(r)).join("\n");
   }
+
+  const isRobotTable = view === "table" && format === "robot";
+  const isRobotActive = isRobotTable || view === "rf";
 
   return (
     <div className="panel">
@@ -8427,11 +8467,26 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
             </select>
           </label>
         )}
-        {((view === "table" && format === "robot") || view === "rf") && (
+        {isRobotActive && (
           <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }} className="muted">
             <input type="checkbox" checked={robotHeader} onChange={(e) => setRobotHeader(e.target.checked)} />
             {t("datagen.robotHeader")}
           </label>
+        )}
+        {isRobotActive && (
+          <div className="seg" role="group" aria-label={t("datagen.varKind")}>
+            {(["$", "@", "&"] as RobotVarKind[]).map((k) => (
+              <button
+                key={k}
+                className={robotKind === k ? "on" : ""}
+                onClick={() => setRobotKind(k)}
+                title={k === "$" ? t("datagen.varScalar") : k === "@" ? t("datagen.varList") : t("datagen.varDict")}
+                aria-pressed={robotKind === k}
+              >
+                {k === "$" ? "${}" : k === "@" ? "@{}" : "&{}"}
+              </button>
+            ))}
+          </div>
         )}
         {(view === "table" || view === "rf") && mode === "pair" && (
           <label style={{ fontSize: 12 }} className="muted">{t("datagen.pairSep")}
@@ -8443,10 +8498,12 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
           </label>
         )}
         <span style={{ flex: 1 }} />
-        <button onClick={() => void copy(viewText(), "__all")} title={t("datagen.copyAll")}>
-          {copied === "__all" ? t("datagen.copied") : t("datagen.copyAll")}
+        <button className="icon-btn" onClick={() => void copy(viewText(), "__all")} title={t("datagen.copyAll")} aria-label={t("datagen.copyAll")}>
+          {copied === "__all" ? <Check size={15} /> : <Copy size={15} />}
         </button>
-        <button className="primary" onClick={() => onInsert(viewText())} title={t("datagen.insertAll")}>{t("datagen.insertAll")}</button>
+        <button className="icon-btn primary" onClick={() => onInsert(viewText())} title={t("datagen.insertAll")} aria-label={t("datagen.insertAll")}>
+          <Plus size={15} />
+        </button>
       </div>
 
       <div className="row" style={{ alignItems: "center", gap: 8, marginBottom: 8 }}>
@@ -8475,12 +8532,19 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
               ) : (
                 <th style={{ textAlign: "start", padding: "6px 8px" }}>{t("datagen.colValue")}</th>
               )}
-              <th style={{ width: 150 }} />
+              {isRobotTable && (
+                <th style={{ textAlign: "start", padding: "6px 8px", width: 150 }}>{t("datagen.colVar")}</th>
+              )}
+              <th style={{ width: 84 }} />
             </tr>
           </thead>
           <tbody>
-            {rows.slice(0, 600).map((r) => {
+            {rows.slice(0, 600).map((r, idx) => {
               const single = dv(r);
+              const robotLine = robotLineFor(r, idx);
+              const insertText = isRobotTable ? robotLine : single;
+              const copyText = isRobotTable ? robotLine : single;
+              const defName = defaultVarName(r, idx);
               return (
                 <tr key={r.key} style={{ borderBottom: "1px solid var(--border)" }}>
                   <td className="muted" style={{ padding: "5px 8px" }}>{t(r.labelKey as never)}</td>
@@ -8492,11 +8556,29 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
                   ) : (
                     <td dir="auto" style={{ padding: "5px 8px", fontFamily: "var(--mono)", overflowWrap: "anywhere" }}>{single}</td>
                   )}
+                  {isRobotTable && (
+                    <td style={{ padding: "4px 6px" }}>
+                      <input
+                        value={varNames[r.key] ?? defName}
+                        placeholder={defName}
+                        onChange={(e) => {
+                          const v = e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_").slice(0, 64);
+                          setVarNames((p) => ({ ...p, [r.key]: v }));
+                        }}
+                        title={t("datagen.varName")}
+                        aria-label={t("datagen.varName")}
+                        spellCheck={false}
+                        style={{ width: 132, fontSize: 11, fontFamily: "var(--mono)", padding: "4px 6px" }}
+                      />
+                    </td>
+                  )}
                   <td style={{ padding: "4px 6px", whiteSpace: "nowrap", textAlign: "end" }}>
-                    <button onClick={() => void copy(single, r.key)} title={t("datagen.copy")}>
-                      {copied === r.key ? t("datagen.copied") : t("datagen.copy")}
+                    <button className="icon-btn" onClick={() => void copy(copyText, r.key)} title={t("datagen.copy")} aria-label={t("datagen.copy")}>
+                      {copied === r.key ? <Check size={15} /> : <Copy size={15} />}
                     </button>
-                    <button className="primary" onClick={() => onInsert(single)} title={t("datagen.insert")}>{t("datagen.insert")}</button>
+                    <button className="icon-btn primary" onClick={() => onInsert(insertText)} title={t("datagen.insert")} aria-label={t("datagen.insert")}>
+                      <Plus size={15} />
+                    </button>
                   </td>
                 </tr>
               );
@@ -8507,8 +8589,8 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
       ) : (
       <div className="panel-card" style={{ padding: 0, overflow: "auto" }}>
         <div className="row" style={{ justifyContent: "flex-end", padding: "6px 8px", borderBottom: "1px solid var(--border)" }}>
-          <button onClick={() => void copy(viewText(), "__view")} title={t("datagen.copy")}>
-            {copied === "__view" ? t("datagen.copied") : t("datagen.copy")}
+          <button className="icon-btn" onClick={() => void copy(viewText(), "__view")} title={t("datagen.copy")} aria-label={t("datagen.copy")}>
+            {copied === "__view" ? <Check size={15} /> : <Copy size={15} />}
           </button>
         </div>
         <pre dir="auto" style={{ margin: 0, padding: "8px 12px", fontSize: 12, fontFamily: "var(--mono)", overflow: "auto", maxHeight: 480, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{viewText()}</pre>

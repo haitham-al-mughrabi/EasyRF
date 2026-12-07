@@ -211,7 +211,7 @@ button.danger:hover:not(:disabled) { background: var(--red-soft); border-color: 
 .explorer .tools { padding: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
 .tree { overflow: auto; padding: 2px 8px 16px; flex: 1; }
 
-.center { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--bg); position: relative; }
+.center { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); position: relative; overflow: hidden; }
 .side { width: 348px; background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
 
 /* ---------- tree ---------- */
@@ -266,7 +266,10 @@ button.danger:hover:not(:disabled) { background: var(--red-soft); border-color: 
 .diagbar > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diagbar .warn { color: var(--yellow); }
 .diagbar .ok { color: var(--green); }
-.editorwrap { flex: 1; min-height: 0; }
+.editorwrap { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; }
+/* Keep Monaco (incl. its minimap) clipped to the editor bounds so it can
+   never paint over the bottom dock tabs when the layout resizes. */
+.editorwrap .monaco-editor { position: absolute !important; inset: 0; }
 /* ▶ test gutter: click to run the test on that line */
 .easyrf-glyph-run::after {
   content: "▶";
@@ -2117,11 +2120,11 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 .env-manage { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 8px 10px; margin-bottom: 8px; background: var(--bg-soft); }
 
 /* ---------- editor splits + pinned tabs ---------- */
-.split-container { flex: 1; min-height: 0; display: flex; }
+.split-container { flex: 1; min-height: 0; min-width: 0; display: flex; overflow: hidden; }
 .split-container.vertical { flex-direction: row; }
 .split-container.horizontal { flex-direction: column; }
 .split-container.single { flex-direction: column; }
-.split-pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.split-pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; position: relative; }
 .split-pane.focused > .tabs { box-shadow: inset 0 2px 0 var(--accent); }
 .split-divider.vertical { width: 5px; cursor: col-resize; background: var(--border); flex: none; }
 .split-divider.horizontal { height: 5px; cursor: row-resize; background: var(--border); flex: none; }
@@ -2331,6 +2334,22 @@ button.icon-btn:hover > span { transform: scale(1.06); }
 .git-toolbar button.icon-btn {
   font-size: 15px;
 }
+
+/* ---------- performance panel: tabs + wrapping ---------- */
+.perf-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.perf-tabs button { border-color: transparent; background: transparent; color: var(--muted); white-space: nowrap; }
+.perf-tabs button:hover { color: var(--text); background: var(--panel2); }
+.perf-tabs button.active { border-color: var(--border); color: var(--text); background: var(--panel2); box-shadow: inset 0 2px 0 var(--accent); }
+.perf-grid { display: flex; gap: 10px; flex-wrap: wrap; }
+.perf-grid > .panel-card { flex: 1 1 280px; min-width: 0; max-width: 100%; }
+.perf-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perf-wrap { min-width: 0; overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
+.perf-src { font-size: 10.5px; color: var(--faint); font-family: var(--mono); min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.perf-proc-row { display: flex; gap: 8px; align-items: flex-start; min-width: 0; }
+.perf-proc-main { flex: 1 1 auto; min-width: 0; }
+.perf-proc-cmd { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.perf-bar { background: var(--panel2); border-radius: 4px; height: 8px; min-width: 0; overflow: hidden; }
+.perf-bar > div { height: 100%; border-radius: 4px; min-width: 0; }
 
 /* ---------- unified panel toolbars (snippets / imports / docs / problems / board) ---------- */
 .panel-toolbar {
