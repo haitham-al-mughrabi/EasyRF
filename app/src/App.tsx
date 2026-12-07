@@ -43,6 +43,7 @@ import ProjectSetupModal from "./ProjectSetupModal";
 import AiPanel from "./AiPanel";
 import SettingsModal from "./SettingsModal";
 import EditorPane from "./EditorPane";
+import EditorContextMenu, { type EdMenuItem } from "./EditorContextMenu";
 import { collectPanes, insertSplit, normalizeTree, removeSplit, treeFromFlat, type SplitDir, type SplitNode } from "./splitLayout";
 import ReportViewer from "./ReportViewer";
 import { isRobotFile, matchSectionHeader } from "./robotLanguage";
@@ -251,6 +252,11 @@ export default function App() {
     return v ?? isReportHtml(path);
   }
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string; pane: string } | null>(null);
+  // Grouped editor right-click menu (Monaco addAction can't nest, so submenus
+  // need a custom menu; the captured addAction descriptors feed it).
+  const [edMenu, setEdMenu] = useState<{
+    x: number; y: number; editor: any; file: string; isRobot: boolean; items: EdMenuItem[];
+  } | null>(null);
   // Cross-pane tab drag (HTML5 DnD): source tab + highlighted drop target.
   const [dragTab, setDragTab] = useState<{ path: string; from: string } | null>(null);
   const [tabDropPane, setTabDropPane] = useState<string | null>(null);
@@ -420,7 +426,7 @@ export default function App() {
       if (e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
       if (!t || typeof t.closest !== "function") return;
-      if (t.closest("input, textarea, select, [contenteditable], .monaco-editor, .monaco-menu, .modal, .palette, .dock-menu, .dock-menu-veil, .toast-card")) return;
+      if (t.closest("input, textarea, select, [contenteditable], .monaco-editor, .monaco-menu, .modal, .palette, .dock-menu, .dock-menu-veil, .toast-card, .ctx-menu, .ctx-veil, .ctx-sub-floating")) return;
       e.preventDefault();
       setDockMenu(null);
       setTabMenu(null);
@@ -2182,17 +2188,11 @@ export default function App() {
     const orig = text;
     try { pushLocalHistory(path, text); } catch { /* ignore */ }
     // Save-time cleanup for Robot files (all undoable in the editor buffer).
+    // Order: trim → format → align (align last so column padding survives).
     if ((path.endsWith(".robot") || path.endsWith(".resource")) && text.length <= LIMITS.persistCleanupChars) {
       if (settings.editor.trimTrailingWhitespace) {
         const t = trimTrailingWhitespace(text);
         if (t != null) text = t;
-      }
-      if (settings.editor.alignOnSave) {
-        try {
-          const lines = text.split("\n");
-          const { changed, lines: out } = alignRobotLines(lines);
-          if (changed) text = out.join("\n");
-        } catch { /* ignore */ }
       }
       if (settings.editor.formatOnSave) {
         try {
@@ -2201,8 +2201,10 @@ export default function App() {
             const f = formatRobotText(text);
             if (f != null) text = f;
           } else {
-            // External formatter operates on saved file: save first, format, re-read.
+            // External formatter operates on the file on disk: flush the
+            // buffer first so the tool sees latest text, then re-read.
             // Fall back to builtin if the tool is missing.
+            try { await api.writeFile(path, text); } catch { /* fall through to format attempt */ }
             const res = await formatWithBackend(text, path, backend, settings.robot?.python);
             if (res.text != null) text = res.text;
             if (res.note) showToast(res.note, "info");
@@ -2211,6 +2213,13 @@ export default function App() {
           const f = formatRobotText(text);
           if (f != null) text = f;
         }
+      }
+      if (settings.editor.alignOnSave) {
+        try {
+          const lines = text.split("\n");
+          const { changed, lines: out } = alignRobotLines(lines);
+          if (changed) text = out.join("\n");
+        } catch { /* ignore */ }
       }
     }
     setSaving(true);
@@ -3948,6 +3957,55 @@ export default function App() {
   function handleEditorMount(e: any, mon: any, paneId: string) {
     editorsRef.current[paneId] = e;
     if (!monacoRef.current) monacoRef.current = mon;
+    // Capture every editor action (App + RF features + Pro) for the grouped
+    // right-click menu — Monaco's addAction API can't nest, so the custom
+    // EditorContextMenu renders the submenus from these descriptors.
+    // First registration wins on duplicate ids (matches the visible label).
+    try {
+      const items: EdMenuItem[] = [];
+      const seen = new Set<string>();
+      const origAdd = (e as any).addAction?.bind?.(e);
+      if (origAdd && !(e as any).__easyrfMenuPatched) {
+        (e as any).__easyrfMenuPatched = true;
+        (e as any).addAction = (desc: any) => {
+          try {
+            if (desc?.id && !seen.has(desc.id)) {
+              seen.add(desc.id);
+              items.push({ id: desc.id, label: desc.label ?? desc.id, order: desc.contextMenuOrder, run: desc.run });
+            }
+          } catch { /* ignore */ }
+          return origAdd(desc);
+        };
+      }
+      (e as any).__easyrfMenuItems = items;
+    } catch { /* ignore */ }
+    // Grouped right-click menu (Monaco's own menu is disabled in EditorPane).
+    // Honors Settings → Editor → Context menu: OFF = right-click does nothing.
+    try {
+      const dom: HTMLElement | null = e.getDomNode?.() ?? null;
+      if (dom && !(dom as any).__easyrfCtxAttached) {
+        (dom as any).__easyrfCtxAttached = true;
+        dom.addEventListener("contextmenu", (ev: MouseEvent) => {
+          try {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if ((settingsRef.current as any)?.editor?.contextMenu === false) return;
+            let file = "";
+            try {
+              file = paneOfRef(paneId).file ?? "";
+            } catch { /* ignore */ }
+            setEdMenu({
+              x: ev.clientX,
+              y: ev.clientY,
+              editor: e,
+              file,
+              isRobot: /\.(robot|resource)$/i.test(file),
+              items: (((e as any).__easyrfMenuItems ?? []) as EdMenuItem[]).slice(),
+            });
+          } catch { /* ignore */ }
+        });
+      }
+    } catch { /* ignore */ }
     try { cursorDispRef.current[paneId]?.dispose?.(); } catch { /* ignore */ }
     cursorDispRef.current[paneId] = e.onDidChangeCursorPosition?.((ev: any) => {
       if (ev?.position?.lineNumber) setCursorLines((prev) => ({ ...prev, [paneId]: ev.position.lineNumber }));
@@ -4702,7 +4760,11 @@ export default function App() {
           const line = model.getLineContent(position.lineNumber);
           const col = position.column;
           // 0) import path under cursor — show where it resolves (shared helper).
+          // Gated by documentLinks (legacy companion toggle): off hides the
+          // import hover, F12/Ctrl+Click definition still works.
           try {
+            const edHover: any = settingsRef.current?.editor ?? {};
+            if (edHover?.documentLinks === false) throw new Error("links-off-skip");
             const { root: r } = lookupRef.current;
             const cur = paneOfRef(paneId).file;
             const foundImp = findImportAtLine(line);
@@ -5745,6 +5807,17 @@ export default function App() {
         </div>
       )}
       {renderTabMenu()}
+      {edMenu && (
+        <EditorContextMenu
+          x={edMenu.x}
+          y={edMenu.y}
+          editor={edMenu.editor}
+          file={edMenu.file}
+          isRobot={edMenu.isRobot}
+          items={edMenu.items}
+          onClose={() => setEdMenu(null)}
+        />
+      )}
       {usages && (
         <UsagesModal name={usages.name} hits={usages.hits} onJump={openAt} onClose={() => setUsages(null)} />
       )}

@@ -62,7 +62,6 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
   const effMatchBrackets = (settings as any)?.matchBrackets !== false ? "always" as const : "never" as const;
   const effOccurrences = (settings as any)?.occurrencesHighlight === false || tooLarge ? "off" as const : "singleFile" as const;
   const effLightbulb = (settings as any)?.lightbulb !== false;
-  const effContextMenu = (settings as any)?.contextMenu !== false;
   const effCopyRich = (settings as any)?.copyWithSyntaxHighlighting !== false;
   const effColumnSel = (settings as any)?.columnSelection !== false;
   const effMultiCursor = (settings as any)?.multiCursor !== false ? "alt" as const : "ctrlCmd" as const;
@@ -178,7 +177,10 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
           renderLineHighlightOnlyWhenFocus: effLineHlFocusOnly,
           hideCursorInOverviewRuler: effHideCursorRuler,
           ...(effRulers.length ? { rulers: effRulers } : {}),
-          contextmenu: effContextMenu,
+          // Always off: right-click is served by EasyRF's grouped custom menu
+          // (Navigate / Refactor / Run / Cells …), which honors the Context
+          // menu setting in App. The native menu can't nest submenus.
+          contextmenu: false,
           copyWithSyntaxHighlighting: effCopyRich,
           multiCursorModifier: effMultiCursor,
           columnSelection: effColumnSel,

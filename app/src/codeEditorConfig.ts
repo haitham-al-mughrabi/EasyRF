@@ -154,7 +154,7 @@ export const CODE_EDITOR_GROUPS: CodeEditorGroup[] = [
       { key: "renderLineHighlight", label: "Active line highlight", doc: "Highlights the line the cursor is on (`editor.lineHighlightBackground`). When OFF, no line shading." },
       { key: "cursorSmoothCaret", label: "Smooth caret animation", doc: "Animates cursor movement. When OFF, the cursor jumps instantly." },
       { key: "mouseWheelZoom", label: "Mouse-wheel zoom", doc: "Ctrl/Cmd+wheel changes font size. When OFF, wheel always scrolls." },
-      { key: "contextMenu", label: "Context menu", doc: "Right-click menu (Monaco + EasyRF-Pro: Align, Go to, Toggle Lens, Paste TSV, Refactors). When OFF, right-click does nothing." },
+      { key: "contextMenu", label: "Context menu", doc: "Grouped right-click menu (Navigate, Refactor, Run, Cells, Surround, New, View + native Go to/Format/Cut-Copy-Paste). When OFF, right-click does nothing." },
       { key: "copyWithSyntaxHighlighting", label: "Copy with colors", doc: "Copies rich text with syntax colors for docs/slides. Plain text when OFF." },
       { key: "columnSelection", label: "Column selection", doc: "Alt+drag or Shift+Alt+arrows for rectangular selection. When OFF, only linear selection." },
       { key: "multiCursor", label: "Multi-cursor (Alt+Click)", doc: "Alt+Click adds cursors. When OFF, Alt+Click does nothing (also frees Alt+Click for breakpoint toggle only)." },

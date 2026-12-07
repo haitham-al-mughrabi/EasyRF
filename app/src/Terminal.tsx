@@ -1,7 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
-import { History as HistoryIcon } from "lucide-react";
+import {
+  Check,
+  Columns2,
+  Copy,
+  Eraser,
+  FilePlus,
+  FlaskConical,
+  Folder,
+  FolderPlus,
+  GitBranch,
+  History as HistoryIcon,
+  Info,
+  List,
+  LoaderCircle,
+  Minimize2,
+  Package,
+  Play,
+  Plus,
+  Square,
+  SquareTerminal,
+  Trash2,
+  X,
+} from "lucide-react";
 import { copyFallback } from "./dialog";
 
 const HELP = [
@@ -32,10 +54,10 @@ const MAX_PANES = 3;
 // One-click actions for the toolbar. Each runs as if typed in the focused pane
 // (tracked + stoppable like any other command).
 const QUICK_FNS = [
-  { label: "versions", title: "python + robot versions", cmd: "python3 --version && python3 -m robot --version" },
-  { label: "ls", title: "list pane directory", cmd: "ls -la" },
-  { label: "git", title: "git status", cmd: "git status" },
-  { label: "pip list", title: "installed python packages", cmd: "pip list" },
+  { label: "versions", title: "python + robot versions", cmd: "python3 --version && python3 -m robot --version", Icon: Info },
+  { label: "ls", title: "list pane directory", cmd: "ls -la", Icon: List },
+  { label: "git", title: "git status", cmd: "git status", Icon: GitBranch },
+  { label: "pip list", title: "installed python packages", cmd: "pip list", Icon: Package },
 ];
 
 type PaneState = { id: string; lines: string[]; cmd: string; busy: boolean; cwd: string; runId: string | null };
@@ -137,9 +159,10 @@ async function fetchEnv(): Promise<string> {
   }
 }
 
-function PaneView({ pane, cwdLabel, onFocusPane, onCmd, onSubmit, onNav, onClear, onStop, canStop, onCopy, copied, onClose, canClose, placeholder }: {
+function PaneView({ pane, cwdLabel, cwdFull, onFocusPane, onCmd, onSubmit, onNav, onClear, onStop, canStop, onCopy, copied, onClose, canClose, placeholder }: {
   pane: PaneState;
   cwdLabel: string;
+  cwdFull: string;
   onFocusPane: () => void;
   onCmd: (v: string) => void;
   onSubmit: () => void;
@@ -153,24 +176,43 @@ function PaneView({ pane, cwdLabel, onFocusPane, onCmd, onSubmit, onNav, onClear
   canClose: boolean;
   placeholder: string;
 }) {
+  const { t } = useT();
   const preRef = useRef<HTMLPreElement | null>(null);
   useEffect(() => {
     const el = preRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [pane.lines, pane.busy]);
   return (
-    <div style={{ flex: "1 1 300px", minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden" }}>
-      <div className="row" style={{ justifyContent: "flex-end", gap: 2, padding: "2px 4px", borderBottom: "1px solid var(--border)" }}>
-        {pane.busy && <span className="muted" style={{ fontSize: 11 }}>…</span>}
-        <button onClick={onCopy} title="Copy this pane's output">{copied ? "copied" : "copy"}</button>
-        <button onClick={onClear} title="Clear this pane (clear)">clear</button>
-        {canStop && <button onClick={onStop} title="Stop the running command (Ctrl+C)">■</button>}
-        {canClose && <button onClick={onClose} title="Close this pane (close)">✕</button>}
+    <div className={`term-pane${pane.busy ? " busy" : ""}`}>
+      <div className="term-pane-head">
+        <span className={`term-dot${pane.busy ? " busy" : ""}`} aria-hidden />
+        <Folder size={12} aria-hidden style={{ color: "var(--faint)", flex: "none" }} />
+        <span className="term-cwd" title={cwdFull}>{cwdLabel}</span>
+        {!!pane.lines.length && (
+          <span className="term-lines muted" title={t("terminal.lines", { n: pane.lines.length })}>{pane.lines.length}</span>
+        )}
+        <span style={{ flex: 1 }} />
+        {pane.busy && (
+          <span className="term-running">
+            <LoaderCircle size={12} aria-hidden className="spin" />
+            {t("terminal.running")}
+          </span>
+        )}
+        <button className="icon-btn sm" onClick={onCopy} title={t("terminal.copy")}>
+          {copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
+        </button>
+        <button className="icon-btn sm" onClick={onClear} title={t("terminal.clear")}><Eraser size={13} aria-hidden /></button>
+        {canStop && <button className="icon-btn sm danger" onClick={onStop} title={t("terminal.stop")}><Square size={12} aria-hidden /></button>}
+        {canClose && <button className="icon-btn sm" onClick={onClose} title={t("terminal.closePane")}><X size={13} aria-hidden /></button>}
       </div>
-      <pre className="log" ref={preRef} style={{ flex: 1, minHeight: 180, maxHeight: "none", overflowY: "auto", margin: 0, border: 0, borderRadius: 0 }}>{pane.lines.slice(-500).join("\n")}</pre>
-      <div className="row" style={{ padding: 4, borderTop: "1px solid var(--border)" }}>
-        <span style={{ fontFamily: "var(--mono)", color: "var(--muted)", fontSize: 12 }} title={cwdLabel === "~" ? "project root" : cwdLabel}>{cwdLabel}</span>
-        <span style={{ fontFamily: "var(--mono)" }}>$</span>
+      {pane.lines.length ? (
+        <pre className="log term-out" ref={preRef}>{pane.lines.slice(-500).join("\n")}</pre>
+      ) : (
+        <div className="term-empty">{t("terminal.emptyOut")}</div>
+      )}
+      <div className="term-prompt">
+        <span className="term-ps1" title={cwdFull}>{cwdLabel}</span>
+        <span className="term-dollar" aria-hidden>$</span>
         <input value={pane.cmd} onChange={(e) => onCmd(e.target.value)}
           onFocus={onFocusPane}
           onKeyDown={(e) => {
@@ -181,7 +223,13 @@ function PaneView({ pane, cwdLabel, onFocusPane, onCmd, onSubmit, onNav, onClear
             else if (e.key === "c" && e.ctrlKey) { e.preventDefault(); onStop(); }
           }}
           placeholder={placeholder} disabled={pane.busy}
-          style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} />
+          style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }}
+          aria-label={placeholder} />
+        {canStop && (
+          <button className="term-stop" onClick={onStop} title={t("terminal.stop")}>
+            <Square size={11} aria-hidden />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -503,66 +551,118 @@ export default function Terminal({ root, onChanged, onRequestNew }: { root: stri
   if (!active) return <div className="muted">initializing terminal…</div>;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: 6 }}>
-      <div className="panel-card panel-toolbar">
-      <div className="row" style={{ flexWrap: "nowrap", overflowX: "auto", gap: 2, paddingBottom: 2, flexShrink: 0, width: "100%" }}>
-        {terms.map((x) => {
-          const busy = x.panes.some((p) => p.busy);
-          return (
-            <span key={x.id} className="row" style={{ gap: 0, flexShrink: 0 }}>
-              <button className={x.id === active.id ? "active" : ""} onClick={() => { setActiveId(x.id); setFocusPaneId(x.panes[0]?.id ?? ""); }}
-                title={`${x.name} · ${x.panes.length} pane${x.panes.length === 1 ? "" : "s"}${busy ? " · running" : ""}`}
-                style={{ maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {busy && <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: "50%", background: "var(--accent)", marginInlineEnd: 6, verticalAlign: "1px" }} />}
-                {x.name}{x.panes.length > 1 ? ` ×${x.panes.length}` : ""}
+    <div className="term-root">
+      <div className="panel-card term-head">
+        <div className="term-tabs" role="tablist" aria-label="Terminals">
+          <SquareTerminal size={14} aria-hidden style={{ color: "var(--faint)", flex: "none" }} />
+          {terms.map((x) => {
+            const busy = x.panes.some((p) => p.busy);
+            return (
+              <span key={x.id} role="tab" tabIndex={0} aria-selected={x.id === active.id} className={`term-tab${x.id === active.id ? " active" : ""}${busy ? " busy" : ""}`}
+                onClick={() => { setActiveId(x.id); setFocusPaneId(x.panes[0]?.id ?? ""); }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setActiveId(x.id);
+                    setFocusPaneId(x.panes[0]?.id ?? "");
+                  }
+                }}
+                title={`${x.name} · ${x.panes.length} pane${x.panes.length === 1 ? "" : "s"}${busy ? ` · ${t("terminal.running")}` : ""}`}>
+                {busy && <span className="term-dot busy sm" aria-hidden />}
+                <span className="term-tab-name">{x.name}{x.panes.length > 1 ? ` ×${x.panes.length}` : ""}</span>
+                {terms.length > 1 && (
+                  <span className="term-tab-x" role="button" aria-label={t("terminal.closeTab", { n: x.name })} title={t("terminal.closeTab", { n: x.name })}
+                    onClick={(e) => { e.stopPropagation(); closeTerm(x.id); }}>
+                    <X size={12} aria-hidden />
+                  </span>
+                )}
+              </span>
+            );
+          })}
+          <button className="icon-btn sm" onClick={addTerm} title="New terminal (new)"><Plus size={13} aria-hidden /> {t("terminal.newTerm")}</button>
+          <span style={{ flex: 1, minWidth: 4 }} />
+          <button className="icon-btn sm" onClick={splitActive} disabled={!active || active.panes.length >= MAX_PANES} title="Split active terminal (split)">
+            <Columns2 size={13} aria-hidden /> {t("terminal.split")}
+          </button>
+          {active && active.panes.length > 1 && (
+            <button className="icon-btn sm" onClick={unsplitActive} title="Collapse to one pane (unsplit)">
+              <Minimize2 size={13} aria-hidden /> {t("terminal.unsplit")}
+            </button>
+          )}
+        </div>
+        <div className="term-actions">
+          <span className="term-group">
+            <span className="term-group-lb">{t("terminal.groupNew")}</span>
+            <button disabled={!focusPane || focusPane.busy} onClick={() => promptAdd("file")} title={t("tip.termAddFile")}>
+              <FilePlus size={13} aria-hidden /> {t("terminal.file")}
+            </button>
+            <button disabled={!focusPane || focusPane.busy} onClick={() => promptAdd("folder")} title={t("tip.termAddFolder")}>
+              <FolderPlus size={13} aria-hidden /> {t("terminal.folder")}
+            </button>
+          </span>
+          <span className="term-group">
+            <span className="term-group-lb">{t("terminal.groupRun")}</span>
+            <button disabled={!focusPane || focusPane.busy} onClick={() => focusPane && run(active.id, focusPane.id, "pwd")} title={t("tip.termPwd")}>
+              <Folder size={13} aria-hidden /> pwd
+            </button>
+            <button className="term-run" disabled={!focusPane || focusPane.busy} onClick={() => focusPane && run(active.id, focusPane.id, "rn")} title={t("tip.termRn")}>
+              <Play size={13} aria-hidden /> rn
+            </button>
+            <button disabled={!focusPane || focusPane.busy} onClick={() => focusPane && run(active.id, focusPane.id, "rf")} title={t("tip.termRf")}>
+              <FlaskConical size={13} aria-hidden /> rf
+            </button>
+            {QUICK_FNS.map((q) => (
+              <button key={q.label} disabled={!focusPane || focusPane.busy} onClick={() => focusPane && run(active.id, focusPane.id, q.cmd)} title={q.title}>
+                <q.Icon size={13} aria-hidden /> {q.label}
               </button>
-              {terms.length > 1 && <button onClick={() => closeTerm(x.id)} title={t("terminal.closeTab", { n: x.name })}>✕</button>}
-            </span>
-          );
-        })}
-        <button onClick={addTerm} title="New terminal (new)">+ term</button>
-        <span style={{ flex: 1, minWidth: 8 }} />
-        <button onClick={splitActive} disabled={!active || active.panes.length >= MAX_PANES} title="Split active terminal (split)">split</button>
-        {active && active.panes.length > 1 && <button onClick={unsplitActive} title="Collapse to one pane (unsplit)">unsplit</button>}
-      </div>
-      <div className="row" style={{ flexWrap: "wrap" }}>
-        <button disabled={!focusPane || focusPane.busy} onClick={() => promptAdd("file")} title={t("tip.termAddFile")}>{t("terminal.file")}</button>
-        <button disabled={!focusPane || focusPane.busy} onClick={() => promptAdd("folder")} title={t("tip.termAddFolder")}>{t("terminal.folder")}</button>
-        <button disabled={!focusPane || focusPane.busy} onClick={() => focusPane && run(active.id, focusPane.id, "pwd")}>pwd</button>
-        <button disabled={!focusPane || focusPane.busy} onClick={() => focusPane && run(active.id, focusPane.id, "rn")} title={t("tip.termRn")}>▶ rn</button>
-        <button disabled={!focusPane || focusPane.busy} onClick={() => focusPane && run(active.id, focusPane.id, "rf")} title={t("tip.termRf")}>rf</button>
-        {QUICK_FNS.map((q) => (
-          <button key={q.label} disabled={!focusPane || focusPane.busy} onClick={() => focusPane && run(active.id, focusPane.id, q.cmd)} title={q.title}>{q.label}</button>
-        ))}
-        <button onClick={() => setShowHist((v) => !v)} title="Browse, re-run or recall command history"><HistoryIcon size={12} style={{ verticalAlign: "-2px" }} />{hist.length ? ` ${hist.length}` : ""}</button>
-        <button disabled={!focusPane} onClick={() => focusPane && updatePane(focusPane.id, (p) => ({ ...p, lines: [] }))}>{t("terminal.clear")}</button>
-        <button disabled={!hist.length} onClick={() => { setHist([]); storeHist(root, []); histIdx.current = {}; }} title={t("terminal.clearHistHint")}>{t("terminal.clearHist")}</button>
-      </div>
+            ))}
+          </span>
+          <span className="term-group">
+            <span className="term-group-lb">{t("terminal.groupTools")}</span>
+            <button className={showHist ? "active" : ""} onClick={() => setShowHist((v) => !v)} title="Browse, re-run or recall command history">
+              <HistoryIcon size={13} aria-hidden />{hist.length ? ` ${hist.length}` : ""}
+            </button>
+            <button disabled={!focusPane} onClick={() => focusPane && updatePane(focusPane.id, (p) => ({ ...p, lines: [] }))} title={t("terminal.clear")}>
+              <Eraser size={13} aria-hidden /> {t("terminal.clear")}
+            </button>
+            <button disabled={!hist.length} onClick={() => { setHist([]); storeHist(root, []); histIdx.current = {}; }} title={t("terminal.clearHistHint")}>
+              <Trash2 size={13} aria-hidden /> {t("terminal.clearHist")}
+            </button>
+          </span>
+        </div>
       </div>
       {showHist && hist.length > 0 && (
-        <div style={{ border: "1px solid var(--border)", borderRadius: 6, padding: 6, maxHeight: 240, overflowY: "auto", flexShrink: 0 }}>
-          <div className="row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
-            <strong style={{ fontSize: 12 }}>{t("terminal.histTitle")}</strong>
-            <span className="muted" style={{ fontSize: 11 }}>{t("terminal.histHint")}</span>
+        <div className="term-hist">
+          <div className="term-hist-head">
+            <HistoryIcon size={13} aria-hidden />
+            <strong>{t("terminal.histTitle")}</strong>
+            <span className="muted">{t("terminal.histHint")}</span>
+            <span style={{ flex: 1 }} />
+            <button className="icon-btn sm" onClick={() => setShowHist(false)} aria-label={t("common.close")}>
+              <X size={13} aria-hidden />
+            </button>
           </div>
-          {hist.map((h, i) => (
-            <div key={`${i}:${h}`} className="kwrow" title={h} onClick={() => focusPane && updatePane(focusPane.id, (p) => ({ ...p, cmd: h }))} style={{ cursor: "pointer" }}>
-              <span style={{ fontFamily: "var(--mono)", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h}</span>
-              <span style={{ marginInlineStart: 6, display: "inline-flex", gap: 4 }}>
-                <span style={{ cursor: "pointer" }} title="Run now in focused pane"
-                  onClick={(e) => { e.stopPropagation(); focusPane && run(active.id, focusPane.id, h); }}>▶</span>
-              </span>
-            </div>
-          ))}
+          <div className="term-hist-list">
+            {hist.map((h, i) => (
+              <div key={`${i}:${h}`} className="kwrow term-hist-row" title={h} onClick={() => focusPane && updatePane(focusPane.id, (p) => ({ ...p, cmd: h }))} style={{ cursor: "pointer" }}>
+                <span className="term-hist-cmd">{h}</span>
+                <button className="icon-btn sm" title="Run now in focused pane"
+                  onClick={(e) => { e.stopPropagation(); focusPane && run(active.id, focusPane.id, h); }}>
+                  <Play size={12} aria-hidden />
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {showHist && !hist.length && (
         <div className="muted" style={{ fontSize: 12 }}>{t("terminal.noHist")}</div>
       )}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", flex: 1, minHeight: 0 }}>
+      <div className="term-panes">
         {active.panes.map((p) => (
           <PaneView key={p.id} pane={p}
             cwdLabel={shortCwd(p.cwd)}
+            cwdFull={p.cwd ? `${root}/${p.cwd}` : root}
             onFocusPane={() => setFocusPaneId(p.id)}
             onCmd={(v) => updatePane(p.id, (prev) => ({ ...prev, cmd: v }))}
             onSubmit={() => run(active.id, p.id)}

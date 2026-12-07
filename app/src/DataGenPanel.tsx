@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { useT } from "./i18n";
-import { Check, Copy, Link2, Plus } from "lucide-react";
+import { useT, makeT } from "./i18n";
+import { Check, Copy, Info, Plus } from "lucide-react";
 import { copyFallback } from "./dialog";
 import {
   arabicCurrency,
@@ -2688,6 +2688,9 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
   const [robotHeader, setRobotHeader] = useState(true);
   const [robotKind, setRobotKind] = useState<RobotVarKind>("$");
   const [varNames, setVarNames] = useState<Record<string, string>>({});
+  const [collName, setCollName] = useState("RECORD");
+  // Per-row include/exclude for Robot output (list/dict members + scalar rows).
+  const [excluded, setExcluded] = useState<string[]>([]);
   const [otpLen, setOtpLen] = useState<4 | 6 | 8>(6);
   const [pwLen, setPwLen] = useState(12);
   const [pwSymbols, setPwSymbols] = useState(true);
@@ -8278,10 +8281,15 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
   }
 
   function defaultVarName(r: Row, idx: number): string {
-    const afterDot = r.key.includes(".") ? (r.key.split(".").pop() ?? "") : "";
-    let base = afterDot;
-    if (!base || /[-]/.test(r.key)) {
-      const tail = r.labelKey.split(".").pop() ?? `FIELD_${idx + 1}`;
+    // Variable names come from the actual field (cell) name shown in the
+    // table, run through the RF variable convention (UPPER_SNAKE).
+    let base = "";
+    try {
+      const en = makeT("en")(r.labelKey as never);
+      if (typeof en === "string" && en && en !== r.labelKey && !en.includes("datagen.")) base = en;
+    } catch { /* fall back to the key tail */ }
+    if (!base) {
+      const tail = r.labelKey.split(".").pop() ?? "";
       base = tail.replace(/([a-z0-9])([A-Z])/g, "$1_$2");
     }
     return sanitizeRobotName(base || `FIELD_${idx + 1}`);
@@ -8306,13 +8314,35 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
 
   function rfText(): string {
     const names = uniqueVarNames();
-    const rr = rows.map((r, i) => ({ key: names[i] ?? `FIELD_${i + 1}`, en: r.en, ar: r.ar }));
-    const body = toRobotVars(rr, mode, pairSep, robotKind);
+    const items = rows.map((r, i) => ({ r, i })).filter(({ r }) => !excluded.includes(r.key));
+    let body: string;
+    if (robotKind === "@" || robotKind === "&") {
+      // One collection for the whole output — not one variable per value.
+      const coll = sanitizeRobotName(collName.trim() || "RECORD");
+      if (robotKind === "@") {
+        const vals = items.map(({ r }) => dv(r));
+        const lines = vals.length
+          ? [`@{${coll}}    ${vals[0]}`, ...vals.slice(1).map((v) => `...    ${v}`)]
+          : [`@{${coll}}`];
+        body = lines.join("\n");
+      } else {
+        const ents = items.map(({ r, i }) => `${names[i] ?? `FIELD_${i + 1}`}=${dv(r)}`);
+        const lines = ents.length
+          ? [`&{${coll}}    ${ents[0]}`, ...ents.slice(1).map((e) => `...    ${e}`)]
+          : [`&{${coll}}`];
+        body = lines.join("\n");
+      }
+    } else {
+      const rr = items.map(({ r, i }) => ({ key: names[i] ?? `FIELD_${i + 1}`, en: r.en, ar: r.ar }));
+      body = toRobotVars(rr, mode, pairSep, robotKind);
+    }
     return robotHeader ? `*** Variables ***\n${body}` : body;
   }
 
-  function robotLineFor(r: Row, idx: number, names?: string[]): string {
-    const key = names?.[idx] ?? varNameFor(r, idx);
+  function robotLineFor(r: Row, idx: number, uniq?: string[]): string {
+    if (robotKind === "@") return dv(r);
+    const key = uniq?.[idx] ?? varNameFor(r, idx);
+    if (robotKind === "&") return `${key}=${dv(r)}`;
     return toRobotVars([{ key, en: r.en, ar: r.ar }], mode, pairSep, robotKind);
   }
 
@@ -8333,6 +8363,13 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
 
   const isRobotTable = view === "table" && format === "robot";
   const isRobotActive = isRobotTable || view === "rf";
+  // Deduped variable names, parallel to `rows` — shared by dict keys + members.
+  const uniqNames: string[] = useMemo(() => uniqueVarNames(), [rows, varNames]);
+  const allIn = rows.length > 0 && rows.every((r) => !excluded.includes(r.key));
+  const someIn = rows.some((r) => !excluded.includes(r.key));
+  const toggleRow = (key: string) =>
+    setExcluded((p) => (p.includes(key) ? p.filter((x) => x !== key) : [...p, key]));
+  const toggleAllRows = () => setExcluded(allIn ? rows.map((r) => r.key) : []);
 
   return (
     <div className="panel">
@@ -8454,56 +8491,75 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         </div>
       )}
 
-      <div className="muted" dir="auto" style={{ fontSize: 12, marginBottom: 8, display: "flex", alignItems: "center", gap: 5 }}><Link2 size={12} /> {t("datagen.hint")}</div>
+      <div className="dg-hint" dir="auto"><Info size={13} aria-hidden /><span>{t("datagen.hint")}</span></div>
 
-      <div className="panel-card panel-toolbar" style={{ marginBottom: 8 }}>
-        {view === "table" && (
-          <label style={{ fontSize: 12 }} className="muted">{t("datagen.format")}
-            <select value={format} onChange={(e) => setFormat(e.target.value as ExportFormat)} style={{ marginInlineStart: 6 }}>
-              <option value="plain">{t("datagen.format.plain")}</option>
-              <option value="robot">{t("datagen.format.robot")}</option>
-              <option value="json">{t("datagen.format.json")}</option>
-              <option value="csv">{t("datagen.format.csv")}</option>
-            </select>
-          </label>
-        )}
-        {isRobotActive && (
-          <label style={{ fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4 }} className="muted">
-            <input type="checkbox" checked={robotHeader} onChange={(e) => setRobotHeader(e.target.checked)} />
-            {t("datagen.robotHeader")}
-          </label>
-        )}
-        {isRobotActive && (
-          <div className="seg" role="group" aria-label={t("datagen.varKind")}>
-            {(["$", "@", "&"] as RobotVarKind[]).map((k) => (
-              <button
-                key={k}
-                className={robotKind === k ? "on" : ""}
-                onClick={() => setRobotKind(k)}
-                title={k === "$" ? t("datagen.varScalar") : k === "@" ? t("datagen.varList") : t("datagen.varDict")}
-                aria-pressed={robotKind === k}
-              >
-                {k === "$" ? "${}" : k === "@" ? "@{}" : "&{}"}
-              </button>
-            ))}
-          </div>
-        )}
-        {(view === "table" || view === "rf") && mode === "pair" && (
-          <label style={{ fontSize: 12 }} className="muted">{t("datagen.pairSep")}
-            <select value={pairSep} onChange={(e) => setPairSep(e.target.value)} style={{ marginInlineStart: 6 }}>
-              <option value=" / ">EN / AR</option>
-              <option value=" | ">EN | AR</option>
-              <option value=" — ">EN — AR</option>
-            </select>
-          </label>
-        )}
-        <span style={{ flex: 1 }} />
-        <button className="icon-btn" onClick={() => void copy(viewText(), "__all")} title={t("datagen.copyAll")} aria-label={t("datagen.copyAll")}>
-          {copied === "__all" ? <Check size={15} /> : <Copy size={15} />}
-        </button>
-        <button className="icon-btn primary" onClick={() => onInsert(viewText())} title={t("datagen.insertAll")} aria-label={t("datagen.insertAll")}>
-          <Plus size={15} />
-        </button>
+      <div className="panel-card dg-export">
+        <div className="dg-export-opts">
+          {view === "table" && (
+            <label className="dg-opt"><span>{t("datagen.format")}</span>
+              <select value={format} onChange={(e) => setFormat(e.target.value as ExportFormat)}>
+                <option value="plain">{t("datagen.format.plain")}</option>
+                <option value="robot">{t("datagen.format.robot")}</option>
+                <option value="json">{t("datagen.format.json")}</option>
+                <option value="csv">{t("datagen.format.csv")}</option>
+              </select>
+            </label>
+          )}
+          {isRobotActive && (
+            <label className="dg-check">
+              <input type="checkbox" checked={robotHeader} onChange={(e) => setRobotHeader(e.target.checked)} />
+              {t("datagen.robotHeader")}
+            </label>
+          )}
+          {isRobotActive && (
+            <div className="seg" role="group" aria-label={t("datagen.varKind")}>
+              {(["$", "@", "&"] as RobotVarKind[]).map((k) => (
+                <button
+                  key={k}
+                  className={robotKind === k ? "on" : ""}
+                  onClick={() => setRobotKind(k)}
+                  title={k === "$" ? t("datagen.varScalar") : k === "@" ? t("datagen.varList") : t("datagen.varDict")}
+                  aria-pressed={robotKind === k}
+                >
+                  {k === "$" ? "${}" : k === "@" ? "@{}" : "&{}"}
+                </button>
+              ))}
+            </div>
+          )}
+          {(view === "table" || view === "rf") && mode === "pair" && (
+            <label className="dg-opt"><span>{t("datagen.pairSep")}</span>
+              <select value={pairSep} onChange={(e) => setPairSep(e.target.value)}>
+                <option value=" / ">EN / AR</option>
+                <option value=" | ">EN | AR</option>
+                <option value=" — ">EN — AR</option>
+              </select>
+            </label>
+          )}
+          {isRobotActive && (robotKind === "@" || robotKind === "&") && (
+            <>
+              <label className="dg-opt"><span>{t("datagen.collName")}</span>
+                <span className="dg-coll">
+                  <span className="dg-coll-sig" aria-hidden>{robotKind}{"{}"}</span>
+                  <input
+                    value={collName}
+                    onChange={(e) => setCollName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_").slice(0, 64))}
+                    spellCheck={false}
+                    aria-label={t("datagen.collName")}
+                  />
+                </span>
+              </label>
+              <span className="dg-count">{t("datagen.included", { n: rows.filter((r) => !excluded.includes(r.key)).length, m: rows.length })}</span>
+            </>
+          )}
+        </div>
+        <div className="dg-actionbar" role="group" aria-label={`${t("datagen.copyAll")} / ${t("datagen.insertAll")}`}>
+          <button className="icon-btn dg-act" onClick={() => void copy(viewText(), "__all")} title={t("datagen.copyAll")} aria-label={t("datagen.copyAll")}>
+            {copied === "__all" ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
+          </button>
+          <button className="icon-btn primary dg-act" onClick={() => onInsert(viewText())} title={t("datagen.insertAll")} aria-label={t("datagen.insertAll")}>
+            <Plus size={15} aria-hidden />
+          </button>
+        </div>
       </div>
 
       <div className="row" style={{ alignItems: "center", gap: 8, marginBottom: 8 }}>
@@ -8515,49 +8571,73 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
           ))}
         </div>
         <span style={{ flex: 1 }} />
-        <span className="muted" style={{ fontSize: 11 }}>{t("datagen.viewRows", { n: rows.length })}</span>
+        <span className="dg-count">{t("datagen.viewRows", { n: rows.length })}</span>
       </div>
 
       {view === "table" ? (
-      <div className="panel-card" style={{ padding: 0, overflow: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+      <div className="panel-card dg-card">
+        <table className="dg-table">
           <thead>
-            <tr style={{ textAlign: "start", borderBottom: "1px solid var(--border)" }}>
-              <th style={{ textAlign: "start", padding: "6px 8px", width: 150 }}>{t("datagen.colField")}</th>
+            <tr>
+              {isRobotTable && (
+                <th className="dg-th dg-th-check">
+                  <input
+                    type="checkbox"
+                    checked={allIn}
+                    ref={(el) => { if (el) el.indeterminate = someIn && !allIn; }}
+                    onChange={toggleAllRows}
+                    title={t("datagen.toggleAll")}
+                    aria-label={t("datagen.toggleAll")}
+                  />
+                </th>
+              )}
+              <th className="dg-th">{t("datagen.colField")}</th>
               {mode === "pair" ? (
                 <>
-                  <th style={{ textAlign: "start", padding: "6px 8px" }}>{t("datagen.colEn")}</th>
-                  <th style={{ textAlign: "start", padding: "6px 8px" }}>{t("datagen.colAr")}</th>
+                  <th className="dg-th"><span className="dg-dot en" aria-hidden /> {t("datagen.colEn")}</th>
+                  <th className="dg-th"><span className="dg-dot ar" aria-hidden /> {t("datagen.colAr")}</th>
                 </>
               ) : (
-                <th style={{ textAlign: "start", padding: "6px 8px" }}>{t("datagen.colValue")}</th>
+                <th className="dg-th">{t("datagen.colValue")}</th>
               )}
-              {isRobotTable && (
-                <th style={{ textAlign: "start", padding: "6px 8px", width: 150 }}>{t("datagen.colVar")}</th>
+              {isRobotTable && robotKind !== "@" && (
+                <th className="dg-th">{t("datagen.colVar")}</th>
               )}
-              <th style={{ width: 84 }} />
+              <th className="dg-th dg-th-act" aria-label={t("datagen.copy")} />
             </tr>
           </thead>
           <tbody>
             {rows.slice(0, 600).map((r, idx) => {
               const single = dv(r);
-              const robotLine = robotLineFor(r, idx);
+              const robotLine = robotLineFor(r, idx, uniqNames);
               const insertText = isRobotTable ? robotLine : single;
               const copyText = isRobotTable ? robotLine : single;
               const defName = defaultVarName(r, idx);
+              const isOut = isRobotTable && excluded.includes(r.key);
               return (
-                <tr key={r.key} style={{ borderBottom: "1px solid var(--border)" }}>
-                  <td className="muted" style={{ padding: "5px 8px" }}>{t(r.labelKey as never)}</td>
+                <tr key={r.key} className={isOut ? "dg-row is-out" : "dg-row"}>
+                  {isRobotTable && (
+                    <td className="dg-td dg-td-check">
+                      <input
+                        type="checkbox"
+                        checked={!excluded.includes(r.key)}
+                        onChange={() => toggleRow(r.key)}
+                        title={t("datagen.includeTip")}
+                        aria-label={`${t("datagen.includeTip")}: ${t(r.labelKey as never)}`}
+                      />
+                    </td>
+                  )}
+                  <td className="dg-td"><span className="dg-field">{t(r.labelKey as never)}</span></td>
                   {mode === "pair" ? (
                     <>
-                      <td dir="auto" style={{ padding: "5px 8px", fontFamily: "var(--mono)", overflowWrap: "anywhere" }}>{r.en}</td>
-                      <td dir="auto" style={{ padding: "5px 8px", fontFamily: "var(--mono)", overflowWrap: "anywhere" }}>{r.ar}</td>
+                      <td className="dg-td dg-val" dir="auto">{r.en}</td>
+                      <td className="dg-td dg-val" dir="auto">{r.ar}</td>
                     </>
                   ) : (
-                    <td dir="auto" style={{ padding: "5px 8px", fontFamily: "var(--mono)", overflowWrap: "anywhere" }}>{single}</td>
+                    <td className="dg-td dg-val" dir="auto">{single}</td>
                   )}
-                  {isRobotTable && (
-                    <td style={{ padding: "4px 6px" }}>
+                  {isRobotTable && robotKind !== "@" && (
+                    <td className="dg-td">
                       <input
                         value={varNames[r.key] ?? defName}
                         placeholder={defName}
@@ -8568,17 +8648,19 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
                         title={t("datagen.varName")}
                         aria-label={t("datagen.varName")}
                         spellCheck={false}
-                        style={{ width: 132, fontSize: 11, fontFamily: "var(--mono)", padding: "4px 6px" }}
+                        className="dg-var"
                       />
                     </td>
                   )}
-                  <td style={{ padding: "4px 6px", whiteSpace: "nowrap", textAlign: "end" }}>
-                    <button className="icon-btn" onClick={() => void copy(copyText, r.key)} title={t("datagen.copy")} aria-label={t("datagen.copy")}>
-                      {copied === r.key ? <Check size={15} /> : <Copy size={15} />}
-                    </button>
-                    <button className="icon-btn primary" onClick={() => onInsert(insertText)} title={t("datagen.insert")} aria-label={t("datagen.insert")}>
-                      <Plus size={15} />
-                    </button>
+                  <td className="dg-td dg-td-act">
+                    <div className="dg-actions" role="group" aria-label={t(r.labelKey as never)}>
+                      <button className="icon-btn sm" onClick={() => void copy(copyText, r.key)} title={t("datagen.copy")} aria-label={t("datagen.copy")}>
+                        {copied === r.key ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
+                      </button>
+                      <button className="icon-btn primary sm" onClick={() => onInsert(insertText)} title={t("datagen.insert")} aria-label={t("datagen.insert")}>
+                        <Plus size={13} aria-hidden />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               );
@@ -8587,13 +8669,15 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         </table>
       </div>
       ) : (
-      <div className="panel-card" style={{ padding: 0, overflow: "auto" }}>
-        <div className="row" style={{ justifyContent: "flex-end", padding: "6px 8px", borderBottom: "1px solid var(--border)" }}>
-          <button className="icon-btn" onClick={() => void copy(viewText(), "__view")} title={t("datagen.copy")} aria-label={t("datagen.copy")}>
-            {copied === "__view" ? <Check size={15} /> : <Copy size={15} />}
+      <div className="panel-card dg-card">
+        <div className="dg-codehead">
+          <span className="dg-count">{t("datagen.viewRows", { n: rows.length })}</span>
+          <span style={{ flex: 1 }} />
+          <button className="icon-btn sm" onClick={() => void copy(viewText(), "__view")} title={t("datagen.copy")} aria-label={t("datagen.copy")}>
+            {copied === "__view" ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
           </button>
         </div>
-        <pre dir="auto" style={{ margin: 0, padding: "8px 12px", fontSize: 12, fontFamily: "var(--mono)", overflow: "auto", maxHeight: 480, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{viewText()}</pre>
+        <pre dir="auto" className="dg-code">{viewText()}</pre>
       </div>
       )}
       <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>
