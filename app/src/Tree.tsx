@@ -1,7 +1,32 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { api, type TreeNode } from "./api";
 import { useT } from "./i18n";
-import { FileText, Folder, Package, X } from "lucide-react";
+import {
+  ChevronRight,
+  Copy,
+  Crosshair,
+  Expand,
+  ExternalLink,
+  Eye,
+  FilePlus,
+  Files,
+  FileText,
+  FlaskConical,
+  FolderPlus,
+  History,
+  Info,
+  Link2,
+  Maximize2,
+  Minimize2,
+  Package,
+  Pencil,
+  Plus,
+  Puzzle,
+  Shrink,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
 import { FileIcon, FolderIcon } from "./icons";
 import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind } from "./FileDialogs";
 import FileDetailsDialog from "./FileDetails";
@@ -61,6 +86,8 @@ export function TreeView({
 }) {
   const [filter, setFilter] = useState("");
   const [menu, setMenu] = useState<Menu | null>(null);
+  const [sub, setSub] = useState<string | null>(null);
+  const [subAnchor, setSubAnchor] = useState<{ top: number; left: number; right: number; bottom: number; width: number; height: number } | null>(null);
   const { t } = useT();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState("");
@@ -72,6 +99,25 @@ export function TreeView({
   const [detailsPath, setDetailsPath] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const treeRef = useRef<HTMLDivElement | null>(null);
+
+  // Submenu state resets whenever a different node is right-clicked.
+  useEffect(() => {
+    setSub(null);
+    setSubAnchor(null);
+  }, [menu?.path, menu?.x, menu?.y]);
+
+  // Esc closes the context menu (and any open submenu first).
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (sub) setSub(null);
+        else setMenu(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menu, sub]);
 
   // Git change sets, keyed by repo-relative path. Folders inherit a dot when
   // any descendant is dirty (computed once per status refresh, not per row).
@@ -441,89 +487,324 @@ export function TreeView({
           </button>
         </div>
       </div>
-      <div className="tree" ref={treeRef} onClick={() => setMenu(null)}>
+      <div className="tree" ref={treeRef} onClick={() => { setMenu(null); setSub(null); }}>
         {renderNode(tree)}
       </div>
-      {menu && (
-        <div
-          className="modal"
-          style={{ position: "fixed", left: Math.min(menu.x, window.innerWidth - 250), top: Math.min(menu.y, window.innerHeight - 380), width: 230, padding: 6, zIndex: 60 }}
-          onMouseLeave={() => setMenu(null)}
-        >
-          <div style={{ fontSize: 11, color: "var(--faint)", padding: "2px 8px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={menu.path}>
-            {menu.path.split("/").slice(-1)[0]}
-          </div>
-          {menu.isDir && (
-            <>
-              <div className="dock-menu-head">{t("topbar.create")}</div>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFile(menu.path).catch((e) => onNotify(String(e), "error"))}><FileText size={13} /> {t("tree.newFile")}</button>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newFolder(menu.path).catch((e) => onNotify(String(e), "error"))}><Folder size={13} /> {t("tree.newFolder")}</button>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => newSizedFile(menu.path)}><Package size={13} /> {t("tree.genSized")}</button>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, true); setMenu(null); }}>{t("tree.expandSub")}</button>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setSubtree(menu.path, false); setMenu(null); }}>{t("tree.collapseSub")}</button>
-              <button style={{ width: "100%", textAlign: "start" }} onClick={() => {
-                const node = findNode(tree, menu.path);
-                const files = node ? filesUnder(node).map(rel) : [];
-                onCopy(files.join("\n"));
-                setMenu(null);
-              }}>{t("tree.copyRecursive")} ({(() => { const n = findNode(tree, menu.path); return n ? filesUnder(n).length : 0; })()})</button>
-            </>
-          )}
-          <button
-            style={{ width: "100%", textAlign: "start" }}
-            onClick={() => {
-              setRenameVal(menu.path.split("/").slice(-1)[0]);
-              setRenaming(menu.path);
-              setMenu(null);
-            }}
-          >
-            {t("tree.rename")}
-          </button>
-          <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onCopy(menu.path); setMenu(null); }}>
-            {t("tree.copyPath")}
-          </button>
-          <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onCopy(rel(menu.path)); setMenu(null); }}>
-            {t("tree.copyRel")}
-          </button>
-          {!menu.isDir && (
-            <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onCopy(menu.path.split("/").slice(-1)[0]); setMenu(null); }}>
-              {t("tree.copyName")}
-            </button>
-          )}
-          <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onReveal(menu.path); setMenu(null); }}>
-            {t("tree.reveal")}
-          </button>
-          {!menu.isDir && (
-            <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onDuplicate(menu.path); setMenu(null); }}>
-              {t("tree.duplicate")}
-            </button>
-          )}
-          <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onHistory(menu.path); setMenu(null); }}>
-            {t("tree.history")}
-          </button>
-          <button style={{ width: "100%", textAlign: "start" }} onClick={() => { setDetailsPath(menu.path); setMenu(null); }}>
-            {t("tree.details")}
-          </button>
-          {!menu.isDir && menu.path.endsWith(".resource") && (
-            <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onNewKeyword(menu.path); setMenu(null); }}>
-              {t("tree.kwHere")}
-            </button>
-          )}
-          {!menu.isDir && menu.path.endsWith(".robot") && (
-            <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onNewTest(menu.path); setMenu(null); }}>
-              {t("tree.testHere")}
-            </button>
-          )}
-          {!menu.isDir && menu.path.endsWith(".py") && onNewLocator && (
-            <button style={{ width: "100%", textAlign: "start" }} onClick={() => { onNewLocator(menu.path); setMenu(null); }}>
-              {t("tree.locatorHere")}
-            </button>
-          )}
-          <button className="danger" style={{ width: "100%", textAlign: "start", color: "var(--red)" }} onClick={() => doDelete(menu.path).catch((e) => onNotify(String(e), "error"))}>
-            {t("tree.delete")}
-          </button>
-        </div>
-      )}
+      {menu && (() => {
+        const m = menu;
+        const node = findNode(tree, m.path);
+        const under = m.isDir && node ? filesUnder(node) : [];
+        const fileCount = under.length;
+        const name = m.path.split("/").slice(-1)[0] ?? m.path;
+        const relative = rel(m.path);
+        const ext = !m.isDir && name.includes(".") ? name.slice(name.lastIndexOf(".")).toLowerCase() : "";
+        const kindLabel = m.isDir
+          ? `${t("tree.kindFolder")}${fileCount > 0 ? ` · ${fileCount}` : ""}`
+          : ext === ".robot"
+            ? "Robot"
+            : ext === ".resource"
+              ? "Resource"
+              : ext === ".py"
+                ? "Python"
+                : ext
+                  ? ext.replace(".", "").toUpperCase()
+                  : t("tree.kindFile");
+        const canKw = !m.isDir && m.path.endsWith(".resource");
+        const canTest = !m.isDir && m.path.endsWith(".robot");
+        const canLoc = !m.isDir && m.path.endsWith(".py") && !!onNewLocator;
+        const hasCreate = canKw || canTest || canLoc;
+        const mx = Math.min(m.x, window.innerWidth - 290);
+        const my = Math.min(m.y, window.innerHeight - 480);
+        const close = () => {
+          setMenu(null);
+          setSub(null);
+          setSubAnchor(null);
+        };
+        const subOpen = (id: string) => sub === id;
+        const openSub = (id: string, el?: Element | null) => {
+          setSub(id);
+          if (el) {
+            const r = el.getBoundingClientRect();
+            setSubAnchor({ top: r.top, left: r.left, right: r.right, bottom: r.bottom, width: r.width, height: r.height });
+          }
+        };
+        // Floating submenu geometry (rendered as a fixed sibling so it can
+        // never be clipped by the menu's scroll container). Only one submenu
+        // is open at a time.
+        const SUB_W = 232;
+        const anchorRight = subAnchor?.right ?? mx + 264;
+        const anchorLeft = subAnchor?.left ?? mx;
+        const anchorTop = subAnchor?.top ?? my;
+        const opensRight = anchorRight + SUB_W + 8 <= window.innerWidth;
+        const subX = opensRight
+          ? Math.min(anchorRight + 4, window.innerWidth - SUB_W - 8)
+          : Math.max(8, anchorLeft - SUB_W - 4);
+        const subY = Math.max(8, Math.min(anchorTop - 6, window.innerHeight - 300));
+        return (
+          <>
+            <div
+              className="ctx-veil"
+              onClick={close}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                close();
+              }}
+            />
+            <div
+              className="ctx-menu"
+              role="menu"
+              aria-label={name}
+              style={{ left: mx, top: my }}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              <div className="ctx-head" title={m.path}>
+                <span className="ctx-head-ic" aria-hidden>
+                  {m.isDir ? (
+                    <FolderIcon packId={iconPack} path={m.path} open size={16} />
+                  ) : (
+                    <FileIcon packId={iconPack} path={m.path} size={16} />
+                  )}
+                </span>
+                <span className="ctx-head-tx">
+                  <b>{name}</b>
+                  <span className="ctx-head-sub" title={relative}>
+                    {kindLabel} · <span className="mono">{relative}</span>
+                  </span>
+                </span>
+              </div>
+              <div className="ctx-sep" />
+
+              {/* New — only meaningful on folders */}
+              {m.isDir && (
+                <div className="ctx-row">
+                  <button
+                    className={`ctx-item${subOpen("new") ? " open" : ""}`}
+                    aria-haspopup="true"
+                    aria-expanded={subOpen("new")}
+                    onMouseEnter={(e) => openSub("new", e.currentTarget)}
+                    onFocus={(e) => openSub("new", e.currentTarget)}
+                    onClick={(e) => (subOpen("new") ? (setSub(null), setSubAnchor(null)) : openSub("new", e.currentTarget))}
+                  >
+                    <span className="ctx-ic"><Plus size={14} /></span>
+                    <span className="ctx-label">{t("tree.newSub")}</span>
+                    <span className="ctx-arrow"><ChevronRight size={14} /></span>
+                  </button>
+                </div>
+              )}
+
+              {/* View — folder tree controls */}
+              {m.isDir && (
+                <div className="ctx-row">
+                  <button
+                    className={`ctx-item${subOpen("view") ? " open" : ""}`}
+                    aria-haspopup="true"
+                    aria-expanded={subOpen("view")}
+                    onMouseEnter={(e) => openSub("view", e.currentTarget)}
+                    onFocus={(e) => openSub("view", e.currentTarget)}
+                    onClick={(e) => (subOpen("view") ? (setSub(null), setSubAnchor(null)) : openSub("view", e.currentTarget))}
+                  >
+                    <span className="ctx-ic"><Eye size={14} /></span>
+                    <span className="ctx-label">{t("tree.viewSub")}</span>
+                    <span className="ctx-arrow"><ChevronRight size={14} /></span>
+                  </button>
+                </div>
+              )}
+
+              {/* Copy — grouped to shrink the top-level list */}
+              <div className="ctx-row">
+                <button
+                  className={`ctx-item${subOpen("copy") ? " open" : ""}`}
+                  aria-haspopup="true"
+                  aria-expanded={subOpen("copy")}
+                  onMouseEnter={(e) => openSub("copy", e.currentTarget)}
+                  onFocus={(e) => openSub("copy", e.currentTarget)}
+                  onClick={(e) => (subOpen("copy") ? (setSub(null), setSubAnchor(null)) : openSub("copy", e.currentTarget))}
+                >
+                  <span className="ctx-ic"><Copy size={14} /></span>
+                  <span className="ctx-label">{t("tree.copySub")}</span>
+                  <span className="ctx-arrow"><ChevronRight size={14} /></span>
+                </button>
+              </div>
+
+              {/* Create RF content — only when the file type supports it */}
+              {hasCreate && (
+                <div className="ctx-row">
+                  <button
+                    className={`ctx-item${subOpen("create") ? " open" : ""}`}
+                    aria-haspopup="true"
+                    aria-expanded={subOpen("create")}
+                    onMouseEnter={(e) => openSub("create", e.currentTarget)}
+                    onFocus={(e) => openSub("create", e.currentTarget)}
+                    onClick={(e) => (subOpen("create") ? (setSub(null), setSubAnchor(null)) : openSub("create", e.currentTarget))}
+                  >
+                    <span className="ctx-ic"><Sparkles size={14} /></span>
+                    <span className="ctx-label">{t("tree.createSub")}</span>
+                    <span className="ctx-arrow"><ChevronRight size={14} /></span>
+                  </button>
+                </div>
+              )}
+
+              <div className="ctx-sep" />
+
+              {!m.isDir && (
+                <button className="ctx-item" onMouseEnter={() => { setSub(null); setSubAnchor(null); }} onClick={() => { onOpen(m.path); close(); }}>
+                  <span className="ctx-ic"><FileText size={14} /></span>
+                  <span className="ctx-label">{t("tree.open")}</span>
+                </button>
+              )}
+              <button className="ctx-item" onMouseEnter={() => { setSub(null); setSubAnchor(null); }} onClick={() => { onReveal(m.path); close(); }}>
+                <span className="ctx-ic"><ExternalLink size={14} /></span>
+                <span className="ctx-label">{t("tree.reveal")}</span>
+              </button>
+              <button className="ctx-item" onMouseEnter={() => { setSub(null); setSubAnchor(null); }} onClick={() => { onHistory(m.path); close(); }}>
+                <span className="ctx-ic"><History size={14} /></span>
+                <span className="ctx-label">{t("tree.history")}</span>
+              </button>
+              <button className="ctx-item" onMouseEnter={() => { setSub(null); setSubAnchor(null); }} onClick={() => { setDetailsPath(m.path); close(); }}>
+                <span className="ctx-ic"><Info size={14} /></span>
+                <span className="ctx-label">{t("tree.details")}</span>
+              </button>
+              {!m.isDir && (
+                <button className="ctx-item" onMouseEnter={() => { setSub(null); setSubAnchor(null); }} onClick={() => { onDuplicate(m.path); close(); }}>
+                  <span className="ctx-ic"><Files size={14} /></span>
+                  <span className="ctx-label">{t("tree.duplicate")}</span>
+                </button>
+              )}
+
+              <div className="ctx-sep" />
+
+              <button
+                className="ctx-item"
+                onMouseEnter={() => { setSub(null); setSubAnchor(null); }}
+                onClick={() => {
+                  setRenameVal(name);
+                  setRenaming(m.path);
+                  close();
+                }}
+              >
+                <span className="ctx-ic"><Pencil size={14} /></span>
+                <span className="ctx-label">{t("tree.rename")}</span>
+              </button>
+              <button className="ctx-item danger" onMouseEnter={() => { setSub(null); setSubAnchor(null); }} onClick={() => { const p = m.path; close(); void doDelete(p).catch((e) => onNotify(String(e), "error")); }}>
+                <span className="ctx-ic"><Trash2 size={14} /></span>
+                <span className="ctx-label">{t("tree.delete")}</span>
+              </button>
+            </div>
+            {/* Floating submenu: rendered as a fixed sibling (never nested
+                inside the scrollable menu) so it can't be clipped. */}
+            {sub && subAnchor && (
+              <div
+                className="ctx-sub-floating"
+                role="menu"
+                style={{ left: subX, top: subY, width: SUB_W }}
+                onContextMenu={(e) => e.preventDefault()}
+              >
+                {sub === "new" && m.isDir && (
+                  <>
+                    <button className="ctx-item" onClick={() => { close(); void newFile(m.path).catch((e) => onNotify(String(e), "error")); }}>
+                      <span className="ctx-ic"><FilePlus size={14} /></span>
+                      <span className="ctx-label">{t("tree.newFile")}</span>
+                    </button>
+                    <button className="ctx-item" onClick={() => { close(); void newFolder(m.path).catch((e) => onNotify(String(e), "error")); }}>
+                      <span className="ctx-ic"><FolderPlus size={14} /></span>
+                      <span className="ctx-label">{t("tree.newFolder")}</span>
+                    </button>
+                    <div className="ctx-sep" />
+                    <button className="ctx-item" onClick={() => { const p = m.path; close(); newSizedFile(p); }}>
+                      <span className="ctx-ic"><Package size={14} /></span>
+                      <span className="ctx-label">{t("tree.genSized")}</span>
+                    </button>
+                  </>
+                )}
+                {sub === "view" && m.isDir && (
+                  <>
+                    <button className="ctx-item" onClick={() => { setSubtree(m.path, true); close(); }}>
+                      <span className="ctx-ic"><Expand size={14} /></span>
+                      <span className="ctx-label">{t("tree.expandSub")}</span>
+                    </button>
+                    <button className="ctx-item" onClick={() => { setSubtree(m.path, false); close(); }}>
+                      <span className="ctx-ic"><Shrink size={14} /></span>
+                      <span className="ctx-label">{t("tree.collapseSub")}</span>
+                    </button>
+                    <div className="ctx-sep" />
+                    <button className="ctx-item" onClick={() => { expandAll(); close(); }}>
+                      <span className="ctx-ic"><Maximize2 size={14} /></span>
+                      <span className="ctx-label">{t("tree.expand")}</span>
+                    </button>
+                    <button className="ctx-item" onClick={() => { collapseAll(); close(); }}>
+                      <span className="ctx-ic"><Minimize2 size={14} /></span>
+                      <span className="ctx-label">{t("tree.collapse")}</span>
+                    </button>
+                  </>
+                )}
+                {sub === "copy" && (
+                  <>
+                    <button className="ctx-item" onClick={() => { onCopy(m.path); close(); }}>
+                      <span className="ctx-ic"><Copy size={14} /></span>
+                      <span className="ctx-label">{t("tree.copyPath")}</span>
+                    </button>
+                    <button className="ctx-item" onClick={() => { onCopy(rel(m.path)); close(); }}>
+                      <span className="ctx-ic"><Link2 size={14} /></span>
+                      <span className="ctx-label">{t("tree.copyRel")}</span>
+                    </button>
+                    {m.isDir ? (
+                      <button className="ctx-item" onClick={() => { onCopy(name); close(); }}>
+                        <span className="ctx-ic"><FileText size={14} /></span>
+                        <span className="ctx-label">{t("tree.copyFolderName")}</span>
+                      </button>
+                    ) : (
+                      <button className="ctx-item" onClick={() => { onCopy(name); close(); }}>
+                        <span className="ctx-ic"><FileText size={14} /></span>
+                        <span className="ctx-label">{t("tree.copyName")}</span>
+                      </button>
+                    )}
+                    {m.isDir && (
+                      <>
+                        <div className="ctx-sep" />
+                        <button
+                          className="ctx-item"
+                          disabled={fileCount === 0}
+                          title={fileCount === 0 ? t("tree.emptyFolder") : undefined}
+                          onClick={() => {
+                            onCopy(under.map((p) => rel(p)).join("\n"));
+                            close();
+                          }}
+                        >
+                          <span className="ctx-ic"><Files size={14} /></span>
+                          <span className="ctx-label">{t("tree.copyRecursive")}</span>
+                          <span className="ctx-count">{fileCount}</span>
+                        </button>
+                      </>
+                    )}
+                  </>
+                )}
+                {sub === "create" && hasCreate && (
+                  <>
+                    {canKw && (
+                      <button className="ctx-item" onClick={() => { onNewKeyword(m.path); close(); }}>
+                        <span className="ctx-ic"><Puzzle size={14} /></span>
+                        <span className="ctx-label">{t("tree.kwHere")}</span>
+                      </button>
+                    )}
+                    {canTest && (
+                      <button className="ctx-item" onClick={() => { onNewTest(m.path); close(); }}>
+                        <span className="ctx-ic"><FlaskConical size={14} /></span>
+                        <span className="ctx-label">{t("tree.testHere")}</span>
+                      </button>
+                    )}
+                    {canLoc && (
+                      <button className="ctx-item" onClick={() => { onNewLocator?.(m.path); close(); }}>
+                        <span className="ctx-ic"><Crosshair size={14} /></span>
+                        <span className="ctx-label">{t("tree.locatorHere")}</span>
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </>
+        );
+      })()}
       {deleteTarget && (
         <ConfirmDialog
           title={t("tree.delete")}

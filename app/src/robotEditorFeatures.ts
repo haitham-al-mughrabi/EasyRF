@@ -392,6 +392,72 @@ function edSetting(ctx: RobotFeatureCtx | undefined, key: string, def = true): b
   } catch { return def; }
 }
 
+// ---- shared cursor helpers (single source of truth for hover / definition /
+// references / Alt+Click jump — previously triple-maintained and drifting) ----
+
+function isWordChar(c: string | undefined): boolean {
+  return c !== undefined && /[A-Za-z0-9_]/.test(c);
+}
+
+/** `${VAR}` / `@{LIST}` / `&{DICT}` / `%{OPT}` under a 1-based column. */
+export function findVariableAtCol(line: string, col: number): { name: string; startCol: number; endCol: number } | null {
+  try {
+    if (!line || !Number.isFinite(col) || col < 1) return null;
+    const re = /[$@&%]\{[^{}]*\}/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(line))) {
+      const vs = m.index + 1;
+      const ve = vs + m[0].length;
+      if (col >= vs && col <= ve) return { name: m[0], startCol: vs, endCol: ve };
+    }
+    return null;
+  } catch { return null; }
+}
+
+/** `Resource|Library|Variables <path>` — space- or pipe-separated. 1-based cols. */
+export function findImportAtLine(line: string): { stmt: string; target: string; startCol: number } | null {
+  try {
+    if (!line) return null;
+    const sm = line.match(/^\s*(Resource|Library|Variables)\s+(\S+)/);
+    if (sm && sm[2]) return { stmt: sm[1], target: sm[2], startCol: line.indexOf(sm[2]) + 1 };
+    if (/^\s*\|/.test(line)) {
+      try {
+        const cells = splitRfCells(line);
+        if (cells.length >= 2 && /^(resource|library|variables)$/i.test(cells[0].text) && !cells[1].text.startsWith("#") && cells[1].text) {
+          return { stmt: cells[0].text, target: cells[1].text, startCol: cells[1].startCol };
+        }
+      } catch { /* ignore */ }
+    }
+    return null;
+  } catch { return null; }
+}
+
+/** Longest workspace keyword name covering a 1-based column (case-insensitive, word boundaries). */
+export function findKeywordAtCol(line: string, col: number, names: string[]): { name: string; startCol: number; endCol: number } | null {
+  try {
+    if (!line || !Number.isFinite(col) || col < 1 || !names?.length) return null;
+    const low = line.toLowerCase();
+    let best: string | null = null;
+    let bestSpan: [number, number] | null = null;
+    for (const raw of names) {
+      if (!raw) continue;
+      const n = raw.toLowerCase();
+      let i = low.indexOf(n);
+      while (i !== -1) {
+        const en = i + n.length;
+        const ok = (i === 0 || !isWordChar(low[i - 1])) && (en >= low.length || !isWordChar(low[en]));
+        if (ok && col > i && col <= en && (!best || raw.length > best.length)) {
+          best = raw;
+          bestSpan = [i + 1, en + 1];
+        }
+        i = low.indexOf(n, i + 1);
+      }
+    }
+    if (!best || !bestSpan) return null;
+    return { name: best, startCol: bestSpan[0], endCol: bestSpan[1] };
+  } catch { return null; }
+}
+
 /** One-item quick-fix list that inserts `Resource|Variables  <rel>` into *** Settings ***.
  * Pipe-formatted files get pipe-styled inserts (`| Resource | <rel> |`). */
 export function buildImportAction(
@@ -437,7 +503,10 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
       provideDocumentSymbols: (model: any) => {
         try {
           if (!edSetting(ctx, "documentSymbols")) return [];
-          const blocks = parseRobotBlocks(model.getValue() ?? "");
+          if (!model || (model.getLineCount?.() ?? 0) > LIMITS.featureLines) return [];
+          const text: string = model.getValue?.() ?? "";
+          if (!text || text.length > LIMITS.featureChars) return [];
+          const blocks = parseRobotBlocks(text);
           const SymbolKind = mon.languages.SymbolKind;
           const sections = blocks.filter((b) => b.kind === "section");
           const out: any[] = [];
@@ -600,6 +669,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
           const showVars = edSetting(ctx, "inlayVariables");
           const showArgs = edSetting(ctx, "inlayArgs");
           if (!showVars && !showArgs) return { hints: [], dispose: () => {} };
+          if (!model || (model.getLineCount?.() ?? 0) > LIMITS.featureLines) return { hints: [], dispose: () => {} };
           const { index } = lookupRef.current;
           if (!index) return { hints: [], dispose: () => {} };
           const byName = new Map((index.variables ?? []).map((v) => [v.name, v]));
@@ -640,13 +710,16 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
             return out;
           };
           // Section per line (headers above `start` matter, so scan from 0).
+          // Line-based via getLineContent — never getValue().split() here:
+          // inlay fires per viewport stop and must not copy a 300KB buffer.
           const sectionFor: string[] = [];
           try {
-            const all = (model.getValue?.() ?? "").split("\n");
             let sec = "";
-            const upto = Math.min(all.length, end);
+            const upto = Math.min(model.getLineCount?.() ?? end, end);
             for (let i = 0; i < upto; i++) {
-              const sn = matchSectionHeader(all[i] ?? "");
+              let rawSec = "";
+              try { rawSec = model.getLineContent?.(i + 1) ?? ""; } catch { rawSec = ""; }
+              const sn = matchSectionHeader(rawSec);
               if (sn != null) {
                 const n = sn.toLowerCase();
                 sec = n.includes("setting") ? "settings" : n.includes("variable") ? "variables" : n.includes("task") ? "tasks" : n.includes("test") ? "test cases" : n.includes("keyword") ? "keywords" : "";
@@ -838,9 +911,10 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
     });
   } catch { /* ignore */ }
 
-  // NOTE: no registerReferenceProvider on purpose. Shift+F12 is bound to the
-  // project-wide "Find Usages" modal action; a second references provider would
-  // make the same keystroke open both the modal and the same-file peek widget.
+  // NOTE: the same-file references peek lives in robotEditorPro.ts
+  // (registerReferenceProvider). Shift+F12 = peek, Alt+Shift+F12 = project-wide
+  // Find Usages modal (App.tsx). Keep them on different keys so one keystroke
+  // never opens both.
   // Same-file occurrences are already highlighted on cursor by the provider above.
 
   // ---- selection ranges: variable → cell → line → block ----
@@ -945,18 +1019,10 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
             const open = (abs: string, ln: number) => {
               try { actionsRef.current?.openAt?.(abs, ln, pane); } catch { /* ignore */ }
             };
-            // 1) Resource / Library / Variables path under cursor (space- or pipe-separated)
-            const imp = line.match(/^\s*(Resource|Library|Variables)\s+(\S+)/);
-            let rawTarget: string = imp?.[2] ?? "";
-            let startCol = rawTarget ? line.indexOf(rawTarget) + 1 : 0;
-            if (!rawTarget && /^\s*\|/.test(line)) {
-              const cells = splitRfCells(line);
-              if (cells.length >= 2 && /^(resource|library|variables)$/i.test(cells[0].text) && !cells[1].text.startsWith("#")) {
-                rawTarget = cells[1].text;
-                startCol = cells[1].startCol;
-              }
-            }
-            if (rawTarget && curFile) {
+            // 1) Resource / Library / Variables path under cursor (shared helper)
+            const foundImp = findImportAtLine(line);
+            if (foundImp && curFile) {
+              const { target: rawTarget, startCol } = foundImp;
               if (col >= startCol && col <= startCol + rawTarget.length) {
                 const target = rawTarget.replace(/^["']|["']$/g, "");
                 if (!target.includes("$") && !/^(https?:|\/|([A-Za-z]:))/.test(target)) {
@@ -968,43 +1034,23 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
                 }
               }
             }
-            // 2) variable under cursor
-            const varRe = /[$@&%]\{[^{}]*\}/g;
-            let m: RegExpExecArray | null;
-            while ((m = varRe.exec(line))) {
-              const vs = m.index + 1;
-              const ve = vs + m[0].length;
-              if (col >= vs && col <= ve) {
-                const v = index.variables.find((x) => x.name === m![0]);
-                if (!v) return [];
-                const abs = `${root}/${v.source}`.replace(/\/\//g, "/");
-                if (curFile && abs === curFile) {
-                  return [{ uri: model.uri, range: new mon.Range(v.line, 1, v.line, 1) }];
-                }
-                open(abs, v.line);
-                return [];
+            // 2) variable under cursor (shared helper)
+            const foundVar = findVariableAtCol(line, col);
+            if (foundVar) {
+              const v = index.variables.find((x) => x.name === foundVar.name);
+              if (!v) return [];
+              const abs = `${root}/${v.source}`.replace(/\/\//g, "/");
+              if (curFile && abs === curFile) {
+                return [{ uri: model.uri, range: new mon.Range(v.line, 1, v.line, 1) }];
               }
+              open(abs, v.line);
+              return [];
             }
-            // 3) keyword under cursor (longest workspace match wins)
-            const low = line.toLowerCase();
-            const isW = (c: string | undefined) => c !== undefined && /[A-Za-z0-9_]/.test(c);
-            let best: any = null;
-            let bestSpan: [number, number] | null = null;
-            for (const k of index.keywords) {
-              if (!k.name) continue;
-              const n = k.name.toLowerCase();
-              let i = low.indexOf(n);
-              while (i !== -1) {
-                const en = i + n.length;
-                const ok = (i === 0 || !isW(low[i - 1])) && (en >= low.length || !isW(low[en]));
-                if (ok && col > i && col <= en && (!best || n.length > best.name.length)) {
-                  best = k;
-                  bestSpan = [i + 1, en + 1];
-                }
-                i = low.indexOf(n, i + 1);
-              }
-            }
-            if (!best || !bestSpan) return [];
+            // 3) keyword under cursor (longest workspace match wins, shared helper)
+            const foundKw = findKeywordAtCol(line, col, (index.keywords ?? []).map((k: any) => k?.name).filter(Boolean));
+            if (!foundKw) return [];
+            const best = index.keywords.find((k: any) => k?.name === foundKw.name) ?? index.keywords.find((k: any) => k?.name?.toLowerCase() === foundKw.name.toLowerCase());
+            if (!best) return [];
             const abs = `${root}/${best.source}`.replace(/\/\//g, "/");
             if (curFile && abs === curFile) {
               return [{ uri: model.uri, range: new mon.Range(best.line, 1, best.line, 1) }];
@@ -1031,17 +1077,8 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
             if (model.getLineCount() > LIMITS.featureLines) return { actions: [], dispose: () => {} };
             const line: string = model.getLineContent(range.startLineNumber) ?? "";
             // 1) variable under the cursor: offer its defining file's import.
-            const varRe = /[$@&%]\{[^{}]*\}/g;
-            let vm: RegExpExecArray | null;
-            let varName: string | null = null;
-            while ((vm = varRe.exec(line))) {
-              const vs = vm.index + 1;
-              const ve = vs + vm[0].length;
-              if (range.startColumn >= vs && range.startColumn <= ve) {
-                varName = vm[0];
-                break;
-              }
-            }
+            const varAt = findVariableAtCol(line, range.startColumn);
+            const varName: string | null = varAt?.name ?? null;
             if (varName) {
               const v = index.variables.find((x) => x.name === varName);
               if (v && v.source) {

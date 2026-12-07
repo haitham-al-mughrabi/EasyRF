@@ -123,11 +123,11 @@ export function computeDryRunDiagnostics(content: string): { line: number; start
 export function syncDryRunMarkers(mon: any, editors: { ed: any; file: string }[], enabled: boolean) {
   try {
     if (!mon) return;
-    for (const { ed } of editors) {
+    for (const { ed, file } of editors) {
       try {
         const model = ed?.getModel?.();
         if (!model) continue;
-        if (!enabled || !isRobotFile((ed as any).__file ?? "")) {
+        if (!enabled || !isRobotFile(file ?? "")) {
           try { mon.editor.setModelMarkers(model, "dry", []); } catch { /* ignore */ }
           continue;
         }

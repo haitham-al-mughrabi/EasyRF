@@ -253,7 +253,8 @@ export function syncUnicodeDecorations(mon: any, editors: { ed: any; file: strin
           if (prev.length) ed.deltaDecorations?.(prev, []);
         } catch { /* ignore */ }
         (ed as any).__unicodeIds = [];
-        if (!enabled || !isRobotFile((ed as any).__file ?? "") && model.getLineCount?.() > LIMITS.featureLines) continue;
+        // All file types: confusables break Python/YAML names too. Only gate on size.
+        if (!enabled || (model.getLineCount?.() ?? 0) > LIMITS.featureLines) continue;
         // Only scan visible-ish range: first 2000 lines.
         const n = Math.min(model.getLineCount?.() ?? 0, 2000);
         const decos: any[] = [];

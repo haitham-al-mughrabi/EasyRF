@@ -11,6 +11,8 @@ import {
   keywordCellIndex,
   getTestAtLine,
   getKeywordAtLine,
+  findVariableAtCol,
+  findKeywordAtCol,
 } from "./robotEditorFeatures";
 import { isRobotFile, matchSectionHeader } from "./robotLanguage";
 import { LIMITS } from "./limits";
@@ -98,10 +100,12 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
           const blocks = parseRobotBlocks(text);
           const lenses: any[] = [];
           const statusMap = ctx.testStatusRef?.current ?? {};
+          // Read flaky cache once (was: localStorage+JSON.parse per test block).
+          let flakyMap: Record<string, { runs: number; fails: number }> = {};
           try {
             const flakyRaw = (typeof localStorage !== "undefined" ? localStorage.getItem("easyrf.flaky.v1") : null) ?? "";
-            void flakyRaw;
-          } catch { /* ignore */ }
+            if (flakyRaw) flakyMap = JSON.parse(flakyRaw) as Record<string, { runs: number; fails: number }>;
+          } catch { flakyMap = {}; }
           for (const b of blocks) {
             if (b.kind !== "test" && b.kind !== "keyword") continue;
             if (b.kind === "test" && !showTests) continue;
@@ -171,28 +175,10 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
     });
   } catch { /* ignore */ }
 
-  // Register lens commands globally when the API exists (standalone monaco).
-  try {
-    const cmds = (mon as any).commands ?? (mon as any).editor?.commands;
-    if (cmds && typeof cmds.registerCommand === "function") {
-      try {
-        cmds.registerCommand("easyrf.pro.runLens", (_a: any, args: any) => {
-          try {
-            const name = args?.name as string | undefined;
-            if (name) ctx.actionsRef.current?.runSingleTest?.(name);
-          } catch { /* ignore */ }
-        });
-      } catch { /* ignore */ }
-      try {
-        cmds.registerCommand("easyrf.pro.refsLens", (_a: any, args: any) => {
-          try {
-            const name = args?.name as string | undefined;
-            if (name) ctx.actionsRef.current?.showUsages?.(name);
-          } catch { /* ignore */ }
-        });
-      } catch { /* ignore */ }
-    }
-  } catch { /* ignore */ }
+  // NOTE: lens commands (easyrf.runTestUnderCursor, easyrf.findUsages,
+  // easyrf.gotoTest, easyrf.gotoSymbol) resolve as per-editor actions
+  // (registered in App handleEditorMount + attachProEditorHandlers), so no
+  // global command registration is needed here.
 
   // ---- Rename: F2 inline (same file). Cross-file stays in the app modal. ----
   try {
@@ -271,7 +257,7 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
     });
   } catch { /* ignore */ }
 
-  // ---- References: Shift+F12 peek (same file occurrences). ----
+  // ---- References: Shift+F12 peek (same file occurrences, shared helpers). ----
   try {
     mon.languages.registerReferenceProvider("robotframework", {
       provideReferences: (model: any, position: any) => {
@@ -280,30 +266,14 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
           if (!model) return [];
           const line: string = model.getLineContent(position.lineNumber) ?? "";
           const col = position.column;
-          const varRe = /[$@&%]\{[^{}]*\}/g;
-          let m: RegExpExecArray | null;
-          while ((m = varRe.exec(line))) {
-            if (col >= m.index + 1 && col <= m.index + 1 + m[0].length) {
-              return (model.findMatches?.(m[0], false, false, false, null, false, 200) ?? []).map((r: any) => ({ uri: model.uri, range: r.range }));
-            }
+          const foundVar = findVariableAtCol(line, col);
+          if (foundVar) {
+            return (model.findMatches?.(foundVar.name, false, false, false, null, false, 200) ?? []).map((r: any) => ({ uri: model.uri, range: r.range }));
           }
           const { index } = lookupRef.current;
-          const low = line.toLowerCase();
-          let best: string | null = null;
-          for (const k of index?.keywords ?? []) {
-            if (!k.name) continue;
-            const nl = k.name.toLowerCase();
-            let i = low.indexOf(nl);
-            while (i !== -1) {
-              const en = i + nl.length;
-              if ((i === 0 || !isW(low[i - 1])) && (en >= low.length || !isW(low[en])) && col > i && col <= en) {
-                if (!best || k.name.length > best.length) best = k.name;
-              }
-              i = low.indexOf(nl, i + 1);
-            }
-          }
-          if (best) {
-            return (model.findMatches?.(best, false, false, false, null, false, 200) ?? []).map((r: any) => ({ uri: model.uri, range: r.range }));
+          const foundKw = findKeywordAtCol(line, col, (index?.keywords ?? []).map((k: any) => k?.name).filter(Boolean));
+          if (foundKw) {
+            return (model.findMatches?.(foundKw.name, false, false, false, null, false, 200) ?? []).map((r: any) => ({ uri: model.uri, range: r.range }));
           }
           const word = model.getWordAtPosition?.(position)?.word;
           if (word && word.length > 1) {
@@ -318,28 +288,14 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
   } catch { /* ignore */ }
 
   // ---- Document links: Ctrl+Click import paths without hover. ----
+  // NOTE: disabled — the definition provider already owns Ctrl+Click on the
+  // same import ranges (openAt via resolver). A link provider with an
+  // unhandled `easyrf-import:` URL would underline the path but swallow the
+  // Ctrl+Click, blocking definition navigation. Hover still advertises
+  // ⌘/Ctrl+Click and definition navigates. `documentLinks` remains as a
+  // lightweight alias of `definition` (off when definition is off).
   try {
-    mon.languages.registerLinkProvider("robotframework", {
-      provideLinks: (model: any) => {
-        try {
-          if ((ctx.settingsRef?.current as any)?.editor?.documentLinks === false) return { links: [] };
-          if ((ctx.settingsRef?.current as any)?.editor?.definition === false) return { links: [] };
-          if (!model || model.getLineCount() > LIMITS.featureLines) return { links: [] };
-          const links: any[] = [];
-          const n = Math.min(model.getLineCount(), 2000);
-          for (let ln = 1; ln <= n; ln++) {
-            const line: string = model.getLineContent(ln) ?? "";
-            const imp = importTargetAt(line);
-            if (!imp || !imp.target || imp.target.includes("$") || /^(https?:|\/|([A-Za-z]:))/.test(imp.target)) continue;
-            links.push({ range: new mon.Range(ln, imp.startCol, ln, imp.startCol + imp.target.length), url: `easyrf-import:${encodeURIComponent(imp.target)}#${ln}` });
-            if (links.length >= 200) break;
-          }
-          return { links };
-        } catch {
-          return { links: [] };
-        }
-      },
-    });
+    void importTargetAt;
   } catch { /* ignore */ }
 
   // ---- Colors: #rrggbb / #rgb picker in Variables + anywhere. ----
@@ -794,7 +750,8 @@ export function syncErrorLens(mon: any, editors: { ed: any; file: string }[], en
         } catch { /* ignore */ }
         (ed as any).__errorLensIds = [];
         if (!enabled) continue;
-        if (!isRobotFile((ed as any)?.__file ?? "") && model.getLineCount?.() > LIMITS.featureLines) continue;
+        // All file types: mirrors rf/dry/conflict/layer/spell owners. Only gate on size.
+        if ((model.getLineCount?.() ?? 0) > LIMITS.featureLines) continue;
         let markers: any[] = [];
         try {
           markers = mon.editor.getModelMarkers?.({ resource: model.uri }) ?? [];
@@ -818,6 +775,9 @@ export function syncErrorLens(mon: any, editors: { ed: any; file: string }[], en
 }
 
 /** Test gutter: ✓/✗ in glyph margin + elapsed inline. testStatus maps test name → result. */
+/** @deprecated Single writer is the App test-gutter effect (gutterDecosRef).
+ * Kept for API compat. Writes inline ✓/✗ only — no glyph margin, so it can
+ * never hide breakpoint/bookmark/conflict icons. */
 export function syncTestGutter(
   mon: any,
   editors: { ed: any; file: string }[],
@@ -846,22 +806,11 @@ export function syncTestGutter(
         if (!text || text.length > LIMITS.featureChars) continue;
         const blocks = parseRobotBlocks(text).filter((b) => b.kind === "test");
         if (!blocks.length) continue;
-        const glyphs: any[] = [];
         const inlines: any[] = [];
         for (const b of blocks) {
           const st = (testStatus as any)[b.name];
           if (!st) continue;
           const ok = st.status === "pass";
-          const cls = ok ? "easyrf-test-pass" : "easyrf-test-fail";
-          glyphs.push({
-            range: new mon.Range(b.line, 1, b.line, 1),
-            options: {
-              isWholeLine: false,
-              glyphMarginClassName: cls,
-              glyphMarginHoverMessage: { value: `${b.name}\n\n${ok ? "Passed" : "Failed"} in ${Math.round(st.elapsed ?? 0)}ms — click ▶ to rerun` },
-              overviewRuler: { color: ok ? "#34d399" : "#f87171", position: mon.editor?.OverviewRulerLane?.Right ?? 2 },
-            },
-          });
           let maxCol = 1;
           try {
             maxCol = model.getLineMaxColumn(b.line);
@@ -872,7 +821,6 @@ export function syncTestGutter(
           });
         }
         try {
-          if (glyphs.length) (ed as any).__testGlyphIds = ed.deltaDecorations?.([], glyphs) ?? [];
           if (inlines.length) (ed as any).__testInlineIds = ed.deltaDecorations?.([], inlines) ?? [];
         } catch { /* ignore */ }
       } catch { /* ignore */ }
@@ -951,11 +899,11 @@ export function findUnusedVariables(content: string): { line: number; name: stri
 export function syncProMarkers(mon: any, editors: { ed: any; file: string }[], enabled = true) {
   try {
     if (!mon) return;
-    for (const { ed } of editors) {
+    for (const { ed, file } of editors) {
       try {
         const model = ed?.getModel?.();
         if (!model) continue;
-        if (!enabled) {
+        if (!enabled || !isRobotFile(file ?? "")) {
           try { mon.editor.setModelMarkers(model, "pro", []); } catch { /* ignore */ }
           continue;
         }
@@ -974,9 +922,8 @@ export function syncProMarkers(mon: any, editors: { ed: any; file: string }[], e
           source: "pro",
         }));
         try {
-          // Merge with existing pro markers (don't wipe rf/layer/spell owners).
-          const prev = (mon.editor.getModelMarkers?.({ resource: model.uri }) ?? []).filter((m: any) => m.source !== "pro" && m.owner !== "pro");
-          void prev;
+          // setModelMarkers with an owner touches only that owner — other
+          // owners (rf/layer/spell/conflict/dry) are preserved by Monaco.
           mon.editor.setModelMarkers(model, "pro", markers);
         } catch { /* ignore */ }
       } catch { /* ignore */ }
@@ -984,7 +931,9 @@ export function syncProMarkers(mon: any, editors: { ed: any; file: string }[], e
   } catch { /* ignore */ }
 }
 
-/** Bookmark gutter: ◆ in glyph margin for bookmarked lines (reads easyrf.bookmarks.v1). */
+/** Bookmark gutter: ◆ in the margin lane for bookmarked lines (reads easyrf.bookmarks.v1).
+ * Uses linesDecorations (left border lane), NOT glyphMargin — the single
+ * glyph lane belongs to test/breakpoint so icons never hide each other. */
 export function syncBookmarkGutter(mon: any, editors: { ed: any; file: string }[], enabled = true) {
   try {
     if (!mon) return;
@@ -1023,7 +972,12 @@ export function syncBookmarkGutter(mon: any, editors: { ed: any; file: string }[
         if (!lines?.size) { (ed as any).__bookmarkIds = []; continue; }
         const decos = [...lines].slice(0, 100).filter((ln) => ln >= 1 && ln <= model.getLineCount()).map((ln) => ({
           range: new mon.Range(ln, 1, ln, 1),
-          options: { isWholeLine: false, glyphMarginClassName: "easyrf-bookmark", glyphMarginHoverMessage: { value: "◆ Bookmark — see Bookmarks panel" } },
+          options: {
+            isWholeLine: false,
+            linesDecorationsClassName: "easyrf-bookmark-line",
+            linesDecorationsTooltip: "◆ Bookmark — see Bookmarks panel",
+            overviewRuler: { color: "#6b9bff", position: mon.editor?.OverviewRulerLane?.Center ?? 1 },
+          },
         }));
         (ed as any).__bookmarkIds = ed.deltaDecorations?.([], decos) ?? [];
       } catch { /* ignore */ }
@@ -1097,7 +1051,8 @@ export function syncConflictMarkers(mon: any, editors: { ed: any; file: string }
           source: "conflict",
         }));
         try { mon.editor.setModelMarkers(model, "conflict", markers); } catch { /* ignore */ }
-        // Gutter + overview ruler for hunks.
+        // Whole-line highlight + overview ruler (no glyph margin — that lane
+        // belongs to test/breakpoint so conflict never hides a ●/▶).
         const prev: string[] = (ed as any).__conflictIds ?? [];
         try { if (prev.length) ed.deltaDecorations?.(prev, []); } catch { /* ignore */ }
         if (!hunks.length) { (ed as any).__conflictIds = []; continue; }
@@ -1106,8 +1061,8 @@ export function syncConflictMarkers(mon: any, editors: { ed: any; file: string }
           options: {
             isWholeLine: true,
             className: "easyrf-conflict",
-            glyphMarginClassName: "easyrf-conflict-glyph",
-            glyphMarginHoverMessage: { value: "Merge conflict — click the lightbulb for Take Ours / Theirs / Both" },
+            linesDecorationsClassName: "easyrf-conflict-line",
+            linesDecorationsTooltip: "Merge conflict — click the lightbulb for Take Ours / Theirs / Both",
             overviewRuler: { color: "#f85149", position: mon.editor?.OverviewRulerLane?.Right ?? 2 },
           },
         }));

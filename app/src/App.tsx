@@ -74,11 +74,11 @@ import {
   libLang,
 } from "./robotLanguage";
 import { findMisspellings, loadCustomDict, suggestionsFor } from "./spellcheck";
-import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, syncRfMarkers, computeRfDiagnostics, formatElapsed, getTestAtLine, getKeywordAtLine, collectBufferVariables, findUnclosedOpener, collectLibraryAliases, aliasKeywordLabels, countSectionBlocks, collectFileTags, isRfDefinitionLine, getJsCompletionContext, maskJsCode, alignRobotLines } from "./robotEditorFeatures";
+import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, syncRfMarkers, computeRfDiagnostics, formatElapsed, getTestAtLine, getKeywordAtLine, collectBufferVariables, findUnclosedOpener, collectLibraryAliases, aliasKeywordLabels, countSectionBlocks, collectFileTags, isRfDefinitionLine, getJsCompletionContext, maskJsCode, alignRobotLines, findVariableAtCol, findImportAtLine, findKeywordAtCol } from "./robotEditorFeatures";
 import { findSettingsAnchor, formatImportLine, getImportInsert, relativeImportPath, extractStatementPath } from "./robotImports";
 import { joinRoot, stripRootPrefix } from "./paths";
 import { LIMITS } from "./limits";
-import { registerRobotProFeatures, attachProEditorHandlers, syncErrorLens, syncTestGutter, listTestsInFile, listSymbolsInFile, syncProMarkers, syncBookmarkGutter, pushLocalHistory, getLocalHistorySnapshot, syncConflictMarkers } from "./robotEditorPro";
+import { registerRobotProFeatures, attachProEditorHandlers, syncErrorLens, listTestsInFile, listSymbolsInFile, syncProMarkers, syncBookmarkGutter, pushLocalHistory, getLocalHistorySnapshot, syncConflictMarkers } from "./robotEditorPro";
 import { registerSemanticTokens, registerCallHierarchy, syncUnicodeDecorations, docPreviewMarkdown, countTagInFile, isLocatorKeyword, findOutgoingCalls, findIncomingCalls as findIncomingCallsFn } from "./robotEditorSemantic";
 import { syncBreakpointGutter, syncDryRunMarkers, attachBreakpointHandler, getBreakpoints, toggleBreakpoint, clearBreakpoints } from "./robotEditorDebug";
 import { attachVimHandler, isVimEnabled } from "./robotEditorVim";
@@ -1230,10 +1230,9 @@ export default function App() {
           if (p.ed) gutterDecosRef.current[p.id] = p.ed.deltaDecorations(gutterDecosRef.current[p.id] ?? [], decos);
         } catch { /* ignore */ }
       }
-      try {
-        const mon2 = monacoRef.current;
-        if (mon2) syncTestGutter(mon2, panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file })), testStatusRef.current ?? {}, (settings.editor as any)?.testGutter !== false && (settings.editor as any)?.glyphMargin !== false);
-      } catch { /* ignore */ }
+      // NOTE: test-gutter has a single writer (this effect). The legacy
+      // Pro syncTestGutter duplicate call was removed — it used the same
+      // glyph lane and hid/wiped icons (plus a paren typo dropped its args).
     } catch { /* ignore */ }
   }, [panes, runStatusNonce, settings.editor.testGutter, settings.editor.glyphMargin, settings.editor.todoHighlight]);
 
@@ -1518,6 +1517,8 @@ export default function App() {
   }, [root, runSeq]);
 
   // ---- heavy gutter lenses: git blame + coverage (backend calls, not per keystroke) ----
+  // Generation-guarded: a late `git blame` resolving after disable/unmount must
+  // not resurrect cleared `__blameIds`/`__covIds`.
   useEffect(() => {
     let cancelled = false;
     const t = setTimeout(() => {
@@ -1526,8 +1527,12 @@ export default function App() {
           const m = monacoRef.current;
           if (!m || !root || cancelled) return;
           const eds = panes.map((s) => ({ ed: editorsRef.current[s.id], file: s.file }));
-          if (settings.editor.blameLens) await syncBlameLens(m, eds, root, true);
-          else {
+          const wantBlame = settings.editor.blameLens === true;
+          const wantCov = settings.editor.coverageLens !== false;
+          if (wantBlame) await syncBlameLens(m, eds, root, true);
+          if (cancelled) return;
+          // Setting flipped while blame was in flight → clear, don't keep stale.
+          if (!wantBlame || settingsRef.current?.editor?.blameLens !== true) {
             for (const { ed } of eds) {
               try {
                 const prev: string[] = (ed as any).__blameIds ?? [];
@@ -1536,8 +1541,29 @@ export default function App() {
               } catch { /* ignore */ }
             }
           }
-          if (settings.editor.coverageLens !== false) await syncCoverageLens(m, eds, root, true);
-          else {
+          if (cancelled) return;
+          if (wantCov) await syncCoverageLens(m, eds, root, true);
+          if (cancelled) return;
+          if (!wantCov || settingsRef.current?.editor?.coverageLens === false) {
+            for (const { ed } of eds) {
+              try {
+                const prev: string[] = (ed as any).__covIds ?? [];
+                if (prev.length) ed.deltaDecorations?.(prev, []);
+                (ed as any).__covIds = [];
+              } catch { /* ignore */ }
+            }
+          }
+          // Original disable paths (effect started with lens off) still run.
+          if (!wantBlame) {
+            for (const { ed } of eds) {
+              try {
+                const prev: string[] = (ed as any).__blameIds ?? [];
+                if (prev.length) ed.deltaDecorations?.(prev, []);
+                (ed as any).__blameIds = [];
+              } catch { /* ignore */ }
+            }
+          }
+          if (!wantCov) {
             for (const { ed } of eds) {
               try {
                 const prev: string[] = (ed as any).__covIds ?? [];
@@ -3948,8 +3974,10 @@ export default function App() {
       });
       e.addAction({
         id: "easyrf.findUsages",
-        label: "Find Keyword Usages",
-        keybindings: [mon.KeyMod.Shift | mon.KeyCode.F12],
+        label: "Find Keyword Usages (project-wide)",
+        // Shift+F12 is owned by the reference provider (same-file peek).
+        // Alt+Shift+F12 opens the project-wide modal so both can coexist.
+        keybindings: [mon.KeyMod.Alt | mon.KeyMod.Shift | mon.KeyCode.F12],
         contextMenuGroupId: "easyrf",
         contextMenuOrder: 2,
         run: (ed: any) => {
@@ -3964,8 +3992,9 @@ export default function App() {
       });
       e.addAction({
         id: "easyrf.renameKeyword",
-        label: "Rename Keyword Under Cursor…",
-        keybindings: [mon.KeyCode.F2],
+        label: "Rename Keyword Under Cursor… (project-wide)",
+        // F2 is owned by the rename provider (inline same-file rename).
+        // This action stays in the context menu / palette for cross-file rename.
         contextMenuGroupId: "easyrf",
         contextMenuOrder: 3,
         run: (ed: any) => {
@@ -4634,7 +4663,6 @@ export default function App() {
           actionsRef,
           settingsRef,
         });
-        registerRobotEditorActions(e, mon, { actionsRef, editorsRef, paneFilesRef, lookupRef });
         registerRobotProFeatures(mon, lookupRef, {
           actionsRef,
           editorsRef,
@@ -4654,26 +4682,14 @@ export default function App() {
           if (!model || !idx) return null;
           const line = model.getLineContent(position.lineNumber);
           const col = position.column;
-          // 0) import path under cursor — show where it resolves (space- or pipe-separated).
+          // 0) import path under cursor — show where it resolves (shared helper).
           try {
             const { root: r } = lookupRef.current;
             const cur = paneOfRef(paneId).file;
-            let stmt: string | null = null;
-            let target = "";
-            let ts = 0;
-            const sm = line.match(/^\s*(Resource|Library|Variables)\s+(\S+)/);
-            if (sm) {
-              stmt = sm[1];
-              target = sm[2];
-              ts = line.indexOf(target) + 1;
-            } else {
-              const pm = line.match(/^\s*\|\s*(Resource|Library|Variables)\s*\|\s*([^|]+?)\s*(\||$)/);
-              if (pm && !pm[2].trim().startsWith("#")) {
-                stmt = pm[1];
-                target = pm[2].trim();
-                ts = line.indexOf(target, line.indexOf(pm[1]) + pm[1].length) + 1;
-              }
-            }
+            const foundImp = findImportAtLine(line);
+            const stmt = foundImp?.stmt ?? null;
+            const target = foundImp?.target ?? "";
+            const ts = foundImp?.startCol ?? 0;
             if (stmt && target && r && cur && col >= ts && col < ts + target.length) {
               const clean = target.replace(/^["']|["']$/g, "");
               if (!clean.includes("$") && !/^(https?:|\/|([A-Za-z]:))/.test(clean)) {
@@ -4692,35 +4708,39 @@ export default function App() {
             }
           } catch { /* ignore */ }
           // 0b) section header — show how many blocks it holds.
+          // Size-guarded: hover fires per mouse-stop, never split huge buffers.
           try {
-            const info = countSectionBlocks((model.getValue() ?? "").split("\n"), position.lineNumber);
-            if (info) {
-              return {
-                range: new mon.Range(position.lineNumber, 1, position.lineNumber, Math.max(1, line.length + 1)),
-                contents: [{ value: `**${info.name}**\n\n${info.count} ${info.unit}` }],
-              };
+            const lc = model.getLineCount?.() ?? 0;
+            if (lc <= LIMITS.featureLines) {
+              const full: string = model.getValue?.() ?? "";
+              if (full && full.length <= LIMITS.featureChars) {
+                const info = countSectionBlocks(full.split("\n"), position.lineNumber);
+                if (info) {
+                  return {
+                    range: new mon.Range(position.lineNumber, 1, position.lineNumber, Math.max(1, line.length + 1)),
+                    contents: [{ value: `**${info.name}**\n\n${info.count} ${info.unit}` }],
+                  };
+                }
+              }
             }
           } catch { /* ignore */ }
-          const varRe = /[$@&%]\{[^}]*\}/g;
-          let m: RegExpExecArray | null;
-          while ((m = varRe.exec(line))) {
-            const vs = m.index + 1;
-            const ve = vs + m[0].length;
-            if (col >= vs && col <= ve) {
-              const v = idx.variables.find((x) => x.name === m![0]);
+          const foundVar = findVariableAtCol(line, col);
+          if (foundVar) {
+            {
+              const v = idx.variables.find((x) => x.name === foundVar.name);
               if (!v) {
                 // Automatic (reserved) variables come from the runner, not files.
-                const doc = (AUTO_VAR_DOCS as Record<string, string>)[m[0]] ?? (AUTO_VAR_DOCS as Record<string, string>)[m[0].toUpperCase()];
+                const doc = (AUTO_VAR_DOCS as Record<string, string>)[foundVar.name] ?? (AUTO_VAR_DOCS as Record<string, string>)[foundVar.name.toUpperCase()];
                 if (doc) {
                   return {
-                    range: new mon.Range(position.lineNumber, vs, position.lineNumber, ve),
-                    contents: [{ value: `**${m[0]}**\n\nAutomatic variable\n\n${doc}` }],
+                    range: new mon.Range(position.lineNumber, foundVar.startCol, position.lineNumber, foundVar.endCol),
+                    contents: [{ value: `**${foundVar.name}**\n\nAutomatic variable\n\n${doc}` }],
                   };
                 }
                 return null;
               }
               return {
-                range: new mon.Range(position.lineNumber, vs, position.lineNumber, ve),
+                range: new mon.Range(position.lineNumber, foundVar.startCol, position.lineNumber, foundVar.endCol),
                 contents: [{ value: `**${v.name}**\n\n${langOfSource(v.source ?? "") || "Robot"} variable · \`${v.value || "—"}\`\n\n${v.source}:${v.line}\n\n⌘/Ctrl+Click to jump` }],
               };
             }
@@ -4780,28 +4800,12 @@ export default function App() {
               }
             }
           } catch { /* fall through to Robot hover */ }
-          const low = line.toLowerCase();
-          const isW = (c: string | undefined) => c !== undefined && /[A-Za-z0-9_]/.test(c);
           const matchNames = <T extends { name: string }>(names: T[]): { hit: T; span: [number, number] } | null => {
-            let bestHit: T | null = null;
-            let bestLen = -1;
-            let bestSpan: [number, number] | null = null;
-            for (const k of names) {
-              if (!k.name) continue;
-              const n = k.name.toLowerCase();
-              let i = low.indexOf(n);
-              while (i !== -1) {
-                const en = i + n.length;
-                const ok = (i === 0 || !isW(low[i - 1])) && (en >= low.length || !isW(low[en]));
-                if (ok && col > i && col <= en && n.length > bestLen) {
-                  bestHit = k;
-                  bestLen = n.length;
-                  bestSpan = [i + 1, en + 1];
-                }
-                i = low.indexOf(n, i + 1);
-              }
-            }
-            return bestHit && bestSpan ? { hit: bestHit, span: bestSpan } : null;
+            const found = findKeywordAtCol(line, col, names.map((k) => k?.name).filter(Boolean));
+            if (!found) return null;
+            const hit = names.find((k) => k?.name === found.name) ?? names.find((k) => k?.name?.toLowerCase() === found.name.toLowerCase());
+            if (!hit) return null;
+            return { hit, span: [found.startCol, found.endCol] };
           };
           const wk = matchNames(idx.keywords);
           if (wk) {
@@ -4873,18 +4877,20 @@ export default function App() {
               }
             }
           } catch { /* ignore */ }
-          // Tag count hover.
+          // Tag count hover (size-guarded: countTagInFile scans the buffer).
           try {
             const stt2: any = settingsRef.current?.editor ?? {};
             if (stt2?.tagLens !== false && /\[Tags\]/i.test(line)) {
               const cells = line.split(/(?: {2,}|\t)|\|/).map((c: string) => c.trim()).filter((c: string) => c && !/^\[Tags\]$/i.test(c) && !c.startsWith("#") && c !== "|");
               if (cells.length) {
                 const txt: string = model.getValue?.() ?? "";
-                const counts = cells.slice(0, 5).map((tg: string) => `${tg} (${countTagInFile(txt, tg)}×)`);
-                return {
-                  range: new mon.Range(position.lineNumber, 1, position.lineNumber, line.length + 1),
-                  contents: [{ value: `**Tags in this file**\n\n${counts.join("\n")}` }],
-                };
+                if (txt && txt.length <= LIMITS.featureChars && (model.getLineCount?.() ?? 0) <= LIMITS.featureLines) {
+                  const counts = cells.slice(0, 5).map((tg: string) => `${tg} (${countTagInFile(txt, tg)}×)`);
+                  return {
+                    range: new mon.Range(position.lineNumber, 1, position.lineNumber, line.length + 1),
+                    contents: [{ value: `**Tags in this file**\n\n${counts.join("\n")}` }],
+                  };
+                }
               }
             }
           } catch { /* ignore */ }
@@ -4901,6 +4907,12 @@ export default function App() {
         },
       });
     }
+    // Per-editor context actions (align/convert/move/surround/...): must run for
+    // every split pane — inside the providersRef once-guard only the first pane
+    // would get the `easyrf` menu group.
+    try {
+      registerRobotEditorActions(e, mon, { actionsRef, editorsRef, paneFilesRef, lookupRef });
+    } catch { /* ignore */ }
     e.onMouseDown((ev: any) => {
       if (focusedPane !== paneId) setFocusedPane(paneId);
       // ▶ gutter click: run the test on that line (plain click; Alt+click toggles breakpoint).
@@ -4925,7 +4937,13 @@ export default function App() {
           } catch { /* ignore settings */ }
         }
       } catch { /* ignore */ }
-      if (!(ev.event?.altKey || ev.event?.metaKey || ev.event?.ctrlKey)) return;
+      // Manual Alt+Click jump. Ctrl/Cmd+Click is owned by the definition
+      // provider (F12 path) — handling it here too double-opens files.
+      // Alt/Meta on the glyph margin is owned by the breakpoint toggle.
+      const t2 = ev.target?.type;
+      const isGlyph2 = t2 === mon.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || t2 === 2;
+      if (isGlyph2 && (ev.event?.altKey || ev.event?.metaKey)) return;
+      if (!ev.event?.altKey) return;
       try {
         if ((settingsRef.current as any)?.editor?.definition === false) return;
       } catch { /* ignore */ }
@@ -4936,33 +4954,28 @@ export default function App() {
       const cur = paneOfRef(paneId).file;
       if (!r || !idx) return;
       const line = model.getLineContent(pos.lineNumber);
-      const imp = line.match(/^\s*(Resource|Variables|Library)\s+(\S+)/);
-      if (imp && imp[2] && cur) {
-        const target = imp[2].replace(/^["']|["']$/g, "");
-        if (!target.includes("$") && !/^(https?:|\/|([A-Za-z]:))/.test(target)) {
-          api.resolveImportFile(cur, target, r || undefined).then((abs) => {
-            if (abs) openAt(abs, 1, paneId);
-          });
-          return;
-        }
-      }
-      const varRe = /[$@&%]\{[^}]*\}/g;
-      let m: RegExpExecArray | null;
-      while ((m = varRe.exec(line))) {
-        const vs = m.index + 1;
-        const ve = vs + m[0].length;
-        if (pos.column >= vs && pos.column <= ve) {
-          const v = idx.variables.find((x) => x.name === m![0]);
-          if (v) {
-            openAt(`${r}/${v.source}`.replace(/\/\//g, "/"), v.line, paneId);
+      const foundImp = findImportAtLine(line);
+      if (foundImp && foundImp.target && cur) {
+        const target = foundImp.target.replace(/^["']|["']$/g, "");
+        if (pos.column >= foundImp.startCol && pos.column < foundImp.startCol + foundImp.target.length) {
+          if (!target.includes("$") && !/^(https?:|\/|([A-Za-z]:))/.test(target)) {
+            api.resolveImportFile(cur, target, r || undefined).then((abs) => {
+              if (abs) openAt(abs, 1, paneId);
+            });
             return;
           }
         }
       }
-      const low = line.toLowerCase();
-      const hit = idx.keywords
-        .filter((k) => k.name && low.includes(k.name.toLowerCase()))
-        .sort((a, b) => b.name.length - a.name.length)[0];
+      const foundVar = findVariableAtCol(line, pos.column);
+      if (foundVar) {
+        const v = idx.variables.find((x) => x.name === foundVar.name);
+        if (v) {
+          openAt(`${r}/${v.source}`.replace(/\/\//g, "/"), v.line, paneId);
+          return;
+        }
+      }
+      const foundKw = findKeywordAtCol(line, pos.column, (idx.keywords ?? []).map((k: any) => k?.name).filter(Boolean));
+      const hit = foundKw ? (idx.keywords.find((k: any) => k?.name === foundKw.name) ?? idx.keywords.find((k: any) => k?.name?.toLowerCase() === foundKw.name.toLowerCase())) : undefined;
       if (hit) openAt(`${r}/${hit.source}`.replace(/\/\//g, "/"), hit.line, paneId);
     });
     try {

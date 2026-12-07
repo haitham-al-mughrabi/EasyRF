@@ -89,13 +89,16 @@ export function attachVimHandler(ed: any, mon: any, settingsRef: any) {
       try {
         if (!isVimEnabled(settingsRef?.current)) return;
         const s = stFor(ed);
-        // Esc always → normal.
+        // Esc always → normal, but only swallow it on transition.
+        // In normal mode let Monaco close suggest/hover widgets.
         if (e.keyCode === mon.KeyCode.Escape) {
-          s.mode = "normal";
-          s.count = "";
-          updateCursor(ed, "normal");
-          e.preventDefault?.();
-          e.stopPropagation?.();
+          if (s.mode !== "normal") {
+            s.mode = "normal";
+            s.count = "";
+            updateCursor(ed, "normal");
+            e.preventDefault?.();
+            e.stopPropagation?.();
+          }
           return;
         }
         if (s.mode === "insert") {
