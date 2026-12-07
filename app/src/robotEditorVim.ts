@@ -1,6 +1,6 @@
-// Minimal Vim mode (no external dep): normal/insert, h/j/k/l, w/b, x/dd/yy/p, i/a/o, :, /.
+// Minimal Vim mode (no external dep): normal/insert, h/j/k/l, w/b, x/dd/yy/p, i/a/o, u, G/gg, counts.
 // Toggle via settings.editor.vimMode. Defensive: Esc always returns to normal.
-export type VimMode = "insert" | "normal" | "visual";
+export type VimMode = "insert" | "normal";
 
 type VimState = { mode: VimMode; lastKey: string; count: string; buffer: string };
 

@@ -6,7 +6,7 @@ import { confirmNative } from "./dialog";
 import { formatDateTime } from "./format";
 
 type NoteColor = "" | "yellow" | "green" | "blue" | "purple" | "red";
-type Note = { id: string; title: string; body: string; updated: number; created: number; pinned?: boolean; link?: string; color?: NoteColor };
+export type Note = { id: string; title: string; body: string; updated: number; created: number; pinned?: boolean; link?: string; color?: NoteColor };
 
 const NOTE_COLORS: { id: NoteColor; swatch: string }[] = [
   { id: "", swatch: "transparent" },
@@ -122,7 +122,7 @@ type Todo = { file: string; line: number; kind: string; text: string };
 
 const NOTE_KEY = "easyrf.notes.v1";
 
-function loadNotes(root: string): Note[] {
+export function loadNotes(root: string): Note[] {
   try {
     const all = JSON.parse(localStorage.getItem(NOTE_KEY) ?? "[]") as (Note & { root: string })[];
     return all
@@ -142,7 +142,7 @@ function loadNotes(root: string): Note[] {
   }
 }
 
-function storeNotes(root: string, notes: Note[]) {
+export function storeNotes(root: string, notes: Note[]) {
   try {
     const all = JSON.parse(localStorage.getItem(NOTE_KEY) ?? "[]") as (Note & { root: string })[];
     localStorage.setItem(NOTE_KEY, JSON.stringify([...notes.map((n) => ({ ...n, root })), ...all.filter((n) => n.root !== root)].slice(0, 200)));
@@ -175,6 +175,18 @@ export default function NotesPanel({ root, onJump }: { root: string; onJump: (ab
     setNotes(loadNotes(root));
     refreshTodos();
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root]);
+
+  // Live refresh when notes change elsewhere (e.g. the `note` terminal builtin).
+  useEffect(() => {
+    const onExternal = (e: Event) => {
+      try {
+        const r = (e as CustomEvent<{ root?: string }>).detail?.root;
+        if (!r || r === root) setNotes(loadNotes(root));
+      } catch { /* ignore */ }
+    };
+    window.addEventListener("easyrf:notes-changed", onExternal as EventListener);
+    return () => window.removeEventListener("easyrf:notes-changed", onExternal as EventListener);
   }, [root]);
 
   async function refreshTodos() {

@@ -20,7 +20,7 @@ import {
 } from "./keywordScaffold";
 
 import { useT } from "./i18n";
-import { FileText } from "lucide-react";
+import { Check, Copy as CopyIcon, FileText } from "lucide-react";
 import { joinRoot, stripRootPrefix } from "./paths";
 
 export type Index = { keywords: KwDef[]; variables: VarDef[] } | null;
@@ -529,6 +529,18 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
   const [pyCode, setPyCode] = useState("");
   const [pyCodeTouched, setPyCodeTouched] = useState(false);
   const [pyStyle, setPyStyle] = useState<"class" | "module">("class");
+  const [pyReturn, setPyReturn] = useState("");
+  const [pyTags, setPyTags] = useState("");
+  const [pyAsync, setPyAsync] = useState(false);
+  const [pyScope, setPyScope] = useState<"" | "TEST" | "SUITE" | "GLOBAL">("");
+  const [pyTypes, setPyTypes] = useState<string[]>([]);
+  const [jsRunMode, setJsRunMode] = useState<"evaluate" | "execute" | "execute-async">("evaluate");
+  const [jsTimeout, setJsTimeout] = useState("");
+  const [jsArgMode, setJsArgMode] = useState<"list" | "dict">("list");
+  const [jsVarFilter, setJsVarFilter] = useState("");
+  const [libCopied, setLibCopied] = useState("");
+  const [pyLibKws, setPyLibKws] = useState<{ name: string; args: string[]; doc: string; line: number }[]>([]);
+  const [pyLibLoading, setPyLibLoading] = useState(false);
   const [jsSelector, setJsSelector] = useState("body");
   const [jsCode, setJsCode] = useState("");
   const [jsCodeTouched, setJsCodeTouched] = useState(false);
@@ -658,6 +670,27 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
 
   const pyFuncDefault = useMemo(() => toSnakeCase(name), [name]);
 
+  /** Argument list with per-arg Python type hints (parallel to `args`). */
+  const pyTypedArgs = (): ScaffoldArg[] =>
+    args.map((a, i) => ({ kind: a.kind, name: a.name, def: a.def, type: (pyTypes[i] ?? "").trim() }));
+
+  /** Shared extras for every Python scaffold call site. */
+  const pyScaffoldExtra = (): { returnType: string; tags: string[]; isAsync: boolean } => ({
+    returnType: pyReturn.trim(),
+    tags: pyTags.split(/[,\n]/).map((s) => s.trim()).filter(Boolean),
+    isAsync: pyAsync,
+  });
+
+  // Keep the parallel type list aligned with the argument list.
+  useEffect(() => {
+    setPyTypes((prev) => {
+      if (prev.length === args.length) return prev;
+      const next = args.map((_, i) => prev[i] ?? "");
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [args.length]);
+
   // Detect class-based vs module-level style when an existing file is picked.
   useEffect(() => {
     if (effImpl !== "python" || isNewPy) {
@@ -676,21 +709,124 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
   const scaffoldPyCode = (): string => {
     const rf = name.trim() || "New Keyword";
     const fn = pyFunc.trim() || toSnakeCase(rf);
-    const sargs: ScaffoldArg[] = args.map((a) => ({ kind: a.kind, name: a.name, def: a.def }));
+    const sargs = pyTypedArgs();
+    const extra = pyScaffoldExtra();
     if (isNewPy) {
       const stem = (pyNewName.trim() || `Libraries/Keywords/${fn}.py`).split("/").pop()!.replace(/\.py$/i, "");
-      return buildNewPyModule({ className: toPascalCase(stem), rfName: rf, funcName: fn, doc, args: sargs });
+      return buildNewPyModule({ className: toPascalCase(stem), rfName: rf, funcName: fn, doc, args: sargs, scope: pyScope || undefined, ...extra });
     }
-    return buildPythonFunction({ rfName: rf, funcName: fn, doc, args: sargs, method: pyStyle === "class" });
+    return buildPythonFunction({ rfName: rf, funcName: fn, doc, args: sargs, method: pyStyle === "class", ...extra });
   };
 
   useEffect(() => {
     if (effImpl === "python" && !pyCodeTouched) setPyCode(scaffoldPyCode());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effImpl, pyFile, pyNewName, pyStyle]);
+  }, [effImpl, pyFile, pyNewName, pyStyle, pyReturn, pyTags, pyAsync, pyScope, pyTypes]);
 
   const scaffoldJsCode = (): string =>
     `(elements, arg) => {\n    return document.documentElement.scrollHeight > document.documentElement.clientHeight;\n}`;
+
+  const JS_SNIPPETS: { key: string; code: string }[] = [
+    {
+      key: "scroll",
+      code: `(elements, arg) => {\n    return document.documentElement.scrollHeight > document.documentElement.clientHeight;\n}`,
+    },
+    {
+      key: "click",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.click();\n    return true;\n}`,
+    },
+    {
+      key: "text",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    return el ? el.innerText : null;\n}`,
+    },
+    {
+      key: "attr",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return null;\n    const name = typeof arg === "object" && arg !== null ? arg.name || "value" : "value";\n    return el.getAttribute(name);\n}`,
+    },
+    {
+      key: "form",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const value = typeof arg === "object" && arg !== null ? arg.value || "" : arg || "";\n    el.focus();\n    el.value = value;\n    el.dispatchEvent(new Event("input", {bubbles: true}));\n    return true;\n}`,
+    },
+    {
+      key: "scrollIntoView",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.scrollIntoView({block: "center"});\n    return true;\n}`,
+    },
+  ];
+
+  /** Load a snippet into the JS editor, marking it hand-edited. */
+  function useJsSnippet(code: string) {
+    setJsCode(code);
+    setJsCodeTouched(true);
+  }
+
+  /** Copy-on-click helper with transient "Copied" feedback on one button. */
+  function copyLibText(text: string, id: string) {
+    try {
+      void navigator.clipboard?.writeText(text);
+      setLibCopied(id);
+      window.setTimeout(() => setLibCopied(""), 1200);
+    } catch { /* clipboard unavailable */ }
+  }
+
+  /** Index-style argument token (e.g. `${x}`, `x=default`) -> builder arg. */
+  function parseLibArg(tok: string): ArgItem {
+    const t = (tok ?? "").trim();
+    if (!t) return { kind: "$" as ArgKind, name: "", def: "" };
+    if (/^[$@&%]/.test(t)) return parseArgToken(t);
+    const eq = t.indexOf("=");
+    if (eq !== -1) {
+      return { kind: "$" as ArgKind, name: cleanBare(t.slice(0, eq)), def: t.slice(eq + 1).trim() };
+    }
+    return { kind: "$" as ArgKind, name: cleanBare(t), def: "" };
+  }
+
+  // Functions already in the selected Python library (reference + load/copy).
+  useEffect(() => {
+    if (effImpl !== "python" || newFileMode) {
+      if (effImpl !== "python") return;
+      setPyLibKws([]);
+      return;
+    }
+    let abs: string | null = null;
+    if (isPyTarget) abs = targetFile;
+    else if (!isNewPy && pyFile) abs = joinRoot(root, pyFile);
+    if (!abs) {
+      setPyLibKws([]);
+      return;
+    }
+    let alive = true;
+    setPyLibLoading(true);
+    api.parseFile(abs)
+      .then((p) => {
+        if (!alive) return;
+        setPyLibKws((p.keywords ?? []).map((k) => ({ name: k.name, args: k.args ?? [], doc: k.doc ?? "", line: k.line ?? 0 })));
+      })
+      .catch(() => { if (alive) setPyLibKws([]); })
+      .finally(() => { if (alive) setPyLibLoading(false); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effImpl, isPyTarget, targetFile, newFileMode, isNewPy, pyFile, root]);
+
+  /** Fill the form from a library function as a starting point (rename + save). */
+  function loadPyLibFunc(k: { name: string; args: string[]; doc: string }) {
+    const sargs = (k.args ?? []).map(parseLibArg).filter((a) => a.name);
+    const typed = sargs.map((a) => ({ kind: a.kind, name: a.name, def: a.def }));
+    const fn = toSnakeCase(k.name);
+    const rf = (k.name ?? "").trim() || "New Keyword";
+    setName(k.name);
+    setDoc(k.doc ?? "");
+    setArgs(sargs);
+    setReturns([]);
+    setPyFunc(fn);
+    setPyFuncTouched(false);
+    setPyTypes(sargs.map(() => ""));
+    setPyReturn("");
+    setPyTags("");
+    setPyAsync(false);
+    setPreviewTab("edited");
+    setPyCode(buildPythonFunction({ rfName: rf, funcName: fn, doc: k.doc ?? "", args: typed, method: pyStyle === "class" }));
+    setPyCodeTouched(false);
+  }
 
   useEffect(() => {
     if (effImpl === "javascript" && !jsCodeTouched) setJsCode(scaffoldJsCode());
@@ -706,8 +842,11 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
         returns: returns.map((r) => ({ kind: r.kind, name: r.name })),
         selector: jsSelector.trim() || "body",
         jsCode,
+        runMode: jsRunMode,
+        timeout: jsTimeout.trim(),
+        argMode: jsArgMode,
       }),
-    [name, doc, args, returns, jsSelector, jsCode]
+    [name, doc, args, returns, jsSelector, jsCode, jsRunMode, jsTimeout, jsArgMode]
   );
 
   const pyTargetRel = isNewPy
@@ -771,6 +910,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
             doc: meta?.doc ?? "",
             args: sargs,
             method: style === "class",
+            ...pyScaffoldExtra(),
           }));
         }
       }).catch((e) => setError(String(e))).finally(() => setOriginalLoading(false));
@@ -809,6 +949,14 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     setPyFuncTouched(false);
     setPyCode("");
     setPyCodeTouched(false);
+    setPyReturn("");
+    setPyTags("");
+    setPyAsync(false);
+    setPyScope("");
+    setPyTypes([]);
+    setJsRunMode("evaluate");
+    setJsTimeout("");
+    setJsArgMode("list");
     setSavedNote("");
     clearStepCreator();
   }
@@ -1197,8 +1345,9 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
             rfName,
             funcName,
             doc,
-            args: args.map((a) => ({ kind: a.kind, name: a.name, def: a.def })),
+            args: pyTypedArgs(),
             method: style === "class",
+            ...pyScaffoldExtra(),
           }));
       if (isPyEdit && editName) {
         const oldBlock = originalBlock || extractPyKeywordBlock(cur, editName) || "";
@@ -1232,7 +1381,9 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
               rfName,
               funcName,
               doc,
-              args: args.map((a) => ({ kind: a.kind, name: a.name, def: a.def })),
+              args: pyTypedArgs(),
+              scope: pyScope || undefined,
+              ...pyScaffoldExtra(),
             });
       const [exists] = await api.pathsExist([abs]).catch(() => [false] as boolean[]);
       if (exists) {
@@ -1245,8 +1396,9 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
               rfName,
               funcName,
               doc,
-              args: args.map((a) => ({ kind: a.kind, name: a.name, def: a.def })),
+              args: pyTypedArgs(),
               method: style === "class",
+              ...pyScaffoldExtra(),
             });
         await api.writeFile(abs, appendPythonFunction(ensureDecoImport(cur), block, style));
       } else {
@@ -1262,8 +1414,9 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
             rfName,
             funcName,
             doc,
-            args: args.map((a) => ({ kind: a.kind, name: a.name, def: a.def })),
+            args: pyTypedArgs(),
             method: style === "class",
+            ...pyScaffoldExtra(),
           });
       await api.writeFile(abs, appendPythonFunction(ensureDecoImport(cur), block, style));
     }
@@ -1273,7 +1426,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     onSaved(abs);
   }
 
-  /** JavaScript-backed keyword: RF wrapper around Evaluate Javascript. */
+  /** JavaScript-backed keyword: RF wrapper around a script execution call. */
   async function saveJs(): Promise<void> {
     const target = await resolveTarget();
     const sel = jsSelector.trim();
@@ -1286,6 +1439,9 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
       returns: returns.map((r) => ({ kind: r.kind, name: r.name })),
       selector: sel,
       jsCode,
+      runMode: jsRunMode,
+      timeout: jsTimeout.trim(),
+      argMode: jsArgMode,
     });
     await api.upsertKeywordInFile(target, null, block);
     const stmts = await api.importsForBody(root, target, `${block}\n${argStr}`);
@@ -1689,6 +1845,51 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                   onChange={(e) => { setPyFunc(e.target.value.replace(/\s+/g, "_")); setPyFuncTouched(true); }}
                   dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
               </label>
+              <div className="row" style={{ marginTop: 6, gap: 8 }}>
+                <label style={{ fontSize: 12, flex: 1 }}>{t("kw.pyReturn")}
+                  <input value={pyReturn} onChange={(e) => setPyReturn(e.target.value)}
+                    placeholder={t("kw.pyReturnPh")} dir="ltr"
+                    style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
+                </label>
+                <label style={{ fontSize: 12, display: "flex", alignItems: "end", gap: 4, paddingBottom: 2 }}>
+                  <input type="checkbox" checked={pyAsync} onChange={(e) => setPyAsync(e.target.checked)} />
+                  {t("kw.pyAsync")}
+                </label>
+              </div>
+              <label style={{ fontSize: 12, marginTop: 6 }}>{t("kw.pyTags")}
+                <input value={pyTags} onChange={(e) => setPyTags(e.target.value)}
+                  placeholder={t("kw.pyTagsPh")} dir="ltr"
+                  style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
+              </label>
+              {isNewPy && (
+                <label style={{ fontSize: 12, marginTop: 6 }}>{t("kw.pyScope")}
+                  <select value={pyScope} onChange={(e) => { setPyScope(e.target.value as "" | "TEST" | "SUITE" | "GLOBAL"); setPyCodeTouched(false); }}
+                    dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }}>
+                    <option value="">—</option>
+                    <option value="TEST">TEST</option>
+                    <option value="SUITE">SUITE</option>
+                    <option value="GLOBAL">GLOBAL</option>
+                  </select>
+                </label>
+              )}
+              {!!args.length && (
+                <div style={{ marginTop: 6 }}>
+                  <div style={{ fontSize: 12 }}>{t("kw.pyArgTypes")}</div>
+                  {args.map((a, i) => (
+                    <div key={i} className="row" style={{ marginTop: 4, gap: 6, alignItems: "center" }}>
+                      <span dir="ltr" style={{ fontFamily: "var(--mono)", fontSize: 12, minWidth: 90, overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {a.name || "…"}
+                      </span>
+                      <input value={pyTypes[i] ?? ""} onChange={(e) => {
+                        const v = e.target.value;
+                        setPyTypes((prev) => { const next = [...prev]; next[i] = v; return next; });
+                      }}
+                        placeholder="str" dir="ltr"
+                        style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+                    </div>
+                  ))}
+                </div>
+              )}
               <div style={{ fontSize: 12, marginTop: 6 }}>{t("kw.pyCode")}</div>
               <div style={{ border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden", marginTop: 4 }}>
                 <Editor
@@ -1716,6 +1917,38 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                   onClick={() => { setJsCode(scaffoldJsCode()); setJsCodeTouched(false); }}
                   title={t("kw.pyRegen")}>{t("kw.pyRegen")}</button>
               </h4>
+              <div className="row" style={{ gap: 8 }}>
+                <label style={{ fontSize: 12, flex: 1 }}>{t("kw.jsRunMode")}
+                  <select value={jsRunMode} onChange={(e) => setJsRunMode(e.target.value as "evaluate" | "execute" | "execute-async")}
+                    dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }}>
+                    <option value="evaluate">Evaluate Javascript</option>
+                    <option value="execute">Execute Javascript</option>
+                    <option value="execute-async">Execute Async Javascript</option>
+                  </select>
+                </label>
+                <label style={{ fontSize: 12, flex: 1 }}>{t("kw.jsArgPass")}
+                  <select value={jsArgMode} onChange={(e) => setJsArgMode(e.target.value as "list" | "dict")}
+                    dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }}>
+                    <option value="list">{t("kw.jsArgList")}</option>
+                    <option value="dict">{t("kw.jsArgDict")}</option>
+                  </select>
+                </label>
+                <label style={{ fontSize: 12, flex: 1 }}>{t("kw.jsTimeout")}
+                  <input value={jsTimeout} onChange={(e) => setJsTimeout(e.target.value)}
+                    placeholder={t("kw.jsTimeoutPh")} dir="ltr"
+                    style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
+                </label>
+              </div>
+              <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{t("kw.jsTimeoutHint")}</div>
+              <div style={{ marginTop: 6 }}>
+                <div style={{ fontSize: 12 }}>{t("kw.jsSnippets")}</div>
+                <div className="row wrap" style={{ marginTop: 4 }}>
+                  {JS_SNIPPETS.map((s) => (
+                    <button key={s.key} onClick={() => useJsSnippet(s.code)}
+                      title={t("kw.jsSnippetUse", { n: s.key })}>{s.key}</button>
+                  ))}
+                </div>
+              </div>
               <label style={{ fontSize: 12 }}>{t("kw.jsSelector")}
                 <input value={jsSelector} onChange={(e) => setJsSelector(e.target.value)} placeholder={t("kw.jsSelectorPh")}
                   dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
@@ -1776,9 +2009,9 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
             </div>
           </div>
 
-          {/* ---- right: library (Robot steps only) ---- */}
-          {effImpl === "robot" && (
+          {/* ---- right: library browser for Robot steps, library contents for Python, snippets + variables for JavaScript ---- */}
           <div className="kwbuilder-col right builder-browser">
+            {effImpl === "robot" && (
             <div className="kwbuilder-section" style={{ flex: 1, minHeight: 0 }}>
               <h4>{t("kw.library")}</h4>
               <div style={{ minHeight: 0, display: "flex", flexDirection: "column", flex: 1 }}>
@@ -1796,8 +2029,79 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                 />
               </div>
             </div>
+            )}
+            {effImpl === "python" && (
+            <div className="kwbuilder-section" style={{ flex: 1, minHeight: 0 }}>
+              <h4>{t("kw.pyLibFuncs")}<span className="spacer" /><span className="count">({pyLibKws.length})</span></h4>
+              <div className="muted" style={{ fontSize: 11 }}>{t("kw.pyLibHint")}</div>
+              {pyLibLoading ? (
+                <div className="muted" style={{ fontSize: 12 }}>{t("kw.pyLibLoading")}</div>
+              ) : pyLibKws.length ? (
+                <div className="step-list">
+                  {pyLibKws.map((k) => (
+                    <div key={`${k.line}:${k.name}`} className="step-row lib-row" title={[k.name, k.args.join("    "), k.doc].filter(Boolean).join("\n")}>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <span className="step-kw" dir="ltr">{k.name}</span>
+                        {!!k.args.length && <span className="step-args" dir="ltr"> {k.args.join("    ")}</span>}
+                        {!!k.doc.trim() && <div className="muted lib-sub" dir="auto" style={{ fontSize: 11 }}>{k.doc.split("\n")[0]}</div>}
+                      </div>
+                      <button className="mini-btn" title={t("kw.pyLibLoad")} onClick={() => loadPyLibFunc(k)}>{t("kw.pyLibLoad")}</button>
+                      <button className="icon-btn sm" title={libCopied === `py:${k.name}` ? t("kw.copied") : `${t("kw.copy")}: ${k.name}`}
+                        onClick={() => copyLibText(k.name, `py:${k.name}`)}>
+                        {libCopied === `py:${k.name}` ? <Check size={13} aria-hidden /> : <CopyIcon size={13} aria-hidden />}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="muted" style={{ fontSize: 12 }}>{t("kw.pyLibEmpty")}</div>
+              )}
+            </div>
+            )}
+            {effImpl === "javascript" && (
+            <>
+            <div className="kwbuilder-section">
+              <h4>{t("kw.jsSnippets")}</h4>
+              <div className="step-list">
+                {JS_SNIPPETS.map((s) => (
+                  <div key={s.key} className="step-row lib-row" title={s.code.split("\n")[0]}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <span className="step-kw" dir="ltr">{s.key}</span>
+                      <div className="muted lib-sub" dir="ltr" style={{ fontSize: 11, fontFamily: "var(--mono)" }}>
+                        {s.code.split("\n")[1]?.trim()}
+                      </div>
+                    </div>
+                    <button className="mini-btn" title={t("kw.jsSnippetUse", { n: s.key })} onClick={() => useJsSnippet(s.code)}>{t("kw.jsUse")}</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="kwbuilder-section" style={{ flex: 1, minHeight: 0 }}>
+              <h4>{t("kw.jsVars")}<span className="spacer" /><span className="count">({vars.length})</span></h4>
+              <input value={jsVarFilter} onChange={(e) => setJsVarFilter(e.target.value)} placeholder={t("kw.jsVarSearch")}
+                dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginBottom: 6 }} />
+              <div className="lib-vars-wrap">
+              <div className="step-list">
+                {(jsVarFilter.trim()
+                  ? vars.filter((v) => v.name.toLowerCase().includes(jsVarFilter.trim().toLowerCase()) || (v.value || "").toLowerCase().includes(jsVarFilter.trim().toLowerCase()))
+                  : vars).slice(0, 80).map((v) => (
+                  <div key={`${v.source}${v.name}`} className="step-row lib-row" title={`${v.name}${v.value ? `\n${v.value}` : ""}\n${v.source}`}>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <span className="step-kw" dir="ltr">{v.name}</span>
+                      {!!(v.value || "").trim() && <div className="muted lib-sub" dir="auto" style={{ fontSize: 11 }}>{v.value}</div>}
+                    </div>
+                    <button className="icon-btn sm" title={libCopied === `var:${v.name}` ? t("kw.copied") : `${t("kw.copy")}: ${v.name}`}
+                      onClick={() => copyLibText(v.name, `var:${v.name}`)}>
+                      {libCopied === `var:${v.name}` ? <Check size={13} aria-hidden /> : <CopyIcon size={13} aria-hidden />}
+                    </button>
+                  </div>
+                ))}
+              </div>
+              </div>
+            </div>
+            </>
+            )}
           </div>
-          )}
         </div>
 
         <div className="kwbuilder-foot">

@@ -60,7 +60,7 @@ export const CODE_EDITOR_GROUPS: CodeEditorGroup[] = [
     items: [
       { key: "definition", label: "Go to definition (F12 / Ctrl+Click)", doc: "Jumps to keyword definitions, variable definitions and resolves Resource/Library/Variables paths. Includes the Alt/Ctrl+Click gutter handler. When OFF, F12 and Ctrl+Click do nothing." },
       { key: "documentLinks", label: "Clickable import paths", doc: "Underlines import paths so Ctrl+Click opens them without hover. Lightweight companion to Go to definition. Needs Definition.", requires: "Needs Definition" },
-      { key: "references", label: "References peek (Shift+F12)", doc: "Same-file peek for variables/keywords/words under cursor. Project-wide Find Usages modal (Shift+F12 action) still works when this is OFF." },
+      { key: "references", label: "References peek (Shift+F12)", doc: "Same-file peek for variables/keywords/words under cursor. Project-wide Find Usages modal (Alt+Shift+F12 editor action) still works when this is OFF." },
       { key: "documentSymbols", label: "Document symbols (Outline)", doc: "Outline / breadcrumbs / Go to Symbol (Cmd+Shift+O): sections, tests, keywords, variables. When OFF, the outline is empty." },
       { key: "workspaceSymbols", label: "Workspace symbols (Cmd+T)", doc: "Fuzzy search keywords + variables across all files. Needs workspace index. When OFF, Cmd+T returns nothing." },
       { key: "callHierarchy", label: "Call hierarchy", doc: "Incoming (who calls this) / Outgoing (what does this call) same-file analysis for palette actions. When OFF, those actions report nothing." },
@@ -79,6 +79,8 @@ export const CODE_EDITOR_GROUPS: CodeEditorGroup[] = [
       { key: "lightbulb", label: "Lightbulb (master UI)", doc: "Master UI for ALL quickfixes. When OFF, the 💡 never appears even if individual fixes are ON. Turn individual fixes below ON/OFF to choose which appear." },
       { key: "quickfixImports", label: "Fix: import missing keyword/variable", doc: "Offers `Import \"name\" from \"file.resource\"` inserting into *** Settings ***. Needs Lightbulb. Works best with Auto-import style paths." , requires: "Needs Lightbulb" },
       { key: "quickfixArgs", label: "Fix: add missing args", doc: "Offers `Add missing arguments: ${a}  ${b}` when diagnostics says Too few arguments. Needs Lightbulb + Diagnostics.", requires: "Needs Lightbulb + Diagnostics" },
+      { key: "quickfixNaming", label: "Fix: naming conventions", doc: "Offers `Convert to Title Case` on test/keyword headers and `Convert to snake_case` on variable definitions. Needs Lightbulb.", requires: "Needs Lightbulb" },
+      { key: "quickfixStructure", label: "Fix: missing END + deprecated syntax", doc: "Offers `Insert missing END`, `Replace with BREAK/CONTINUE` and `Replace with \"Test Tags\"` for unclosed blocks and deprecated aliases/tags. Needs Lightbulb + Diagnostics.", requires: "Needs Lightbulb + Diagnostics" },
       { key: "quickfixCreateKeyword", label: "Fix: create keyword stub", doc: "Offers `Create keyword \"Name\"` appending a *** Keywords *** stub for Unknown keyword. Needs Lightbulb + Diagnostics.", requires: "Needs Lightbulb + Diagnostics" },
       { key: "quickfixRemoveUnused", label: "Fix: remove unused import", doc: "Offers to delete an Unused import line. Needs Lightbulb + Diagnostics.", requires: "Needs Lightbulb + Diagnostics" },
       { key: "quickfixMerge", label: "Fix: merge conflicts", doc: "Offers Take Ours / Theirs / Both for <<<<<<< hunks. Needs Lightbulb + Conflict markers.", requires: "Needs Lightbulb + Conflict markers" },

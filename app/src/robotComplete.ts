@@ -81,7 +81,9 @@ export function mergeWorkspaceKeywords(keywords: WsKeyword[] | undefined): { k: 
   const merged = new Map<string, { k: WsKeyword; dups: number }>();
   for (const k of keywords ?? []) {
     if (!k.name || !String(k.name).trim()) continue;
-    const key = k.name.toLowerCase();
+    // Normalize whitespace: the index may carry trailing spaces ("Click " vs
+    // "Click" render identically but keyed apart without this).
+    const key = String(k.name).trim().replace(/\s+/g, " ").toLowerCase();
     const prev = merged.get(key);
     if (!prev) {
       merged.set(key, { k, dups: 0 });
@@ -111,8 +113,9 @@ export function buildVariableTailSuggestions(
 ): CompletionEntry[] {
   const byScore = new Map<string, { name: string; score: number; v: any }>();
   const keepBest = (name: string, score: number, v: any) => {
-    const prev = byScore.get(name);
-    if (!prev || score > prev.score) byScore.set(name, { name, score, v });
+    const key = String(name).trim().replace(/\s+/g, " ").toLowerCase();
+    const prev = byScore.get(key);
+    if (!prev || score > prev.score) byScore.set(key, { name, score, v });
   };
   for (const v of vars ?? []) {
     if (!v.name || !String(v.name).trim()) continue;
@@ -120,12 +123,13 @@ export function buildVariableTailSuggestions(
     if (s >= 0) keepBest(v.name, s, v);
   }
   for (const b of bufVars ?? []) {
-    if (!b.name || !String(b.name).trim() || byScore.has(b.name)) continue;
+    if (!b.name || !String(b.name).trim()) continue;
+    if (byScore.has(String(b.name).trim().replace(/\s+/g, " ").toLowerCase())) continue;
     const s = fuzzyScore(needle, b.name);
     if (s >= 0) keepBest(b.name, s, { source: `Local (line ${b.line})`, value: "", local: true });
   }
   for (const key of Object.keys(AUTO_VAR_DOCS)) {
-    if (byScore.has(key)) continue;
+    if (byScore.has(String(key).trim().replace(/\s+/g, " ").toLowerCase())) continue;
     const s = fuzzyScore(needle, key);
     if (s >= 0) keepBest(key, s, { source: "Automatic variable", value: "", local: true });
   }
@@ -173,7 +177,9 @@ export function buildKeywordCellSuggestions(norm: string, o: KeywordCellOptions)
     boost = 0,
   ) => {
     if (!label || !String(label).trim()) return; // never emit blank rows
-    const key = label.toLowerCase();
+    // Normalized key so "Click " and "Click" (or double spaces) collapse to
+    // one row instead of rendering as visual duplicates.
+    const key = String(label).trim().replace(/\s+/g, " ").toLowerCase();
     if (seen.has(key)) return;
     const s = norm ? fuzzyScore(norm, label) : 50 + boost;
     if (s < 0) return;

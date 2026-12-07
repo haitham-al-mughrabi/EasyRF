@@ -39,6 +39,7 @@ export type Numerals = "latn" | "arab";
 export type CalendarKind = "gregory" | "hijri";
 
 export type DockZone = "left" | "right" | "bottom";
+export type DockOrient = "horizontal" | "vertical";
 export type PanelId =
   | "explorer" | "keywords" | "ai"
   | "results" | "search" | "notes" | "kanban" | "terminal" | "git" | "stats" | "problems"
@@ -51,6 +52,10 @@ export type DockLayout = {
   hidden: Record<DockZone, boolean>;
   /** Collapse the dock when interaction moves elsewhere (opt-in per dock). */
   autoHide: Record<DockZone, boolean>;
+  /** Tab-strip direction per dock. `vertical` renders a VS Code-style icon activity bar. */
+  orient: Record<DockZone, DockOrient>;
+  /** Horizontal docks render icon-only tabs (labels in tooltips). Vertical docks are always icons-only. */
+  iconsOnly: Record<DockZone, boolean>;
 };
 
 export const ALL_PANELS: PanelId[] = [
@@ -69,6 +74,8 @@ export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   sizes: { left: 284, right: 348, bottom: 238 },
   hidden: { left: false, right: false, bottom: false },
   autoHide: { left: false, right: false, bottom: false },
+  orient: { left: "vertical", right: "vertical", bottom: "horizontal" },
+  iconsOnly: { left: false, right: false, bottom: false },
 };
 
 const clampSize = (v: unknown, lo: number, hi: number, fb: number) =>
@@ -114,7 +121,17 @@ export function sanitizeDockLayout(raw: unknown): DockLayout {
     right: (r.autoHide as any)?.right === true,
     bottom: (r.autoHide as any)?.bottom === true,
   };
-  return { zones, active, sizes, hidden, autoHide };
+  const orient = {
+    left: (r.orient as any)?.left === "vertical" ? "vertical" : (r.orient as any)?.left === "horizontal" ? "horizontal" : DEFAULT_DOCK_LAYOUT.orient.left,
+    right: (r.orient as any)?.right === "vertical" ? "vertical" : (r.orient as any)?.right === "horizontal" ? "horizontal" : DEFAULT_DOCK_LAYOUT.orient.right,
+    bottom: (r.orient as any)?.bottom === "vertical" ? "vertical" : "horizontal",
+  } as Record<DockZone, DockOrient>;
+  const iconsOnly = {
+    left: (r.iconsOnly as any)?.left === true,
+    right: (r.iconsOnly as any)?.right === true,
+    bottom: (r.iconsOnly as any)?.bottom === true,
+  };
+  return { zones, active, sizes, hidden, autoHide, orient, iconsOnly };
 }
 
 export type StatusBarSettings = {
@@ -250,6 +267,10 @@ export type EditorSettings = {
   quickfixImports: boolean;
   /** Lightbulb: append missing `${args}` placeholders for too-few-args. Needs diagnostics. */
   quickfixArgs: boolean;
+  /** Lightbulb: Title Case headers + snake_case variables. Needs lightbulb. */
+  quickfixNaming: boolean;
+  /** Lightbulb: insert missing END + modernize deprecated loop/tags syntax. Needs diagnostics. */
+  quickfixStructure: boolean;
   /** Lightbulb: create `keyword` stub for Unknown keyword. Needs diagnostics. */
   quickfixCreateKeyword: boolean;
   /** Lightbulb: remove unused `Resource` import line. Needs diagnostics. */
@@ -387,7 +408,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  editor: { fontSize: 13, fontFamily: "", lineHeight: 20, cursorStyle: "line", cursorBlinking: "smooth", wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true, mouseWheelZoom: true, renderWhitespace: "selection", rulers: [], glyphMargin: true, codeLens: true, errorLens: true, fontLigatures: true, stickyScroll: true, bracketColorization: true, indentGuides: true, tabSize: 4, insertSpaces: true, trimAutoWhitespace: true, smoothScrolling: true, lineNumbers: "on", inlineCompletions: true, colorPreview: true, autoCloseEnd: true, alignOnSave: false, semanticHighlight: true, vimMode: false, trustedWorkspace: true, formatter: "builtin", perLangTabSize: true, useEditorconfig: true, unicodeHighlight: true, blameLens: false, coverageLens: true, flakyLens: true, dryRunLint: true, dropPaste: true, keywordTiming: true, docPreview: true, tagLens: true, locatorLens: true, cellNavOnTab: true, hover: true, signatureHelp: true, documentSymbols: true, workspaceSymbols: true, folding: true, selectionRanges: true, codeHighlights: true, definition: true, references: true, documentLinks: true, callHierarchy: true, renameProvider: true, quickfixImports: true, quickfixArgs: true, quickfixCreateKeyword: true, quickfixRemoveUnused: true, quickfixMerge: true, quickfixSpelling: true, formatDocument: true, formatRange: true, formatOnType: true, formatOnPaste: true, autoIndent: true, autoClosingBrackets: true, autoClosingQuotes: true, autoSurround: true, tabCompletion: true, matchBrackets: true, occurrencesHighlight: true, lightbulb: true, contextMenu: true, copyWithSyntaxHighlighting: true, columnSelection: true, multiCursor: true, renderLineHighlight: true, cursorSmoothCaret: true, quickSuggestions: true, suggestOnTrigger: true, wordBasedSuggestions: true, suggestPreview: true, codeLensTests: true, codeLensKeywords: true, testGutter: true, scmGutter: true, currentBlockHighlight: true, todoHighlight: true, diagnostics: true, layerValidation: true, unusedVariables: true, breakpointGutter: true, bookmarkGutter: true, conflictMarkers: true, inlayVariables: true, inlayArgs: true, completionWorkspace: true, completionStdlib: true, completionBrowserApi: true, completionRobot: true, completionSnippets: true, completionJs: true, completionPaths: true, automaticLayout: true, largeFileOptimizations: true, scrollBeyondLastLine: false, renderLineHighlightOnlyWhenFocus: false, hideCursorInOverviewRuler: false, overviewRuler: true, scrollbarShadows: false, editorPadding: true, fixedOverflowWidgets: true, accessibilitySupport: true, detectIndentation: false },
+  editor: { fontSize: 13, fontFamily: "", lineHeight: 20, cursorStyle: "line", cursorBlinking: "smooth", wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true, mouseWheelZoom: true, renderWhitespace: "selection", rulers: [], glyphMargin: true, codeLens: true, errorLens: true, fontLigatures: true, stickyScroll: true, bracketColorization: true, indentGuides: true, tabSize: 4, insertSpaces: true, trimAutoWhitespace: true, smoothScrolling: true, lineNumbers: "on", inlineCompletions: true, colorPreview: true, autoCloseEnd: true, alignOnSave: false, semanticHighlight: true, vimMode: false, trustedWorkspace: true, formatter: "builtin", perLangTabSize: true, useEditorconfig: true, unicodeHighlight: true, blameLens: false, coverageLens: true, flakyLens: true, dryRunLint: true, dropPaste: true, keywordTiming: true, docPreview: true, tagLens: true, locatorLens: true, cellNavOnTab: true, hover: true, signatureHelp: true, documentSymbols: true, workspaceSymbols: true, folding: true, selectionRanges: true, codeHighlights: true, definition: true, references: true, documentLinks: true, callHierarchy: true, renameProvider: true, quickfixImports: true, quickfixArgs: true, quickfixNaming: true, quickfixStructure: true, quickfixCreateKeyword: true, quickfixRemoveUnused: true, quickfixMerge: true, quickfixSpelling: true, formatDocument: true, formatRange: true, formatOnType: true, formatOnPaste: true, autoIndent: true, autoClosingBrackets: true, autoClosingQuotes: true, autoSurround: true, tabCompletion: true, matchBrackets: true, occurrencesHighlight: true, lightbulb: true, contextMenu: true, copyWithSyntaxHighlighting: true, columnSelection: true, multiCursor: true, renderLineHighlight: true, cursorSmoothCaret: true, quickSuggestions: true, suggestOnTrigger: true, wordBasedSuggestions: true, suggestPreview: true, codeLensTests: true, codeLensKeywords: true, testGutter: true, scmGutter: true, currentBlockHighlight: true, todoHighlight: true, diagnostics: true, layerValidation: true, unusedVariables: true, breakpointGutter: true, bookmarkGutter: true, conflictMarkers: true, inlayVariables: true, inlayArgs: true, completionWorkspace: true, completionStdlib: true, completionBrowserApi: true, completionRobot: true, completionSnippets: true, completionJs: true, completionPaths: true, automaticLayout: true, largeFileOptimizations: true, scrollBeyondLastLine: false, renderLineHighlightOnlyWhenFocus: false, hideCursorInOverviewRuler: false, overviewRuler: true, scrollbarShadows: false, editorPadding: true, fixedOverflowWidgets: true, accessibilitySupport: true, detectIndentation: false },
   autosave: { enabled: true, delayMs: 1500 },
   robot: { python: "", logLevel: "INFO" },
   ai: { provider: "ollama", model: "llama3.1", endpoint: "http://localhost:11434" },
@@ -564,6 +585,8 @@ export function loadSettings(): Settings {
         renameProvider: bool((editorRaw as any).renameProvider, DEFAULT_SETTINGS.editor.renameProvider),
         quickfixImports: bool((editorRaw as any).quickfixImports, DEFAULT_SETTINGS.editor.quickfixImports),
         quickfixArgs: bool((editorRaw as any).quickfixArgs, DEFAULT_SETTINGS.editor.quickfixArgs),
+        quickfixNaming: bool((editorRaw as any).quickfixNaming, DEFAULT_SETTINGS.editor.quickfixNaming),
+        quickfixStructure: bool((editorRaw as any).quickfixStructure, DEFAULT_SETTINGS.editor.quickfixStructure),
         quickfixCreateKeyword: bool((editorRaw as any).quickfixCreateKeyword, DEFAULT_SETTINGS.editor.quickfixCreateKeyword),
         quickfixRemoveUnused: bool((editorRaw as any).quickfixRemoveUnused, DEFAULT_SETTINGS.editor.quickfixRemoveUnused),
         quickfixMerge: bool((editorRaw as any).quickfixMerge, DEFAULT_SETTINGS.editor.quickfixMerge),

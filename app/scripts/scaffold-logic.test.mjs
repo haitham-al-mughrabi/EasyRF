@@ -75,5 +75,42 @@ eq(js.includes("    ...    arg=@{args}"), true, "js arg passing");
 eq(js.includes("    RETURN    ${isPageScrollable}"), true, "js return");
 eq(js.includes("@{args}    Create List    @{args}"), true, "js args list");
 
+// python type hints / return annotation / tags / async
+eq(s.pyParamFor({ kind: "$", name: "url", def: "", type: "str" }), "url: str", "py typed positional");
+eq(s.pyParamFor({ kind: "$", name: "timeout", def: "30s", type: "str" }), 'timeout: str = "30s"', "py typed default");
+eq(s.pyParamFor({ kind: "@", name: "items", def: "", type: "str" }), "*items: str", "py typed varargs");
+const fnTyped = s.buildPythonFunction({
+  rfName: "Check It", funcName: "check_it", doc: "",
+  args: [{ kind: "$", name: "url", def: "", type: "str" }],
+  returnType: "bool", tags: ["smoke", "ui"], isAsync: true,
+});
+eq(fnTyped.includes('@keyword("Check It", tags=["smoke", "ui"])'), true, "keyword tags");
+eq(fnTyped.includes("async def check_it(url: str) -> bool:"), true, "async typed signature");
+const nmScoped = s.buildNewPyModule({
+  className: "PageSupport", rfName: "Check It", funcName: "check_it", doc: "",
+  args: [], scope: "suite", returnType: "bool", tags: ["smoke"], isAsync: true,
+});
+eq(nmScoped.includes("ROBOT_LIBRARY_SCOPE = 'SUITE'"), true, "library scope line");
+eq(nmScoped.includes("async def check_it(self) -> bool:"), true, "scoped module async method");
+eq(nmScoped.includes('@keyword("Check It", tags=["smoke"])'), true, "scoped module tags");
+
+// JS run modes / timeout / dict args (existing default behaviour unchanged)
+const jsBase = {
+  name: "Check Scroll", doc: "",
+  args: [{ kind: "$", name: "tolerance", def: "" }], returns: [{ kind: "$", name: "ok" }],
+  selector: "body",
+  jsCode: "(elements, arg) => {\n    return true;\n}",
+};
+const jsExec = s.buildJsKeywordBlock({ ...jsBase, runMode: "execute", timeout: "5s" });
+eq(jsExec.includes("${ok}    Execute Javascript    body    (elements, arg) => {    timeout=5s"), true, "execute + timeout");
+const jsAsyncDict = s.buildJsKeywordBlock({ ...jsBase, runMode: "execute-async", argMode: "dict" });
+eq(jsAsyncDict.includes("Execute Async Javascript"), true, "async runner");
+eq(jsAsyncDict.includes("    &{args}    Create Dictionary    tolerance=${tolerance}"), true, "dict args row");
+eq(jsAsyncDict.includes("    ...    arg=&{args}"), true, "dict arg passing");
+eq(jsAsyncDict.includes("@{args}"), false, "no list leftovers in dict mode");
+const jsDefault = s.buildJsKeywordBlock(jsBase);
+eq(jsDefault.includes("Evaluate Javascript"), true, "default runner unchanged");
+eq(jsDefault.includes("arg=@{args}"), true, "default list passing unchanged");
+
 if (bad) { console.error(bad + "/" + n + " FAILURES"); process.exit(1); }
 console.log(`ALL ${n} SCAFFOLD CHECKS PASSED`);

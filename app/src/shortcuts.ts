@@ -40,8 +40,6 @@ export type ShortcutId =
   | "organize"
   | "alignCells"
   | "fixImports"
-  | "findUsages"
-  | "rename"
   | "validate"
   | "reindex"
   | "toggleCodeLens"
@@ -114,8 +112,6 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: "organize", group: "edit", titleKey: "sc.organize", defaultTitle: "Organize imports", defaultTitleAr: "تنظيم الاستيرادات", default: "alt+shift+o" },
   { id: "alignCells", group: "edit", titleKey: "sc.alignCells", defaultTitle: "Align cells", defaultTitleAr: "محاذاة الخلايا", default: "alt+shift+a" },
   { id: "fixImports", group: "edit", titleKey: "sc.fixImports", defaultTitle: "Fix missing imports", defaultTitleAr: "إصلاح النواقص", default: "alt+shift+i" },
-  { id: "findUsages", group: "edit", titleKey: "sc.findUsages", defaultTitle: "Find usages", defaultTitleAr: "إيجاد الاستخدامات", default: "shift+f12" },
-  { id: "rename", group: "edit", titleKey: "sc.rename", defaultTitle: "Rename keyword / variable…", defaultTitleAr: "إعادة تسمية…", default: "f2" },
   { id: "validate", group: "edit", titleKey: "sc.validate", defaultTitle: "Validate whole project", defaultTitleAr: "تحقق من المشروع", default: "mod+shift+v" },
   { id: "reindex", group: "edit", titleKey: "sc.reindex", defaultTitle: "Re-index workspace", defaultTitleAr: "إعادة الفهرسة", default: "mod+shift+i" },
   { id: "toggleCodeLens", group: "edit", titleKey: "sc.toggleCodeLens", defaultTitle: "Toggle CodeLens", defaultTitleAr: "تبديل CodeLens", default: "" },

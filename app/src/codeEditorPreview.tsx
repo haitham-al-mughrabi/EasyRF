@@ -229,6 +229,8 @@ export function CodeEditorPreview({ groupId, editor }: { groupId: string; editor
       const fixes = [
         { k: "quickfixImports", t: "Import keyword from pages.resource" },
         { k: "quickfixArgs", t: "Add missing arguments" },
+        { k: "quickfixNaming", t: "Title Case / snake_case names" },
+        { k: "quickfixStructure", t: "Insert END / modernize deprecated syntax" },
         { k: "quickfixCreateKeyword", t: "Create keyword stub" },
         { k: "quickfixRemoveUnused", t: "Remove unused import" },
         { k: "quickfixMerge", t: "Take Ours / Theirs / Both" },

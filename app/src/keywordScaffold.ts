@@ -2,8 +2,13 @@
 // The Keyword Builder UI collects name/doc/args and calls these to generate
 // file contents and Robot blocks; the backend only reads/writes files.
 
-export type ScaffoldArg = { kind: "$" | "@" | "&" | "%"; name: string; def: string };
+export type ScaffoldArg = { kind: "$" | "@" | "&" | "%"; name: string; def: string; type?: string };
 export type ScaffoldRet = { kind: "$" | "@" | "&" | "%"; name: string };
+
+/** JS entry point: Browser/Selenium `Evaluate` vs `Execute` vs async variant. */
+export type JsRunMode = "evaluate" | "execute" | "execute-async";
+/** How RF keyword args reach the script: one @{args} list or one &{args} dict. */
+export type JsArgMode = "list" | "dict";
 
 /** "Check Page Scrollability" -> "check_page_scrollability". */
 export function toSnakeCase(name: string): string {
@@ -32,16 +37,19 @@ export function isPyIdentifier(s: string): boolean {
 export function pyParamFor(a: ScaffoldArg): string {
   const n = (a?.name ?? "").trim();
   if (!n || !isPyIdentifier(n)) return "";
+  const t = (a?.type ?? "").trim();
+  const ann = t ? `: ${t}` : "";
   const def = (a?.def ?? "").trim();
-  // Quote defaults: Robot passes argument values as strings.
-  const dflt = def ? `="${def.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"` : "";
+  // Quote defaults: Robot passes argument values as strings. PEP 8 spacing
+  // (`x: int = ...`) applies only when annotated.
+  const dflt = def ? `${ann ? " = " : "="}"${def.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"` : "";
   switch (a.kind) {
     case "@":
-      return def ? "" : `*${n}`; // defaults make no sense on *args
+      return def ? "" : `*${n}${ann}`; // defaults make no sense on *args
     case "&":
-      return def ? "" : `**${n}`;
+      return def ? "" : `**${n}${ann}`;
     default:
-      return `${n}${dflt}`;
+      return `${n}${ann}${dflt}`;
   }
 }
 
@@ -76,21 +84,30 @@ function docstringFor(doc: string): string {
   return `${q}\n${safe}\n${q}`;
 }
 
-/** Module-level / method `def` block at column 0. `method` prepends `self`.
- *  Callers indent the whole block for class bodies via indentBlock(). */
+/** Module-level / method `def` block at column 0. `method` prepends `self`. */
 export function buildPythonFunction(opts: {
   rfName: string;
   funcName: string;
   doc: string;
   args: ScaffoldArg[];
   method?: boolean;
+  /** e.g. "bool" -> `def f(...)-> bool:`. */
+  returnType?: string;
+  /** e.g. ["smoke", "ui"] -> `@keyword("Name", tags=[...])`. */
+  tags?: string[];
+  /** `async def` for async libraries. */
+  isAsync?: boolean;
 }): string {
   const rfName = (opts.rfName ?? "").trim() || "New Keyword";
   const funcName = (opts.funcName ?? "").trim() || toSnakeCase(rfName);
   const params = (opts.args ?? []).map(pyParamFor).filter(Boolean);
   const sig = [...(opts.method ? ["self"] : []), ...params].join(", ");
   const doc = docstringFor(opts.doc);
-  const head = `@keyword("${rfName.replace(/"/g, "'")}")\ndef ${funcName}(${sig}):`;
+  const tags = (opts.tags ?? []).map((s) => s.trim()).filter(Boolean);
+  const tagArg = tags.length ? `, tags=[${tags.map((s) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, "'")}"`).join(", ")}]` : "";
+  const ret = (opts.returnType ?? "").trim();
+  const retAnn = ret ? ` -> ${ret}` : "";
+  const head = `@keyword("${rfName.replace(/"/g, "'")}"${tagArg})\n${opts.isAsync ? "async " : ""}def ${funcName}(${sig})${retAnn}:`;
   const body = doc ? `    ${doc}\n    # TODO: implement\n    return None` : `    # TODO: implement\n    return None`;
   return `${head}\n${body}\n`;
 }
@@ -102,20 +119,27 @@ export function buildNewPyModule(opts: {
   funcName: string;
   doc: string;
   args: ScaffoldArg[];
+  /** e.g. "SUITE" -> `ROBOT_LIBRARY_SCOPE = 'SUITE'` in the class body. */
+  scope?: string;
+  returnType?: string;
+  tags?: string[];
+  isAsync?: boolean;
 }): string {
   const cls = isPyIdentifier(opts.className) ? opts.className : "NewLibrary";
   const docLine = (opts.doc ?? "").trim().split("\n")[0]?.trim() || (opts.rfName ?? "").trim() || "Helper keywords.";
   const method = indentBlock(
-    buildPythonFunction({ rfName: opts.rfName, funcName: opts.funcName, doc: opts.doc, args: opts.args, method: true }),
+    buildPythonFunction({ rfName: opts.rfName, funcName: opts.funcName, doc: opts.doc, args: opts.args, method: true, returnType: opts.returnType, tags: opts.tags, isAsync: opts.isAsync }),
     "    "
   ).replace(/\n$/, "");
+  const scope = (opts.scope ?? "").trim().toUpperCase();
+  const scopeLine = ["TEST", "SUITE", "GLOBAL"].includes(scope) ? `    ROBOT_LIBRARY_SCOPE = '${scope}'\n` : "";
   return `from robot.api.deco import keyword, library
 
 
 @library(doc_format='ROBOT')
 class ${cls}:
     """${docLine}."""
-
+${scopeLine}
 ${method}
 `;
 }
@@ -258,7 +282,10 @@ export function rfArgsString(args: ScaffoldArg[]): string {
     .join("    ");
 }
 
-/** Full Robot keyword block wrapping an embedded Evaluate Javascript call. */
+/** Full Robot keyword block wrapping an embedded script call.
+ *  `runMode` picks the runner keyword; `timeout` appends `timeout=…` on the
+ *  call row (mainly for async runs — drop it if your library rejects it);
+ *  `argMode` packs RF args into one @{args} list or one &{args} dict. */
 export function buildJsKeywordBlock(opts: {
   name: string;
   doc: string;
@@ -266,6 +293,12 @@ export function buildJsKeywordBlock(opts: {
   returns: ScaffoldRet[];
   selector: string;
   jsCode: string;
+  /** Which library keyword runs the script (default: evaluate). */
+  runMode?: JsRunMode;
+  /** Appended as `timeout=…` on the call row (mainly for async runs). */
+  timeout?: string;
+  /** Pack RF args into one @{args} list (default) or one &{args} dict. */
+  argMode?: JsArgMode;
 }): string {
   const name = (opts.name ?? "").trim() || "New Keyword";
   const docLines = (opts.doc ?? "").trim().split("\n").map((d) => d.trim()).filter(Boolean);
@@ -283,15 +316,31 @@ export function buildJsKeywordBlock(opts: {
   const first = code[0] ?? "return null;";
   const rest = code.slice(1);
   const rets = (opts.returns ?? []).map(rfRetFor).filter(Boolean);
+  const dict = (opts.argMode ?? "list") === "dict";
   if ((opts.args ?? []).length) {
-    const vals = (opts.args ?? []).map(rfValueFor).filter(Boolean).join("    ");
-    out.push(vals ? `    @{args}    Create List    ${vals}` : "    @{args}    Create List");
+    if (dict) {
+      const pairs = (opts.args ?? [])
+        .map((a) => {
+          const n = (a?.name ?? "").trim();
+          return n ? `${n}=${rfValueFor(a)}` : "";
+        })
+        .filter(Boolean)
+        .join("    ");
+      out.push(pairs ? `    &{args}    Create Dictionary    ${pairs}` : `    &{args}    Create Dictionary`);
+    } else {
+      const vals = (opts.args ?? []).map(rfValueFor).filter(Boolean).join("    ");
+      out.push(vals ? `    @{args}    Create List    ${vals}` : `    @{args}    Create List`);
+    }
   }
   const assign = rets.length ? `${rets[0]}    ` : "";
   const selector = (opts.selector ?? "").trim() || "body";
-  out.push(`    ${assign}Evaluate Javascript    ${selector}    ${first}`);
+  const runner = opts.runMode === "execute-async" ? "Execute Async Javascript"
+    : opts.runMode === "execute" ? "Execute Javascript" : "Evaluate Javascript";
+  const timeout = (opts.timeout ?? "").trim();
+  const timeoutCell = timeout ? `    timeout=${timeout}` : "";
+  out.push(`    ${assign}${runner}    ${selector}    ${first}${timeoutCell}`);
   for (const l of rest) out.push(`    ...    ${l}`);
-  if ((opts.args ?? []).length) out.push("    ...    arg=@{args}");
+  if ((opts.args ?? []).length) out.push(dict ? "    ...    arg=&{args}" : "    ...    arg=@{args}");
   if (rets.length > 1) {
     out.push(`    # TODO: '${rets[0]}' holds the JS result — assign ${rets.slice(1).join(" ")} from it as needed`);
   }

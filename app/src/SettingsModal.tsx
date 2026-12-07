@@ -1,6 +1,7 @@
 import { useState } from "react";
-import type { PanelId, Settings, ToastDesign, ToastKind, ToastPosition } from "./settings";
-import { DEFAULT_SETTINGS, AI_PRESETS } from "./settings";
+import type { DockZone, PanelId, Settings, ToastDesign, ToastKind, ToastPosition } from "./settings";
+import { DEFAULT_SETTINGS, AI_PRESETS, sanitizeDockLayout } from "./settings";
+import { PANEL_ICONS } from "./panelIcons";
 import { WIDGET_DEFS } from "./WidgetsPanel";
 
 const PRAYER_METHODS = [
@@ -30,6 +31,8 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Palette,
+  PanelLeft,
+  PanelTop,
   Pencil,
   Keyboard,
   Save,
@@ -830,12 +833,23 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       case "docs": return t("tabs.docs");
                       case "dupes": return t("tabs.dupes");
                       case "health": return t("tabs.health");
+                      case "libs": return (t as any)("tabs.libs") ?? id;
                       case "widgets": return t("tabs.widgets");
                       case "datagen": return t("tabs.datagen");
+                      case "performance": return (t as any)("tabs.performance") ?? id;
                       default: return id;
                     }
                   };
                   const zones = settings.layout?.zones as Record<string, string[]> | undefined;
+                  const cleanLayout = sanitizeDockLayout(settings.layout as any) as any;
+                  const orient = cleanLayout.orient as Record<string, "horizontal" | "vertical">;
+                  const iconsOnly = cleanLayout.iconsOnly as Record<string, boolean>;
+                  const setOrient = (zone: string, o: "horizontal" | "vertical") => {
+                    onChange({ ...settings, layout: sanitizeDockLayout({ ...(settings.layout as any), orient: { ...orient, [zone]: o } }) });
+                  };
+                  const setIconsOnly = (zone: string, v: boolean) => {
+                    onChange({ ...settings, layout: sanitizeDockLayout({ ...(settings.layout as any), iconsOnly: { ...iconsOnly, [zone]: v } }) });
+                  };
                   const groups: { key: string; label: string; ids: string[] }[] = [
                     { key: "left", label: t("dock.left"), ids: zones?.left ?? ["explorer"] },
                     { key: "right", label: t("dock.right"), ids: zones?.right ?? ["keywords", "ai"] },
@@ -860,6 +874,43 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           {t("settings.panelsHideBottom")}
                         </button>
                       </div>
+                      <div className="form-section" style={{ marginBottom: 10 }}>
+                        <h4>{t("settings.panelsOrientation")}</h4>
+                        <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>{t("settings.panelsOrientationHint")}</div>
+                        {(["left", "right", "bottom"] as DockZone[]).map((z) => (
+                          <div key={z} className="row" style={{ marginBottom: 6, gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                            <span className="muted" style={{ width: 90 }}>{z === "left" ? t("dock.left") : z === "right" ? t("dock.right") : t("dock.bottom")}</span>
+                            <div className="seg" role="radiogroup" aria-label={z}>
+                              {([
+                                { o: "horizontal" as const, Icon: PanelTop, label: t("settings.panelsHorizontal") },
+                                { o: "vertical" as const, Icon: PanelLeft, label: t("settings.panelsVertical") },
+                              ]).map(({ o, Icon, label }) => (
+                                <button
+                                  key={o}
+                                  role="radio"
+                                  aria-checked={orient[z] === o}
+                                  className={orient[z] === o ? "on" : ""}
+                                  onClick={() => setOrient(z, o)}
+                                  title={label}
+                                ><Icon size={14} aria-hidden="true" />{label}</button>
+                              ))}
+                            </div>
+                            <label
+                              className="checkline"
+                              style={{ opacity: orient[z] === "vertical" ? 0.45 : 1 }}
+                              title={orient[z] === "vertical" ? t("settings.panelsIconsOnlyVerticalHint") : t("settings.panelsIconsOnlyHint")}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={orient[z] === "vertical" ? true : !!iconsOnly[z]}
+                                disabled={orient[z] === "vertical"}
+                                onChange={(e) => setIconsOnly(z, e.target.checked)}
+                              />
+                              <span>{t("settings.panelsIconsOnly")}</span>
+                            </label>
+                          </div>
+                        ))}
+                      </div>
                       {groups.map((g) => {
                         const vis = g.ids.filter((id) => !isHidden(id)).length;
                         return (
@@ -879,12 +930,16 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                               </button>
                             </div>
                             <div className="panels-grid">
-                              {g.ids.map((id) => (
-                                <label key={id} className="checkline">
-                                  <input type="checkbox" checked={!isHidden(id)} onChange={(e) => toggle(id, e.target.checked)} />
-                                  <span>{titleFor(id)}</span>
-                                </label>
-                              ))}
+                              {g.ids.map((id) => {
+                                const Icon = (PANEL_ICONS as any)[id];
+                                return (
+                                  <label key={id} className="checkline">
+                                    <input type="checkbox" checked={!isHidden(id)} onChange={(e) => toggle(id, e.target.checked)} />
+                                    {Icon ? <Icon size={14} aria-hidden="true" style={{ flex: "none", opacity: isHidden(id) ? 0.4 : 1 }} /> : null}
+                                    <span>{titleFor(id)}</span>
+                                  </label>
+                                );
+                              })}
                             </div>
                           </div>
                         );

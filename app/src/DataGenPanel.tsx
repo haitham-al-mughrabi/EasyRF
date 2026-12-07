@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useT, makeT } from "./i18n";
-import { Check, Copy, Info, Plus } from "lucide-react";
+import { Check, Copy, Info, Plus, Search, Shapes } from "lucide-react";
 import { copyFallback } from "./dialog";
 import {
   arabicCurrency,
@@ -2653,6 +2653,53 @@ function displayValue(r: Row, mode: LocaleMode, sep = " / "): string {
   if (mode === "en") return r.en;
   if (mode === "ar") return r.ar;
   return r.en === r.ar ? r.en : `${r.en}${sep}${r.ar}`;
+}
+
+function escHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// Tiny syntax highlighter for the code views. Tokenizes the RAW text and
+// escapes every chunk, so generated values can never inject markup.
+function highlightHtml(text: string, lang: "json" | "python" | "robot"): string {
+  const span = (cls: string, s: string) => `<span class="${cls}">${escHtml(s)}</span>`;
+  let re: RegExp;
+  if (lang === "json") {
+    re = /("(?:[^"\\]|\\.)*")(\s*:)?|\b(true|false|null)\b|(-?\b\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+  } else if (lang === "python") {
+    re = /("""[\s\S]*?"""|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(#.*$)|(\b\d[\d_]*(?:\.\d+)?\b)|(\b(?:True|False|None)\b)/gm;
+  } else {
+    re = /(^\*{3}.*\*{3}.*$)|([$@&%]\{[^}]*\})|(^\.\.\.)|(#.*$)/gm;
+  }
+  let out = "";
+  let last = 0;
+  let m: RegExpExecArray | null;
+  re.lastIndex = 0;
+  while ((m = re.exec(text))) {
+    out += escHtml(text.slice(last, m.index));
+    if (lang === "json") {
+      const [, str, colon, bool, num] = m as unknown as [string, string?, string?, string?, string?];
+      if (str !== undefined) out += colon !== undefined ? `${span("tok-key", str)}${escHtml(colon)}` : span("tok-str", str);
+      else if (bool !== undefined) out += span("tok-bool", bool);
+      else out += span("tok-num", num ?? m[0]);
+    } else if (lang === "python") {
+      const [, str, com, num, kw] = m as unknown as [string, string?, string?, string?, string?];
+      if (str !== undefined) out += span("tok-str", str);
+      else if (com !== undefined) out += span("tok-com", com);
+      else if (num !== undefined) out += span("tok-num", num);
+      else out += span("tok-kw", kw ?? m[0]);
+    } else {
+      const [, sec, v, cont, com] = m as unknown as [string, string?, string?, string?, string?];
+      if (sec !== undefined) out += span("tok-sec", sec);
+      else if (v !== undefined) out += span("tok-var", v);
+      else if (cont !== undefined) out += span("tok-cont", cont);
+      else out += span("tok-com", com ?? m[0]);
+    }
+    last = m.index + m[0].length;
+    if (m[0].length === 0) re.lastIndex++;
+  }
+  out += escHtml(text.slice(last));
+  return out;
 }
 
 function camel(key: string): string {
@@ -8374,9 +8421,9 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
   return (
     <div className="panel">
       <div className="panel-card panel-toolbar">
-        <div className="seg" role="group" aria-label={t("datagen.mode")}>
+        <div className="dg-seg" role="group" aria-label={t("datagen.mode")}>
           {(["en", "ar", "pair"] as LocaleMode[]).map((m) => (
-            <button key={m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>
+            <button key={m} className={mode === m ? "dg-chip active" : "dg-chip"} onClick={() => setMode(m)} aria-pressed={mode === m}>
               {t(`datagen.mode.${m}` as never)}
             </button>
           ))}
@@ -8396,24 +8443,24 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
         </label>
       </div>
 
-      <div className="panel-card" style={{ marginBottom: 8 }}>
-        <div className="row" style={{ alignItems: "center", gap: 8, marginBottom: 8 }}>
-          <strong style={{ fontSize: 12 }}>{t("datagen.generators")}</strong>
-          <span className="muted" style={{ fontSize: 11 }}>
-            {CATS.filter((c) => t(`datagen.cat.${c}` as never).toLowerCase().includes(catFilter.trim().toLowerCase())).length}/{CATS.length}
-          </span>
+      <div className="panel-card dg-gen">
+        <div className="dg-gen-head">
+          <strong><Shapes size={13} aria-hidden /> {t("datagen.generators")}</strong>
+          <span className="dg-count">{CATS.filter((c) => t(`datagen.cat.${c}` as never).toLowerCase().includes(catFilter.trim().toLowerCase())).length}/{CATS.length}</span>
           <span style={{ flex: 1 }} />
-          <input
-            value={catFilter}
-            onChange={(e) => setCatFilter(e.target.value)}
-            placeholder={t("datagen.filterCats")}
-            aria-label={t("datagen.filterCats")}
-            style={{ fontSize: 12, width: 170 }}
-          />
+          <span className="res-search dg-filter">
+            <Search size={13} aria-hidden />
+            <input
+              value={catFilter}
+              onChange={(e) => setCatFilter(e.target.value)}
+              placeholder={t("datagen.filterCats")}
+              aria-label={t("datagen.filterCats")}
+            />
+          </span>
         </div>
-        <div className="row wrap" style={{ gap: 6, maxHeight: 148, overflowY: "auto" }}>
+        <div className="dg-cats" role="group" aria-label={t("datagen.generators")}>
           {CATS.filter((c) => t(`datagen.cat.${c}` as never).toLowerCase().includes(catFilter.trim().toLowerCase())).map((c) => (
-            <button key={c} className={cat === c ? "active" : ""} onClick={() => setCat(c)}>
+            <button key={c} className={cat === c ? "dg-chip active" : "dg-chip"} onClick={() => setCat(c)} aria-pressed={cat === c}>
               {t(`datagen.cat.${c}` as never)}
             </button>
           ))}
@@ -8494,7 +8541,8 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
       <div className="dg-hint" dir="auto"><Info size={13} aria-hidden /><span>{t("datagen.hint")}</span></div>
 
       <div className="panel-card dg-export">
-        <div className="dg-export-opts">
+        <div className="dg-export-top">
+          <div className="dg-export-opts">
           {view === "table" && (
             <label className="dg-opt"><span>{t("datagen.format")}</span>
               <select value={format} onChange={(e) => setFormat(e.target.value as ExportFormat)}>
@@ -8512,11 +8560,11 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
             </label>
           )}
           {isRobotActive && (
-            <div className="seg" role="group" aria-label={t("datagen.varKind")}>
+            <div className="dg-seg" role="group" aria-label={t("datagen.varKind")}>
               {(["$", "@", "&"] as RobotVarKind[]).map((k) => (
                 <button
                   key={k}
-                  className={robotKind === k ? "on" : ""}
+                  className={robotKind === k ? "dg-chip active" : "dg-chip"}
                   onClick={() => setRobotKind(k)}
                   title={k === "$" ? t("datagen.varScalar") : k === "@" ? t("datagen.varList") : t("datagen.varDict")}
                   aria-pressed={robotKind === k}
@@ -8560,18 +8608,18 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
             <Plus size={15} aria-hidden />
           </button>
         </div>
-      </div>
-
-      <div className="row" style={{ alignItems: "center", gap: 8, marginBottom: 8 }}>
-        <div className="seg" role="group" aria-label={t("datagen.view")}>
-          {(["table", "json", "python", "csv", "rf"] as DataView[]).map((v) => (
-            <button key={v} className={view === v ? "on" : ""} onClick={() => setView(v)}>
-              {t(`datagen.view.${v}` as never)}
-            </button>
-          ))}
         </div>
-        <span style={{ flex: 1 }} />
-        <span className="dg-count">{t("datagen.viewRows", { n: rows.length })}</span>
+        <div className="dg-export-views">
+          <div className="dg-seg" role="group" aria-label={t("datagen.view")}>
+            {(["table", "json", "python", "csv", "rf"] as DataView[]).map((v) => (
+              <button key={v} className={view === v ? "dg-chip active" : "dg-chip"} onClick={() => setView(v)} aria-pressed={view === v}>
+                {t(`datagen.view.${v}` as never)}
+              </button>
+            ))}
+          </div>
+          <span style={{ flex: 1 }} />
+          <span className="dg-count">{t("datagen.viewRows", { n: rows.length })}</span>
+        </div>
       </div>
 
       {view === "table" ? (
@@ -8591,6 +8639,7 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
                   />
                 </th>
               )}
+              <th className="dg-th dg-th-num" aria-label="#">#</th>
               <th className="dg-th">{t("datagen.colField")}</th>
               {mode === "pair" ? (
                 <>
@@ -8627,6 +8676,7 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
                       />
                     </td>
                   )}
+                  <td className="dg-td dg-td-num" aria-hidden>{idx + 1}</td>
                   <td className="dg-td"><span className="dg-field">{t(r.labelKey as never)}</span></td>
                   {mode === "pair" ? (
                     <>
@@ -8668,6 +8718,38 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
           </tbody>
         </table>
       </div>
+      ) : view === "csv" ? (
+      <div className="panel-card dg-card">
+        <div className="dg-codehead">
+          <span className="dg-count">{t("datagen.viewRows", { n: rows.length })}</span>
+          <span style={{ flex: 1 }} />
+          <button className="icon-btn sm" onClick={() => void copy(viewText(), "__view")} title={t("datagen.copy")} aria-label={t("datagen.copy")}>
+            {copied === "__view" ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
+          </button>
+        </div>
+        <table className="dg-table">
+          <thead>
+            <tr>
+              <th className="dg-th dg-th-num" aria-label="#">#</th>
+              <th className="dg-th">{t("datagen.colField")}</th>
+              <th className="dg-th"><span className="dg-dot en" aria-hidden /> {t("datagen.colEn")}</th>
+              <th className="dg-th"><span className="dg-dot ar" aria-hidden /> {t("datagen.colAr")}</th>
+              <th className="dg-th">{t("datagen.colValue")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {mappedRows().slice(0, 600).map((m, idx) => (
+              <tr key={idx} className="dg-row">
+                <td className="dg-td dg-td-num" aria-hidden>{idx + 1}</td>
+                <td className="dg-td"><span className="dg-field">{m.field}</span></td>
+                <td className="dg-td dg-val" dir="auto">{m.en}</td>
+                <td className="dg-td dg-val" dir="auto">{m.ar}</td>
+                <td className="dg-td dg-val" dir="auto">{m.value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       ) : (
       <div className="panel-card dg-card">
         <div className="dg-codehead">
@@ -8677,7 +8759,11 @@ export default function DataGenPanel({ onInsert }: { onInsert: (text: string) =>
             {copied === "__view" ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
           </button>
         </div>
-        <pre dir="auto" className="dg-code">{viewText()}</pre>
+        <pre
+          dir="auto"
+          className="dg-code"
+          dangerouslySetInnerHTML={{ __html: highlightHtml(viewText(), view === "json" ? "json" : view === "python" ? "python" : "robot") }}
+        />
       </div>
       )}
       <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>

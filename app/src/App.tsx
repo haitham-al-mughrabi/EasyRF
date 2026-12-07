@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { AlertTriangle, AppWindow, Box, Bot, Check, ChevronRight, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileText, FlaskConical, Folder, FolderPlus, GitBranch, Globe, History, MapPin, Moon, Package, Pencil, Pin, Play, Puzzle, Settings as SettingsIcon, Sparkles, SquareTerminal, Sun, Trash2, Variable, Wrench, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Box, Bot, Check, ChevronRight, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileText, FlaskConical, Folder, FolderPlus, GitBranch, Globe, History, MapPin, Moon, Package, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Settings as SettingsIcon, Sparkles, SquareTerminal, Sun, Trash2, Variable, Wrench, X } from "lucide-react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { PANEL_ICONS } from "./panelIcons";
 import RightPanel from "./RightPanel";
 import Tree from "./Tree";
 import RunModal from "./RunModal";
@@ -453,7 +454,7 @@ export default function App() {
       if (zones[z].length && !zones[z].includes(active[z])) active[z] = zones[z][zones[z].length - 1];
     }
     if (zones[to].length) active[to] = id;
-    setLayout({ zones, active, sizes: layout.sizes, hidden: layout.hidden, autoHide: layout.autoHide });
+    setLayout({ zones, active, sizes: layout.sizes, hidden: layout.hidden, autoHide: layout.autoHide, orient: layout.orient, iconsOnly: layout.iconsOnly });
     setDockMenu(null);
     setDragOverZone(null);
   }
@@ -901,6 +902,8 @@ export default function App() {
   };
   const extractVariableHere = () => {
     try {
+      const f = paneOf(focusedPane).file;
+      if (!f || !isRobotFile(f)) { showToast("Extract variable works in .robot/.resource files", "info"); return; }
       const ed = editorsRef.current[focusedPane];
       const model = ed?.getModel?.();
       const pos = ed?.getPosition?.();
@@ -920,6 +923,8 @@ export default function App() {
   };
   const inlineVariableHere = () => {
     try {
+      const f = paneOf(focusedPane).file;
+      if (!f || !isRobotFile(f)) { showToast("Inline variable works in .robot/.resource files", "info"); return; }
       const ed = editorsRef.current[focusedPane];
       const model = ed?.getModel?.();
       const pos = ed?.getPosition?.();
@@ -939,6 +944,8 @@ export default function App() {
   };
   const moveKeywordHere = () => {
     try {
+      const f = paneOf(focusedPane).file;
+      if (!f || !isRobotFile(f)) { showToast("Move keyword works in .robot/.resource files", "info"); return; }
       const ed = editorsRef.current[focusedPane];
       const model = ed?.getModel?.();
       const pos = ed?.getPosition?.();
@@ -972,6 +979,8 @@ export default function App() {
   };
   const changeSignatureHere = () => {
     try {
+      const f = paneOf(focusedPane).file;
+      if (!f || !isRobotFile(f)) { showToast("Change signature works in .robot/.resource files", "info"); return; }
       const ed = editorsRef.current[focusedPane];
       const model = ed?.getModel?.();
       const pos = ed?.getPosition?.();
@@ -998,6 +1007,7 @@ export default function App() {
       const pos = ed?.getPosition?.();
       const f = paneOf(focusedPane).file;
       if (!pos || !f) return;
+      if (!isRobotFile(f)) { showToast("Breakpoints work in .robot/.resource files", "info"); return; }
       toggleBreakpoint(f, pos.lineNumber);
       const mon = monacoRef.current;
       if (mon) {
@@ -1008,6 +1018,8 @@ export default function App() {
   const pasteTsvHere = () => {
     void (async () => {
       try {
+        const f = paneOf(focusedPane).file;
+        if (!f || !isRobotFile(f)) { showToast("Paste TSV as RF cells works in .robot/.resource files", "info"); return; }
         const clip = await navigator.clipboard.readText().catch(() => "");
         if (!clip || !clip.includes("\t")) { showToast("Clipboard has no TSV", "info"); return; }
         const ed = editorsRef.current[focusedPane];
@@ -2184,12 +2196,16 @@ export default function App() {
     }
   }
 
-  async function persist(path: string, text: string, _paneId?: string) {
+  async function persist(path: string, text: string, _paneId?: string, opts?: { cleanup?: boolean }) {
     const orig = text;
     try { pushLocalHistory(path, text); } catch { /* ignore */ }
     // Save-time cleanup for Robot files (all undoable in the editor buffer).
     // Order: trim → format → align (align last so column padding survives).
-    if ((path.endsWith(".robot") || path.endsWith(".resource")) && text.length <= LIMITS.persistCleanupChars) {
+    // Implicit saves (autosave, navigation guards) pass { cleanup: false }:
+    // rewriting the buffer on an idle timer steals the cursor and dismisses
+    // the suggestion widget mid-typing.
+    const doCleanup = opts?.cleanup !== false;
+    if (doCleanup && (path.endsWith(".robot") || path.endsWith(".resource")) && text.length <= LIMITS.persistCleanupChars) {
       if (settings.editor.trimTrailingWhitespace) {
         const t = trimTrailingWhitespace(text);
         if (t != null) text = t;
@@ -2257,7 +2273,7 @@ export default function App() {
       const path = p.file, c = p.content, pid = p.id;
       timers[pid] = setTimeout(() => {
         delete timers[pid];
-        void persist(path, c, pid).catch((e: any) => showToast(String(e?.message ?? e), "error"));
+        void persist(path, c, pid, { cleanup: false }).catch((e: any) => showToast(String(e?.message ?? e), "error"));
       }, settings.autosave.delayMs);
     }
     return () => {
@@ -3276,6 +3292,36 @@ export default function App() {
       { id: "toggle-left", title: t("cmd.toggleLeft"), hint: "dock", run: () => toggleDock("left") },
       { id: "toggle-right", title: t("cmd.toggleRight"), hint: "dock", run: () => toggleDock("right") },
       { id: "toggle-bottom", title: t("cmd.toggleBottom"), hint: "dock", run: () => toggleDock("bottom") },
+      ...(["left", "right", "bottom"] as DockZone[]).flatMap((z) => ([
+        {
+          id: `dock-${z}-vertical` as const,
+          title: `${zoneLabel(z)}: ${(t as any)("dock.vertical") ?? "vertical icons"}`,
+          hint: "dock",
+          run: () => {
+            const s = settingsRef.current;
+            updateSettings({ ...s, layout: sanitizeDockLayout({ ...s.layout, orient: { ...(s.layout as any).orient, [z]: "vertical" } }) });
+          },
+        },
+        {
+          id: `dock-${z}-horizontal` as const,
+          title: `${zoneLabel(z)}: ${(t as any)("dock.horizontal") ?? "horizontal tabs"}`,
+          hint: "dock",
+          run: () => {
+            const s = settingsRef.current;
+            updateSettings({ ...s, layout: sanitizeDockLayout({ ...s.layout, orient: { ...(s.layout as any).orient, [z]: "horizontal" } }) });
+          },
+        },
+        {
+          id: `dock-${z}-icons-only` as const,
+          title: `${zoneLabel(z)}: ${t("dock.iconsOnly")}`,
+          hint: "dock",
+          run: () => {
+            const s = settingsRef.current;
+            const cur = (s.layout as any).iconsOnly?.[z] === true;
+            updateSettings({ ...s, layout: sanitizeDockLayout({ ...s.layout, iconsOnly: { ...(s.layout as any).iconsOnly, [z]: !cur } }) });
+          },
+        },
+      ])),
       { id: "env", title: t("cmd.env"), hint: "easyrf.toml", run: () => setShowEnv(true) },
       { id: "theme", title: themeMode === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark"), hint: "theme", run: () => toggleTheme() },
       ...APP_THEMES.map((th) => ({
@@ -3450,7 +3496,7 @@ export default function App() {
   // saved — callers must not discard the buffer (abort navigation/close).
   async function tryPersist(path: string, text: string, paneId: string): Promise<boolean> {
     try {
-      await persist(path, text, paneId);
+      await persist(path, text, paneId, { cleanup: false });
       return true;
     } catch (e: any) {
       showToast(String(e?.message ?? e), "error");
@@ -3465,7 +3511,7 @@ export default function App() {
     const slot = paneOfRef(paneId);
     if (slot.file && slot.content !== slot.saved && mayImplicitPersist(slot.content, slot.saved)) {
       try {
-        await persist(slot.file, slot.content, paneId);
+        await persist(slot.file, slot.content, paneId, { cleanup: false });
       } catch (e: any) {
         showToast(String(e?.message ?? e), "error");
         return false;
@@ -3778,7 +3824,7 @@ export default function App() {
       case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "notes": return <NotesPanel root={root} onJump={openAt} />;
       case "kanban": return <KanbanPanel root={root} hidden={settings.kanban.hidden} onHiddenChange={(hidden) => updateSettings({ ...settings, kanban: { hidden } })} />;
-      case "terminal": return <Terminal root={root} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
+      case "terminal": return <Terminal root={root} onOpenFile={(p) => void openAt(p, 1)} onFixAll={() => actionsRef.current?.fixMissingImports?.()} onOpenBuilder={(k) => { if (k === "kw") openBuilder(); else openTestBuilder(); }} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
       case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async (opts?: { worktree?: boolean }) => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, opts?.worktree === true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "stats": return <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
       case "problems": return renderProblems();
@@ -3861,6 +3907,24 @@ export default function App() {
     return z === "left" ? t("dock.left") : z === "right" ? t("dock.right") : t("dock.bottom");
   }
 
+  function orientOf(zone: DockZone): "horizontal" | "vertical" {
+    return (layout as any).orient?.[zone] ?? (zone === "bottom" ? "horizontal" : "vertical");
+  }
+
+  function setOrient(zone: DockZone, orient: "horizontal" | "vertical") {
+    setLayout(sanitizeDockLayout({ ...layout, orient: { ...(layout as any).orient, [zone]: orient } }));
+  }
+
+  /** Horizontal docks can hide labels and show icons only (tooltips keep names). Vertical is always icons-only. */
+  function iconsOnlyOf(zone: DockZone): boolean {
+    if (orientOf(zone) === "vertical") return true;
+    return (layout as any).iconsOnly?.[zone] === true;
+  }
+
+  function setIconsOnly(zone: DockZone, v: boolean) {
+    setLayout(sanitizeDockLayout({ ...layout, iconsOnly: { ...(layout as any).iconsOnly, [zone]: v } }));
+  }
+
   function openDockMenu(id: PanelId, x: number, y: number) {
     setDockMenu({ id, x, y });
   }
@@ -3873,11 +3937,19 @@ export default function App() {
     }
   }
 
-  function dropIndex(zone: DockZone, clientX: number, barEl: HTMLElement | null): number {
+  function dropIndex(zone: DockZone, clientX: number, clientY: number, barEl: HTMLElement | null): number {
     const tabs = layout.zones[zone];
     if (!barEl) return tabs.length;
     const btns = Array.from(barEl.querySelectorAll("[data-panel-tab]")) as HTMLElement[];
     if (!btns.length) return tabs.length;
+    const vertical = orientOf(zone) === "vertical";
+    if (vertical) {
+      for (let i = 0; i < btns.length; i++) {
+        const r = btns[i].getBoundingClientRect();
+        if (clientY < r.top + r.height / 2) return i;
+      }
+      return tabs.length;
+    }
     const rtl = getComputedStyle(barEl).direction === "rtl";
     for (let i = 0; i < btns.length; i++) {
       const r = btns[i].getBoundingClientRect();
@@ -3900,7 +3972,7 @@ export default function App() {
     e.preventDefault();
     e.stopPropagation();
     const bar = (e.currentTarget as HTMLElement).closest(".docktabbar") as HTMLElement | null ?? (e.currentTarget as HTMLElement);
-    movePanel(id, zone, dropIndex(zone, e.clientX, bar));
+    movePanel(id, zone, dropIndex(zone, e.clientX, e.clientY, bar));
   }
 
   function onDockDragOver(e: React.DragEvent, zone: DockZone) {
@@ -3917,39 +3989,115 @@ export default function App() {
     movePanel(id, zone);
   }
 
-  function renderDockTabs(zone: DockZone) {
+  function renderDockTabs(zone: DockZone, opts?: { collapsed?: boolean; forceHorizontal?: boolean }) {
     const tabs = visibleTabs(zone);
     const active = activeOf(zone) ?? tabs[0];
     if (!tabs.length) return null;
+    const collapsed = opts?.collapsed === true;
+    const vertical = !opts?.forceHorizontal && orientOf(zone) === "vertical";
+    const iconOnly = vertical || iconsOnlyOf(zone) || collapsed;
+    // Hide = collapse to the icon bar; Show = expand back. Icon buttons for
+    // vertical docks, chevrons for the classic horizontal strips.
+    const HideIcon = vertical ? (zone === "left" ? PanelLeftClose : zone === "right" ? PanelRightClose : PanelBottomClose) : null;
+    const ShowIcon = vertical ? (zone === "left" ? PanelLeftOpen : zone === "right" ? PanelRightOpen : PanelBottomOpen) : null;
     return (
       <div
-        className={`docktabs docktabbar${dragOverZone === zone ? " drop-hint" : ""}`}
+        className={`docktabs docktabbar${vertical ? " vertical" : ""}${iconOnly && !vertical ? " icononly" : ""}${dragOverZone === zone ? " drop-hint" : ""}`}
         data-zone={zone}
+        data-orient={vertical ? "vertical" : "horizontal"}
+        data-icons-only={iconOnly ? "true" : "false"}
+        role="tablist"
+        aria-orientation={vertical ? "vertical" : "horizontal"}
         onDragOver={(e) => onTabBarDragOver(e, zone)}
         onDrop={(e) => onTabBarDrop(e, zone)}
       >
-        {tabs.map((id) => (
-          <button
-            key={id}
-            data-panel-tab={id}
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.setData("application/x-easyrf-panel", id);
-              e.dataTransfer.effectAllowed = "move";
-              setDraggingId(id);
-            }}
-            onDragEnd={() => { setDragOverZone(null); setDraggingId(null); }}
-            className={`docktab${id === active ? " active" : ""}${draggingId === id ? " dragging" : ""}`}
-            onClick={() => focusPanel(id)}
-            onDoubleClick={(e) => { e.stopPropagation(); hidePanel(id); }}
-            title={`${panelTitle(id)} — ${t("dock.dblHideHint")}`}
-            onContextMenu={(e) => { e.preventDefault(); openDockMenu(id, e.clientX, e.clientY); }}
-          >{id === "problems" ? t("tabs.problems") : panelTitle(id)}{id === "problems" && problemsCount > 0 && <span className="dock-count">{problemsCount}</span>}</button>
-        ))}
+        {tabs.map((id) => {
+          const Icon = PANEL_ICONS[id];
+          const label = id === "problems" ? t("tabs.problems") : panelTitle(id);
+          return (
+            <button
+              key={id}
+              data-panel-tab={id}
+              role="tab"
+              aria-selected={id === active}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData("application/x-easyrf-panel", id);
+                e.dataTransfer.effectAllowed = "move";
+                setDraggingId(id);
+              }}
+              onDragEnd={() => { setDragOverZone(null); setDraggingId(null); }}
+              className={`docktab${id === active ? " active" : ""}${draggingId === id ? " dragging" : ""}${iconOnly ? " icononly" : ""}`}
+              onClick={() => focusPanel(id)}
+              onDoubleClick={(e) => { e.stopPropagation(); hidePanel(id); }}
+              title={`${label} — ${t("dock.dblHideHint")}`}
+              aria-label={label}
+              onContextMenu={(e) => { e.preventDefault(); openDockMenu(id, e.clientX, e.clientY); }}
+            >{Icon ? <Icon size={iconOnly ? 17 : 14} strokeWidth={2} aria-hidden="true" className="docktab-ic" /> : null}{!iconOnly && <span className="docktab-label">{label}</span>}{id === "problems" && problemsCount > 0 && <span className="dock-count">{problemsCount}</span>}</button>
+          );
+        })}
         <span style={{ flex: 1 }} />
-        <button className="dock-collapse" title={dockHideTitle(zone)} onClick={() => toggleDock(zone)}>
-          <span className="flip-rtl">{dockChev(zone)}</span>
-        </button>
+        {collapsed ? (
+          <button className="dock-collapse dock-show" title={dockShowTitle(zone)} onClick={() => toggleDock(zone)}>
+            {ShowIcon ? <ShowIcon size={15} aria-hidden="true" /> : <span className="flip-rtl">{dockExpandChev(zone)}</span>}
+          </button>
+        ) : (
+          <button className="dock-collapse" title={dockHideTitle(zone)} onClick={() => toggleDock(zone)}>
+            {HideIcon ? <HideIcon size={15} aria-hidden="true" /> : <span className="flip-rtl">{dockChev(zone)}</span>}
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  // Hover-peek zone: hovering a collapsed vertical dock's icon bar shows the
+  // active panel in a flyout (without changing the layout).
+  const [peekZone, setPeekZone] = useState<DockZone | null>(null);
+  // A peek only makes sense while its dock stays collapsed.
+  useEffect(() => {
+    if (peekZone && !layout.hidden[peekZone]) setPeekZone(null);
+  }, [layout.hidden, peekZone]);
+  // Forgiving hover: closing waits a beat so diagonal moves from the icon bar
+  // into the flyout (or back) don't kill it mid-travel. Re-entering cancels.
+  const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function peekEnter(zone: DockZone) {
+    if (peekTimer.current) { clearTimeout(peekTimer.current); peekTimer.current = null; }
+    setPeekZone(zone);
+  }
+  function peekLeave(zone: DockZone) {
+    if (peekTimer.current) clearTimeout(peekTimer.current);
+    peekTimer.current = setTimeout(() => {
+      peekTimer.current = null;
+      setPeekZone((z) => (z === zone ? null : z));
+    }, 200);
+  }
+
+  // Collapsed vertical dock: the icon activity bar stays visible (with a show
+  // button). Hovering it peeks the active panel; clicking a tab expands.
+  function renderMiniDock(zone: DockZone) {
+    const active = activeOf(zone);
+    const peeking = peekZone === zone;
+    const bottom = zone === "bottom";
+    const size = bottom ? layout.sizes.bottom : zone === "left" ? layout.sizes.left : layout.sizes.right;
+    return (
+      <div
+        className={`dock-mini-wrap dock-mini-wrap-${zone}`}
+        data-dock={zone}
+        data-orient="vertical"
+        onMouseEnter={() => peekEnter(zone)}
+        onMouseLeave={() => peekLeave(zone)}
+      >
+        <div className={`dock-mini dock-mini-${zone}`}>
+          {renderDockTabs(zone, { collapsed: true, forceHorizontal: bottom })}
+        </div>
+        {peeking && active && (
+          <div
+            className={`dock-peek dock-peek-${zone}`}
+            style={bottom ? { height: size } : { width: size }}
+          >
+            {safePanel(active)}
+          </div>
+        )}
       </div>
     );
   }
@@ -5507,15 +5655,18 @@ export default function App() {
       ) : (
       <div className="workbench">
         {visibleTabs("left").length > 0 && (layout.hidden.left ? (
-          <div className="dock-rail-v" title={dockShowTitle("left")}>
-            <button className="dock-rail-btn" onClick={() => toggleDock("left")} title={dockShowTitle("left")}>
-              <span className="flip-rtl">{dockExpandChev("left")}</span>
-            </button>
-          </div>
+          orientOf("left") === "vertical" ? renderMiniDock("left") : (
+            <div className="dock-rail-v" title={dockShowTitle("left")}>
+              <button className="dock-rail-btn" onClick={() => toggleDock("left")} title={dockShowTitle("left")}>
+                <span className="flip-rtl">{dockExpandChev("left")}</span>
+              </button>
+            </div>
+          )
         ) : (
           <div
-            className="explorer dock-resizable"
+            className={`explorer dock-resizable${orientOf("left") === "vertical" ? " dock-vertical" : ""}`}
             data-dock="left"
+            data-orient={orientOf("left")}
             style={{ width: layout.sizes.left }}
             onDragOver={(e) => onDockDragOver(e, "left")}
             onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
@@ -5600,15 +5751,18 @@ export default function App() {
             >{tabDragLabel()}</div>
           )}
           {visibleTabs("bottom").length > 0 && (layout.hidden.bottom ? (
-          <div className="dock-rail-h" title={dockShowTitle("bottom")}>
-            <button className="dock-rail-btn" onClick={() => toggleDock("bottom")} title={dockShowTitle("bottom")}>
-              <span>{dockExpandChev("bottom")}</span>
-            </button>
-          </div>
+          orientOf("bottom") === "vertical" ? renderMiniDock("bottom") : (
+            <div className="dock-rail-h" title={dockShowTitle("bottom")}>
+              <button className="dock-rail-btn" onClick={() => toggleDock("bottom")} title={dockShowTitle("bottom")}>
+                <span>{dockExpandChev("bottom")}</span>
+              </button>
+            </div>
+          )
           ) : (
           <div
-            className="bottom dock-resizable"
+            className={`bottom dock-resizable${orientOf("bottom") === "vertical" ? " dock-vertical" : ""}`}
             data-dock="bottom"
+            data-orient={orientOf("bottom")}
             style={{ height: layout.sizes.bottom }}
             onDragOver={(e) => onDockDragOver(e, "bottom")}
             onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
@@ -5624,24 +5778,38 @@ export default function App() {
         </div>
 
         {visibleTabs("right").length > 0 && (layout.hidden.right ? (
-        <div className="dock-rail-v" title={dockShowTitle("right")}>
-          <button className="dock-rail-btn" onClick={() => toggleDock("right")} title={dockShowTitle("right")}>
-            <span className="flip-rtl">{dockExpandChev("right")}</span>
-          </button>
-        </div>
+        orientOf("right") === "vertical" ? renderMiniDock("right") : (
+          <div className="dock-rail-v" title={dockShowTitle("right")}>
+            <button className="dock-rail-btn" onClick={() => toggleDock("right")} title={dockShowTitle("right")}>
+              <span className="flip-rtl">{dockExpandChev("right")}</span>
+            </button>
+          </div>
+        )
         ) : (
         <div
-          className="side dock-resizable"
+          className={`side dock-resizable${orientOf("right") === "vertical" ? " dock-vertical dock-vertical-right" : ""}`}
           data-dock="right"
+          data-orient={orientOf("right")}
           style={{ width: layout.sizes.right }}
           onDragOver={(e) => onDockDragOver(e, "right")}
           onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
           onDrop={(e) => onDockDrop(e, "right")}
         >
-          {renderDockTabs("right")}
-          <div className="sidebody">
-            {activeOf("right") ? safePanel(activeOf("right")!) : null}
-          </div>
+          {orientOf("right") === "vertical" ? (
+            <>
+              <div className="sidebody">
+                {activeOf("right") ? safePanel(activeOf("right")!) : null}
+              </div>
+              {renderDockTabs("right")}
+            </>
+          ) : (
+            <>
+              {renderDockTabs("right")}
+              <div className="sidebody">
+                {activeOf("right") ? safePanel(activeOf("right")!) : null}
+              </div>
+            </>
+          )}
           <div className="dock-resizer-v start" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "right")} />
         </div>
         ))}
@@ -5696,7 +5864,7 @@ export default function App() {
           <div className="dock-menu-veil" onClick={() => setDockMenu(null)} onContextMenu={(e) => { e.preventDefault(); setDockMenu(null); }} />
           <div
             className="dock-menu"
-            style={{ left: Math.min(dockMenu.x, window.innerWidth - 190), top: Math.min(dockMenu.y, window.innerHeight - 160) }}
+            style={{ left: Math.min(dockMenu.x, window.innerWidth - 220), top: Math.min(dockMenu.y, window.innerHeight - 240), minWidth: 210 }}
           >
             <div className="dock-menu-head">{panelTitle(dockMenu.id)} · {t("dock.moveTo")}</div>
             {(["left", "right", "bottom"] as DockZone[]).filter((z) => z !== panelZone(dockMenu.id)).map((z) => (
@@ -5708,6 +5876,36 @@ export default function App() {
               setLayout({ ...layout, autoHide: { ...layout.autoHide, [z]: !layout.autoHide[z] } });
               setDockMenu(null);
             }}>{layout.autoHide[panelZone(dockMenu.id)] ? `✓ ${t("dock.autoHide")}` : t("dock.autoHide")}</button>
+            <div className="dock-menu-head">{t("dock.orientation")} · {zoneLabel(panelZone(dockMenu.id))}</div>
+            <div style={{ padding: "2px 6px 6px" }}>
+              <div className="seg" role="radiogroup" aria-label={t("dock.orientation")}>
+                {([
+                  { o: "horizontal" as const, Icon: PanelTop, label: (t as any)("dock.horizontal") },
+                  { o: "vertical" as const, Icon: PanelLeft, label: (t as any)("dock.vertical") },
+                ]).map(({ o, Icon, label }) => {
+                  const z = panelZone(dockMenu.id);
+                  const on = orientOf(z) === o;
+                  return (
+                    <button
+                      key={o}
+                      role="radio"
+                      aria-checked={on}
+                      className={on ? "on" : ""}
+                      onClick={() => { setOrient(z, o); setDockMenu(null); }}
+                      title={label}
+                      style={{ flex: 1 }}
+                    ><Icon size={14} aria-hidden="true" />{label}</button>
+                  );
+                })}
+              </div>
+              {orientOf(panelZone(dockMenu.id)) === "horizontal" && (
+                <button
+                  onClick={() => { setIconsOnly(panelZone(dockMenu.id), !iconsOnlyOf(panelZone(dockMenu.id))); setDockMenu(null); }}
+                  title={t("dock.iconsOnly")}
+                  style={{ marginTop: 4 }}
+                ><span style={{ width: 18, flex: "none" }}>{iconsOnlyOf(panelZone(dockMenu.id)) ? "✓" : "☐"}</span><span style={{ flex: 1 }}>{t("dock.iconsOnly")}</span></button>
+              )}
+            </div>
           </div>
         </>
       )}
@@ -5725,12 +5923,16 @@ export default function App() {
               return (
                 <Fragment key={z}>
                   <div className="dock-menu-head">{zoneLabel(z)} · {vis}/{ids.length}</div>
-                  {ids.map((id) => (
-                    <button key={id} onClick={() => togglePanelHidden(id)} title={panelTitle(id)}>
-                      <span style={{ width: 18, flex: "none" }}>{hiddenPanels.has(id) ? "☐" : "✓"}</span>
-                      <span style={{ flex: 1 }}>{panelTitle(id)}</span>
-                    </button>
-                  ))}
+                  {ids.map((id) => {
+                    const Icon = PANEL_ICONS[id];
+                    return (
+                      <button key={id} onClick={() => togglePanelHidden(id)} title={panelTitle(id)}>
+                        <span style={{ width: 18, flex: "none" }}>{hiddenPanels.has(id) ? "☐" : "✓"}</span>
+                        {Icon ? <Icon size={14} aria-hidden="true" style={{ flex: "none", opacity: hiddenPanels.has(id) ? 0.4 : 1 }} /> : null}
+                        <span style={{ flex: 1 }}>{panelTitle(id)}</span>
+                      </button>
+                    );
+                  })}
                 </Fragment>
               );
             })}
