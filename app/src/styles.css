@@ -907,16 +907,16 @@ button.term-run svg { color: var(--green); }
 .term-tabs > svg:first-child { margin-inline-end: 4px; }
 .term-tab {
   display: inline-flex; align-items: center; gap: 7px; flex: none;
-  max-width: 190px; padding: 7px 11px; cursor: pointer;
-  border: none; border-bottom: 2px solid transparent; border-radius: 8px 8px 0 0;
-  background: transparent; color: var(--muted);
-  font-family: var(--mono); font-size: 12px; margin-bottom: -1px;
+  max-width: 190px; padding: 6px 8px 6px 11px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--panel2); color: var(--muted);
+  font-family: var(--mono); font-size: 12px;
   transition: color 0.12s, background 0.12s, border-color 0.12s;
 }
-.term-tab:hover { color: var(--text); background: var(--panel2); border-bottom-color: var(--border-strong); }
-.term-tab.active { color: var(--text); background: transparent; border-bottom-color: var(--accent); font-weight: 600; }
-.term-tab.active:hover { border-bottom-color: var(--accent); }
-.term-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.term-tab:hover { color: var(--text); background: var(--panel3); border-color: var(--border-strong); }
+.term-tab.active { color: var(--text); background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+.term-tab.active:hover { border-color: var(--accent); }
+.term-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Merged single-pane header: divider + capped cwd keep tabs usable. */
 .term-mdiv { width: 1px; align-self: stretch; background: var(--border); margin: 3px 5px; flex: none; }
 /* Merged header: status cluster + joined pane actions. */
@@ -932,9 +932,23 @@ button.term-run svg { color: var(--green); }
 .dg-actionbar > button.dg-act.danger { color: var(--red); }
 .dg-actionbar > button.dg-act.danger:hover { background: var(--red-soft); border-color: var(--red); color: var(--red); }
 .term-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.term-tab-x { display: none; align-items: center; border-radius: 4px; padding: 1px; color: var(--faint); }
-.term-tab:hover .term-tab-x { display: inline-flex; }
+.term-tab-x { display: none; align-items: center; border-radius: 6px; padding: 2px; color: var(--faint); }
+.term-tab:hover .term-tab-x, .term-tab.active .term-tab-x { display: inline-flex; }
 .term-tab-x:hover { color: var(--red); background: var(--red-soft); }
+.term-newbtn {
+  flex: none; display: inline-flex; align-items: center; gap: 6px;
+  border: 1px dashed var(--border-strong); border-radius: 10px;
+  background: transparent; color: var(--muted);
+  font-family: var(--mono); font-size: 12px; padding: 6px 10px; cursor: pointer;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+.term-newbtn:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.term-newbtn:disabled { opacity: 0.45; cursor: default; }
+.term-rename {
+  font: inherit; color: inherit; background: var(--bg);
+  border: 1px solid var(--accent); border-radius: 6px;
+  padding: 1px 6px; margin: 0; min-width: 0; width: 110px; outline: none;
+}
 .term-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px rgba(52, 211, 153, 0.6); }
 .term-dot.sm { width: 7px; height: 7px; }
 .term-dot.busy { background: var(--accent); box-shadow: 0 0 6px rgba(107, 155, 255, 0.8); animation: term-pulse 1.1s ease-in-out infinite; }

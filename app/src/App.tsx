@@ -669,6 +669,11 @@ export default function App() {
     setShowWizard(true);
   }
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<string | undefined>(undefined);
+  function openSettings(tab?: string) {
+    setSettingsTab(tab);
+    setShowSettings(true);
+  }
   const [showApi, setShowApi] = useState(false);
   const [showEnv, setShowEnv] = useState(false);
   const [showRun, setShowRun] = useState(false);
@@ -2736,6 +2741,17 @@ export default function App() {
     return cur;
   }, [outline, cursorLine, file]);
 
+  const cursorKeyword = useMemo(() => {
+    if (file.endsWith(".py")) return null;
+    const sorted = [...outline].sort((a, b) => a.line - b.line);
+    let cur: string | null = null;
+    for (const o of sorted) {
+      if (o.line > cursorLine) break;
+      cur = o.kind === "kw" ? o.name : null;
+    }
+    return cur;
+  }, [outline, cursorLine, file]);
+
   function runSingleTest(testName: string, suiteFile?: string) {
     const target = suiteFile ?? (file.endsWith(".robot") ? file : "");
     if (!root || !target) return;
@@ -2996,6 +3012,37 @@ export default function App() {
     if (file) await persist(file, content).catch((e: any) => showToast(String(e?.message ?? e), "error"));
   }
 
+  async function saveAll() {
+    const dirtyPanes = panesRef.current.filter((p) => p.file && p.content !== p.saved && mayImplicitPersist(p.content, p.saved));
+    if (!dirtyPanes.length) {
+      showToast(t("toast.noUnsaved"), "info");
+      return;
+    }
+    let ok = 0;
+    let failed = 0;
+    for (const p of dirtyPanes) {
+      try {
+        await persist(p.file, p.content, p.id, { cleanup: false });
+        ok++;
+      } catch (e: any) {
+        failed++;
+        showToast(String(e?.message ?? e), "error");
+      }
+    }
+    if (failed === 0) showToast(t("toast.savedAll", { n: ok }), "success");
+  }
+
+  function stepTab(dir: 1 | -1) {
+    try {
+      const tabs = orderedTabsFor(focusedPane);
+      if (tabs.length < 2) return;
+      const cur = paneOfRef(focusedPane).file;
+      const idx = tabs.indexOf(cur);
+      const next = tabs[(idx === -1 ? (dir === 1 ? -1 : 0) : idx + dir + tabs.length) % tabs.length];
+      if (next) void openFileInPane(next, focusedPane, true);
+    } catch { /* ignore */ }
+  }
+
   // Conservative formatter: trailing whitespace, blank-line runs, section
   // header spacing, EOF newline. Preview-free by design — tidy_robot never
   // reorders or renames; a no-op reports clean instead of touching disk.
@@ -3056,30 +3103,374 @@ export default function App() {
       { id: "new-proj", title: t("cmd.new"), run: () => openWizard() },
       { id: "close", title: t("cmd.close"), run: () => closeProject() },
       { id: "save", title: t("cmd.save"), hint: "⌘S", run: () => save() },
+      { id: "save-all", title: t("cmd.saveAll"), hint: "⇧⌘S", run: () => void saveAll() },
+      { id: "open-file", title: t("cmd.openFile"), hint: "file", run: () => void openFilePicker() },
+      { id: "open-in-system", title: t("cmd.openInSystem"), hint: "system", run: () => { if (file) void api.openPath(file).catch((e: unknown) => showToast(String(e), "error")); } },
+      { id: "file-details", title: t("cmd.fileDetails"), hint: "info", run: () => { if (file) setDetailsDlg({ path: file }); } },
+      { id: "reveal-explorer", title: t("cmd.revealExplorer"), hint: "tree", run: () => { if (file) revealInExplorer(file); } },
+      { id: "copy-filename", title: t("cmd.copyFileName"), hint: "clipboard", run: () => { if (file) copyText(file.split("/").pop() ?? file); } },
+      { id: "copy-dir", title: t("cmd.copyDir"), hint: "clipboard", run: () => { if (file) copyText(file.split("/").slice(0, -1).join("/") || file); } },
+      { id: "copy-root", title: t("cmd.copyRoot"), hint: "clipboard", run: () => { if (root) copyText(root); } },
+      { id: "reveal-root", title: t("cmd.revealRoot"), hint: "file manager", run: () => { if (root) revealInManager(root); } },
       { id: "palette-new-file", title: t("cmd.newFile"), hint: "file", run: () => { if (root) setNewDlg({ kind: "resource", dir: root }); } },
       { id: "palette-new-folder", title: t("cmd.newFolder"), hint: "folder", run: () => { if (root) setNewDlg({ kind: "folder", dir: root }); } },
+      { id: "new-robot", title: t("cmd.newRobot"), hint: "file", run: () => { if (root) setNewDlg({ kind: "robot", dir: root }); } },
+      { id: "new-resource", title: t("cmd.newResource"), hint: "file", run: () => { if (root) setNewDlg({ kind: "resource", dir: file ? file.split("/").slice(0, -1).join("/") || root : root }); } },
+      { id: "new-pylib", title: t("cmd.newPylib"), hint: "file", run: () => { if (root) setNewDlg({ kind: "pylib", dir: root }); } },
+      { id: "new-variables", title: t("cmd.newVariables"), hint: "file", run: () => { if (root) setNewDlg({ kind: "variables", dir: root }); } },
+      { id: "new-file-here", title: t("cmd.newFileHere"), hint: "file", run: () => { if (root) setNewDlg({ kind: "file", dir: file ? file.split("/").slice(0, -1).join("/") || root : root }); } },
+      { id: "new-folder-here", title: t("cmd.newFolderHere"), hint: "folder", run: () => { if (root) setNewDlg({ kind: "folder", dir: file ? file.split("/").slice(0, -1).join("/") || root : root }); } },
       { id: "gen-sized", title: t("cmd.genSized"), hint: "exact bytes", run: () => { if (root) setGenSizedDlg({ dir: file ? file.split("/").slice(0, -1).join("/") || root : root }); } },
       { id: "refresh", title: t("cmd.refresh"), hint: "explorer", run: () => refreshTree() },
       { id: "reveal", title: t("cmd.reveal"), hint: "file manager", run: () => { if (file) revealInManager(file); } },
       { id: "copy-path", title: t("cmd.copyPath"), hint: "clipboard", run: () => { if (file) copyText(file); } },
       { id: "copy-rel", title: t("cmd.copyRel"), hint: "clipboard", run: () => { if (file && root) copyText(relOf(file)); } },
       { id: "duplicate-file", title: t("cmd.duplicateFile"), hint: "copy", run: () => { if (file) duplicateFile(file); } },
+      { id: "delete-file", title: t("cmd.deleteFile"), hint: "trash", run: () => {
+        if (!file || !root) return;
+        const base = file.split("/").pop() ?? file;
+        askPrompt(`Type DELETE to remove ${base}`, "", (v) => {
+          if (v.trim() !== "DELETE") { showToast("Delete cancelled — type DELETE to confirm", "info"); return; }
+          void (async () => {
+            try {
+              await api.deletePath(file);
+              closeTab(file);
+              await refreshTree();
+              void refreshGitBadges();
+              showToast(`Deleted ${base}`, "success");
+            } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+          })();
+        });
+      } },
+      { id: "rename-file", title: t("cmd.renameFile"), hint: "move", run: () => {
+        if (!file || !root) return;
+        const dir = file.split("/").slice(0, -1).join("/");
+        const base = file.split("/").pop() ?? "";
+        askPrompt(`Rename ${base} to…`, base, (v) => {
+          const next = v.trim();
+          if (!next || next === base) return;
+          const dest = `${dir}/${next}`;
+          void (async () => {
+            try {
+              await api.renamePath(file, dest);
+              closeTab(file);
+              await refreshTree();
+              await openFile(dest);
+            } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+          })();
+        });
+      } },
+      { id: "move-file", title: t("cmd.moveFile"), hint: "move", run: () => {
+        if (!file || !root) return;
+        const curDir = file.split("/").slice(0, -1).join("/") || root;
+        const base = file.split("/").pop() ?? file;
+        askPrompt(`Move ${base} to folder…`, curDir, (v) => {
+          const destDir = v.trim();
+          if (!destDir || destDir === curDir) return;
+          void (async () => {
+            try {
+              const relOld = relOf(file);
+              const moved = await api.movePath(file, destDir);
+              closeTab(file);
+              await refreshTree();
+              try {
+                const relNew = stripRootPrefix(root, moved);
+                if (relOld !== file && relNew !== moved) {
+                  const hits = await api.updateImports(root, relOld, relNew).catch(() => []);
+                  const total = hits.reduce((a, h) => a + h.replacements, 0);
+                  if (total) showToast(`Updated ${total} import(s)`, "info");
+                }
+              } catch { /* imports optional */ }
+              await openFile(moved);
+            } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+          })();
+        });
+      } },
+      { id: "save-copy-as", title: t("cmd.saveCopyAs"), hint: "copy", run: () => {
+        if (!file || !root) return;
+        const dir = file.split("/").slice(0, -1).join("/") || root;
+        const base = file.split("/").pop() ?? "copy";
+        askPrompt(`Save copy of ${base} as…`, base, (v) => {
+          const name = v.trim();
+          if (!name || name === base) return;
+          void (async () => {
+            try {
+              const dest = `${dir}/${name}`;
+              await api.writeFile(dest, content);
+              await refreshTree();
+              showToast(`Saved copy as ${name}`, "success");
+            } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+          })();
+        });
+      } },
       { id: "new-kw", title: t("cmd.newKw"), hint: "name, doc, args, returns", run: () => file && openBuilder() },
       { id: "new-test", title: t("cmd.newTest"), hint: "docs, tags, setup, steps, teardown", run: () => root && openTestBuilder() },
       { id: "new-locator", title: t("cmd.newLocator"), hint: "name, strategy, target file", run: () => root && openLocatorBuilder() },
+      { id: "bridge-status", title: t("cmd.bridgeStatus"), hint: "browser", run: () => {
+        void api.bridgeStatus().then((s) => {
+          showToast(!s.running ? "Bridge is off" : `Bridge :${s.port} — ${s.clients.length} client(s)`, s.running ? "success" : "info");
+        }).catch((e: unknown) => showToast(String(e), "error"));
+      } },
+      { id: "bridge-start", title: t("cmd.bridgeStart"), hint: "browser", run: () => {
+        void api.bridgeStart(loadBridgePort()).then((p) => showToast(`Bridge started on :${p}`, "success")).catch((e: unknown) => showToast(String(e), "error"));
+      } },
+      { id: "bridge-stop", title: t("cmd.bridgeStop"), hint: "browser", run: () => {
+        void api.bridgeStop().then((m) => showToast(String(m || "Bridge stopped"), "success")).catch((e: unknown) => showToast(String(e), "error"));
+      } },
+      { id: "create-stub", title: t("cmd.createStub"), hint: "pyi", run: () => {
+        if (!file || !root) return;
+        if (!file.endsWith(".py")) { showToast("Stub files are created from Python libraries (.py)", "warning"); return; }
+        void api.createStubFile(file).then((m) => { showToast(String(m || "Stub created"), "success"); void refreshTree(); }).catch((e: unknown) => showToast(String(e), "error"));
+      } },
+      { id: "add-variable", title: t("cmd.addVariable"), hint: "variables", run: () => {
+        if (!file || !root) return;
+        if (!file.endsWith(".py")) { showToast("Open a Python variables file (.py) first", "warning"); return; }
+        askPrompt("Variable NAME…", "", (n) => {
+          const name = n.trim();
+          if (!name) return;
+          askPrompt(`Value for ${name}…`, "", (w) => {
+            void (async () => {
+              try {
+                await api.addVariable(file, name, w);
+                await refreshTree();
+                try {
+                  const opened = await api.openFileFull(file, root || undefined);
+                  applyFreshText(file, opened.content, true);
+                  setDiagnostics(opened.diagnostics);
+                } catch { /* keep buffer */ }
+                showToast(`Added ${name}`, "success");
+              } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+            })();
+          });
+        });
+      } },
+      { id: "create-snippet", title: t("cmd.createSnippet"), hint: "snippets", run: () => {
+        try {
+          const ed = editorsRef.current[focusedPane];
+          const model = ed?.getModel?.();
+          const sel = ed?.getSelection?.();
+          const code = (model && sel ? model.getValueInRange(sel) : "").trim();
+          if (!code) { showToast("Select code in the editor first", "warning"); return; }
+          askPrompt("Snippet title…", code.split("\n")[0].slice(0, 60), (v) => {
+            const title = v.trim().slice(0, 80);
+            if (!title) return;
+            try {
+              const KEY = "easyrf.snippets.custom.v1";
+              const arr = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+              const list = Array.isArray(arr) ? arr : [];
+              list.unshift({ id: String(Date.now()), title, code: code.slice(0, 8000), updated: Date.now() });
+              localStorage.setItem(KEY, JSON.stringify(list.slice(0, 100)));
+              showToast(`Snippet "${title}" saved`, "success");
+              focusPanel("snippets");
+            } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+          });
+        } catch { /* ignore */ }
+      } },
       { id: "explorer", title: t("cmd.explorer"), hint: "panel", run: () => focusPanel("explorer") },
       { id: "keywords", title: t("cmd.keywords"), hint: "panel", run: () => focusPanel("keywords") },
       { id: "ai", title: t("cmd.ai"), hint: "panel", run: () => focusPanel("ai") },
       { id: "run", title: t("cmd.run"), hint: "suites", run: () => openRun() },
       { id: "run-file", title: t("cmd.runFile"), hint: "current", run: () => runCurrentFile() },
       { id: "run-cursor", title: t("cmd.runCursor"), hint: cursorTest ?? "test", run: () => { if (cursorTest) runSingleTest(cursorTest); } },
+      { id: "stop-run", title: t("cmd.stopRun"), hint: "kill", run: () => { void api.stopRun().then((m) => showToast(String(m), "info")).catch((e: unknown) => showToast(String(e), "error")); } },
+      { id: "rerun-last", title: t("cmd.rerunLast"), hint: "history", run: () => {
+        void (async () => {
+          if (!root) return;
+          try {
+            const runs = await api.listRuns(root).catch(() => []);
+            const latest = runs?.[0];
+            if (!latest) { showToast(t("results.empty"), "warning"); return; }
+            rerunHistory({ suites: latest.suites, vars: latest.vars ?? [] });
+          } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+        })();
+      } },
+      { id: "run-all", title: t("cmd.runAll"), hint: "suites", run: () => {
+        if (!root) return;
+        setRunRequest({ suites: ["Tests"], tests: [], vars: [], nonce: Date.now() });
+        openRun();
+      } },
+      { id: "run-tag", title: t("cmd.runTag"), hint: "tags", run: () => {
+        if (!root) return;
+        askPrompt(t("cmd.runTag"), "", (v) => {
+          const tags = v.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
+          if (!tags.length) return;
+          setRunRequest({ suites: ["Tests"], tests: [], vars: [], tagsInclude: tags, nonce: Date.now() });
+          openRun();
+        });
+      } },
+      { id: "run-exclude-tag", title: t("cmd.runExcludeTag"), hint: "tags", run: () => {
+        if (!root) return;
+        askPrompt(t("cmd.runExcludeTag"), "", (v) => {
+          const tags = v.split(/[,\s]+/).map((s) => s.trim()).filter(Boolean);
+          if (!tags.length) return;
+          setRunRequest({ suites: ["Tests"], tests: [], vars: [], tagsExclude: tags, nonce: Date.now() });
+          openRun();
+        });
+      } },
+      { id: "copy-last-summary", title: t("cmd.copyLastSummary"), hint: "clipboard", run: () => {
+        if (!root) return;
+        void (async () => {
+          try {
+            const runs = await api.listRuns(root).catch(() => []);
+            const latest = runs?.[0];
+            if (!latest?.output_xml) { showToast(t("results.empty"), "warning"); return; }
+            const s = await api.resultsSummary(latest.output_xml);
+            const lines = [`Run: ${latest.suites.join(", ") || "suites"} — ✓${s.passed} ✗${s.failed} ○${s.skipped}`];
+            for (const suite of (s.suites ?? []).slice(0, 20)) lines.push(`- ${suite.name}: ✓${suite.passed} ✗${suite.failed}`);
+            copyText(lines.join("\n"));
+          } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+        })();
+      } },
       { id: "results", title: t("cmd.results"), run: () => focusPanel("results") },
       { id: "search", title: t("cmd.search"), run: () => focusPanel("search") },
+      { id: "search-replace", title: t("cmd.searchReplace"), hint: "replace", run: () => {
+        if (!root) return;
+        if (dirty) { showToast("Save the current file first — replace rewrites files on disk", "warning"); return; }
+        askPrompt("Find…", "", (q) => {
+          const query = q.trim();
+          if (!query) return;
+          askPrompt(`Replace "${query}" with…`, "", (w) => {
+            void (async () => {
+              try {
+                const hits = await api.searchReplace(root, query, w, false, false, true);
+                if (!hits.length) { showToast(`No matches for "${query}"`, "warning"); return; }
+                askPrompt(`Type APPLY to replace ${hits.length} match(es)`, "", (c) => {
+                  if (c.trim() !== "APPLY") { showToast("Replace cancelled", "info"); return; }
+                  void (async () => {
+                    try {
+                      const res = await api.searchReplace(root, query, w, false, false, false);
+                      await refreshTree();
+                      if (file) {
+                        try {
+                          const opened = await api.openFileFull(file, root || undefined);
+                          applyFreshText(file, opened.content, true);
+                          setDiagnostics(opened.diagnostics);
+                        } catch { /* file may be closed */ }
+                      }
+                      showToast(`Replaced ${res.length} match(es)`, "success");
+                    } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+                  })();
+                });
+              } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+            })();
+          });
+        });
+      } },
       { id: "kanban", title: t("cmd.kanban"), run: () => focusPanel("kanban") },
       { id: "notes", title: t("cmd.notes"), run: () => focusPanel("notes") },
       { id: "api", title: t("cmd.api"), hint: "request", run: () => openApi() },
       { id: "terminal", title: t("cmd.terminal"), run: () => focusPanel("terminal") },
       { id: "git", title: t("cmd.git"), hint: "panel", run: () => focusPanel("git") },
+      { id: "git-fetch", title: t("cmd.gitFetch"), hint: "git", run: () => {
+        if (!root) return;
+        void api.gitFetch(root).then((m) => { showToast(String(m || "Fetched"), "success"); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+      } },
+      { id: "git-pull", title: t("cmd.gitPull"), hint: "git", run: () => {
+        if (!root) return;
+        void api.gitPull(root).then((m) => { showToast(String(m || "Pulled"), "success"); void refreshTree(); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+      } },
+      { id: "git-push", title: t("cmd.gitPush"), hint: "git", run: () => {
+        if (!root) return;
+        void api.gitPush(root).then((m) => { showToast(String(m || "Pushed"), "success"); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+      } },
+      { id: "git-stage-all", title: t("cmd.gitStageAll"), hint: "git", run: () => {
+        if (!root) return;
+        void api.gitStage(root, []).then((m) => { showToast(String(m || "Staged"), "success"); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+      } },
+      { id: "git-unstage-all", title: t("cmd.gitUnstageAll"), hint: "git", run: () => {
+        if (!root) return;
+        void api.gitUnstage(root, []).then((m) => { showToast(String(m || "Unstaged"), "success"); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+      } },
+      { id: "git-commit", title: t("cmd.gitCommit"), hint: "git", run: () => {
+        if (!root) return;
+        askPrompt(t("cmd.gitCommit"), "", (v) => {
+          const msg = v.trim();
+          if (!msg) return;
+          void api.gitCommit(root, msg).then((m) => { showToast(String(m || "Committed"), "success"); void refreshTree(); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+        });
+      } },
+      { id: "git-amend", title: t("cmd.gitAmend"), hint: "git", run: () => {
+        if (!root) return;
+        askPrompt(t("cmd.gitAmend"), "", (v) => {
+          void api.gitAmend(root, v.trim() || undefined).then((m) => { showToast(String(m || "Amended"), "success"); void refreshTree(); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+        });
+      } },
+      { id: "git-uncommit", title: t("cmd.gitUncommit"), hint: "git", run: () => {
+        if (!root) return;
+        askPrompt("Type UNDO to uncommit HEAD (keeps changes)", "", (v) => {
+          if (v.trim() !== "UNDO") { showToast("Uncommit cancelled", "info"); return; }
+          void api.gitUncommit(root).then((m) => { showToast(String(m || "Uncommitted"), "success"); void refreshTree(); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+        });
+      } },
+      { id: "git-stash", title: t("cmd.gitStash"), hint: "git", run: () => {
+        if (!root) return;
+        askPrompt(t("cmd.gitStash"), "", (v) => {
+          void api.gitStashPush(root, v.trim() || undefined).then((m) => { showToast(String(m || "Stashed"), "success"); void refreshTree(); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+        });
+      } },
+      { id: "git-stash-pop", title: t("cmd.gitStashPop"), hint: "git", run: () => {
+        if (!root) return;
+        void api.gitStashPop(root).then((m) => { showToast(String(m || "Popped"), "success"); void refreshTree(); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+      } },
+      { id: "git-checkout", title: t("cmd.gitCheckout"), hint: "git", run: () => {
+        if (!root) return;
+        askPrompt(t("cmd.gitCheckout"), "", (v) => {
+          const branch = v.trim();
+          if (!branch) return;
+          void api.gitCheckout(root, branch, false).then((m) => { showToast(String(m || `Switched to ${branch}`), "success"); void refreshTree(); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+        });
+      } },
+      { id: "git-new-branch", title: t("cmd.gitNewBranch"), hint: "git", run: () => {
+        if (!root) return;
+        askPrompt(t("cmd.gitNewBranch"), "", (v) => {
+          const branch = v.trim();
+          if (!branch) return;
+          void api.gitCheckout(root, branch, true).then((m) => { showToast(String(m || `Created ${branch}`), "success"); void refreshTree(); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+        });
+      } },
+      { id: "git-create-tag", title: t("cmd.gitCreateTag"), hint: "git", run: () => {
+        if (!root) return;
+        askPrompt(t("cmd.gitCreateTag"), "", (v) => {
+          const tag = v.trim();
+          if (!tag) return;
+          void api.gitCreateTag(root, tag).then((m) => { showToast(String(m || `Tagged ${tag}`), "success"); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+        });
+      } },
+      { id: "git-discard-file", title: t("cmd.gitDiscardFile"), hint: "git", run: () => {
+        if (!file || !root) return;
+        const rel = stripRootPrefix(root, file);
+        const base = file.split("/").pop() ?? file;
+        askPrompt(`Type DISCARD to throw away changes in ${base}`, "", (v) => {
+          if (v.trim() !== "DISCARD") { showToast("Discard cancelled", "info"); return; }
+          void (async () => {
+            try {
+              await api.gitDiscard(root, [rel]);
+              await refreshTree();
+              try {
+                const opened = await api.openFileFull(file, root || undefined);
+                applyFreshText(file, opened.content, true);
+                setDiagnostics(opened.diagnostics);
+              } catch { /* keep buffer */ }
+              void refreshGitBadges();
+              showToast(`Discarded changes in ${base}`, "success");
+            } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+          })();
+        });
+      } },
+      { id: "git-revert", title: t("cmd.gitRevert"), hint: "git", run: () => {
+        if (!root) return;
+        askPrompt(t("cmd.gitRevert"), "", (v) => {
+          const hash = v.trim().split(/\s+/)[0];
+          if (!hash) return;
+          void api.gitRevert(root, hash).then((m) => { showToast(String(m || "Reverted"), "success"); void refreshTree(); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+        });
+      } },
+      { id: "git-file-history", title: t("cmd.gitFileHistory"), hint: "git", run: () => {
+        if (!file || !root) return;
+        setGitFile(relOf(file));
+        focusPanel("git");
+      } },
+      { id: "toggle-git-badges", title: t("cmd.toggleGitBadges"), hint: "git", run: () => { const s = settingsRef.current; updateSettings({ ...s, git: { ...s.git, showTreeBadges: !s.git.showTreeBadges } }); } },
       { id: "problems", title: t("cmd.problems"), run: () => focusPanel("problems") },
       { id: "tags", title: t("cmd.tags"), hint: "panel", run: () => focusPanel("tags") },
       { id: "bookmarks", title: t("cmd.bookmarks"), hint: "panel", run: () => focusPanel("bookmarks") },
@@ -3088,6 +3479,34 @@ export default function App() {
       { id: "imports", title: t("cmd.imports"), hint: "panel", run: () => focusPanel("imports") },
       { id: "vars", title: t("cmd.vars"), hint: "panel", run: () => focusPanel("vars") },
       { id: "docs", title: t("cmd.docs"), hint: "panel", run: () => focusPanel("docs") },
+      { id: "export-docs", title: t("cmd.exportDocs"), hint: "markdown", run: () => {
+        if (!root) return;
+        void (async () => {
+          try {
+            const idx = await api.indexWorkspace(root);
+            const byFile = new Map<string, typeof idx.keywords>();
+            for (const k of idx.keywords) {
+              if (!byFile.has(k.source)) byFile.set(k.source, []);
+              byFile.get(k.source)!.push(k);
+            }
+            const out = ["# Keyword Reference", ""];
+            for (const [f, ks] of [...byFile.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+              out.push(`## \`${f}\``, "");
+              for (const k of ks) {
+                const args = k.args.length ? `(${k.args.join(", ")})` : "";
+                out.push(`### ${k.name}${args}`, "", k.doc ? k.doc : "_undocumented_", "");
+              }
+            }
+            const blob = new Blob([out.join("\n")], { type: "text/markdown" });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = "easyrf-keywords.md";
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+            showToast(t("docs.exported", { n: idx.keywords.length }), "success");
+          } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+        })();
+      } },
       { id: "dupes", title: t("cmd.dupes"), hint: "panel", run: () => focusPanel("dupes") },
       { id: "health", title: t("cmd.health"), hint: "panel", run: () => focusPanel("health") },
       { id: "libs", title: t("cmd.libs"), hint: "panel", run: () => focusPanel("libs") },
@@ -3099,6 +3518,22 @@ export default function App() {
       { id: "fix-imports", title: t("cmd.fixImports"), hint: "imports", run: () => fixMissingImports() },
       { id: "reindex", title: t("cmd.reindex"), run: () => refreshIndex() },
       { id: "organize", title: t("cmd.organize"), hint: "dedupe + drop unused", run: () => organizeCurrentFile() },
+      { id: "update-imports", title: t("cmd.updateImports"), hint: "move", run: () => {
+        if (!root) return;
+        askPrompt("Old path (project-relative)…", "", (o) => {
+          const oldP = o.trim().replace(/\\/g, "/");
+          if (!oldP) return;
+          askPrompt("New path (project-relative)…", oldP, (n) => {
+            const newP = n.trim().replace(/\\/g, "/");
+            if (!newP || newP === oldP) return;
+            void api.updateImports(root, oldP, newP).then((hits) => {
+              const total = hits.reduce((a, h) => a + h.replacements, 0);
+              showToast(total ? `Updated ${total} import(s) in ${hits.length} file(s)` : "No imports referenced that path", total ? "success" : "warning");
+              void refreshTree();
+            }).catch((e: unknown) => showToast(String(e), "error"));
+          });
+        });
+      } },
       { id: "align-cells", title: "Align Cells (Pro)", hint: "selection or file", run: () => actionsRef.current?.alignCellsPro?.() },
       { id: "goto-test", title: "Go to Test / Task in File…", hint: "pro", run: () => actionsRef.current?.gotoTestInFile?.() },
       { id: "goto-symbol", title: "Go to Keyword / Variable in File…", hint: "pro", run: () => actionsRef.current?.gotoSymbolInFile?.() },
@@ -3139,6 +3574,162 @@ export default function App() {
           }
           if (cell) copyText(cell);
         } catch { /* ignore */ }
+      } },
+      { id: "goto-line", title: t("cmd.gotoLine"), hint: "line", run: () => {
+        const ed = editorsRef.current[focusedPane];
+        const model = ed?.getModel?.();
+        if (!ed || !model) return;
+        askPrompt(t("cmd.gotoLine"), String(cursorLine ?? 1), (v) => {
+          const n = Math.floor(Number(v.trim()));
+          if (!Number.isFinite(n)) return;
+          const line = Math.max(1, Math.min(n, model.getLineCount()));
+          reveal(line, focusedPane);
+        });
+      } },
+      { id: "dup-line", title: t("cmd.dupLine"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.copyLinesDownAction")?.run(); } catch { /* ignore */ } } },
+      { id: "del-line", title: t("cmd.delLine"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.deleteLines")?.run(); } catch { /* ignore */ } } },
+      { id: "move-line-up", title: t("cmd.moveLineUp"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.moveLinesUpAction")?.run(); } catch { /* ignore */ } } },
+      { id: "move-line-down", title: t("cmd.moveLineDown"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.moveLinesDownAction")?.run(); } catch { /* ignore */ } } },
+      { id: "select-occurrences", title: t("cmd.selectOccurrences"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.selectHighlights")?.run(); } catch { /* ignore */ } } },
+      { id: "expand-selection", title: t("cmd.expandSelection"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.smartSelect.expand")?.run(); } catch { /* ignore */ } } },
+      { id: "shrink-selection", title: t("cmd.shrinkSelection"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.smartSelect.shrink")?.run(); } catch { /* ignore */ } } },
+      { id: "sort-lines-asc", title: t("cmd.sortLinesAsc"), hint: "editor", run: () => {
+        try {
+          const ed = editorsRef.current[focusedPane];
+          const model = ed?.getModel?.();
+          const mon = monacoRef.current;
+          if (!ed || !model || !mon) return;
+          const sel = ed.getSelection?.();
+          const start = sel && !sel.isEmpty() ? sel.startLineNumber : 1;
+          const end = sel && !sel.isEmpty() ? sel.endLineNumber : model.getLineCount();
+          const lines: string[] = [];
+          for (let i = start; i <= end; i++) lines.push(model.getLineContent(i) ?? "");
+          const out = [...lines].sort((a, b) => a.localeCompare(b));
+          ed.executeEdits("easyrf.sortLines", [{ range: new mon.Range(start, 1, end, model.getLineMaxColumn(end)), text: out.join("\n") }]);
+          updatePane(focusedPane, (s) => ({ ...s, content: model.getValue?.() ?? s.content }));
+        } catch { /* ignore */ }
+      } },
+      { id: "sort-lines-desc", title: t("cmd.sortLinesDesc"), hint: "editor", run: () => {
+        try {
+          const ed = editorsRef.current[focusedPane];
+          const model = ed?.getModel?.();
+          const mon = monacoRef.current;
+          if (!ed || !model || !mon) return;
+          const sel = ed.getSelection?.();
+          const start = sel && !sel.isEmpty() ? sel.startLineNumber : 1;
+          const end = sel && !sel.isEmpty() ? sel.endLineNumber : model.getLineCount();
+          const lines: string[] = [];
+          for (let i = start; i <= end; i++) lines.push(model.getLineContent(i) ?? "");
+          const out = [...lines].sort((a, b) => b.localeCompare(a));
+          ed.executeEdits("easyrf.sortLines", [{ range: new mon.Range(start, 1, end, model.getLineMaxColumn(end)), text: out.join("\n") }]);
+          updatePane(focusedPane, (s) => ({ ...s, content: model.getValue?.() ?? s.content }));
+        } catch { /* ignore */ }
+      } },
+      { id: "dedupe-lines", title: t("cmd.dedupeLines"), hint: "editor", run: () => {
+        try {
+          const ed = editorsRef.current[focusedPane];
+          const model = ed?.getModel?.();
+          const mon = monacoRef.current;
+          if (!ed || !model || !mon) return;
+          const sel = ed.getSelection?.();
+          const start = sel && !sel.isEmpty() ? sel.startLineNumber : 1;
+          const end = sel && !sel.isEmpty() ? sel.endLineNumber : model.getLineCount();
+          const seen = new Set<string>();
+          const out: string[] = [];
+          for (let i = start; i <= end; i++) {
+            const l = model.getLineContent(i) ?? "";
+            if (seen.has(l)) continue;
+            seen.add(l);
+            out.push(l);
+          }
+          ed.executeEdits("easyrf.dedupeLines", [{ range: new mon.Range(start, 1, end, model.getLineMaxColumn(end)), text: out.join("\n") }]);
+          updatePane(focusedPane, (s) => ({ ...s, content: model.getValue?.() ?? s.content }));
+          showToast(`Removed duplicates — ${out.length} line(s) kept`, "success");
+        } catch { /* ignore */ }
+      } },
+      { id: "cycle-cursor-style", title: t("cmd.cycleCursorStyle"), hint: "editor", run: () => {
+        const s = settingsRef.current;
+        const order = ["line", "block", "underline"] as const;
+        const next = order[(order.indexOf(s.editor.cursorStyle as any) + 1 + order.length) % order.length] ?? "line";
+        updateSettings({ ...s, editor: { ...s.editor, cursorStyle: next } });
+      } },
+      { id: "goto-line", title: t("cmd.gotoLine"), hint: "line", run: () => {
+        const ed = editorsRef.current[focusedPane];
+        const model = ed?.getModel?.();
+        if (!ed || !model) return;
+        askPrompt(t("cmd.gotoLine"), String(cursorLine ?? 1), (v) => {
+          const n = Math.floor(Number(v.trim()));
+          if (!Number.isFinite(n)) return;
+          const line = Math.max(1, Math.min(n, model.getLineCount()));
+          reveal(line, focusedPane);
+        });
+      } },
+      { id: "dup-line", title: t("cmd.dupLine"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.copyLinesDownAction")?.run(); } catch { /* ignore */ } } },
+      { id: "del-line", title: t("cmd.delLine"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.deleteLines")?.run(); } catch { /* ignore */ } } },
+      { id: "move-line-up", title: t("cmd.moveLineUp"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.moveLinesUpAction")?.run(); } catch { /* ignore */ } } },
+      { id: "move-line-down", title: t("cmd.moveLineDown"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.moveLinesDownAction")?.run(); } catch { /* ignore */ } } },
+      { id: "select-occurrences", title: t("cmd.selectOccurrences"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.selectHighlights")?.run(); } catch { /* ignore */ } } },
+      { id: "expand-selection", title: t("cmd.expandSelection"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.smartSelect.expand")?.run(); } catch { /* ignore */ } } },
+      { id: "shrink-selection", title: t("cmd.shrinkSelection"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.smartSelect.shrink")?.run(); } catch { /* ignore */ } } },
+      { id: "sort-lines-asc", title: t("cmd.sortLinesAsc"), hint: "editor", run: () => {
+        try {
+          const ed = editorsRef.current[focusedPane];
+          const model = ed?.getModel?.();
+          const mon = monacoRef.current;
+          if (!ed || !model || !mon) return;
+          const sel = ed.getSelection?.();
+          const start = sel && !sel.isEmpty() ? sel.startLineNumber : 1;
+          const end = sel && !sel.isEmpty() ? sel.endLineNumber : model.getLineCount();
+          const lines: string[] = [];
+          for (let i = start; i <= end; i++) lines.push(model.getLineContent(i) ?? "");
+          const out = [...lines].sort((a, b) => a.localeCompare(b));
+          ed.executeEdits("easyrf.sortLines", [{ range: new mon.Range(start, 1, end, model.getLineMaxColumn(end)), text: out.join("\n") }]);
+          updatePane(focusedPane, (s) => ({ ...s, content: model.getValue?.() ?? s.content }));
+        } catch { /* ignore */ }
+      } },
+      { id: "sort-lines-desc", title: t("cmd.sortLinesDesc"), hint: "editor", run: () => {
+        try {
+          const ed = editorsRef.current[focusedPane];
+          const model = ed?.getModel?.();
+          const mon = monacoRef.current;
+          if (!ed || !model || !mon) return;
+          const sel = ed.getSelection?.();
+          const start = sel && !sel.isEmpty() ? sel.startLineNumber : 1;
+          const end = sel && !sel.isEmpty() ? sel.endLineNumber : model.getLineCount();
+          const lines: string[] = [];
+          for (let i = start; i <= end; i++) lines.push(model.getLineContent(i) ?? "");
+          const out = [...lines].sort((a, b) => b.localeCompare(a));
+          ed.executeEdits("easyrf.sortLines", [{ range: new mon.Range(start, 1, end, model.getLineMaxColumn(end)), text: out.join("\n") }]);
+          updatePane(focusedPane, (s) => ({ ...s, content: model.getValue?.() ?? s.content }));
+        } catch { /* ignore */ }
+      } },
+      { id: "dedupe-lines", title: t("cmd.dedupeLines"), hint: "editor", run: () => {
+        try {
+          const ed = editorsRef.current[focusedPane];
+          const model = ed?.getModel?.();
+          const mon = monacoRef.current;
+          if (!ed || !model || !mon) return;
+          const sel = ed.getSelection?.();
+          const start = sel && !sel.isEmpty() ? sel.startLineNumber : 1;
+          const end = sel && !sel.isEmpty() ? sel.endLineNumber : model.getLineCount();
+          const seen = new Set<string>();
+          const out: string[] = [];
+          for (let i = start; i <= end; i++) {
+            const l = model.getLineContent(i) ?? "";
+            if (seen.has(l)) continue;
+            seen.add(l);
+            out.push(l);
+          }
+          ed.executeEdits("easyrf.dedupeLines", [{ range: new mon.Range(start, 1, end, model.getLineMaxColumn(end)), text: out.join("\n") }]);
+          updatePane(focusedPane, (s) => ({ ...s, content: model.getValue?.() ?? s.content }));
+          showToast(`Removed duplicates — ${out.length} line(s) kept`, "success");
+        } catch { /* ignore */ }
+      } },
+      { id: "cycle-cursor-style", title: t("cmd.cycleCursorStyle"), hint: "editor", run: () => {
+        const s = settingsRef.current;
+        const order = ["line", "block", "underline"] as const;
+        const next = order[(order.indexOf(s.editor.cursorStyle as any) + 1 + order.length) % order.length] ?? "line";
+        updateSettings({ ...s, editor: { ...s.editor, cursorStyle: next } });
       } },
       { id: "local-history", title: "Local History: Restore Snapshot…", hint: "pro", run: () => {
         if (!file) return;
@@ -3312,17 +3903,100 @@ export default function App() {
       { id: "rename-kw", title: t("cmd.renameKw"), hint: "keyword", run: () => {
         askPrompt(t("cmd.renameKw"), "", (n) => { if (n.trim()) renameKeyword(n.trim()); });
       } },
+      { id: "rename-var", title: t("cmd.renameVar"), hint: "variable", run: () => {
+        askPrompt(t("cmd.renameVar"), "", (n) => { if (n.trim()) renameVariable(n.trim()); });
+      } },
+      { id: "find-unused", title: t("cmd.findUnused"), hint: "dead code", run: () => {
+        if (!root) return;
+        void (async () => {
+          try {
+            const items = await api.findUnused(root);
+            if (!items.length) { showToast(t("toast.organizedClean"), "success"); return; }
+            setUsages({ name: `Unused (${items.length})`, hits: items.slice(0, 100).map((u) => ({ file: joinRoot(root, u.source), line: u.line, preview: `${u.kind}: ${u.name} (${u.occurrences}x)` })) });
+            focusPanel("search");
+          } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+        })();
+      } },
+      { id: "dup-test", title: t("cmd.dupTest"), hint: cursorTest ?? "test", run: () => { if (cursorTest) void duplicateTest(cursorTest); else showToast("No test under cursor", "info"); } },
+      { id: "dup-kw", title: t("cmd.dupKw"), hint: cursorKeyword ?? "keyword", run: () => { if (cursorKeyword) void duplicateKeyword(cursorKeyword); else showToast("No keyword under cursor", "info"); } },
       { id: "split-right", title: t("cmd.splitRight"), hint: "editor", run: () => { if (file) splitPane(file, "vertical", focusedPane); } },
       { id: "split-down", title: t("cmd.splitDown"), hint: "editor", run: () => { if (file) splitPane(file, "horizontal", focusedPane); } },
       { id: "close-split", title: t("cmd.closeSplit"), hint: "editor", run: () => closeSplit() },
       { id: "pin-tab", title: t("cmd.pinTab"), hint: "tab", run: () => { if (file) togglePin(file); } },
       { id: "close-tab", title: t("cmd.closeTab"), hint: "tab", run: () => { if (file) closeTab(file); } },
+      { id: "close-others", title: t("cmd.closeOthers"), hint: "tab", run: () => { if (file) closeOthers(file, focusedPane); } },
+      { id: "close-right", title: t("cmd.closeRight"), hint: "tab", run: () => { if (file) closeToRight(file, focusedPane); } },
+      { id: "close-unpinned", title: t("cmd.closeUnpinned"), hint: "tab", run: () => closeUnpinned(focusedPane) },
+      { id: "close-all-tabs", title: t("cmd.closeAllTabs"), hint: "tab", run: () => closeAll(focusedPane) },
+      { id: "next-tab", title: t("cmd.nextTab"), hint: "tab", run: () => stepTab(1) },
+      { id: "prev-tab", title: t("cmd.prevTab"), hint: "tab", run: () => stepTab(-1) },
+      { id: "rerun-failed-file", title: t("cmd.rerunFailedFile"), hint: "rerun", run: () => void rerunFailedInFile() },
+      { id: "shortcuts", title: t("cmd.shortcuts"), hint: "keys", run: () => openSettings("shortcuts") },
+      { id: "toggle-wordwrap", title: t("cmd.toggleWordWrap"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, wordWrap: !s.editor.wordWrap } }); } },
+      { id: "toggle-minimap", title: t("cmd.toggleMinimap"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, minimap: !s.editor.minimap } }); } },
+      { id: "font-bigger", title: t("cmd.fontBigger"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, fontSize: Math.min(28, (s.editor.fontSize ?? 13) + 1) } }); } },
+      { id: "font-smaller", title: t("cmd.fontSmaller"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, fontSize: Math.max(10, (s.editor.fontSize ?? 13) - 1) } }); } },
+      { id: "toggle-spellcheck", title: t("cmd.toggleSpellcheck"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, spellcheck: !s.editor.spellcheck } }); } },
+      { id: "toggle-completion", title: t("cmd.toggleCompletion"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, completion: !s.editor.completion } }); } },
+      { id: "toggle-autoimport", title: t("cmd.toggleAutoImport"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, autoImport: !s.editor.autoImport } }); } },
+      { id: "toggle-blame", title: t("cmd.toggleBlame"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...(s.editor as any), blameLens: !(s.editor as any).blameLens } }); } },
+      { id: "toggle-coverage", title: t("cmd.toggleCoverage"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...(s.editor as any), coverageLens: !(s.editor as any).coverageLens } }); } },
+      { id: "toggle-flaky", title: t("cmd.toggleFlaky"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...(s.editor as any), flakyLens: !(s.editor as any).flakyLens } }); } },
+      { id: "toggle-dryrun", title: t("cmd.toggleDryRun"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...(s.editor as any), dryRunLint: !(s.editor as any).dryRunLint } }); } },
+      { id: "toggle-autosave", title: t("cmd.toggleAutosave"), hint: "save", run: () => { const s = settingsRef.current; updateSettings({ ...s, autosave: { ...s.autosave, enabled: !s.autosave.enabled } }); } },
+      { id: "toggle-inlay-hints", title: t("cmd.toggleInlayHints"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, inlayHints: !s.editor.inlayHints } }); } },
+      { id: "toggle-sticky-scroll", title: t("cmd.toggleStickyScroll"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, stickyScroll: !s.editor.stickyScroll } }); } },
+      { id: "toggle-font-ligatures", title: t("cmd.toggleFontLigatures"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, fontLigatures: !s.editor.fontLigatures } }); } },
+      { id: "toggle-bracket-color", title: t("cmd.toggleBracketColor"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, bracketColorization: !s.editor.bracketColorization } }); } },
+      { id: "toggle-unicode-highlight", title: t("cmd.toggleUnicodeHighlight"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, unicodeHighlight: !s.editor.unicodeHighlight } }); } },
+      { id: "toggle-render-whitespace", title: t("cmd.toggleRenderWhitespace"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, renderWhitespace: s.editor.renderWhitespace === "none" ? "all" : "none" } }); } },
+      { id: "toggle-line-numbers", title: t("cmd.toggleLineNumbers"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, lineNumbers: s.editor.lineNumbers === "off" ? "on" : "off" } }); } },
+      { id: "toggle-format-on-save", title: t("cmd.toggleFormatOnSave"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, formatOnSave: !s.editor.formatOnSave } }); } },
+      { id: "toggle-trim-whitespace", title: t("cmd.toggleTrimWhitespace"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, trimTrailingWhitespace: !s.editor.trimTrailingWhitespace } }); } },
+      { id: "toggle-hover", title: t("cmd.toggleHover"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, hover: !s.editor.hover } }); } },
+      { id: "toggle-doc-preview", title: t("cmd.toggleDocPreview"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, docPreview: !s.editor.docPreview } }); } },
+      { id: "toggle-tag-lens", title: t("cmd.toggleTagLens"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, tagLens: !s.editor.tagLens } }); } },
+      { id: "toggle-locator-lens", title: t("cmd.toggleLocatorLens"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, locatorLens: !s.editor.locatorLens } }); } },
+      { id: "toggle-drop-paste", title: t("cmd.toggleDropPaste"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, dropPaste: !s.editor.dropPaste } }); } },
+      { id: "toggle-keyword-timing", title: t("cmd.toggleKeywordTiming"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, keywordTiming: !s.editor.keywordTiming } }); } },
+      { id: "toggle-trim-auto-ws", title: t("cmd.toggleTrimAutoWs"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, trimAutoWhitespace: !s.editor.trimAutoWhitespace } }); } },
+      { id: "toggle-smooth-scrolling", title: t("cmd.toggleSmoothScrolling"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, smoothScrolling: !s.editor.smoothScrolling } }); } },
+      { id: "toggle-mouse-wheel-zoom", title: t("cmd.toggleMouseWheelZoom"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, mouseWheelZoom: !s.editor.mouseWheelZoom } }); } },
+      { id: "toggle-color-preview", title: t("cmd.toggleColorPreview"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, colorPreview: !s.editor.colorPreview } }); } },
+      { id: "toggle-inline-completions", title: t("cmd.toggleInlineCompletions"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, inlineCompletions: !s.editor.inlineCompletions } }); } },
+      { id: "toggle-auto-close-end", title: t("cmd.toggleAutoCloseEnd"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, autoCloseEnd: !s.editor.autoCloseEnd } }); } },
+      { id: "toggle-align-on-save", title: t("cmd.toggleAlignOnSave"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, alignOnSave: !s.editor.alignOnSave } }); } },
+      { id: "toggle-cell-nav-tab", title: t("cmd.toggleCellNavTab"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, cellNavOnTab: !s.editor.cellNavOnTab } }); } },
+      { id: "toggle-auto-indent", title: t("cmd.toggleAutoIndent"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, autoIndent: !s.editor.autoIndent } }); } },
+      { id: "toggle-auto-close-brackets", title: t("cmd.toggleAutoCloseBrackets"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, autoClosingBrackets: !s.editor.autoClosingBrackets } }); } },
+      { id: "toggle-auto-close-quotes", title: t("cmd.toggleAutoCloseQuotes"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, autoClosingQuotes: !s.editor.autoClosingQuotes } }); } },
+      { id: "toggle-tab-completion", title: t("cmd.toggleTabCompletion"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, tabCompletion: !s.editor.tabCompletion } }); } },
+      { id: "toggle-semantic-highlight", title: t("cmd.toggleSemanticHighlight"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, semanticHighlight: !s.editor.semanticHighlight } }); } },
+      { id: "toggle-folding", title: t("cmd.toggleFolding"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, folding: !s.editor.folding } }); } },
+      { id: "toggle-signature-help", title: t("cmd.toggleSignatureHelp"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, signatureHelp: !s.editor.signatureHelp } }); } },
+      { id: "toggle-lightbulb", title: t("cmd.toggleLightbulb"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, lightbulb: !s.editor.lightbulb } }); } },
+      { id: "toggle-completion-args", title: t("cmd.toggleCompletionArgs"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, completionArgs: !s.editor.completionArgs } }); } },
+      { id: "toggle-codelens-tests", title: t("cmd.toggleCodeLensTests"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, codeLensTests: !s.editor.codeLensTests } }); } },
+      { id: "toggle-codelens-keywords", title: t("cmd.toggleCodeLensKeywords"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, codeLensKeywords: !s.editor.codeLensKeywords } }); } },
+      { id: "toggle-test-gutter", title: t("cmd.toggleTestGutter"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, testGutter: !s.editor.testGutter } }); } },
+      { id: "toggle-occurrences", title: t("cmd.toggleOccurrences"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, occurrencesHighlight: !s.editor.occurrencesHighlight } }); } },
+      { id: "toggle-match-brackets", title: t("cmd.toggleMatchBrackets"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, matchBrackets: !s.editor.matchBrackets } }); } },
+      { id: "toggle-line-highlight", title: t("cmd.toggleLineHighlight"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, renderLineHighlight: !s.editor.renderLineHighlight } }); } },
+      { id: "toggle-insert-spaces", title: t("cmd.toggleInsertSpaces"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, insertSpaces: !s.editor.insertSpaces } }); } },
+      { id: "toggle-format-on-type", title: t("cmd.toggleFormatOnType"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, formatOnType: !s.editor.formatOnType } }); } },
+      { id: "toggle-format-on-paste", title: t("cmd.toggleFormatOnPaste"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, formatOnPaste: !s.editor.formatOnPaste } }); } },
+      { id: "toggle-definition", title: t("cmd.toggleDefinition"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, definition: !s.editor.definition } }); } },
+      { id: "toggle-references", title: t("cmd.toggleReferences"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, references: !s.editor.references } }); } },
+      { id: "toggle-call-hierarchy", title: t("cmd.toggleCallHierarchy"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, callHierarchy: !s.editor.callHierarchy } }); } },
+      { id: "toggle-column-select", title: t("cmd.toggleColumnSelect"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, columnSelection: !s.editor.columnSelection } }); } },
+      { id: "toggle-multi-cursor", title: t("cmd.toggleMultiCursor"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, multiCursor: !s.editor.multiCursor } }); } },
       { id: "stats", title: t("cmd.stats"), run: () => focusPanel("stats") },
       { id: "performance", title: (t as any)("cmd.performance") ?? "Open performance monitor", hint: "heap, runners, storage", run: () => focusPanel("performance") },
       { id: "reset-layout", title: t("cmd.resetLayout"), hint: "docks", run: () => resetLayout() },
       { id: "toggle-left", title: t("cmd.toggleLeft"), hint: "dock", run: () => toggleDock("left") },
       { id: "toggle-right", title: t("cmd.toggleRight"), hint: "dock", run: () => toggleDock("right") },
       { id: "toggle-bottom", title: t("cmd.toggleBottom"), hint: "dock", run: () => toggleDock("bottom") },
+      { id: "show-all-panels", title: t("cmd.showAllPanels"), hint: "dock", run: () => { const s = settingsRef.current; updateSettings({ ...s, panels: { hidden: [] as PanelId[] } }); } },
       ...(["left", "right", "bottom"] as DockZone[]).flatMap((z) => ([
         {
           id: `dock-${z}-vertical` as const,
@@ -3354,6 +4028,64 @@ export default function App() {
         },
       ])),
       { id: "env", title: t("cmd.env"), hint: "easyrf.toml", run: () => setShowEnv(true) },
+      { id: "python-detect", title: t("cmd.pythonDetect"), hint: "python", run: () => {
+        void api.detectPython().then((p) => showToast(`${p.python} (robot: ${p.robot ? "yes" : "no"})`, p.robot ? "success" : "warning")).catch((e: unknown) => showToast(String(e), "error"));
+      } },
+      { id: "python-list", title: t("cmd.pythonList"), hint: "python", run: () => {
+        if (!root) return;
+        void api.listPythons(root).then((ps) => {
+          if (!ps.length) { showToast("No Python interpreters found", "warning"); return; }
+          const shown = ps.slice(0, 5).map((p) => `${p.path} (${p.version || p.source})`).join(" · ");
+          showToast(ps.length > 5 ? `${shown} · …and ${ps.length - 5} more` : shown, "info");
+        }).catch((e: unknown) => showToast(String(e), "error"));
+      } },
+      { id: "robot-version", title: t("cmd.robotVersion"), hint: "python", run: () => {
+        void (async () => {
+          try {
+            const p = await api.detectPython();
+            const v = await api.robotVersion(p.python);
+            showToast(String(v || "Robot Framework installed"), "success");
+          } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+        })();
+      } },
+      { id: "browser-init", title: t("cmd.browserInit"), hint: "python", run: () => {
+        showToast("Initializing Browser library…", "info");
+        void (async () => {
+          try {
+            const p = await api.detectPython();
+            const m = await api.rfbrowserInit(p.python);
+            showToast(String(m || "Browser library ready"), "success");
+          } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+        })();
+      } },
+      { id: "pip-install", title: t("cmd.pipInstall"), hint: "python", run: () => {
+        askPrompt(t("cmd.pipInstall"), "", (v) => {
+          const pkgs = v.split(/\s+/).map((s) => s.trim()).filter(Boolean);
+          if (!pkgs.length) return;
+          showToast(`Installing ${pkgs.join(", ")}…`, "info");
+          void (async () => {
+            try {
+              const p = await api.detectPython();
+              const m = await api.pipInstall(p.python, pkgs);
+              showToast(String(m || "Installed"), "success");
+            } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+          })();
+        });
+      } },
+      { id: "create-venv", title: t("cmd.createVenv"), hint: "python", run: () => {
+        if (!root) return;
+        askPrompt(t("cmd.createVenv"), "", (v) => {
+          showToast("Creating virtual environment…", "info");
+          void (async () => {
+            try {
+              const p = await api.detectPython();
+              const m = await api.createVenv(root, p.python, v.trim() || undefined);
+              showToast(String(m || "Venv created"), "success");
+              void refreshTree();
+            } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+          })();
+        });
+      } },
       { id: "theme", title: themeMode === "dark" ? t("topbar.theme.light") : t("topbar.theme.dark"), hint: "theme", run: () => toggleTheme() },
       ...APP_THEMES.map((th) => ({
         id: `theme:${th.id}`,
@@ -3374,7 +4106,9 @@ export default function App() {
         },
       })),
       { id: "lang", title: lang === "en" ? t("topbar.lang.title") : t("topbar.lang.title.ar"), hint: lang === "en" ? "عربي" : "EN", run: () => setLang(lang === "en" ? "ar" : "en") },
-      { id: "settings", title: t("cmd.settings"), run: () => setShowSettings(true) },
+      { id: "settings", title: t("cmd.settings"), run: () => openSettings() },
+      { id: "open-docs-robot", title: t("cmd.openDocsRobot"), hint: "docs", run: () => { void api.openPath("https://robotframework.org").catch((e: unknown) => showToast(String(e), "error")); } },
+      { id: "open-docs-browser", title: t("cmd.openDocsBrowser"), hint: "docs", run: () => { void api.openPath("https://marketsquare.github.io/robotframework-browser/Browser.html").catch((e: unknown) => showToast(String(e), "error")); } },
       ...recents.map((r) => ({
         id: `recent:${r.path}`,
         title: `${t("cmd.openRecent")} — ${r.name}`,
@@ -3384,7 +4118,7 @@ export default function App() {
     ];
     return cmds;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root, file, content, cursorTest, focusedPane, recents, lang, themeMode, appThemeId, iconPack]);
+  }, [root, file, content, cursorTest, cursorKeyword, focusedPane, recents, lang, themeMode, appThemeId, iconPack]);
 
   // ⌘K / Ctrl+K palette, ⌘S save + pro shortcuts (goto test/symbol, align, lenses).
   useEffect(() => {
@@ -5638,7 +6372,7 @@ export default function App() {
           <button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")} title="English (LTR)">EN</button>
           <button className={lang === "ar" ? "on" : ""} onClick={() => setLang("ar")} title={lang === "ar" ? t("topbar.lang.title.ar") : t("topbar.lang.title")}>عربي</button>
         </span>
-        <button className="icon-btn topbar-icon-btn" onClick={() => setShowSettings(true)} title={t("tip.settings")} aria-label={t("tip.settings")}>
+        <button className="icon-btn topbar-icon-btn" onClick={() => openSettings()} title={t("tip.settings")} aria-label={t("tip.settings")}>
           <SettingsIcon size={15} aria-hidden />
         </button>
         <button className="icon-btn topbar-icon-btn" onClick={() => setShowPalette(true)} title={t("tip.palette")} aria-label={t("tip.palette")}>
@@ -6257,7 +6991,7 @@ export default function App() {
       {showApi && (
         <ApiModal root={root} variables={index?.variables ?? []} onClose={() => setShowApi(false)} />
       )}
-      {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => setShowSettings(false)} onTestToast={(msg, kind) => pushToast(msg, kind)} />}
+      {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => { setShowSettings(false); setSettingsTab(undefined); }} onTestToast={(msg, kind) => pushToast(msg, kind)} initialTab={settingsTab} />}
       {newDlg && root && (
         <NewFileDialog
           kind={newDlg.kind}
