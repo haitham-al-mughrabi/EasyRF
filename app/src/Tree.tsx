@@ -32,6 +32,7 @@ import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind
 import FileDetailsDialog from "./FileDetails";
 import { suggestTemplate } from "./fileTemplates";
 import { stripRootPrefix } from "./paths";
+import { MenuShell } from "./menu";
 import { LIMITS } from "./limits";
 
 function badge(path: string): { label: string; cls: string } | null {
@@ -550,9 +551,8 @@ export function TreeView({
                 close();
               }}
             />
-            <div
+            <MenuShell
               className="ctx-menu"
-              role="menu"
               aria-label={name}
               style={{ left: mx, top: my }}
               onContextMenu={(e) => e.preventDefault()}
@@ -689,13 +689,12 @@ export function TreeView({
                 <span className="ctx-ic"><Trash2 size={14} /></span>
                 <span className="ctx-label">{t("tree.delete")}</span>
               </button>
-            </div>
+            </MenuShell>
             {/* Floating submenu: rendered as a fixed sibling (never nested
                 inside the scrollable menu) so it can't be clipped. */}
             {sub && subAnchor && (
-              <div
+              <MenuShell
                 className="ctx-sub-floating"
-                role="menu"
                 style={{ left: subX, top: subY, width: SUB_W }}
                 onContextMenu={(e) => e.preventDefault()}
               >
@@ -800,7 +799,7 @@ export function TreeView({
                     )}
                   </>
                 )}
-              </div>
+              </MenuShell>
             )}
           </>
         );

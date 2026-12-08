@@ -1,10 +1,11 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { AlertTriangle, AppWindow, Box, Bot, Check, ChevronRight, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileText, FlaskConical, Folder, FolderPlus, GitBranch, Globe, History, MapPin, Moon, Package, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Settings as SettingsIcon, Sparkles, SquareTerminal, Sun, Trash2, Variable, Wrench, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Box, Bot, Check, ChevronDown, ChevronRight, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileText, FlaskConical, Folder, FolderPlus, GitBranch, Globe, History, KanbanSquare, LayoutGrid, MapPin, Moon, Package, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Variable, Wrench, X } from "lucide-react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PANEL_ICONS } from "./panelIcons";
+import { MenuShell } from "./menu";
 import RightPanel from "./RightPanel";
 import Tree from "./Tree";
 import RunModal from "./RunModal";
@@ -99,7 +100,7 @@ import ImageViewer from "./ImageViewer";
 import { isImageFile } from "./imageUtils";
 import FileDetailsDialog, { FileDetailsCard, type DetailRow } from "./FileDetails";
 import { I18nProvider, dirFor, makeT } from "./i18n";
-import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
+import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, ALL_PANELS, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
 import Toasts from "./Toasts";
 import { useToasts } from "./useToasts";
 import { normalizeAppThemeId, themeModeOf, resolveMonacoThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, APP_THEMES, normalizeAccent, accentOverrideVars, isCustomThemeId, buildCustomVars, buildCustomMonaco, sanitizeCustomColors } from "./themes";
@@ -108,6 +109,17 @@ import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProje
 import { loadSession, saveSession, clearSession, type SessionState } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
 import { loadBridgePort } from "./browserBridge";
+import type { LucideIcon } from "lucide-react";
+
+// Panels-menu categories: 24 panels grouped so the menu stays short.
+// Every PanelId must appear in exactly one category.
+const PANEL_CATS: { key: "project" | "run" | "write" | "organize" | "assist"; Icon: LucideIcon; ids: PanelId[] }[] = [
+  { key: "project", Icon: Folder, ids: ["explorer", "search", "git"] },
+  { key: "run", Icon: Play, ids: ["results", "terminal", "problems", "stats", "profiles", "performance"] },
+  { key: "write", Icon: Pencil, ids: ["keywords", "snippets", "vars", "imports", "docs", "libs", "dupes", "health"] },
+  { key: "organize", Icon: KanbanSquare, ids: ["kanban", "notes", "tags", "bookmarks"] },
+  { key: "assist", Icon: Sparkles, ids: ["ai", "widgets", "datagen"] },
+];
 
 export default function App() {
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
@@ -335,6 +347,15 @@ export default function App() {
   const [dockMenu, setDockMenu] = useState<{ id: PanelId; x: number; y: number } | null>(null);
   // Global right-click menu (anywhere without its own menu): show/hide panels per dock.
   const [anyMenu, setAnyMenu] = useState<{ x: number; y: number } | null>(null);
+  // Panels-menu state: filter text + collapsed categories (reset per open).
+  const [panelFilter, setPanelFilter] = useState("");
+  const [openCats, setOpenCats] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (anyMenu) {
+      setPanelFilter("");
+      setOpenCats({});
+    }
+  }, [anyMenu]);
   const [dragOverZone, setDragOverZone] = useState<DockZone | null>(null);
   const [draggingId, setDraggingId] = useState<PanelId | null>(null);
   const layout: DockLayout = useMemo(() => sanitizeDockLayout(settings.layout), [settings.layout]);
@@ -5528,17 +5549,26 @@ export default function App() {
   function renderTabMenu() {
     if (!tabMenu) return null;
     const m = tabMenu;
+    const fileName = m.path.split("/").slice(-1)[0];
     return (
       <>
         <div className="dock-menu-veil" onClick={() => setTabMenu(null)} onContextMenu={(e) => { e.preventDefault(); setTabMenu(null); }} />
-        <div
+        <MenuShell
           className="dock-menu"
-          style={{ left: Math.min(m.x, window.innerWidth - 260), top: Math.min(m.y, window.innerHeight - 430) }}
+          style={{ left: m.x, top: m.y, minWidth: 250 }}
         >
-          <div className="dock-menu-head" title={m.path}>{m.path.split("/").slice(-1)[0]}</div>
+          <div className="menu-subject" title={m.path}>
+            <span className="menu-subject-ic" aria-hidden="true"><FileText size={18} /></span>
+            <span className="menu-subject-tx">
+              <b>{fileName}</b>
+              <span className="menu-subject-sub"><span className="mono">{root ? relPath(m.path) : m.path}</span></span>
+            </span>
+          </div>
           <button onClick={() => { togglePin(m.path); setTabMenu(null); }}>
-            {isPinned(m.path) ? t("tab.unpin") : t("tab.pin")}
+            <Pin size={14} aria-hidden="true" />
+            <span className="menu-label">{isPinned(m.path) ? t("tab.unpin") : t("tab.pin")}</span>
           </button>
+          <div className="dock-sep" />
           <button onClick={() => { setTabMenu(null); void splitPane(m.path, "vertical", m.pane); }}>{t("tab.splitRight")}</button>
           <button onClick={() => { setTabMenu(null); void splitPane(m.path, "horizontal", m.pane); }}>{t("tab.splitDown")}</button>
           <button onClick={() => { setTabMenu(null); void moveToOtherPane(m.path, m.pane); }}>{t("tab.moveToOther")}</button>
@@ -5550,22 +5580,25 @@ export default function App() {
                </button>
              ));
            })()}
+          <div className="dock-sep" />
           <button onClick={() => { copyText(m.path); setTabMenu(null); }}>{t("tab.copyPath")}</button>
           <button onClick={() => { copyText(relPath(m.path)); setTabMenu(null); }}>{t("tab.copyRel")}</button>
           <button onClick={() => { copyText(m.path.split("/").slice(-1)[0]); setTabMenu(null); }}>{t("tab.copyName")}</button>
+          <div className="dock-sep" />
           <button onClick={() => { setTabMenu(null); revealInExplorer(m.path); }}>{t("tab.revealExplorer")}</button>
           <button onClick={() => { const s = paneOf(m.pane); setDetailsDlg({ path: m.path, extra: s.file === m.path && s.content ? [{ label: t("details.lines"), value: String(s.content.split("\n").length) }] : undefined }); setTabMenu(null); }}>{t("tab.details")}</button>
           <button onClick={() => { revealInManager(m.path); setTabMenu(null); }}>{t("tab.reveal")}</button>
           <button onClick={() => { setTabMenu(null); duplicateFile(m.path).catch((e) => showToast(String(e), "error")); }}>{t("tab.duplicate")}</button>
+          <div className="dock-sep" />
           <button onClick={() => { setTabMenu(null); closeTab(m.path, m.pane); }}>{t("tab.close")}</button>
           <button onClick={() => { setTabMenu(null); closeOthers(m.path, m.pane); }}>{t("tab.closeOthers")}</button>
           <button onClick={() => { setTabMenu(null); closeToRight(m.path, m.pane); }}>{t("tab.closeRight")}</button>
           <button onClick={() => { setTabMenu(null); closeUnpinned(m.pane); }}>{t("tab.closeUnpinned")}</button>
           <button onClick={() => { setTabMenu(null); closeAll(m.pane); }}>{t("tab.closeAll")}</button>
           {panes.length > 1 && (
-            <button className="danger" style={{ color: "var(--red)" }} onClick={() => { setTabMenu(null); void closePane(m.pane); }}>{t("tab.closeSplit")}</button>
+            <button className="danger" onClick={() => { setTabMenu(null); void closePane(m.pane); }}>{t("tab.closeSplit")}</button>
           )}
-        </div>
+        </MenuShell>
       </>
     );
   }
@@ -5862,11 +5895,20 @@ export default function App() {
       {dockMenu && (
         <>
           <div className="dock-menu-veil" onClick={() => setDockMenu(null)} onContextMenu={(e) => { e.preventDefault(); setDockMenu(null); }} />
-          <div
+          <MenuShell
             className="dock-menu"
-            style={{ left: Math.min(dockMenu.x, window.innerWidth - 220), top: Math.min(dockMenu.y, window.innerHeight - 240), minWidth: 210 }}
+            style={{ left: dockMenu.x, top: dockMenu.y, minWidth: 230 }}
           >
-            <div className="dock-menu-head">{panelTitle(dockMenu.id)} · {t("dock.moveTo")}</div>
+            <div className="menu-subject" title={panelTitle(dockMenu.id)}>
+              <span className="menu-subject-ic" aria-hidden="true">
+                {(() => { const Icon = PANEL_ICONS[dockMenu.id]; return Icon ? <Icon size={18} /> : null; })()}
+              </span>
+              <span className="menu-subject-tx">
+                <b>{panelTitle(dockMenu.id)}</b>
+                <span className="menu-subject-sub">{zoneLabel(panelZone(dockMenu.id))} · {t("dock.panels")}</span>
+              </span>
+            </div>
+            <div className="dock-menu-head">{t("dock.moveTo")}</div>
             {(["left", "right", "bottom"] as DockZone[]).filter((z) => z !== panelZone(dockMenu.id)).map((z) => (
               <button key={z} onClick={() => movePanel(dockMenu.id, z)}>{zoneLabel(z)}</button>
             ))}
@@ -5875,7 +5917,13 @@ export default function App() {
               const z = panelZone(dockMenu.id);
               setLayout({ ...layout, autoHide: { ...layout.autoHide, [z]: !layout.autoHide[z] } });
               setDockMenu(null);
-            }}>{layout.autoHide[panelZone(dockMenu.id)] ? `✓ ${t("dock.autoHide")}` : t("dock.autoHide")}</button>
+            }}>
+              <span className={`menu-check${layout.autoHide[panelZone(dockMenu.id)] ? "" : " off"}`} aria-hidden="true">
+                {layout.autoHide[panelZone(dockMenu.id)] ? <Check size={14} strokeWidth={2.5} /> : <Square size={13} />}
+              </span>
+              <span className="menu-label">{t("dock.autoHide")}</span>
+            </button>
+            <div className="dock-sep" />
             <div className="dock-menu-head">{t("dock.orientation")} · {zoneLabel(panelZone(dockMenu.id))}</div>
             <div style={{ padding: "2px 6px 6px" }}>
               <div className="seg" role="radiogroup" aria-label={t("dock.orientation")}>
@@ -5903,48 +5951,113 @@ export default function App() {
                   onClick={() => { setIconsOnly(panelZone(dockMenu.id), !iconsOnlyOf(panelZone(dockMenu.id))); setDockMenu(null); }}
                   title={t("dock.iconsOnly")}
                   style={{ marginTop: 4 }}
-                ><span style={{ width: 18, flex: "none" }}>{iconsOnlyOf(panelZone(dockMenu.id)) ? "✓" : "☐"}</span><span style={{ flex: 1 }}>{t("dock.iconsOnly")}</span></button>
+                >
+                  <span className={`menu-check${iconsOnlyOf(panelZone(dockMenu.id)) ? "" : " off"}`} aria-hidden="true">
+                    {iconsOnlyOf(panelZone(dockMenu.id)) ? <Check size={14} strokeWidth={2.5} /> : <Square size={13} />}
+                  </span>
+                  <span className="menu-label">{t("dock.iconsOnly")}</span>
+                </button>
               )}
             </div>
-          </div>
+          </MenuShell>
         </>
       )}
       {anyMenu && (
         <>
           <div className="dock-menu-veil" onClick={() => setAnyMenu(null)} onContextMenu={(e) => { e.preventDefault(); setAnyMenu(null); }} />
-          <div
+          <MenuShell
             className="dock-menu"
-            style={{ left: Math.min(anyMenu.x, window.innerWidth - 280), top: Math.min(anyMenu.y, window.innerHeight - 340), minWidth: 250, maxHeight: "70vh", overflow: "auto" }}
+            style={{ left: anyMenu.x, top: anyMenu.y, minWidth: 264 }}
           >
-            <div className="dock-menu-head">{t("dock.panels")}</div>
-            {(["left", "right", "bottom"] as DockZone[]).map((z) => {
-              const ids = layout.zones[z];
-              const vis = ids.filter((id) => !hiddenPanels.has(id)).length;
-              return (
-                <Fragment key={z}>
-                  <div className="dock-menu-head">{zoneLabel(z)} · {vis}/{ids.length}</div>
-                  {ids.map((id) => {
-                    const Icon = PANEL_ICONS[id];
-                    return (
+            <div className="menu-subject">
+              <span className="menu-subject-ic" aria-hidden="true"><LayoutGrid size={18} /></span>
+              <span className="menu-subject-tx">
+                <b>{t("dock.panels")}</b>
+                <span className="menu-subject-sub">{ALL_PANELS.length - hiddenPanels.size}/{ALL_PANELS.length} · {t("settings.panelsVisible")}</span>
+              </span>
+            </div>
+            <div className="menu-filter">
+              <span className="res-search">
+                <Search size={14} aria-hidden="true" />
+                <input
+                  autoFocus
+                  value={panelFilter}
+                  onChange={(e) => setPanelFilter(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Escape") setAnyMenu(null); }}
+                  placeholder={t("panels.filterPh")}
+                  aria-label={t("panels.filterPh")}
+                />
+              </span>
+            </div>
+            {(() => {
+              const q = panelFilter.trim().toLowerCase();
+              const match = (id: PanelId) =>
+                !q || panelTitle(id).toLowerCase().includes(q) || id.toLowerCase().includes(q);
+              if (q) {
+                const hits = ALL_PANELS.filter(match);
+                if (!hits.length) return <div className="dock-menu-head">{t("panels.noMatch")}</div>;
+                return (
+                  <>
+                    {hits.map((id) => (
                       <button key={id} onClick={() => togglePanelHidden(id)} title={panelTitle(id)}>
-                        <span style={{ width: 18, flex: "none" }}>{hiddenPanels.has(id) ? "☐" : "✓"}</span>
-                        {Icon ? <Icon size={14} aria-hidden="true" style={{ flex: "none", opacity: hiddenPanels.has(id) ? 0.4 : 1 }} /> : null}
-                        <span style={{ flex: 1 }}>{panelTitle(id)}</span>
+                        <span className={`menu-check${hiddenPanels.has(id) ? " off" : ""}`} aria-hidden="true">
+                          {hiddenPanels.has(id) ? <Square size={13} /> : <Check size={14} strokeWidth={2.5} />}
+                        </span>
+                        {(() => { const Icon = PANEL_ICONS[id]; return Icon ? <Icon size={15} aria-hidden="true" style={{ flex: "none", opacity: hiddenPanels.has(id) ? 0.45 : 1 }} /> : null; })()}
+                        <span className="menu-label">{panelTitle(id)}</span>
+                        <span className="menu-hint">{zoneLabel(panelZone(id))}</span>
                       </button>
+                    ))}
+                  </>
+                );
+              }
+              return (
+                <>
+                  {PANEL_CATS.map((cat) => {
+                    const vis = cat.ids.filter((id) => !hiddenPanels.has(id)).length;
+                    const open = !!openCats[cat.key];
+                    return (
+                      <Fragment key={cat.key}>
+                        <button
+                          className="menu-cat"
+                          aria-expanded={open}
+                          onClick={() => setOpenCats((p) => ({ ...p, [cat.key]: !p[cat.key] }))}
+                        >
+                          <cat.Icon size={15} aria-hidden="true" />
+                          <span className="menu-label">{t(`panels.cat.${cat.key}` as any)}</span>
+                          <span className="menu-count">{vis}/{cat.ids.length}</span>
+                          <span className="menu-arrow flip-rtl" aria-hidden="true">
+                            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                          </span>
+                        </button>
+                        {open && cat.ids.map((id) => (
+                          <button key={id} onClick={() => togglePanelHidden(id)} title={panelTitle(id)}>
+                            <span className={`menu-check${hiddenPanels.has(id) ? " off" : ""}`} aria-hidden="true">
+                              {hiddenPanels.has(id) ? <Square size={13} /> : <Check size={14} strokeWidth={2.5} />}
+                            </span>
+                            {(() => { const Icon = PANEL_ICONS[id]; return Icon ? <Icon size={15} aria-hidden="true" style={{ flex: "none", opacity: hiddenPanels.has(id) ? 0.45 : 1 }} /> : null; })()}
+                            <span className="menu-label">{panelTitle(id)}</span>
+                            <span className="menu-hint">{zoneLabel(panelZone(id))}</span>
+                          </button>
+                        ))}
+                      </Fragment>
                     );
                   })}
-                </Fragment>
+                </>
               );
-            })}
+            })()}
+            <div className="dock-sep" />
             <button onClick={() => updateSettings({ ...settings, panels: { hidden: [] as PanelId[] } })}><b>{t("settings.panelsShowAll")}</b></button>
-          </div>
+          </MenuShell>
         </>
       )}
       {openMenu && (
         <div>
           <div className="dock-menu-veil" onClick={closeMenus} onContextMenu={(e) => { e.preventDefault(); closeMenus(); }} />
-          <div className="dock-menu" onMouseLeave={() => setMenuSub(null)}
-            style={{ position: "fixed", left: openMenu.x, top: openMenu.y, minWidth: 250, zIndex: 80 }}>
+          <div onMouseLeave={() => setMenuSub(null)}>
+          <MenuShell className="dock-menu"
+            style={{ position: "fixed", left: openMenu.x, top: openMenu.y, minWidth: 250, zIndex: 80 }}
+          >
             {openMenu.kind === "project" && (
               <>
                 <div className="dock-menu-head">{t("topbar.project")}</div>
@@ -5953,7 +6066,7 @@ export default function App() {
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Folder size={14} /> {t("topbar.open")}</span><span style={{ flex: 1 }} /><span className="flip-rtl">▸</span>
                   </button>
                   {menuSub === "open" && (
-                    <div className="dock-menu" style={{ position: "absolute", insetInlineStart: "100%", top: -4, minWidth: 260, zIndex: 85 }}>
+                    <MenuShell className="dock-menu" style={{ position: "absolute", insetInlineStart: "100%", top: -4, minWidth: 260, zIndex: 85 }}>
                       <button onClick={() => { closeMenus(); openFilePicker(); }}><FileText size={14} /> {t("menu.openFile")}</button>
                       <button onClick={() => { closeMenus(); openFolderPicker(); }}><Folder size={14} /> {t("menu.openFolder")}</button>
                       <button onClick={() => { closeMenus(); browseOpen(); }}><Box size={14} /> {t("menu.openProject")}</button>
@@ -5967,7 +6080,7 @@ export default function App() {
                           ))}
                         </>
                       )}
-                    </div>
+                    </MenuShell>
                   )}
                 </div>
                 <div style={{ position: "relative" }}>
@@ -5975,7 +6088,7 @@ export default function App() {
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Sparkles size={14} /> {t("topbar.new")}</span><span style={{ flex: 1 }} /><span className="flip-rtl">▸</span>
                   </button>
                   {menuSub === "new" && (
-                    <div className="dock-menu" style={{ position: "absolute", insetInlineStart: "100%", top: -4, minWidth: 260, zIndex: 85 }}>
+                    <MenuShell className="dock-menu" style={{ position: "absolute", insetInlineStart: "100%", top: -4, minWidth: 260, zIndex: 85 }}>
                       <button onClick={() => { closeMenus(); openNewDialog("resource"); }}><Puzzle size={14} /> {t("menu.newResource")}</button>
                       <button onClick={() => { closeMenus(); openNewDialog("robot"); }}><FlaskConical size={14} /> {t("menu.newRobot")}</button>
                       <button onClick={() => { closeMenus(); openNewDialog("pylib"); }}><FileCode size={14} /> {t("menu.newPyLib")}</button>
@@ -5983,7 +6096,7 @@ export default function App() {
                       <button onClick={() => { closeMenus(); openNewDialog("folder"); }}><Folder size={14} /> {t("menu.newFolder")}</button>
                       <div className="dock-menu-head">{t("menu.fromTemplate")}</div>
                       <button onClick={() => { closeMenus(); openWizard(); }}><Sparkles size={14} /> {t("cmd.new")}</button>
-                    </div>
+                    </MenuShell>
                   )}
                 </div>
               </>
@@ -6005,6 +6118,7 @@ export default function App() {
                 <button onClick={() => { closeMenus(); openApi(); }} title={t("cmd.api")}>{t("topbar.apiBtn")}</button>
               </>
             )}
+          </MenuShell>
           </div>
         </div>
       )}

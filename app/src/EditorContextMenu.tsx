@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { MenuShell } from "./menu";
 import {
   Box,
   Brush,
@@ -277,9 +278,8 @@ export default function EditorContextMenu({ x, y, editor, file, isRobot, items, 
           onClose();
         }}
       />
-      <div
+      <MenuShell
         className="ctx-menu"
-        role="menu"
         aria-label={name}
         style={{ left: mx, top: my, width: 272 }}
         onContextMenu={(e) => e.preventDefault()}
@@ -383,12 +383,12 @@ export default function EditorContextMenu({ x, y, editor, file, isRobot, items, 
             </button>
           </div>
         ))}
-      </div>
+      </MenuShell>
 
       {sub && (
-        <div className="ctx-sub-floating" role="menu" style={{ left: subX, top: subY, width: SUB_W }} onContextMenu={(e) => e.preventDefault()}>
+        <MenuShell className="ctx-sub-floating" style={{ left: subX, top: subY, width: SUB_W }} onContextMenu={(e) => e.preventDefault()}>
           {renderSubContent(sub)}
-        </div>
+        </MenuShell>
       )}
     </>
   );

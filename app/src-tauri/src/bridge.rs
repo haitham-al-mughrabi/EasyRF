@@ -320,7 +320,7 @@ async fn handle_connection(shared: Arc<Mutex<Inner>>, stream: tokio::net::TcpStr
         // instance id) reconnecting must REPLACE its old entry, otherwise
         // reloads/reinstalls pile up zombie clients that the UI then
         // auto-picks. Empty ids (old extensions) are never deduped.
-        if (!instance_id.is_empty()) {
+        if !instance_id.is_empty() {
             let zombies: Vec<String> = inner
                 .clients
                 .iter()

@@ -923,7 +923,7 @@ fn build_valid_gif(size: u64, embed: &[u8]) -> Result<Vec<u8>, String> {
     // Comment total for D data bytes: 3 + D + ceil(D/255).
     let comment_total = |d: usize| d + 3 + d.div_ceil(255);
     // One comment carrying an exact byte slice (embedded text).
-    let mut push_data_comment = |out: &mut Vec<u8>, data: &[u8]| {
+    let push_data_comment = |out: &mut Vec<u8>, data: &[u8]| {
         out.extend_from_slice(&[0x21, 0xFE]);
         let mut rem = data;
         while !rem.is_empty() {
@@ -935,7 +935,7 @@ fn build_valid_gif(size: u64, embed: &[u8]) -> Result<Vec<u8>, String> {
         out.push(0x00);
     };
     // One comment of D filler bytes, streamed (D can be gigabytes).
-    let mut push_fill_comment = |out: &mut Vec<u8>, d: usize| {
+    let push_fill_comment = |out: &mut Vec<u8>, d: usize| {
         out.extend_from_slice(&[0x21, 0xFE]);
         let mut rem = d;
         while rem > 0 {
@@ -1490,7 +1490,6 @@ fn generate_sized_file(
             }
         };
         f.write_all(&img).map_err(|e| e.to_string())?;
-        remaining = 0;
     } else {
         // Deterministic xorshift64* stream seeded from time + size: fast,
         // dependency-free, good enough for filler bytes.
@@ -5801,7 +5800,10 @@ fn tests_of_file(path: &std::path::Path) -> Vec<TestListEntry> {
 #[tauri::command]
 fn list_tests(path: String) -> Result<Vec<TestListEntry>, String> {
     let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    Ok(tests_of_file(&PathBuf::from(&path)))
+    Ok(parser::parse_tests(&content)
+        .into_iter()
+        .map(|t| TestListEntry { name: t.name, line: t.line, tags: t.tags.into_iter().take(10).collect() })
+        .collect())
 }
 
 /// Tests for whole suites in one round-trip: each entry may be a `.robot`
@@ -6630,6 +6632,7 @@ fn synthesize_envs(run_log: &str, run_out: &str, sets: &[VarSet]) -> Vec<EnvPres
 
 /// The env that drives the next run: active `[envs.<run.env>]` with blanks
 /// filled from global `[run]` + legacy `variable_sets`. Pure for tests.
+#[cfg(test)]
 fn resolve_active_env(easyrf: &EasyrfFile) -> EnvPreset {
     let mut base = easyrf
         .envs
@@ -8056,7 +8059,6 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn kill_tree_stops_a_spawned_group() {
-        use std::os::unix::process::CommandExt;
         let mut child = tokio::process::Command::new("sleep")
             .arg("60")
             .process_group(0)
