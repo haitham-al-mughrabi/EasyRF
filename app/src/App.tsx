@@ -488,6 +488,16 @@ export default function App() {
     setLayout({ ...layout, hidden: { ...layout.hidden, [zone]: !layout.hidden[zone] }, autoHide: { ...layout.autoHide } });
   }
 
+  function setAutoHide(zone: DockZone, v: boolean) {
+    // Turning auto-hide off restores a dock it collapsed — otherwise `hidden`
+    // stays stuck and the dock keeps behaving as if auto-hide were still on.
+    setLayout(sanitizeDockLayout({
+      ...layout,
+      autoHide: { ...layout.autoHide, [zone]: v },
+      hidden: { ...layout.hidden, [zone]: v ? layout.hidden[zone] : false },
+    }));
+  }
+
   function dockShowTitle(zone: DockZone): string {
     return zone === "left" ? t("dock.showLeft") : zone === "right" ? t("dock.showRight") : t("dock.showBottom");
   }
@@ -5915,7 +5925,7 @@ export default function App() {
             <button onClick={() => { hidePanel(dockMenu.id); setDockMenu(null); }}>{t("dock.hidePanel")}</button>
             <button onClick={() => {
               const z = panelZone(dockMenu.id);
-              setLayout({ ...layout, autoHide: { ...layout.autoHide, [z]: !layout.autoHide[z] } });
+              setAutoHide(z, !layout.autoHide[z]);
               setDockMenu(null);
             }}>
               <span className={`menu-check${layout.autoHide[panelZone(dockMenu.id)] ? "" : " off"}`} aria-hidden="true">
