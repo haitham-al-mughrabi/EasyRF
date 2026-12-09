@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { MenuShell } from "./menu";
+import { DATA_ACTION_IDS } from "./robotEditorData";
 import {
   Box,
   Brush,
@@ -7,6 +8,7 @@ import {
   ClipboardPaste,
   Compass,
   Copy,
+  Database,
   Eye,
   Play,
   Plus,
@@ -22,17 +24,36 @@ export type EdMenuItem = {
   run: (ed: any) => void;
 };
 
-type SubKey = "navigate" | "refactor" | "run" | "cells" | "surround" | "new" | "view";
+type SubKey = "navigate" | "refactor" | "data" | "run" | "cells" | "surround" | "new" | "view";
 
 // Robot-only action ids (hidden for Python/plaintext files).
+// "data" is filled dynamically per file kind (see DATA_ACTION_IDS) — the
+// empty entry only satisfies the Record type.
 const RF_SUBS: Record<SubKey, string[]> = {
-  navigate: [
-    "easyrf.revealInExplorer",
+  data: [],
+  navigate: [    "easyrf.revealInExplorer",
     "easyrf.gotoTest",
     "easyrf.gotoSymbol",
     "easyrf.gotoNextTest",
     "easyrf.gotoPrevTest",
     "easyrf.gotoMatchingControl",
+    "easyrf.jumpMatchingControl",
+    "easyrf.nextProblem",
+    "easyrf.prevProblem",
+    "easyrf.foldAllTests",
+    "easyrf.foldAllKeywords",
+    "easyrf.unfoldAll",
+    "easyrf.nextBookmark",
+    "easyrf.prevBookmark",
+    "easyrf.selectBlock",
+    "easyrf.copyQualifiedName",
+    "easyrf.goBack",
+    "easyrf.goForward",
+    "easyrf.nextSection",
+    "easyrf.prevSection",
+    "easyrf.nextTest",
+    "easyrf.prevTest",
+    "easyrf.jumpToLastEdit",
   ],
   refactor: [
     "easyrf.findUsages",
@@ -46,14 +67,59 @@ const RF_SUBS: Record<SubKey, string[]> = {
     "easyrf.removeUnusedImports",
     "easyrf.removeUnusedKeywords",
     "easyrf.modernizeFile",
+    "easyrf.toggleComment",
+    "easyrf.upperCase",
+    "easyrf.lowerCase",
+    "easyrf.snakeCase",
+    "easyrf.kebabCase",
+    "easyrf.wrapVariable",
+    "easyrf.wrapQuote",
+    "easyrf.insertUuid",
+    "easyrf.insertTimestamp",
+    "easyrf.selectNextOccurrence",
+    "easyrf.selectAllOccurrences",
+    "easyrf.addCursorAbove",
+    "easyrf.addCursorBelow",
+    "easyrf.cursorsToLineEnds",
+    "easyrf.convertToSpaces",
+    "easyrf.convertToTabs",
+    "easyrf.dedupeLines",
+    "easyrf.incrementNumber",
+    "easyrf.decrementNumber",
+    "easyrf.convertToLF",
+    "easyrf.convertToCRLF",
+    "easyrf.reverseLines",
+    "easyrf.collapseBlankLines",
+    "easyrf.toggleBookmark",
+    "easyrf.countCharacters",
+    "easyrf.transposeCharacters",
+    "easyrf.clearBreakpointsInFile",
+    "easyrf.trimTrailingWhitespaceNow",
+    "easyrf.stripBlankLines",
+    "easyrf.surroundWithChar",
+    "easyrf.copyDiagnostics",
+    "easyrf.alignTrailingComments",
+    "easyrf.nextReference",
+    "easyrf.prevReference",
+    "easyrf.transposeWords",
+    "easyrf.swapCase",
+    "easyrf.sortTagsInLine",
   ],
   run: ["easyrf.runTestUnderCursor", "easyrf.rerunFailed"],
   cells: [
     "easyrf.alignCells",
     "easyrf.alignCellsPro",
+    "easyrf.alignCellsNow",
     "easyrf.toPipe",
     "easyrf.toSpaces",
     "easyrf.joinContinuations",
+    "easyrf.joinLines",
+    "easyrf.sortLinesAsc",
+    "easyrf.sortLinesDesc",
+    "easyrf.duplicateLine",
+    "easyrf.moveLineUp",
+    "easyrf.moveLineDown",
+    "easyrf.deleteLine",
     "easyrf.pasteTsv",
     "easyrf.logVariable",
     "easyrf.addDocStub",
@@ -63,6 +129,13 @@ const RF_SUBS: Record<SubKey, string[]> = {
     "easyrf.duplicateKeyword",
     "easyrf.moveBlockUp",
     "easyrf.moveBlockDown",
+    "easyrf.sortSections",
+    "easyrf.skeletonFor",
+    "easyrf.skeletonIf",
+    "easyrf.skeletonTry",
+    "easyrf.skeletonWhile",
+    "easyrf.skeletonGroup",
+    "easyrf.sortImports",
   ],
   surround: [
     "easyrf.surroundFor",
@@ -78,6 +151,12 @@ const RF_SUBS: Record<SubKey, string[]> = {
     "easyrf.toggleCodeLens",
     "easyrf.toggleErrorLens",
     "easyrf.toggleGlyph",
+    "easyrf.toggleZen",
+    "easyrf.zoomIn",
+    "easyrf.zoomOut",
+    "easyrf.zoomReset",
+    "easyrf.toggleTypewriter",
+    "easyrf.toggleFocusDim",
   ],
 };
 
@@ -93,11 +172,37 @@ const HINTS: Record<string, string> = {
   "editor.action.clipboardCopyAction": "⌘C",
   "editor.action.clipboardPasteAction": "⌘V",
   "easyrf.findUsages": "⌥⇧F12",
+  "easyrf.toggleComment": "⌘/",
+  "easyrf.jumpMatchingControl": "⌘M",
+  "easyrf.nextProblem": "F8",
+  "easyrf.prevProblem": "⇧F8",
+  "easyrf.selectNextOccurrence": "⌘D",
+  "easyrf.selectAllOccurrences": "⇧⌘L",
+  "easyrf.addCursorAbove": "⌥⇧↑",
+  "easyrf.addCursorBelow": "⌥⇧↓",
+  "easyrf.moveLineUp": "⌥↑",
+  "easyrf.moveLineDown": "⌥↓",
+  "easyrf.zoomIn": "⌘=",
+  "easyrf.zoomOut": "⌘-",
+  "easyrf.zoomReset": "⌘0",
+  "easyrf.nextBookmark": "⌥N",
+  "easyrf.prevBookmark": "⌥P",
+  "easyrf.selectBlock": "⇧⌘A",
+  "easyrf.goBack": "⌥←",
+  "easyrf.goForward": "⌥→",
+  "easyrf.nextSection": "⌥PgDn",
+  "easyrf.prevSection": "⌥PgUp",
+  "easyrf.nextTest": "F7",
+  "easyrf.prevTest": "⇧F7",
+  "easyrf.nextReference": "⌥F7",
+  "easyrf.prevReference": "⇧⌥F7",
+  "easyrf.transposeWords": "⌥T",
 };
 
 const SUB_META: { key: SubKey; label: string; Icon: any; rfOnly: boolean }[] = [
   { key: "navigate", label: "Navigate", Icon: Compass, rfOnly: false },
   { key: "refactor", label: "Refactor", Icon: Wrench, rfOnly: false },
+  { key: "data", label: "Data", Icon: Database, rfOnly: false },
   { key: "run", label: "Run", Icon: Play, rfOnly: true },
   { key: "cells", label: "Cells", Icon: Table, rfOnly: true },
   { key: "surround", label: "Surround With", Icon: Box, rfOnly: true },
@@ -180,7 +285,7 @@ export default function EditorContextMenu({ x, y, editor, file, isRobot, items, 
 
   const name = file.split("/").filter(Boolean).pop() ?? file;
   const subItems = (key: SubKey): EdMenuItem[] =>
-    RF_SUBS[key].map((id) => byId.get(id)).filter((v): v is EdMenuItem => !!v);
+    (key === "data" ? DATA_ACTION_IDS : RF_SUBS[key]).map((id) => byId.get(id)).filter((v): v is EdMenuItem => !!v);
   // Captured actions we don't categorise yet stay visible under "More".
   const known = new Set<string>(Object.values(RF_SUBS).flat());
   const extra = items.filter((i) => !known.has(i.id));
@@ -188,11 +293,81 @@ export default function EditorContextMenu({ x, y, editor, file, isRobot, items, 
     const meta = SUB_META.find((s) => s.key === key);
     if (meta?.rfOnly && !isRobot) return false;
     if (key === "navigate" || key === "refactor" || key === "view") return true;
+    // Data actions are registered per file kind — the submenu appears only
+    // when at least one was registered for this file.
+    if (key === "data") return subItems("data").length > 0;
     return subItems(key).length > 0;
   };
   // Non-robot files: only generic entries inside mixed submenus.
-  const navExtra = subItems("navigate").filter((i) => isRobot || i.id === "easyrf.revealInExplorer");
-  const refactorExtra = isRobot ? subItems("refactor") : [];
+  // Power line/comment/transform/zoom actions work for all file types.
+  const GENERIC_POWER = new Set([
+    "easyrf.toggleComment",
+    "easyrf.duplicateLine",
+    "easyrf.moveLineUp",
+    "easyrf.moveLineDown",
+    "easyrf.joinLines",
+    "easyrf.deleteLine",
+    "easyrf.sortLinesAsc",
+    "easyrf.sortLinesDesc",
+    "easyrf.upperCase",
+    "easyrf.lowerCase",
+    "easyrf.snakeCase",
+    "easyrf.kebabCase",
+    "easyrf.wrapVariable",
+    "easyrf.wrapQuote",
+    "easyrf.insertUuid",
+    "easyrf.insertTimestamp",
+    "easyrf.selectNextOccurrence",
+    "easyrf.selectAllOccurrences",
+    "easyrf.addCursorAbove",
+    "easyrf.addCursorBelow",
+    "easyrf.nextProblem",
+    "easyrf.prevProblem",
+    "easyrf.zoomIn",
+    "easyrf.zoomOut",
+    "easyrf.zoomReset",
+    "easyrf.toggleZen",
+    "easyrf.nextBookmark",
+    "easyrf.prevBookmark",
+    "easyrf.selectBlock",
+    "easyrf.copyQualifiedName",
+    "easyrf.sortSections",
+    "easyrf.skeletonFor",
+    "easyrf.skeletonIf",
+    "easyrf.skeletonTry",
+    "easyrf.skeletonWhile",
+    "easyrf.skeletonGroup",
+    "easyrf.toggleTypewriter",
+    "easyrf.goBack",
+    "easyrf.goForward",
+    "easyrf.cursorsToLineEnds",
+    "easyrf.convertToSpaces",
+    "easyrf.convertToTabs",
+    "easyrf.dedupeLines",
+    "easyrf.incrementNumber",
+    "easyrf.decrementNumber",
+    "easyrf.convertToLF",
+    "easyrf.convertToCRLF",
+    "easyrf.reverseLines",
+    "easyrf.collapseBlankLines",
+    "easyrf.toggleBookmark",
+    "easyrf.countCharacters",
+    "easyrf.transposeCharacters",
+    "easyrf.clearBreakpointsInFile",
+    "easyrf.trimTrailingWhitespaceNow",
+    "easyrf.stripBlankLines",
+    "easyrf.surroundWithChar",
+    "easyrf.copyDiagnostics",
+    "easyrf.alignTrailingComments",
+    "easyrf.nextReference",
+    "easyrf.prevReference",
+    "easyrf.jumpToLastEdit",
+    "easyrf.transposeWords",
+    "easyrf.swapCase",
+    "easyrf.sortTagsInLine",
+  ]);
+  const navExtra = subItems("navigate").filter((i) => isRobot || i.id === "easyrf.revealInExplorer" || GENERIC_POWER.has(i.id));
+  const refactorExtra = isRobot ? subItems("refactor") : subItems("refactor").filter((i) => GENERIC_POWER.has(i.id));
   const showStructure = (["cells", "surround", "new"] as SubKey[]).some(showSub);
 
   const renderSubContent = (key: SubKey | null) => {
@@ -253,7 +428,7 @@ export default function EditorContextMenu({ x, y, editor, file, isRobot, items, 
         </>
       );
     }
-    if (key && (key === "run" || key === "cells" || key === "surround" || key === "new" || key === "view")) {
+    if (key && (key === "run" || key === "data" || key === "cells" || key === "surround" || key === "new" || key === "view")) {
       return (
         <>
           {subItems(key).map((i) => (
@@ -318,7 +493,7 @@ export default function EditorContextMenu({ x, y, editor, file, isRobot, items, 
 
         <div className="ctx-sep" />
 
-        {SUB_META.filter((s) => ["navigate", "refactor", "run"].includes(s.key) && showSub(s.key)).map(({ key, label, Icon }) => (
+        {SUB_META.filter((s) => ["navigate", "refactor", "data", "run"].includes(s.key) && showSub(s.key)).map(({ key, label, Icon }) => (
           <div className="ctx-row" key={key}>
             <button
               className={`ctx-item${sub === key ? " open" : ""}`}

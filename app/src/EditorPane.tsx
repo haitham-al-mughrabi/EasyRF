@@ -82,6 +82,87 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
   const effFixedOverflow = (settings as any)?.fixedOverflowWidgets !== false;
   const effAccessibility = (settings as any)?.accessibilitySupport !== false ? "auto" as const : "off" as const;
   const effDetectIndent = (settings as any)?.detectIndentation === true;
+  const effAutoClosingDelete = (["always", "auto", "never"] as string[]).includes(String((settings as any)?.autoClosingDelete)) ? ((settings as any).autoClosingDelete as any) : "auto" as const;
+  const effAutoClosingOvertype = (["always", "auto", "never"] as string[]).includes(String((settings as any)?.autoClosingOvertype)) ? ((settings as any).autoClosingOvertype as any) : "auto" as const;
+  const effHoverDelay = (() => {
+    const n = Number((settings as any)?.hoverDelay ?? 300);
+    return Number.isFinite(n) ? Math.min(2000, Math.max(0, Math.round(n))) : 300;
+  })();
+  const effHoverSticky = (settings as any)?.hoverSticky !== false;
+  const effDefLinkPeek = (settings as any)?.definitionLinkOpensInPeek === true;
+  const effLineDecoWidth = (() => {
+    const n = Number((settings as any)?.lineDecorationsWidth ?? 10);
+    return Number.isFinite(n) ? Math.min(30, Math.max(0, Math.round(n))) : 10;
+  })();
+  const effSuggestSelection = (["first", "recentlyUsed", "recentlyUsedByPrefix"] as string[]).includes(String((settings as any)?.suggestSelection)) ? ((settings as any).suggestSelection as any) : "first" as const;
+  const effFindAutoSel = (["never", "multiline", "always"] as string[]).includes(String((settings as any)?.findAutoFindInSelection)) ? ((settings as any).findAutoFindInSelection as any) : "never" as const;
+  const effFoldingControls = (settings as any)?.foldingShowControls === "mouseover" ? "mouseover" as const : "always" as const;
+  const effUnfoldOnClick = (settings as any)?.unfoldOnClickAfterEndOfLine === true;
+  const effFoldingStrategy = (settings as any)?.foldingStrategy === "indentation" ? "indentation" as const : "auto" as const;
+  const effBracketHoriz = (settings as any)?.bracketPairsHorizontal !== false ? "active" as const : false as const;
+  const effCodeLensFontSize = (() => {
+    const n = Number((settings as any)?.codeLensFontSize ?? 0);
+    return Number.isFinite(n) ? Math.min(24, Math.max(0, Math.round(n))) : 0;
+  })();
+  const effStickyModel = (["outlineModel", "foldingProviderModel", "indentationModel"] as string[]).includes(String((settings as any)?.stickyScrollModel)) ? (settings as any).stickyScrollModel : "outlineModel";
+  const effMinimapSide = (settings as any)?.minimapSide === "left" ? "left" as const : "right" as const;
+  const effMinimapMaxCol = (() => {
+    const n = Number((settings as any)?.minimapMaxColumn ?? 100);
+    return Number.isFinite(n) ? Math.min(300, Math.max(50, Math.round(n))) : 100;
+  })();
+  const effLetterSpacing = (() => {
+    const n = Number((settings as any)?.letterSpacing ?? 0);
+    return Number.isFinite(n) ? Math.min(10, Math.max(0, Math.round(n))) : 0;
+  })();
+  const effFontWeight = (settings as any)?.fontWeight === "bold" ? "bold" as const : "normal" as const;
+  const effSelectionHighlight = (settings as any)?.selectionHighlight !== false;
+  const effFoldingHighlight = (settings as any)?.foldingHighlight !== false;
+  const effEditorLinks = (settings as any)?.editorLinks !== false;
+  const effScrollbarSize = (() => {
+    const n = Number((settings as any)?.scrollbarSize ?? 12);
+    return Number.isFinite(n) ? Math.min(20, Math.max(8, Math.round(n))) : 12;
+  })();
+  const effAcceptOnEnter = (["on", "smart", "off"] as string[]).includes(String((settings as any)?.acceptSuggestionOnEnter)) ? ((settings as any).acceptSuggestionOnEnter as any) : "on" as const;
+  const effAcceptOnCommit = (settings as any)?.acceptSuggestionOnCommit !== false;
+  const effSnippetSuggestions = (["top", "inline", "bottom", "none"] as string[]).includes(String((settings as any)?.snippetSuggestions)) ? ((settings as any).snippetSuggestions as any) : "inline" as const;
+  const effColorPickerOn = (["clickAndHover", "click", "hover"] as string[]).includes(String((settings as any)?.colorPickerActivation)) ? ((settings as any).colorPickerActivation as any) : "clickAndHover" as const;
+  const effRulerLanes = (() => {
+    const n = Number((settings as any)?.overviewRulerLanes ?? 3);
+    return Number.isFinite(n) ? Math.min(7, Math.max(0, Math.round(n))) : 3;
+  })();
+  const effMinimapAutohide = (["none", "mouseover", "scroll"] as string[]).includes(String((settings as any)?.minimapAutohide)) ? ((settings as any).minimapAutohide as any) : "none" as const;
+  const effMinimapSize = (["proportional", "fill", "fit"] as string[]).includes(String((settings as any)?.minimapSize)) ? ((settings as any).minimapSize as any) : "proportional" as const;
+  const effDragDrop = (settings as any)?.editorDragAndDrop !== false;
+  const effScrollbarVis = (["auto", "visible", "hidden"] as string[]).includes(String((settings as any)?.scrollbarVisibility)) ? ((settings as any).scrollbarVisibility as any) : "auto" as const;
+  const effWordSeps = typeof (settings as any)?.wordSeparators === "string" && (settings as any).wordSeparators.length > 0 ? String((settings as any).wordSeparators) : "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?";
+  const effCursorWidth = (() => {
+    const n = Number((settings as any)?.cursorWidth ?? 0);
+    return Number.isFinite(n) ? Math.min(5, Math.max(0, Math.round(n))) : 0;
+  })();
+  const effMinimapSlider = (settings as any)?.minimapSlider === "always" ? "always" as const : "mouseover" as const;
+  const effMinimapChars = (settings as any)?.minimapRenderCharacters === true;
+  const effWrappingIndent = (["none", "same", "indent", "deepIndent"] as string[]).includes(String((settings as any)?.wrappingIndent)) ? ((settings as any).wrappingIndent as any) : "same" as const;
+  const effMultiCursorPaste = (settings as any)?.multiCursorPaste === "full" ? "full" as const : "spread" as const;
+  const effEmptySelClip = (settings as any)?.emptySelectionClipboard !== false;
+  const effQuickSuggestDelay = (() => {
+    const n = Number((settings as any)?.quickSuggestionsDelay ?? 10);
+    return Number.isFinite(n) ? Math.min(2000, Math.max(0, Math.round(n))) : 10;
+  })();
+  const effColorDecorators = (settings as any)?.colorDecorators !== false;
+  const effMinimapScale = (() => {
+    const n = Number((settings as any)?.minimapScale ?? 1);
+    return Number.isFinite(n) ? Math.min(3, Math.max(1, Math.round(n))) : 1;
+  })();
+  const effStickyMax = (() => {
+    const n = Number((settings as any)?.stickyMaxLines ?? 5);
+    return Number.isFinite(n) ? Math.min(10, Math.max(1, Math.round(n))) : 5;
+  })();
+  const effWrapCol = (() => {
+    const n = Number((settings as any)?.wordWrapColumn ?? 0);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.min(300, Math.max(40, Math.round(n)));
+  })();
+  const effBracketGuides = ((settings as any)?.bracketPairGuides !== false) && effGuides;
   return (
     <div className="editorwrap">
       {settings?.trustedWorkspace === false && (
@@ -112,17 +193,25 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
             // Keep the minimap calm and contained: block rendering (no tiny
             // red text), capped width, slider only on hover so it never
             // fights the bottom panels for attention.
-            maxColumn: 100,
-            renderCharacters: false,
-            scale: 1,
-            showSlider: "mouseover",
-            side: "right",
-            size: "proportional",
+            maxColumn: effMinimapMaxCol,
+            renderCharacters: effMinimapChars,
+            scale: effMinimapScale,
+            showSlider: effMinimapSlider,
+            side: effMinimapSide,
+            size: effMinimapSize,
+            autohide: effMinimapAutohide,
           },
-          wordWrap: effWrap ? "on" : "off",
+          wordWrap: effWrap ? (effWrapCol > 0 ? "bounded" : "on") : "off",
+          ...(effWrap && effWrapCol > 0 ? { wordWrapColumn: effWrapCol } : {}),
+          wrappingIndent: effWrappingIndent,
           fontSize: effFontSize,
           ...(effFamily ? { fontFamily: effFamily } : {}),
           lineHeight: effLineHeight,
+          fontWeight: effFontWeight,
+          letterSpacing: effLetterSpacing,
+          links: effEditorLinks,
+          selectionHighlight: effSelectionHighlight,
+          foldingHighlight: effFoldingHighlight,
           cursorStyle: effCursorStyle,
           cursorBlinking: effBlinking,
           // Critical for split view: re-measure when the pane resizes,
@@ -134,15 +223,23 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
           smoothScrolling: settings?.smoothScrolling !== false,
           cursorSmoothCaretAnimation: effSmoothCaret,
           occurrencesHighlight: effOccurrences,
-          guides: { bracketPairs: effGuides, indentation: effGuides },
+          guides: {
+            bracketPairs: effBracketGuides,
+            bracketPairsHorizontal: effBracketHoriz as any,
+            indentation: effGuides,
+            highlightActiveBracketPair: ((settings as any)?.activeIndentHighlight !== false) && effGuides ? true : false,
+            highlightActiveIndentation: ((settings as any)?.activeIndentHighlight !== false) && effGuides ? true : false,
+          },
           bracketPairColorization: { enabled: effBracketColor },
           matchBrackets: effMatchBrackets,
           autoIndent: effAutoIndent as any,
           formatOnPaste: effFormatOnPaste,
           formatOnType: effFormatOnType,
           folding: effFolding,
-          showFoldingControls: effFolding ? "always" : "never",
-          stickyScroll: { enabled: effSticky },
+          foldingStrategy: effFoldingStrategy as any,
+          unfoldOnClickAfterEndOfLine: effUnfoldOnClick,
+          showFoldingControls: effFolding ? effFoldingControls : "never",
+          stickyScroll: { enabled: effSticky, maxLineCount: effStickyMax, defaultModel: effStickyModel as any },
           scrollBeyondLastLine: effScrollBeyond,
           padding: { top: effPaddingTop },
           fontLigatures: effLigatures,
@@ -150,11 +247,20 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
           lineNumbers: (settings?.lineNumbers as any) || "on",
           suggestOnTriggerCharacters: effSuggestTrigger,
           quickSuggestions: effQuickSuggest,
+          quickSuggestionsDelay: effQuickSuggestDelay,
           // Robot has a semantic provider (deduped); word-based echo would
           // reintroduce the duplicates. Other languages (e.g. Python, which
           // has no semantic provider) still need word-based completions.
           wordBasedSuggestions: effWordBased as any,
           suggest: { preview: effSuggestPreview, showStatusBar: effSuggestPreview, showInlineDetails: effSuggestPreview },
+          suggestSelection: effSuggestSelection,
+          acceptSuggestionOnEnter: effAcceptOnEnter,
+          acceptSuggestionOnCommitCharacter: effAcceptOnCommit,
+          snippetSuggestions: effSnippetSuggestions as any,
+          colorDecorators: effColorDecorators,
+          colorDecoratorsActivatedOn: effColorPickerOn as any,
+          definitionLinkOpensInPeek: effDefLinkPeek,
+          hover: { delay: effHoverDelay, sticky: effHoverSticky },
           inlayHints: { enabled: effInlay && !tooLarge ? "on" : "off" },
           // Pro editing defaults.
           tabSize: effTabSize,
@@ -163,17 +269,25 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
           trimAutoWhitespace: settings?.trimAutoWhitespace !== false,
           autoClosingBrackets: effAutoBrackets as any,
           autoClosingQuotes: effAutoQuotes as any,
+          autoClosingDelete: effAutoClosingDelete as any,
+          autoClosingOvertype: effAutoClosingOvertype as any,
           autoSurround: effAutoSurround as any,
           tabCompletion: effTabCompletion as any,
           mouseWheelZoom: settings?.mouseWheelZoom !== false,
+          multiCursorPaste: effMultiCursorPaste,
+          emptySelectionClipboard: effEmptySelClip,
           glyphMargin: effGlyph,
-          lineDecorationsWidth: 10,
+          lineDecorationsWidth: effLineDecoWidth,
           codeLens: effCodeLens,
+        codeLensFontSize: effCodeLensFontSize,
           lightbulb: { enabled: (effLightbulb ? "on" : "off") as any },
           fixedOverflowWidgets: effFixedOverflow,
-          scrollbar: { verticalScrollbarSize: 12, horizontalScrollbarSize: 12, useShadows: effScrollbarShadows },
-          overviewRulerLanes: effOverviewRuler ? 3 : 0,
+          scrollbar: { verticalScrollbarSize: effScrollbarSize, horizontalScrollbarSize: effScrollbarSize, useShadows: effScrollbarShadows, vertical: effScrollbarVis as any, horizontal: effScrollbarVis as any },
+          overviewRulerLanes: effOverviewRuler ? effRulerLanes : 0,
           overviewRulerBorder: false,
+          dragAndDrop: effDragDrop,
+          wordSeparators: effWordSeps,
+          cursorWidth: effCursorWidth,
           renderLineHighlightOnlyWhenFocus: effLineHlFocusOnly,
           hideCursorInOverviewRuler: effHideCursorRuler,
           ...(effRulers.length ? { rulers: effRulers } : {}),
@@ -185,6 +299,16 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
           multiCursorModifier: effMultiCursor,
           columnSelection: effColumnSel,
           accessibilitySupport: effAccessibility,
+          cursorSurroundingLines: (() => {
+            const n = Number((settings as any)?.cursorSurroundLines ?? 0);
+            return Number.isFinite(n) ? Math.min(10, Math.max(0, Math.round(n))) : 0;
+          })(),
+          renderControlCharacters: (settings as any)?.showControlChars === true,
+          find: {
+            seedSearchStringFromSelection: ((settings as any)?.findSeedWithSelection !== false ? "always" : "never") as any,
+            autoFindInSelection: effFindAutoSel as any,
+            loop: (settings as any)?.findLoop !== false,
+          },
         }}
       />
     </div>

@@ -6,27 +6,64 @@ import { APP_THEMES, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, monacoThemeId, wit
 export function languageForFile(filename: string): string {
   const lower = filename.toLowerCase().replace(/\\/g, "/");
   const base = lower.split("/").pop() ?? lower;
+  // Extensionless / special basenames first (Dockerfile has no extension).
+  if (
+    base === "dockerfile" ||
+    base === "containerfile" ||
+    base === ".dockerignore" ||
+    base === ".containerignore" ||
+    base.startsWith("dockerfile.") ||
+    base.startsWith("containerfile.") ||
+    base.endsWith(".dockerfile")
+  )
+    return "dockerfile";
   if (base.endsWith(".py") || base.endsWith(".pyw")) return "python";
   if (base.endsWith(".robot") || base.endsWith(".resource")) return "robotframework";
   if (base.endsWith(".yaml") || base.endsWith(".yml")) return "yaml";
-  if (base.endsWith(".json")) return "json";
-  if (base.endsWith(".xml")) return "xml";
+  if (base.endsWith(".json") || base.endsWith(".jsonc") || base.endsWith(".json5") || base.endsWith(".jsonl") || base.endsWith(".ndjson") || base.endsWith(".jsonlines")) return "json";
+  if (
+    base.endsWith(".xml") ||
+    base.endsWith(".xsl") ||
+    base.endsWith(".xslt") ||
+    base.endsWith(".xsd") ||
+    base.endsWith(".wsdl") ||
+    base.endsWith(".plist") ||
+    base.endsWith(".rss") ||
+    base.endsWith(".atom")
+  )
+    return "xml";
   if (base.endsWith(".html") || base.endsWith(".htm")) return "html";
   if (base.endsWith(".css")) return "css";
-  if (base.endsWith(".scss")) return "scss";
+  if (base.endsWith(".scss") || base.endsWith(".less")) return "scss";
+  if (base.endsWith(".sql")) return "sql";
+  if (base.endsWith(".graphql") || base.endsWith(".gql")) return "graphql";
+  if (base.endsWith(".diff") || base.endsWith(".patch")) return "diff";
+  if (
+    base === "makefile" ||
+    base === "gnumakefile" ||
+    base === "bsdmakefile" ||
+    base.startsWith("makefile.") ||
+    base.endsWith(".mk") ||
+    base.endsWith(".mak") ||
+    base.endsWith(".make")
+  )
+    return "makefile";
   if (base.endsWith(".js") || base.endsWith(".cjs") || base.endsWith(".mjs")) return "javascript";
   if (base.endsWith(".ts") || base.endsWith(".mts") || base.endsWith(".cts")) return "typescript";
   if (base.endsWith(".tsx")) return "typescript";
-  if (base.endsWith(".sh") || base.endsWith(".bash")) return "shell";
+  if (base.endsWith(".sh") || base.endsWith(".bash") || base.endsWith(".zsh") || base.endsWith(".ksh")) return "shell";
   if (base.endsWith(".ps1")) return "powershell";
   if (base.endsWith(".bat") || base.endsWith(".cmd")) return "bat";
-  if (base.endsWith(".md") || base.endsWith(".markdown")) return "markdown";
+  if (base.endsWith(".md") || base.endsWith(".markdown") || base.endsWith(".mdown") || base.endsWith(".mkd")) return "markdown";
   if (
     base.endsWith(".toml") ||
     base.endsWith(".cfg") ||
     base.endsWith(".ini") ||
+    base.endsWith(".properties") ||
     base.endsWith(".args") ||
-    base === "robot.args"
+    base === "robot.args" ||
+    base === ".env" ||
+    base.startsWith(".env.")
   )
     return "ini";
   return "plaintext";

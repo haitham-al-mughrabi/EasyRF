@@ -13,6 +13,7 @@ import {
   FileCode,
   FileCode2,
   FileCog,
+  FileDiff,
   FileImage,
   FileJson2,
   FileSpreadsheet,
@@ -82,8 +83,71 @@ function matchFile(pack: IconPack, path: string): IconSpec | null {
   if (!pack.files) return null;
   const name = lowerName(path);
   if (pack.files[name]) return pack.files[name];
+  // Extensionless Dockerfile / Containerfile (and siblings) map to the
+  // `dockerfile` file entry when a pack defines one.
+  if (
+    name === "dockerfile" ||
+    name === "containerfile" ||
+    name.startsWith("dockerfile.") ||
+    name.startsWith("containerfile.") ||
+    name.endsWith(".dockerfile")
+  ) {
+    if (pack.files["dockerfile"]) return pack.files["dockerfile"];
+  }
+  // `.env`, `.env.local`, … are INI-style config files.
+  if (name === ".env" || name.startsWith(".env.")) {
+    if (pack.files[".env"]) return pack.files[".env"];
+    if (pack.files[".cfg"]) return pack.files[".cfg"];
+    if (pack.files[".ini"]) return pack.files[".ini"];
+  }
+  // Makefiles by any conventional name.
+  if (name === "makefile" || name === "gnumakefile" || name === "bsdmakefile" || name.startsWith("makefile.")
+    || name === "justfile" || name === ".justfile" || name.startsWith("justfile.")) {
+    if (pack.files["makefile"]) return pack.files["makefile"];
+    if (pack.files[".mk"]) return pack.files[".mk"];
+  }
+  // Container/process manifests reuse their closest family glyph.
+  if (name === "earthfile") {
+    if (pack.files["dockerfile"]) return pack.files["dockerfile"];
+  }
+  if (name === "procfile") {
+    if (pack.files[".cfg"]) return pack.files[".cfg"];
+    if (pack.files[".ini"]) return pack.files[".ini"];
+  }
   const ext = extOf(path);
   if (ext && pack.files[ext]) return pack.files[ext];
+  // Alias extensions fall back to their family icon so every pack (even ones
+  // with literal file maps) renders a meaningful glyph without per-pack edits.
+  if (ext) {
+    const alias: Record<string, string> = {
+      ".jsonl": ".json",
+      ".ndjson": ".json",
+      ".jsonlines": ".json",
+      ".tsv": ".csv",
+      ".tab": ".csv",
+      ".psv": ".csv",
+      ".xlsm": ".xlsx",
+      ".xls": ".xlsx",
+      ".ods": ".xlsx",
+      ".xltx": ".xlsx",
+      ".xltm": ".xlsx",
+      ".bash": ".sh",
+      ".zsh": ".sh",
+      ".ksh": ".sh",
+      ".patch": ".diff",
+      ".mk": "makefile",
+      ".mak": "makefile",
+      ".make": "makefile",
+      ".markdown": ".md",
+      ".mdown": ".md",
+      ".mkd": ".md",
+      ".xsl": ".xml",
+      ".xslt": ".xml",
+      ".xsd": ".xml",
+    };
+    const fam = alias[ext];
+    if (fam && pack.files[fam]) return pack.files[fam];
+  }
   return null;
 }
 
@@ -94,15 +158,19 @@ const CODE_FILES: Record<string, IconSpec> = {
   ".yaml": { Icon: FileCog, color: "var(--muted)" },
   ".yml": { Icon: FileCog, color: "var(--muted)" },
   ".json": { Icon: FileJson2, color: "var(--yellow)" },
+  ".jsonl": { Icon: FileJson2, color: "var(--yellow)" },
+  ".ndjson": { Icon: FileJson2, color: "var(--yellow)" },
   ".js": { Icon: FileCode2, color: "var(--yellow)" },
   ".mjs": { Icon: FileCode2, color: "var(--yellow)" },
   ".cjs": { Icon: FileCode2, color: "var(--yellow)" },
   ".ts": { Icon: FileCode2, color: "var(--accent)" },
   ".tsx": { Icon: FileCode2, color: "var(--accent)" },
   ".csv": { Icon: FileSpreadsheet, color: "var(--green)" },
+  ".tsv": { Icon: FileSpreadsheet, color: "var(--green)" },
   ".xlsx": { Icon: FileSpreadsheet, color: "var(--green)" },
   ".xlsm": { Icon: FileSpreadsheet, color: "var(--green)" },
   ".xls": { Icon: FileSpreadsheet, color: "var(--green)" },
+  ".ods": { Icon: FileSpreadsheet, color: "var(--green)" },
   ".docx": { Icon: FileType, color: "var(--accent)" },
   ".doc": { Icon: FileType, color: "var(--accent)" },
   ".pdf": { Icon: FileText, color: "var(--red)" },
@@ -112,6 +180,11 @@ const CODE_FILES: Record<string, IconSpec> = {
   ".args": { Icon: Settings2, color: "var(--muted)" },
   ".md": { Icon: BookOpen, color: "var(--muted)" },
   ".txt": { Icon: FileText, color: "var(--muted)" },
+  ".env": { Icon: FileCog, color: "var(--muted)" },
+  ".properties": { Icon: FileCog, color: "var(--muted)" },
+  ".diff": { Icon: FileDiff, color: "var(--yellow)" },
+  ".patch": { Icon: FileDiff, color: "var(--yellow)" },
+  makefile: { Icon: FileCog, color: "var(--green)" },
   ".html": { Icon: Globe, color: "var(--accent)" },
   ".xml": { Icon: FileCode, color: "var(--muted)" },
   ".png": { Icon: FileImage, color: "var(--purple)" },
@@ -126,7 +199,12 @@ const CODE_FILES: Record<string, IconSpec> = {
   ".db": { Icon: Database, color: "var(--yellow)" },
   ".sqlite": { Icon: Database, color: "var(--yellow)" },
   ".sh": { Icon: SquareTerminal, color: "var(--green)" },
+  ".bash": { Icon: SquareTerminal, color: "var(--green)" },
+  ".zsh": { Icon: SquareTerminal, color: "var(--green)" },
+  ".ksh": { Icon: SquareTerminal, color: "var(--green)" },
   ".ps1": { Icon: SquareTerminal, color: "var(--green)" },
+  dockerfile: { Icon: FileCog, color: "var(--accent)" },
+  ".dockerignore": { Icon: FileCog, color: "var(--muted)" },
 };
 
 /** Base shapes shared by the palette packs below (colors differ per pack). */
@@ -157,15 +235,19 @@ const FILE_SHAPES: Record<string, LucideIcon> = {
   ".yaml": FileCog,
   ".yml": FileCog,
   ".json": FileJson2,
+  ".jsonl": FileJson2,
+  ".ndjson": FileJson2,
   ".js": FileCode2,
   ".mjs": FileCode2,
   ".cjs": FileCode2,
   ".ts": FileCode2,
   ".tsx": FileCode2,
   ".csv": FileSpreadsheet,
+  ".tsv": FileSpreadsheet,
   ".xlsx": FileSpreadsheet,
   ".xlsm": FileSpreadsheet,
   ".xls": FileSpreadsheet,
+  ".ods": FileSpreadsheet,
   ".docx": FileType,
   ".doc": FileType,
   ".pdf": FileText,
@@ -175,6 +257,11 @@ const FILE_SHAPES: Record<string, LucideIcon> = {
   ".args": Settings2,
   ".md": BookOpen,
   ".txt": FileText,
+  ".env": FileCog,
+  ".properties": FileCog,
+  ".diff": FileDiff,
+  ".patch": FileDiff,
+  makefile: FileCog,
   ".html": Globe,
   ".xml": FileCode,
   ".png": FileImage,
@@ -189,7 +276,12 @@ const FILE_SHAPES: Record<string, LucideIcon> = {
   ".db": Database,
   ".sqlite": Database,
   ".sh": SquareTerminal,
+  ".bash": SquareTerminal,
+  ".zsh": SquareTerminal,
+  ".ksh": SquareTerminal,
   ".ps1": SquareTerminal,
+  dockerfile: FileCog,
+  ".dockerignore": FileCog,
 };
 
 function paint(

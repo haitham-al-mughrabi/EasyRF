@@ -392,6 +392,13 @@ function edSetting(ctx: RobotFeatureCtx | undefined, key: string, def = true): b
   } catch { return def; }
 }
 
+function edNumSetting(ctx: RobotFeatureCtx | undefined, key: string, def: number, lo: number, hi: number): number {
+  try {
+    const v = Number((ctx?.settingsRef?.current as any)?.editor?.[key]);
+    return Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : def;
+  } catch { return def; }
+}
+
 // ---- shared cursor helpers (single source of truth for hover / definition /
 // references / Alt+Click jump — previously triple-maintained and drifting) ----
 
@@ -676,6 +683,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
           const showVars = edSetting(ctx, "inlayVariables");
           const showArgs = edSetting(ctx, "inlayArgs");
           if (!showVars && !showArgs) return { hints: [], dispose: () => {} };
+          const inlayMaxLen = edNumSetting(ctx, "inlayMaxLength", 48, 10, 200);
           if (!model || (model.getLineCount?.() ?? 0) > LIMITS.featureLines) return { hints: [], dispose: () => {} };
           const { index } = lookupRef.current;
           if (!index) return { hints: [], dispose: () => {} };
@@ -759,7 +767,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
                 // Definition name itself → skip (its value is visible on this row).
                 if (firstCell && m[0] === firstCell.text && m.index + 1 === firstCell.startCol) continue;
                 const v = byName.get(m[0]);
-                if (!v || !v.value || v.value.length > 48) continue;
+                if (!v || !v.value || v.value.length > inlayMaxLen) continue;
                 // Circular/self value (e.g. ${X} → ${X}) → skip.
                 if (v.value === m[0]) continue;
                 seenPos.add(posKey);

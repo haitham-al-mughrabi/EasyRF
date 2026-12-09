@@ -1,6 +1,6 @@
 import { useState } from "react";
-import type { DockZone, PanelId, Settings, ToastDesign, ToastKind, ToastPosition } from "./settings";
-import { DEFAULT_SETTINGS, AI_PRESETS, LAYOUT_PRESETS, sanitizeDockLayout } from "./settings";
+import type { DockZone, PanelId, Settings, TerminalSettings, ToastDesign, ToastKind, ToastPosition } from "./settings";
+import { DEFAULT_SETTINGS, AI_PRESETS, LAYOUT_PRESETS, sanitizeDockLayout, DEFAULT_TERMINAL_SETTINGS, sanitizeTerminalSettings } from "./settings";
 import { PANEL_ICONS } from "./panelIcons";
 import { WIDGET_DEFS } from "./WidgetsPanel";
 
@@ -859,7 +859,16 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           const fs = normalizeTerminalFontSize((settings.appearance as any)?.terminalFontSize);
                           const setFs = (n: number) =>
                             onChange({ ...settings, appearance: { ...settings.appearance, terminalFontSize: normalizeTerminalFontSize(n) } });
+                          const sb = sanitizeTerminalSettings(settings.terminal).scrollback;
+                          const setSb = (n: number) =>
+                            onChange({ ...settings, terminal: { ...sanitizeTerminalSettings(settings.terminal), scrollback: n } });
+                          const clampSb = (n: number) => Math.min(2000, Math.max(100, Math.round(n)));
+                        const slow = sanitizeTerminalSettings(settings.terminal).slowSeconds;
+                        const setSlow = (n: number) =>
+                          onChange({ ...settings, terminal: { ...sanitizeTerminalSettings(settings.terminal), slowSeconds: n } });
+                        const clampSlow = (n: number) => Math.min(300, Math.max(1, Math.round(n)));
                           return (
+                            <>
                             <div className="row" style={{ marginTop: 10, alignItems: "center" }}>
                               <span style={{ fontSize: 12, fontWeight: 700 }}>{lang === "ar" ? "حجم الخط" : "Font size"}</span>
                               <button type="button" onClick={() => setFs(fs - 1)} disabled={fs <= TERMINAL_FONT_MIN} aria-label={lang === "ar" ? "تصغير" : "Decrease"}>−</button>
@@ -869,6 +878,105 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                                 <button type="button" onClick={() => setFs(TERMINAL_FONT_DEFAULT)}>{lang === "ar" ? "إعادة" : "Reset"}</button>
                               )}
                               <span className="muted" style={{ fontSize: 11 }}>10–20px · Ctrl+= / Ctrl+-</span>
+                            </div>
+                            <div className="row" style={{ marginTop: 6, alignItems: "center" }}>
+                              <span style={{ fontSize: 12, fontWeight: 700 }}>{lang === "ar" ? "أسطر السجل" : "Scrollback"}</span>
+                              <button type="button" onClick={() => setSb(clampSb(sb - 100))} disabled={sb <= 100} aria-label={lang === "ar" ? "تقليل" : "Decrease"}>−</button>
+                              <code className="mono-break">{sb}</code>
+                              <button type="button" onClick={() => setSb(clampSb(sb + 100))} disabled={sb >= 2000} aria-label={lang === "ar" ? "زيادة" : "Increase"}>+</button>
+                              {sb !== 500 && (
+                                <button type="button" onClick={() => setSb(500)}>{lang === "ar" ? "إعادة" : "Reset"}</button>
+                              )}
+                              <span className="muted" style={{ fontSize: 11 }}>100–2000 lines</span>
+                            </div>
+                            <div className="row" style={{ marginTop: 6, alignItems: "center" }}>
+                              <span style={{ fontSize: 12, fontWeight: 700 }}>{lang === "ar" ? "عتبة البطء" : "Slow threshold"}</span>
+                              <button type="button" onClick={() => setSlow(clampSlow(slow - 5))} disabled={slow <= 1} aria-label={lang === "ar" ? "تقليل" : "Decrease"}>−</button>
+                              <code className="mono-break">{slow}s</code>
+                              <button type="button" onClick={() => setSlow(clampSlow(slow + 5))} disabled={slow >= 300} aria-label={lang === "ar" ? "زيادة" : "Increase"}>+</button>
+                              {slow !== 10 && (
+                                <button type="button" onClick={() => setSlow(10)}>{lang === "ar" ? "إعادة" : "Reset"}</button>
+                              )}
+                              <span className="muted" style={{ fontSize: 11 }}>1–300s · flash + beep floor</span>
+                            </div>
+                        </>
+                          );
+                        })()}
+                        <div style={{ fontSize: 12, fontWeight: 700, margin: "10px 0 4px" }}>{lang === "ar" ? "المزايا" : "Features"}</div>
+                        <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 4 }}>
+                          {lang === "ar"
+                            ? "كل ميزة جديدة في الطرفية لها مفتاح مستقل."
+                            : "Every terminal enhancement has its own on/off switch."}
+                        </div>
+                        {(() => {
+                          const tf: TerminalSettings = { ...DEFAULT_TERMINAL_SETTINGS, ...((settings.terminal ?? {}) as Partial<TerminalSettings>) };
+                          const setTf = (p: Partial<TerminalSettings>) =>
+                            onChange({ ...settings, terminal: { ...tf, ...p } });
+                          const items: { key: keyof TerminalSettings; label: string; labelAr: string; hint: string }[] = [
+                            { key: "links", label: "Clickable file links", labelAr: "روابط ملفات قابلة للنقر", hint: "file.robot:12 opens the editor" },
+                            { key: "ansiColors", label: "ANSI colors", labelAr: "ألوان ANSI", hint: "render git/robot/pytest colors" },
+                            { key: "richPrompt", label: "Rich prompt", labelAr: "موجه غني", hint: "branch · dirty dot · exit code" },
+                            { key: "findBar", label: "Find in output", labelAr: "بحث في المخرجات", hint: "Ctrl+F per pane" },
+                            { key: "historySearch", label: "Reverse history search", labelAr: "بحث عكسي في السجل", hint: "Ctrl+R in the prompt" },
+                            { key: "autoTiming", label: "Command timing", labelAr: "توقيت الأوامر", hint: "duration pill per command" },
+                            { key: "unreadDots", label: "Unread dots", labelAr: "نقاط غير المقروء", hint: "background tabs with new output" },
+                            { key: "timestamps", label: "Command timestamps", labelAr: "طابع زمني للأوامر", hint: "[HH:MM:SS] echo prefix" },
+                            { key: "wordWrap", label: "Wrap long lines", labelAr: "التفاف الأسطر", hint: "off = horizontal scroll" },
+                            { key: "fontShortcuts", label: "Font zoom shortcuts", labelAr: "اختصارات الخط", hint: "Ctrl+= / Ctrl+- / Ctrl+0" },
+                            { key: "ghostText", label: "Ghost completion", labelAr: "إكمال شبحي", hint: "Tab accepts the history suggestion" },
+                            { key: "lineNumbers", label: "Output line numbers", labelAr: "أرقام أسطر المخرجات", hint: "gutter for scrollback" },
+                            { key: "scrollPill", label: "New-output pill", labelAr: "زر المخرجات الجديدة", hint: "jump to bottom when scrolled up" },
+                            { key: "dropPath", label: "Drop files into prompt", labelAr: "إفلات الملفات في الموجه", hint: "inserts the project path" },
+                            { key: "paneKeys", label: "Pane cycle keys", labelAr: "مفاتيح التنقل بين اللوحات", hint: "Alt+Up / Alt+Down" },
+                            { key: "flashDone", label: "Slow-command flash", labelAr: "وميض الأوامر البطيئة", hint: "glow when a >10s command ends" },
+                            { key: "compactOutput", label: "Collapse blank lines", labelAr: "طي الأسطر الفارغة", hint: "3+ blanks become one marker" },
+                            { key: "linksBare", label: "Bare path links", labelAr: "روابط المسارات المجردة", hint: "linkify paths without :line" },
+                            { key: "linksUrls", label: "Clickable URLs", labelAr: "روابط قابلة للنقر", hint: "http(s) links open externally" },
+                            { key: "filterOutput", label: "Filter to matches", labelAr: "تصفية حسب التطابق", hint: "funnel button in the find bar" },
+                            { key: "splitInheritCwd", label: "Splits keep folder", labelAr: "الاحتفاظ بالمجلد عند التقسيم", hint: "new panes start in the focused folder" },
+                            { key: "linkInput", label: "Linked panes", labelAr: "اللوحات المرتبطة", hint: "submit runs in all idle panes" },
+                            { key: "clickFocus", label: "Click focuses prompt", labelAr: "النقر يركز على الموجه", hint: "click output to focus input" },
+                            { key: "copyCwd", label: "Click copies folder", labelAr: "النقر ينسخ المجلد", hint: "cwd pills copy the full path" },
+                            { key: "runningCmd", label: "Show running command", labelAr: "إظهار الأمر الجاري", hint: "headers + tab tooltips" },
+                            { key: "jumpEcho", label: "Jump between commands", labelAr: "التنقل بين الأوامر", hint: "Alt+PgUp / Alt+PgDn" },
+                            { key: "yankArg", label: "Yank last arg (Alt+.)", labelAr: "لصق آخر وسيط", hint: "insert previous command's last word" },
+                            { key: "emacsKeys", label: "Emacs line keys", labelAr: "مفاتيح تحرير السطر", hint: "Ctrl+U/K kill, Ctrl+Y yank, Alt+B/F words" },
+                            { key: "failBorder", label: "Failed-pane border", labelAr: "إطار اللوحة الفاشلة", hint: "red border when last command failed" },
+                            { key: "autoTabCwd", label: "Tabs follow folder", labelAr: "التبويبات تتبع المجلد", hint: "un-renamed tabs track the folder" },
+                            { key: "confirmBusyClose", label: "Confirm busy close", labelAr: "تأكيد الإغلاق المشغول", hint: "asks before closing running commands" },
+                            { key: "bellDone", label: "Beep on slow finish", labelAr: "صوت عند الانتهاء البطيء", hint: "sound when a >10s command ends" },
+                            { key: "dedupLines", label: "Collapse repeats", labelAr: "طي الأسطر المكررة", hint: "3+ identical lines become one marker" },
+                            { key: "clearBeforeRun", label: "Clear before robot runs", labelAr: "مسح قبل تشغيل الروبوت", hint: "rn/test/rerun start clean" },
+                            { key: "confirmClear", label: "Confirm before wiping", labelAr: "تأكيد قبل المسح", hint: "asks before clear/reset" },
+                            { key: "paneZoom", label: "Pane zoom button", labelAr: "زر تكبير اللوحة", hint: "maximize one split pane" },
+                            { key: "eofClose", label: "Ctrl+D closes pane", labelAr: "إغلاق بزر Ctrl+D", hint: "EOF on an empty prompt (like q)" },
+                            { key: "keepDraft", label: "Keep prompt drafts", labelAr: "الاحتفاظ بالمسودات", hint: "unsubmitted input survives reload" },
+                            { key: "liveElapsed", label: "Live running timer", labelAr: "مؤقت التشغيل المباشر", hint: "ticking seconds while busy" },
+                            { key: "focusOnSwitch", label: "Focus prompt on switch", labelAr: "تركيز الموجه عند التبديل", hint: "focus input when changing tabs/panes" },
+                            { key: "flashError", label: "Flash on failure", labelAr: "وميض عند الفشل", hint: "red flash for any failed command" },
+                            { key: "ansiContrast", label: "ANSI auto-contrast", labelAr: "تباين تلقائي", hint: "readable colors on light terminals" },
+                            { key: "confirmWindowClose", label: "Confirm window close", labelAr: "تأكيد إغلاق النافذة", hint: "asks if a command is still running" },
+                            { key: "foldOld", label: "Fold old commands", labelAr: "طي الأوامر القديمة", hint: "collapse older blocks, keep latest open" },
+                            { key: "stickEcho", label: "Sticky command header", labelAr: "ترويسة ملتصقة", hint: "shows the command you're scrolled into" },
+                            { key: "echoStatus", label: "Echo status marks", labelAr: "علامات الحالة", hint: "✓/✗ + time on the echo line" },
+                            { key: "histDedupe", label: "Dedupe history", labelAr: "إزالة تكرار السجل", hint: "re-runs move to the front" },
+                            { key: "pathComplete", label: "Tab path completion", labelAr: "إكمال المسارات", hint: "Tab completes project files" },
+                            { key: "copyOnSelect", label: "Copy on select", labelAr: "النسخ عند التحديد", hint: "auto-copy output selections" },
+                            { key: "confirmUrl", label: "Confirm external links", labelAr: "تأكيد الروابط الخارجية", hint: "asks before opening URLs" },
+                            { key: "expandErrors", label: "Keep failures open", labelAr: "إبقاء الإخفاقات مفتوحة", hint: "failed blocks never auto-fold" },
+                          ];
+                          return (
+                            <div>
+                              {items.map((it) => (
+                                <label key={it.key} className="checkline" title={it.hint}>
+                                  <input
+                                    type="checkbox"
+                                    checked={!!tf[it.key]}
+                                    onChange={(e) => setTf({ [it.key]: e.target.checked } as Partial<TerminalSettings>)}
+                                  />
+                                  <span>{lang === "ar" ? it.labelAr : it.label} <span className="muted">· {it.hint}</span></span>
+                                </label>
+                              ))}
                             </div>
                           );
                         })()}

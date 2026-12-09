@@ -232,6 +232,26 @@ async fn open_path(path: String) -> Result<String, String> {
     spawn_detached(&prog, &args, "opened", &path).await
 }
 
+/// Add the owner/group/other execute bits to a file (shell scripts).
+/// Unix: ORs 0o111 into the existing mode (never clears bits). Other
+/// platforms: no-op success (no execute-bit concept).
+#[tauri::command]
+fn make_executable(path: String) -> Result<String, String> {
+    let p = PathBuf::from(&path);
+    if !p.exists() {
+        return Err(format!("not found: {path}"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let m = std::fs::metadata(&p).map_err(|e| e.to_string())?;
+        let mut perms = m.permissions();
+        perms.set_mode(perms.mode() | 0o111);
+        std::fs::set_permissions(&p, perms).map_err(|e| e.to_string())?;
+    }
+    Ok(format!("executable: {path}"))
+}
+
 /// Show a file or folder in the system file manager (selects the file on
 /// macOS/Windows). Replaces the shell plugin's `open` for reveal actions.
 #[tauri::command]
@@ -7191,7 +7211,7 @@ fn main() {
             create_dir, create_file, generate_sized_file, rename_path, move_path, delete_path,
             list_pythons, create_venv, pip_install, robot_version, rfbrowser_init,
             read_project_config, write_easyrf_config, run_shell, run_shell_tracked, stop_shell,
-            read_file_base64, open_path, download_audio, reveal_in_manager, file_info,
+            read_file_base64, open_path, download_audio, reveal_in_manager, file_info, make_executable,
             keyword_block, get_keyword_block, upsert_keyword_in_file,
             imports_for_body, apply_import_statements,
             find_usages, project_stats, project_tags, project_imports, project_docs, project_duplicates, tidy_robot, robotidy_format, robocop_lint, tool_versions, lib_keywords, report_tree, list_runs,

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, type TreeNode, type ReportSuite } from "./api";
-import { loadSettings, saveSettings, aiBackendFor } from "./settings";
+import { loadSettings, saveSettings, aiBackendFor, sanitizeTerminalSettings, DEFAULT_TERMINAL_SETTINGS, type TerminalSettings } from "./settings";
 import { TERMINAL_THEMES, TERMINAL_DESIGNS, normalizeTerminalTheme, normalizeTerminalDesign, terminalPromptFor, terminalThemeVars, TERMINAL_THEME_AUTO, normalizeTerminalFontSize, TERMINAL_FONT_DEFAULT, TERMINAL_FONT_MIN, TERMINAL_FONT_MAX } from "./themes";
-import { renderTerminalLine, stripAnsiOutput, countOccurrences } from "./terminalRender";
+import { renderTerminalLine, stripAnsiOutput, countFindMatches, ansiToHtml } from "./terminalRender";
 import { generatePassword, generatePhone, generateUsername, generateUuid, generateCoinFlip, generateDice, generateParagraph, toSnakeCase, pick, COUNTRIES } from "./testData";
 import { loadNotes, storeNotes } from "./NotesPanel";
 import { useT } from "./i18n";
@@ -14,6 +14,7 @@ import {
   Copy,
   Eraser,
   FilePlus,
+  Filter,
   FlaskConical,
   Folder,
   FolderPlus,
@@ -22,6 +23,7 @@ import {
   Info,
   List,
   LoaderCircle,
+  Maximize2,
   Minimize2,
   Package,
   Pencil,
@@ -33,6 +35,7 @@ import {
   Square,
   SquareTerminal,
   Trash2,
+  WholeWord,
   X,
 } from "lucide-react";
 import { MenuShell } from "./menu";
@@ -62,6 +65,9 @@ const HELP = [
   "  export <file>           save this pane's transcript to a file",
   "  json <file>             pretty-print a JSON file",
   "  copy                    copy this pane's output",
+  "  cpout                   copy the last command's output",
+  "  cpcmd                   copy the last command text",
+  "  unclear                 restore output wiped by clear/reset",
   "  reset                   wipe pane and show the banner again",
   "  rename <name>           rename this terminal tab",
   "  pane [n]                list panes / focus pane n",
@@ -82,6 +88,8 @@ const HELP = [
   "  note <text>             quick-capture a note",
   "  notes [n]               show recent notes (default 10)",
   "  find <pattern>          find files by name",
+  "  findall <pattern>       search every tab's scrollback",
+  "  findall <pattern>       search every tab's scrollback",
   "  grep <text>             search text across the project",
   "  lint [file]             layer checks (whole project or one file)",
   "  dead                    find possibly-unused code",
@@ -130,6 +138,9 @@ const HELP = [
   "  token [bytes]           random hex token (default 16 bytes)",
   "  ver                     versions (alias)",
   "  clear | cls             wipe this pane (Ctrl+L works too)",
+  "  clear [n]             wipe this pane, keep last n lines",
+  "  fold | unfold           collapse / expand all command blocks",
+  "  keys                    keyboard shortcut reference",
   "  Ctrl+C | stop           stop the running command in this pane",
   "  new | tab [n]           new tab (kw/test = builders, n = switch tab)",
   "  split | unsplit         split this terminal / collapse to one pane",
@@ -349,6 +360,7 @@ const HELP = [
   "  gentest <f> <kw>        AI test case for a keyword",
   "  gendoc <f> <kw>         AI [Documentation] for a keyword",
   "  exportall <dir>         save every pane's transcript to a folder",
+  "  exporthtml <file>       save this pane's transcript as colored HTML",
   "  ours <file>             resolve conflict with our side",
   "  theirs <file>           resolve conflict with their side",
   "  section <f> <name>      print a *** Section *** block",
@@ -1054,6 +1066,7 @@ const HELP = [
   "  designs                 list terminal frame designs",
   "  design [name]           terminal density/frame (cozy|compact|roomy|flat|glass|neon)",
   "  fontsize [n|+|-|reset] terminal font size (10-20, default 12)",
+  "  beep                    play the completion beep (tests the bell)",
   "  !!                      repeat the last command",
   "  !<start>                 repeat the last command starting with <start>",
   "Anything else runs in the system shell (non-interactive).",
@@ -1096,6 +1109,8 @@ const SLASH_COMMANDS: { cmd: string; insert: string; desc: string }[] = [
   { cmd: "doctor", insert: "doctor", desc: "Project health checkup" },
   { cmd: "todo", insert: "todo", desc: "List TODO / FIXME markers" },
   { cmd: "find", insert: "find ", desc: "Find files by name (find <pattern>)" },
+  { cmd: "findall", insert: "findall ", desc: "Search every tab's scrollback (findall <pattern>)" },
+  { cmd: "findall", insert: "findall ", desc: "Search every tab's scrollback" },
   { cmd: "grep", insert: "grep ", desc: "Search text across the project" },
   { cmd: "lint", insert: "lint ", desc: "Layer checks (whole project or one file)" },
   { cmd: "dead", insert: "dead", desc: "Find possibly-unused code" },
@@ -1158,12 +1173,18 @@ const SLASH_COMMANDS: { cmd: string; insert: string; desc: string }[] = [
   { cmd: "pip", insert: "pip ", desc: "Pip via project Python (bare pip = list)" },
   { cmd: "reveal", insert: "reveal ", desc: "Open path in file manager (default: pane dir)" },
   { cmd: "tree", insert: "tree ", desc: "Show project tree (tree [dir] [depth])" },
-  { cmd: "clear", insert: "clear", desc: "Wipe this pane" },
+  { cmd: "clear", insert: "clear ", desc: "Wipe pane (clear [n] keeps n lines)" },
+  { cmd: "fold", insert: "fold", desc: "Collapse all command blocks but the latest" },
+  { cmd: "unfold", insert: "unfold", desc: "Expand all folded command blocks" },
+  { cmd: "keys", insert: "keys", desc: "Keyboard shortcut reference" },
   { cmd: "history", insert: "history", desc: "Show saved command history (history clear wipes it)" },
   { cmd: "repeat", insert: "repeat ", desc: "Re-run a command n times (repeat <n> <cmd>)" },
   { cmd: "export", insert: "export ", desc: "Save this pane's transcript to a file" },
   { cmd: "json", insert: "json ", desc: "Pretty-print a JSON file" },
   { cmd: "copy", insert: "copy", desc: "Copy this pane's output" },
+  { cmd: "cpout", insert: "cpout", desc: "Copy the last command's output" },
+  { cmd: "cpcmd", insert: "cpcmd", desc: "Copy the last command text" },
+  { cmd: "unclear", insert: "unclear", desc: "Restore output wiped by clear/reset" },
   { cmd: "reset", insert: "reset", desc: "Wipe pane and show the banner again" },
   { cmd: "rename", insert: "rename ", desc: "Rename this terminal tab" },
   { cmd: "pane", insert: "pane ", desc: "List panes / focus pane n" },
@@ -1380,6 +1401,7 @@ const SLASH_COMMANDS: { cmd: string; insert: string; desc: string }[] = [
   { cmd: "designs", insert: "designs", desc: "List terminal frame designs" },
   { cmd: "design", insert: "design ", desc: "Terminal density/frame (design [name])" },
   { cmd: "fontsize", insert: "fontsize ", desc: "Terminal font size (fontsize [n|+|-|reset])" },
+  { cmd: "beep", insert: "beep", desc: "Play the completion beep (tests the bell)" },
   { cmd: "aireview", insert: "aireview ", desc: "AI review of the diff" },
   { cmd: "commitmsg", insert: "commitmsg", desc: "AI commit message for staged changes" },
   { cmd: "otp", insert: "otp", desc: "Random 6-digit verification code" },
@@ -1387,6 +1409,7 @@ const SLASH_COMMANDS: { cmd: string; insert: string; desc: string }[] = [
   { cmd: "gentest", insert: "gentest ", desc: "AI test case for a keyword" },
   { cmd: "gendoc", insert: "gendoc ", desc: "AI [Documentation] for a keyword" },
   { cmd: "exportall", insert: "exportall ", desc: "Save every pane's transcript to a folder" },
+  { cmd: "exporthtml", insert: "exporthtml ", desc: "Save this pane's transcript as colored HTML" },
   { cmd: "ours", insert: "ours ", desc: "Resolve conflict with our side" },
   { cmd: "theirs", insert: "theirs ", desc: "Resolve conflict with their side" },
   { cmd: "section", insert: "section ", desc: "Print a *** Section *** block" },
@@ -2111,7 +2134,7 @@ const QUICK_FNS = [
   { label: "pip list", title: "installed python packages", cmd: "pip list", Icon: Package },
 ];
 
-type PaneState = { id: string; lines: string[]; cmd: string; busy: boolean; cwd: string; runId: string | null; find?: string; lastCode?: number | null; lastMs?: number | null };
+type PaneState = { id: string; lines: string[]; cmd: string; busy: boolean; cwd: string; runId: string | null; find?: string; lastCode?: number | null; lastMs?: number | null; flashKey?: number | null; flashFail?: boolean; startedAt?: number | null; runningCmd?: string | null; echoes?: number[]; cleared?: string[]; lastRun?: string | null; openBlocks?: number[] };
 type TermState = { id: string; name: string; panes: PaneState[]; unread?: boolean };
 
 // Strip ANSI color/motion codes so tool output (pytest, robot, ls --color)
@@ -2134,6 +2157,13 @@ function shortCwd(cwd: string): string {
 function fmtMs(ms: number): string {
   if (!Number.isFinite(ms) || ms < 0) return "";
   return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`;
+}
+
+/** Timing pill tone: slow commands (>30s red, >5s amber). */
+function msTone(ms: number): string {
+  if (ms > 30000) return " slow";
+  if (ms > 5000) return " med";
+  return "";
 }
 
 // Resolve a `cd` target against the pane dir. Absolute (`/x`) and `~` mean
@@ -2175,9 +2205,23 @@ function storeHist(root: string, hist: string[]) {
   } catch { /* ignore */ }
 }
 
-type SavedTerm = { name: string; panes: { cwd: string; lines: string[] }[] };
+type SavedTerm = { name: string; panes: { cwd: string; lines: string[]; cmd?: string }[] };
+
+function scrollCap(): number {
+  try {
+    const n = (loadSettings() as any)?.terminal?.scrollback;
+    if (typeof n === "number" && Number.isFinite(n)) return Math.min(2000, Math.max(100, Math.round(n)));
+  } catch { /* ignore */ }
+  return 500;
+}
 
 function loadTerms(root: string): { terms: SavedTerm[]; activeIdx: number } {
+  // Draft persistence (keepDraft): restore unsubmitted prompt input.
+  // Read the toggle straight from settings — this runs outside React state.
+  let keepDraft = true;
+  try {
+    keepDraft = (JSON.parse(localStorage.getItem("easyrf.settings.v1") ?? "{}") as any)?.terminal?.keepDraft !== false;
+  } catch { /* ignore */ }
   try {
     const all = JSON.parse(localStorage.getItem(TERM_KEY) ?? "{}") as Record<string, unknown>;
     const entry = all[root] as { terms?: SavedTerm[]; activeIdx?: number } | undefined;
@@ -2189,7 +2233,8 @@ function loadTerms(root: string): { terms: SavedTerm[]; activeIdx: number } {
         name: t.name.slice(0, 40) || "term",
         panes: t.panes.slice(0, MAX_PANES).map((p) => ({
           cwd: typeof p.cwd === "string" ? p.cwd : "",
-          lines: Array.isArray(p.lines) ? p.lines.filter((x): x is string => typeof x === "string").slice(-TERM_LINE_CAP) : [],
+          lines: Array.isArray(p.lines) ? p.lines.filter((x): x is string => typeof x === "string").slice(-scrollCap()) : [],
+          cmd: keepDraft && typeof (p as any).cmd === "string" ? ((p as any).cmd as string).slice(0, 2000) : "",
         })),
       }));
     if (!terms.length) return { terms: [], activeIdx: 0 };
@@ -2201,6 +2246,10 @@ function loadTerms(root: string): { terms: SavedTerm[]; activeIdx: number } {
 }
 
 function storeTerms(root: string, terms: TermState[], activeId: string) {
+  let keepDraft = true;
+  try {
+    keepDraft = (JSON.parse(localStorage.getItem("easyrf.settings.v1") ?? "{}") as any)?.terminal?.keepDraft !== false;
+  } catch { /* ignore */ }
   try {
     const all = JSON.parse(localStorage.getItem(TERM_KEY) ?? "{}") as Record<string, unknown>;
     const idx = Math.max(0, terms.findIndex((x) => x.id === activeId));
@@ -2208,7 +2257,11 @@ function storeTerms(root: string, terms: TermState[], activeId: string) {
       activeIdx: idx,
       terms: terms.slice(0, MAX_TERMS).map((t) => ({
         name: t.name,
-        panes: t.panes.slice(0, MAX_PANES).map((p) => ({ cwd: p.cwd, lines: p.lines.slice(-TERM_LINE_CAP) })),
+        panes: t.panes.slice(0, MAX_PANES).map((p) => ({
+          cwd: p.cwd,
+          lines: p.lines.slice(-scrollCap()),
+          ...(keepDraft && p.cmd ? { cmd: p.cmd.slice(0, 2000) } : {}),
+        })),
       })),
     };
     localStorage.setItem(TERM_KEY, JSON.stringify(all));
@@ -2288,6 +2341,56 @@ async function hotpCode(keyBytes: Uint8Array<ArrayBuffer>, counter: number): Pro
   return String(code % 1000000).padStart(6, "0");
 }
 
+// Short completion beep (opt-in bellDone). Lazily created on first use;
+// resume() covers autoplay policies — failures simply stay silent.
+let bellCtx: AudioContext | null = null;
+function bellDone(failed = false) {
+  try {
+    const AC = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AC) return;
+    bellCtx ??= new AC();
+    if (bellCtx.state === "suspended") void bellCtx.resume();
+    const tone = (freq: number, at: number, dur: number) => {
+      const t = bellCtx!.currentTime + at;
+      const o = bellCtx!.createOscillator();
+      const g = bellCtx!.createGain();
+      o.type = "sine";
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.2, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g);
+      g.connect(bellCtx!.destination);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    };
+    if (failed) {
+      // Two-tone descending error signal.
+      tone(440, 0, 0.22);
+      tone(330, 0.2, 0.3);
+    } else {
+      tone(880, 0, 0.25);
+    }
+  } catch { /* audio unavailable — stay silent */ }
+}
+
+// Word-wise caret motion for Alt+Left/Right and Alt+B/F (readline M-b/M-f).
+function wordJump(text: string, pos: number, dir: 1 | -1): number {
+  const n = text.length;
+  let i = Math.max(0, Math.min(pos, n));
+  if (dir < 0) {
+    while (i > 0 && /\s/.test(text[i - 1])) i--;
+    while (i > 0 && !/\s/.test(text[i - 1])) i--;
+  } else {
+    while (i < n && /\s/.test(text[i])) i++;
+    while (i < n && !/\s/.test(text[i])) i++;
+  }
+  return i;
+}
+
+// Shared kill ring for Ctrl+K cut / Ctrl+Y yank (opt-in emacsKeys).
+let killRing = "";
+
 // Last seen scrollHeight per scroll container. Shared across panes because
 // panes share one scrolling ancestor (.term-panes), so growth from any pane
 // must count toward the follow decision.
@@ -2331,7 +2434,7 @@ async function fetchEnv(): Promise<string> {
   }
 }
 
-function PaneView({ pane, cwdLabel, cwdFull, bare, promptChar, gitBranch, gitDirty, exitCode, onOpenFile, onFind, onFontStep, onFocusPane, onCmd, onSubmit, onSubmitRaw, onNav, onClear, onStop, canStop, onCopy, copied, onClose, canClose, placeholder }: {
+function PaneView({ pane, cwdLabel, cwdFull, bare, promptChar, gitBranch, gitDirty, gitAhead, gitBehind, exitCode, hist, tfeat, onOpenFile, onOpenUrl, onFind, lightBg, onToggleFold, onFontStep, onTabComplete, onCyclePane, onEof, zoomed, canZoom, onZoom, onFocusPane, onCmd, onSubmit, onSubmitRaw, onNav, onClear, onStop, canStop, onCopy, copied, onClose, canClose, placeholder }: {
   pane: PaneState;
   cwdLabel: string;
   cwdFull: string;
@@ -2342,11 +2445,26 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, promptChar, gitBranch, gitDir
   /** Repo branch for the rich prompt (hidden when not a repo). */
   gitBranch?: string | null;
   gitDirty?: boolean;
+  gitAhead?: number;
+  gitBehind?: number;
   /** Last shell exit code (chip shown only when non-zero). */
   exitCode?: number | null;
+  /** Full command history (for Ctrl+R reverse search). */
+  hist: string[];
+  /** Feature toggles — every enhancement below is gated by one of these. */
+  tfeat: TerminalSettings;
   onOpenFile: (relPath: string, lineNo?: number) => void;
+  onOpenUrl: (url: string) => void;
   onFind: (v: string) => void;
+  lightBg: boolean;
+  onToggleFold: (idx: number) => void;
   onFontStep: (d: 1 | -1 | "reset") => void;
+  onTabComplete: () => void;
+  onCyclePane: (d: 1 | -1) => void;
+  onEof: () => void;
+  zoomed?: boolean;
+  canZoom?: boolean;
+  onZoom?: () => void;
   onFocusPane: () => void;
   onCmd: (v: string) => void;
   onSubmit: () => void;
@@ -2369,36 +2487,297 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, promptChar, gitBranch, gitDir
   const [slashFocus, setSlashFocus] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const [findIdx, setFindIdx] = useState(0);
-  const findQ = (findOpen ? (pane.find ?? "") : "").trim();
-  // Rich transcript: ANSI colors + file:line links + find highlights.
+  const [findCase, setFindCase] = useState(false);
+  const [findWord, setFindWord] = useState(false);
+  const [findRegexOn, setFindRegexOn] = useState(false);
+  const [copiedCwd, setCopiedCwd] = useState(false);
+  const copyCwd = (full: string) => {
+    if (!full) return;
+    try {
+      void navigator.clipboard.writeText(full);
+    } catch {
+      void copyFallback(full);
+    }
+    setCopiedCwd(true);
+    setTimeout(() => setCopiedCwd(false), 1200);
+  };
+  // Slow-command finish flash: brief glow, then back to normal.
+  const [flashOn, setFlashOn] = useState(false);
+  useEffect(() => {
+    if (pane.flashKey == null) return;
+    setFlashOn(true);
+    const id = setTimeout(() => setFlashOn(false), 1300);
+    return () => clearTimeout(id);
+  }, [pane.flashKey]);
+  // Ghost completion (fish-style): newest history entry starting with the
+  // current input. ghostKick hides it until the input changes (Esc).
+  const [ghostKick, setGhostKick] = useState<string | null>(null);
+  const ghostText = useMemo(() => {
+    if (!tfeat.ghostText || pane.busy) return "";
+    const cur = pane.cmd;
+    if (!cur.trim() || ghostKick === cur) return "";
+    const hit = hist.find((h) => h !== cur && h.startsWith(cur));
+    return hit ? hit.slice(cur.length) : "";
+  }, [pane.cmd, pane.busy, hist, ghostKick, tfeat.ghostText]);
+  const ghost = ghostText;
+  // Scroll-follow pill: visible when output grew while scrolled up.
+  const [atBottom, setAtBottom] = useState(true);
+  const [pinnedLen, setPinnedLen] = useState(() => pane.lines.length);
+  // Sticky echo header: which command's output the viewport is inside.
+  const [viewEcho, setViewEcho] = useState<{ idx: number; text: string } | null>(null);
+  useEffect(() => {
+    const pre = preRef.current;
+    if (!pre || !pane.lines.length) return;
+    let scroller: HTMLElement | null = pre;
+    while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1) scroller = scroller.parentElement;
+    if (!scroller) return;
+    const onScroll = () => {
+      const gap = scroller!.scrollHeight - scroller!.scrollTop - scroller!.clientHeight;
+      setAtBottom(gap <= 48);
+      if (!tfeat.stickEcho) return;
+      const stop = scroller!.getBoundingClientRect().top;
+      const els = pre.querySelectorAll<HTMLElement>("[data-echo]");
+      let curEl: HTMLElement | null = null;
+      for (const el of els) {
+        if (el.getBoundingClientRect().top < stop + 8) curEl = el;
+        else break;
+      }
+      setViewEcho((prev) => {
+        if (!curEl) return prev === null ? prev : null;
+        const idx = Number(curEl.dataset.echo);
+        if (prev && prev.idx === idx) return prev;
+        return { idx, text: (curEl.textContent ?? "").trim().slice(0, 100) };
+      });
+    };
+    onScroll();
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller!.removeEventListener("scroll", onScroll);
+  }, [pane.lines.length > 0, tfeat.stickEcho]);
+  useEffect(() => {
+    if (atBottom) setPinnedLen(pane.lines.length);
+  }, [atBottom, pane.lines.length]);
+  const jumpBottom = () => {
+    const pre = preRef.current;
+    if (!pre) return;
+    let scroller: HTMLElement | null = pre;
+    while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1) scroller = scroller.parentElement;
+    if (!scroller) return;
+    scroller.scrollTop = scroller.scrollHeight;
+    setAtBottom(true);
+    setPinnedLen(pane.lines.length);
+  };
+  // Ctrl+R reverse history search (bash-style): histOrig restores the
+  // prompt on Esc; matches apply live into the prompt on accept.
+  const histInputRef = useRef<HTMLInputElement | null>(null);
+  const [histOpen, setHistOpen] = useState(false);
+  const [histQ, setHistQ] = useState("");
+  const [histMatch, setHistMatch] = useState(0);
+  const histOrig = useRef("");
+  // Alt+. yank cycling: repeated Alt+. walks older history entries.
+  // Any manual edit breaks the cycle (divergence check on apply).
+  const yankRef = useRef<{ cmd: string; idx: number } | null>(null);
+  const histMatches = useMemo(() => {
+    const q = histQ.trim().toLowerCase();
+    if (!q) return [];
+    return hist.filter((h) => h.toLowerCase().includes(q));
+  }, [hist, histQ]);
+  const histCur = histMatches.length
+    ? histMatches[((histMatch % histMatches.length) + histMatches.length) % histMatches.length]
+    : undefined;
+  useEffect(() => {
+    if (!histOpen || histCur === undefined || histCur === pane.cmd) return;
+    onCmd(histCur);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [histOpen, histCur]);
+  const findQ = (tfeat.findBar && findOpen ? (pane.find ?? "") : "").trim();
+  const [filterOn, setFilterOn] = useState(false);
+  const [copiedFind, setCopiedFind] = useState(false);
+  // Right-click menu on output (opt-in ctxMenu): position + selected text
+  // snapshot taken at open time (the click itself would collapse it).
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; sel: string } | null>(null);
+  // Jump to the first failure line when a command fails (opt-in jumpToError).
+  useEffect(() => {
+    if (!tfeat.jumpToError || pane.flashKey == null || !pane.flashFail) return;
+    const pre = preRef.current;
+    if (!pre) return;
+    const hit = [...pre.querySelectorAll<HTMLElement>(".term-line")].find((el) =>
+      /FAIL|FAILED|ERROR|✗/.test(el.textContent ?? ""),
+    );
+    hit?.scrollIntoView({ block: "center" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pane.flashKey]);
+  // Jump-to-error target computed on the fly in the scroller below.
+  // Folded command blocks (foldOld): echo idx → open. Latest block always open.
+  // (Lives on the pane so `fold`/`unfold` commands can control it too.)
+  const openBlocks = useMemo(() => new Set(pane.openBlocks ?? []), [pane.openBlocks]);
+  type RichItem = { ln: string; idx: number; folded?: { cmd: string; count: number } };
+  // Rich transcript: ANSI colors + links + find highlights.
   // Two passes — count matches first so the "current" mark can clamp.
+  // compactOutput collapses runs of 3+ blank lines; filter mode shows
+  // only matching lines (funnel button in the find bar).
   const { nodes: richNodes, matchCount } = useMemo(() => {
-    const lines = pane.lines.slice(-500);
-    const q = findQ.toLowerCase();
+    const q = findQ;
+    let items: RichItem[] = pane.lines.slice(-tfeat.scrollback).map((ln, k, arr) => ({ ln, idx: pane.lines.length - arr.length + k }));
+    if (tfeat.compactOutput) {
+      const out: RichItem[] = [];
+      let blanks = 0;
+      let firstBlank = -1;
+      const flushBlanks = () => {
+        if (blanks >= 3) {
+          out.push({ ln: "", idx: firstBlank }, { ln: `⋯ ${blanks - 1} blank lines`, idx: firstBlank });
+        } else {
+          for (let b = 0; b < blanks; b++) out.push({ ln: "", idx: firstBlank + b });
+        }
+        blanks = 0;
+        firstBlank = -1;
+      };
+      for (const it of items) {
+        if (stripAnsiOutput(it.ln).trim() === "") {
+          if (firstBlank < 0) firstBlank = it.idx;
+          blanks++;
+        } else {
+          flushBlanks();
+          out.push(it);
+        }
+      }
+      flushBlanks();
+      items = out;
+    }
+    if (tfeat.dedupLines) {
+      const out: RichItem[] = [];
+      let run: RichItem[] = [];
+      const flushRun = () => {
+        if (run.length >= 3) {
+          out.push(run[0], { ln: `↺ ×${run.length} repeated`, idx: run[0].idx });
+        } else {
+          out.push(...run);
+        }
+        run = [];
+      };
+      for (const it of items) {
+        const key = stripAnsiOutput(it.ln);
+        if (key.trim() !== "" && run.length && stripAnsiOutput(run[run.length - 1].ln) === key) {
+          run.push(it);
+        } else {
+          flushRun();
+          run = [it];
+        }
+      }
+      flushRun();
+      items = out;
+    }
+    const echoSet = new Set((pane.echoes ?? []).filter((i) => Number.isInteger(i) && (i as number) >= 0));
+    const orderedEchoes = [...echoSet].filter((i) => i >= 0 && i < pane.lines.length).sort((a, b) => a - b);
+    const latestEcho = orderedEchoes.length ? orderedEchoes[orderedEchoes.length - 1] : -1;
+    if (tfeat.foldOld && orderedEchoes.length > 1) {
+      // Group lines into command blocks; collapse every block but the
+      // latest (unless the user expanded it). Banner lines (no echo yet)
+      // always stay visible.
+      const blockOf = (idx: number) => {
+        let b = -1;
+        for (const e of orderedEchoes) {
+          if (e <= idx) b = e;
+          else break;
+        }
+        return b;
+      };
+      const out: RichItem[] = [];
+      let cur: RichItem[] = [];
+      let curBlock = -2;
+      const flushBlock = () => {
+        if (!cur.length) return;
+        const matchesFind = !!q && cur.some((it) => countFindMatches(stripAnsiOutput(it.ln), q, findCase, findWord, findRegexOn && tfeat.findRegex) > 0);
+        const blockFailed = tfeat.expandErrors && cur.some((it) => /(FAIL|FAILED|ERROR|✗)/.test(stripAnsiOutput(it.ln)));
+        if (curBlock >= 0 && curBlock !== latestEcho && !openBlocks.has(curBlock) && !matchesFind && !blockFailed) {
+          const echoLn = pane.lines[curBlock] ?? "";
+          const cmd = stripAnsiOutput(echoLn).replace(/^\[[\d:]+\] /, "").trim().slice(0, 80) || "$";
+          out.push({ ln: "", idx: curBlock, folded: { cmd, count: cur.length } });
+        } else {
+          out.push(...cur);
+        }
+        cur = [];
+      };
+      for (const it of items) {
+        const b = blockOf(it.idx);
+        if (b !== curBlock && cur.length) flushBlock();
+        curBlock = b;
+        cur.push(it);
+      }
+      flushBlock();
+      items = out;
+    }
+    if (tfeat.filterOutput && filterOn && q) {
+      items = items.filter((it) => countFindMatches(stripAnsiOutput(it.ln), q, findCase, findWord, findRegexOn && tfeat.findRegex) > 0);
+    }
     let total = 0;
     if (q) {
-      for (const ln of lines) total += countOccurrences(stripAnsiOutput(ln).toLowerCase(), q);
+      for (const it of items) total += countFindMatches(stripAnsiOutput(it.ln), q, findCase, findWord, findRegexOn && tfeat.findRegex);
     }
     const counter = { n: 0 };
     const cur = total ? ((findIdx % total) + total) % total : -1;
     return {
       matchCount: total,
-      nodes: lines.map((ln, i) => (
-        <div className="term-line" key={i}>
-          {renderTerminalLine(ln, i, { onOpenFile, find: q || undefined, counter, current: cur })}
+      nodes: items.map((it, i) => (
+        <div className="term-line" key={i} data-echo={echoSet.has(it.idx) && !it.folded ? it.idx : undefined}>
+          {it.folded ? (
+            <button
+              className="term-fold"
+              onClick={() => onToggleFold(it.idx)}
+              title="Show this command's output"
+              aria-expanded={false}
+            >
+              <span className="term-fold-cmd">{it.folded.cmd}</span>
+              <span className="term-fold-n">{it.folded.count} lines</span>
+            </button>
+          ) : (
+            renderTerminalLine(it.ln, i, { onOpenFile, onOpenUrl, find: q || undefined, findCase, findWord, findRegex: findRegexOn && tfeat.findRegex, lightBg, counter, current: cur, links: tfeat.links, ansi: tfeat.ansiColors, bareLinks: tfeat.links && tfeat.linksBare, linksUrls: tfeat.links && tfeat.linksUrls })
+          )}
         </div>
       )),
     };
-  }, [pane.lines, findQ, findIdx, onOpenFile]);
+  }, [pane.lines, pane.echoes, findQ, findCase, findWord, findRegexOn, findIdx, filterOn, openBlocks, onOpenFile, onOpenUrl, tfeat.links, tfeat.ansiColors, tfeat.linksBare, tfeat.linksUrls, tfeat.compactOutput, tfeat.dedupLines, tfeat.foldOld, tfeat.expandErrors, tfeat.filterOutput, tfeat.scrollback, tfeat.findRegex, tfeat.ansiContrast, lightBg]);
   const curPos = matchCount ? (((findIdx % matchCount) + matchCount) % matchCount) + 1 : 0;
+  const latestEchoIdx = (() => {
+    const es = (pane.echoes ?? []).filter((i) => Number.isInteger(i) && (i as number) >= 0 && (i as number) < pane.lines.length);
+    return es.length ? Math.max(...es) : -1;
+  })();
   const stepFind = (d: 1 | -1) =>
     setFindIdx((v) => (matchCount ? (v + d + matchCount) % matchCount : 0));
+  // Alt+PgUp/PgDn: jump between command echoes (opt-in). Positions are
+  // measured against the scroller viewport so nested layouts just work.
+  const jumpEcho = (d: 1 | -1) => {
+    const pre = preRef.current;
+    if (!pre) return;
+    let scroller: HTMLElement | null = pre;
+    while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1) scroller = scroller.parentElement;
+    if (!scroller) return;
+    const top = scroller.getBoundingClientRect().top;
+    const els = [...pre.querySelectorAll<HTMLElement>("[data-echo]")];
+    if (!els.length) return;
+    let target: HTMLElement | null = null;
+    if (d < 0) {
+      for (const el of els) {
+        if (el.getBoundingClientRect().top < top + 8) target = el;
+        else break;
+      }
+      target ??= els[0];
+    } else {
+      for (const el of els) {
+        if (el.getBoundingClientRect().top > top + 8) {
+          target = el;
+          break;
+        }
+      }
+      target ??= els[els.length - 1];
+    }
+    target?.scrollIntoView({ block: "start" });
+  };
   // Jump the current find hit into view (never yanks on new output —
   // only query / navigation changes scroll).
   useEffect(() => {
-    if (!findOpen || !findQ) return;
+    if (!tfeat.findBar || !findOpen || !findQ) return;
     preRef.current?.querySelector('[data-fcur="1"]')?.scrollIntoView({ block: "nearest" });
-  }, [findOpen, findQ, findIdx]);
+  }, [tfeat.findBar, findOpen, findQ, findIdx]);
   // Sticky-bottom follow for new output. The <pre> itself grows unboundedly
   // with content (its pane has no height cap), so the element that really
   // scrolls is the nearest overflowing ancestor — usually the shared
@@ -2430,23 +2809,40 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, promptChar, gitBranch, gitDir
     setSlashIdx(0);
   };
   return (
-    <div className={`term-pane${pane.busy ? " busy" : ""}`}>
+    <div
+      className={`term-pane${pane.busy ? " busy" : ""}${flashOn ? (pane.flashFail ? " flash-fail" : " flash-done") : ""}${zoomed ? " zoomed-one" : ""}${tfeat.failBorder && !pane.busy && pane.lastCode != null && pane.lastCode !== 0 ? " failed" : ""}`}
+      onMouseDown={(e) => {
+        // Click-to-focus (opt-in): clicking output focuses the prompt.
+        // Never steals clicks meant for inputs, buttons, links or selects.
+        if (!tfeat.clickFocus) return;
+        if ((e.target as HTMLElement).closest("input, button, select, textarea")) return;
+        inputRef.current?.focus();
+      }}
+    >
       {!bare && (
       <div className="term-pane-head">
         <span className={`term-dot${pane.busy ? " busy" : ""}`} aria-hidden />
         <Folder size={12} aria-hidden style={{ color: "var(--faint)", flex: "none" }} />
-        <span className="term-cwd" title={cwdFull}>{cwdLabel}</span>
+        <span
+          className={`term-cwd${tfeat.copyCwd ? " clickable" : ""}`}
+          title={tfeat.copyCwd ? `${cwdFull} — click to copy` : cwdFull}
+          onClick={tfeat.copyCwd ? () => copyCwd(cwdFull) : undefined}
+        >{copiedCwd ? <Check size={12} aria-hidden /> : null}{cwdLabel}</span>
+        {tfeat.runningCmd && pane.busy && pane.runningCmd && (
+          <span className="term-cmd" title={pane.runningCmd}>{pane.runningCmd.slice(0, 48)}</span>
+        )}
         {!!pane.lines.length && (
           <span className="term-lines muted" title={t("terminal.lines", { n: pane.lines.length })}>{pane.lines.length}</span>
         )}
         {pane.lastMs != null && (
-          <span className="term-lines" title={`last command took ${fmtMs(pane.lastMs)}`}>{fmtMs(pane.lastMs)}</span>
+          <span className={`term-lines${msTone(pane.lastMs)}`} title={`last command took ${fmtMs(pane.lastMs)}`}>{fmtMs(pane.lastMs)}</span>
         )}
         <span style={{ flex: 1 }} />
         {pane.busy && (
-          <span className="term-running">
+          <span className="term-running" title={pane.startedAt != null && tfeat.liveElapsed ? `running ${Math.max(0, Math.round((Date.now() - pane.startedAt) / 1000))}s` : undefined}>
             <LoaderCircle size={12} aria-hidden className="spin" />
             {t("terminal.running")}
+            {tfeat.liveElapsed && pane.startedAt != null && ` ${Math.max(0, Math.round((Date.now() - pane.startedAt) / 1000))}s`}
           </span>
         )}
         <button className="icon-btn sm" onClick={onCopy} title={t("terminal.copy")}>
@@ -2454,13 +2850,78 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, promptChar, gitBranch, gitDir
         </button>
         <button className="icon-btn sm" onClick={onClear} title={t("terminal.clear")}><Eraser size={13} aria-hidden /></button>
         {canStop && <button className="icon-btn sm danger" onClick={onStop} title={t("terminal.stop")}><Square size={12} aria-hidden /></button>}
+        {tfeat.paneZoom && canZoom && onZoom && (
+          <button className="icon-btn sm" onClick={onZoom} title={zoomed ? (t("terminal.unzoom") as string) : (t("terminal.zoom") as string)}>
+            {zoomed ? <Minimize2 size={13} aria-hidden /> : <Maximize2 size={13} aria-hidden />}
+          </button>
+        )}
         {canClose && <button className="icon-btn sm" onClick={onClose} title={t("terminal.closePane")}><X size={13} aria-hidden /></button>}
       </div>
       )}
       {pane.lines.length ? (
-        <div className="log term-out term-rich" ref={preRef}>{richNodes}</div>
+        <div
+          className={`log term-out term-rich${tfeat.wordWrap ? "" : " nowrap"}${tfeat.lineNumbers ? " numbered" : ""}`}
+          ref={preRef}
+          onMouseUp={() => {
+            // Auto-copy text selections (opt-in). Clicks (collapsed
+            // selections) and selections outside this pane are ignored.
+            if (!tfeat.copyOnSelect) return;
+            try {
+              const sel = window.getSelection();
+              if (!sel || sel.isCollapsed || !preRef.current) return;
+              const txt = sel.toString();
+              if (!txt.trim()) return;
+              if (!preRef.current.contains(sel.anchorNode) && !preRef.current.contains(sel.focusNode)) return;
+              void navigator.clipboard.writeText(txt);
+            } catch { /* clipboard unavailable — ignore */ }
+          }}
+          onContextMenu={(e) => {
+            // Native menu stays unless the custom one is enabled.
+            if (!tfeat.ctxMenu) return;
+            e.preventDefault();
+            const sel = window.getSelection()?.toString() ?? "";
+            setCtxMenu({
+              x: Math.min(e.clientX, window.innerWidth - 230),
+              y: Math.min(e.clientY, window.innerHeight - 170),
+              sel,
+            });
+          }}
+        >
+          {tfeat.stickEcho && viewEcho && !atBottom && viewEcho.idx !== latestEchoIdx && (
+            <div className="term-stickwrap" aria-hidden={false}>
+              <button
+                className="term-stick"
+                title="Jump to this command"
+                onClick={() => {
+                  preRef.current?.querySelector(`[data-echo="${viewEcho.idx}"]`)?.scrollIntoView({ block: "start" });
+                }}
+              >
+                <span className="term-stick-txt">{viewEcho.text || "$"}</span>
+              </button>
+            </div>
+          )}
+          {richNodes}
+        </div>
       ) : (
         <div className="term-empty">{t("terminal.emptyOut")}</div>
+      )}
+      {ctxMenu && (
+        <>
+          <div
+            className="term-ctxveil"
+            onClick={() => setCtxMenu(null)}
+            onContextMenu={(e) => { e.preventDefault(); setCtxMenu(null); }}
+          />
+          <div className="term-ctxmenu" role="menu" style={{ left: ctxMenu.x, top: ctxMenu.y }}>
+            <button
+              disabled={!ctxMenu.sel.trim()}
+              onClick={() => { try { void navigator.clipboard.writeText(ctxMenu.sel); } catch { /* ignore */ } setCtxMenu(null); }}
+            ><Copy size={13} aria-hidden /> Copy selection</button>
+            <button onClick={() => { onCopy(); setCtxMenu(null); }}><Copy size={13} aria-hidden /> Copy all output</button>
+            <button onClick={() => { setCtxMenu(null); setFindOpen(true); setFindIdx(0); requestAnimationFrame(() => findInputRef.current?.focus()); }}><Search size={13} aria-hidden /> Find in output</button>
+            <button onClick={() => { setCtxMenu(null); onClear(); }}><Eraser size={13} aria-hidden /> Clear pane</button>
+          </div>
+        </>
       )}
       {slashOpen && (
         <div className="term-slash" role="listbox" aria-label="Terminal commands">
@@ -2480,7 +2941,7 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, promptChar, gitBranch, gitDir
           <div className="term-slash-foot">↑↓ navigate · Tab fill · Enter runs the pick · Esc dismiss</div>
         </div>
       )}
-      {findOpen && (
+      {tfeat.findBar && findOpen && (
         <div className="term-findbar">
           <Search size={12} aria-hidden style={{ color: "var(--faint)", flex: "none" }} />
           <input
@@ -2489,48 +2950,242 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, promptChar, gitBranch, gitDir
             onChange={(e) => { onFind(e.target.value); setFindIdx(0); }}
             onKeyDown={(e) => {
               if (e.key === "Enter") { e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); }
-              else if (e.key === "Escape") { e.preventDefault(); onFind(""); setFindOpen(false); inputRef.current?.focus(); }
+              else if (e.key === "Escape") { e.preventDefault(); onFind(""); setFilterOn(false); setFindOpen(false); inputRef.current?.focus(); }
             }}
-            placeholder="Find in output — Enter next · Shift+Enter prev · Esc close"
+            placeholder={tfeat.findRegex ? "Find in output — Enter next · re: for regex" : "Find in output — Enter next · Shift+Enter prev · Esc close"}
             aria-label="Find in terminal output"
             style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: "var(--term-font-size, 12px)" }}
           />
           <span className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11 }} aria-live="polite">
             {findQ ? (matchCount ? `${curPos}/${matchCount}` : "0") : ""}
           </span>
+          <button
+            className={`icon-btn sm${findCase ? " active" : ""}`}
+            onClick={() => setFindCase((v) => !v)}
+            title="Case sensitive"
+            aria-pressed={findCase}
+          ><span style={{ fontFamily: "var(--mono)", fontSize: 11, fontWeight: 700 }} aria-hidden>Aa</span></button>
+          <button
+            className={`icon-btn sm${findWord ? " active" : ""}`}
+            onClick={() => setFindWord((v) => !v)}
+            title="Whole words only"
+            aria-pressed={findWord}
+          ><WholeWord size={13} aria-hidden /></button>
+          {tfeat.findRegex && (
+            <button
+              className={`icon-btn sm${findRegexOn ? " active" : ""}`}
+              onClick={() => setFindRegexOn((v) => !v)}
+              title="Regex mode (prefix the query with re:)"
+              aria-pressed={findRegexOn}
+            ><span style={{ fontFamily: "var(--mono)", fontSize: 11, fontWeight: 700 }} aria-hidden>.*</span></button>
+          )}
           <button className="icon-btn sm" onClick={() => stepFind(-1)} disabled={!matchCount} title="Previous match (Shift+Enter)"><ChevronUp size={13} aria-hidden /></button>
           <button className="icon-btn sm" onClick={() => stepFind(1)} disabled={!matchCount} title="Next match (Enter)"><ChevronDown size={13} aria-hidden /></button>
-          <button className="icon-btn sm" onClick={() => { onFind(""); setFindOpen(false); inputRef.current?.focus(); }} title="Close find (Esc)"><X size={13} aria-hidden /></button>
+          {tfeat.filterOutput && (
+            <button className={`icon-btn sm${filterOn ? " active" : ""}`} onClick={() => setFilterOn((v) => !v)} disabled={!findQ} title="Show only matching lines">
+              <Filter size={13} aria-hidden />
+            </button>
+          )}
+          <button
+            className="icon-btn sm"
+            onClick={() => {
+              const q = findQ;
+              if (!q.trim()) return;
+              const text = stripAnsiOutput(
+                pane.lines.filter((ln) => countFindMatches(stripAnsiOutput(ln), q, findCase, findWord, findRegexOn && tfeat.findRegex) > 0).join("\n"),
+              );
+              if (!text) return;
+              try {
+                void navigator.clipboard.writeText(text);
+              } catch {
+                void copyFallback(text);
+              }
+              setCopiedFind(true);
+              setTimeout(() => setCopiedFind(false), 1200);
+            }}
+            disabled={!matchCount}
+            title="Copy matching lines"
+          >
+            {copiedFind ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
+          </button>
+          <button className="icon-btn sm" onClick={() => { onFind(""); setFilterOn(false); setFindOpen(false); inputRef.current?.focus(); }} title="Close find (Esc)"><X size={13} aria-hidden /></button>
         </div>
       )}
-      <div className="term-prompt">
+      {tfeat.historySearch && histOpen && (
+        <div className="term-findbar" role="search" aria-label="Reverse history search">
+          <HistoryIcon size={12} aria-hidden style={{ color: "var(--faint)", flex: "none" }} />
+          <span className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11, flex: "none" }}>(reverse-i-search)</span>
+          <input
+            ref={histInputRef}
+            value={histQ}
+            onChange={(e) => { setHistQ(e.target.value); setHistMatch(0); }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); setHistOpen(false); inputRef.current?.focus(); }
+              else if (e.key === "Escape") { e.preventDefault(); onCmd(histOrig.current); setHistOpen(false); inputRef.current?.focus(); }
+              else if ((e.ctrlKey || e.metaKey) && (e.key === "r" || e.key === "R")) { e.preventDefault(); setHistMatch((v) => v + 1); }
+              else if (e.key === "ArrowDown") { e.preventDefault(); setHistMatch((v) => v + 1); }
+              else if (e.key === "ArrowUp") { e.preventDefault(); setHistMatch((v) => v - 1); }
+            }}
+            placeholder="type to filter — Enter keeps it · Esc restores"
+            aria-label="Search command history"
+            style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }}
+          />
+          <span className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11 }} aria-live="polite">
+            {histQ.trim()
+              ? (histCur !== undefined
+                ? `${((histMatch % histMatches.length) + histMatches.length) % histMatches.length + 1}/${histMatches.length}`
+                : "0")
+              : ""}
+          </span>
+          <button className="icon-btn sm" onClick={() => { setHistOpen(false); inputRef.current?.focus(); }} title="Accept match (Enter)"><Check size={13} aria-hidden /></button>
+          <button className="icon-btn sm" onClick={() => { onCmd(histOrig.current); setHistOpen(false); inputRef.current?.focus(); }} title="Cancel (Esc)"><X size={13} aria-hidden /></button>
+        </div>
+      )}
+      <div
+        className="term-prompt"
+        onDragOver={(e) => {
+          if (!tfeat.dropPath) return;
+          if (e.dataTransfer.types.includes("text/easyrf-move") || e.dataTransfer.types.includes("text/plain")) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (!tfeat.dropPath) return;
+          const raw = e.dataTransfer.getData("text/easyrf-move") || e.dataTransfer.getData("text/plain");
+          const rel = (raw || "").split("\n")[0]?.trim();
+          if (!rel) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const quoted = /[\s"']/.test(rel) ? `"${rel.replace(/"/g, '\\"')}"` : rel;
+          onCmd(pane.cmd + (pane.cmd && !pane.cmd.endsWith(" ") ? " " : "") + quoted);
+          onFocusPane();
+          inputRef.current?.focus();
+        }}
+      >
+        {tfeat.scrollPill && pane.lines.length > pinnedLen && (
+          <div className="term-newout">
+            <button onClick={jumpBottom} title="Jump to latest output">
+              ↓ {pane.lines.length - pinnedLen} new
+            </button>
+          </div>
+        )}
         <span className="term-ps1" title={cwdFull}>{cwdLabel}</span>
-        {!!gitBranch && (
-          <span className="term-branch" title={gitDirty ? `⎇ ${gitBranch} — uncommitted changes` : `⎇ ${gitBranch}`}>
+        {tfeat.richPrompt && !!gitBranch && (
+          <span
+            className="term-branch"
+            title={[
+              `⎇ ${gitBranch}`,
+              (gitAhead ?? 0) > 0 ? `↑${gitAhead} ahead` : "",
+              (gitBehind ?? 0) > 0 ? `↓${gitBehind} behind` : "",
+              gitDirty ? "uncommitted changes" : "",
+            ].filter(Boolean).join(" · ")}
+          >
             <GitBranch size={11} aria-hidden />
             <span className="term-branch-name">{gitBranch}</span>
+            {(gitAhead ?? 0) > 0 && <span className="term-sync up" aria-hidden>↑{gitAhead}</span>}
+            {(gitBehind ?? 0) > 0 && <span className="term-sync down" aria-hidden>↓{gitBehind}</span>}
             {gitDirty && <span className="dot dirty" aria-hidden />}
           </span>
         )}
-        {exitCode != null && exitCode !== 0 && (
+        {tfeat.richPrompt && exitCode != null && exitCode !== 0 && (
           <span className="term-exit" title={`last command exited with code ${exitCode}`}>✗{exitCode}</span>
         )}
         <span className="term-dollar" aria-hidden>{promptChar ?? "$"}</span>
-        <input value={pane.cmd} onChange={(e) => onCmd(e.target.value)}
+        <span className="term-inputwrap" dir="ltr">
+          {!!ghost && !pane.busy && (
+            <span className="term-ghost" aria-hidden>
+              <span className="term-ghost-typed">{pane.cmd}</span>
+              <span className="term-ghost-rest">{ghost}</span>
+            </span>
+          )}
+          <input value={pane.cmd} onChange={(e) => onCmd(e.target.value)}
           ref={inputRef}
           onFocus={() => { onFocusPane(); setSlashFocus(true); }}
           onBlur={() => setSlashFocus(false)}
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "f" || e.key === "F")) {
+              if (!tfeat.findBar) return;
               e.preventDefault();
               setFindOpen(true);
               setFindIdx(0);
               requestAnimationFrame(() => findInputRef.current?.focus());
               return;
             }
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "r" || e.key === "R")) {
+              if (!tfeat.historySearch || pane.busy) return;
+              e.preventDefault();
+              histOrig.current = pane.cmd;
+              setHistQ("");
+              setHistMatch(0);
+              setHistOpen(true);
+              requestAnimationFrame(() => histInputRef.current?.focus());
+              return;
+            }
             if ((e.ctrlKey || e.metaKey) && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "_" || e.key === "0")) {
+              if (!tfeat.fontShortcuts) return;
               e.preventDefault();
               onFontStep(e.key === "0" ? "reset" : (e.key === "=" || e.key === "+" ? 1 : -1));
+              return;
+            }
+            if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+              if (!tfeat.paneKeys) return;
+              e.preventDefault();
+              onCyclePane(e.key === "ArrowUp" ? -1 : 1);
+              return;
+            }
+            if (e.altKey && (e.key === "PageUp" || e.key === "PageDown")) {
+              if (!tfeat.jumpEcho) return;
+              e.preventDefault();
+              jumpEcho(e.key === "PageUp" ? -1 : 1);
+              return;
+            }
+            if (e.altKey && (e.key === "." || e.code === "Period") && !e.ctrlKey && !e.metaKey) {
+              // Yank the last arg of a previous command (bash Alt+. ).
+              // Repeated presses cycle through older history entries.
+              if (!tfeat.yankArg || pane.busy || !hist.length) return;
+              e.preventDefault();
+              let idx = 0;
+              if (yankRef.current && yankRef.current.cmd === pane.cmd) idx = yankRef.current.idx + 1;
+              const h = hist[idx % hist.length];
+              if (!h) return;
+              const word = h.trim().split(/\s+/).pop() ?? "";
+              if (!word) return;
+              const sep = pane.cmd && !pane.cmd.endsWith(" ") ? " " : "";
+              const next = pane.cmd + sep + word;
+              yankRef.current = { cmd: next, idx };
+              onCmd(next);
+              return;
+            }
+            if (e.altKey && (e.code === "KeyB" || e.code === "KeyF") && !e.ctrlKey && !e.metaKey) {
+              if (!tfeat.emacsKeys || pane.busy) return;
+              e.preventDefault();
+              const el = e.target as HTMLInputElement;
+              const pos = el.selectionStart ?? pane.cmd.length;
+              const next = wordJump(pane.cmd, pos, e.code === "KeyB" ? -1 : 1);
+              requestAnimationFrame(() => { try { el.setSelectionRange(next, next); } catch { /* ignore */ } });
+              return;
+            }
+            if (e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && (e.key === "u" || e.key === "U" || e.key === "k" || e.key === "K")) {
+              if (!tfeat.emacsKeys || pane.busy) return;
+              const el = e.target as HTMLInputElement;
+              const pos = el.selectionStart ?? pane.cmd.length;
+              e.preventDefault();
+              if (e.key === "u" || e.key === "U") {
+                killRing = pane.cmd.slice(0, pos);
+                onCmd(pane.cmd.slice(pos));
+                requestAnimationFrame(() => { try { el.setSelectionRange(0, 0); } catch { /* ignore */ } });
+              } else {
+                killRing = pane.cmd.slice(pos);
+                onCmd(pane.cmd.slice(0, pos));
+                requestAnimationFrame(() => { try { el.setSelectionRange(pos, pos); } catch { /* ignore */ } });
+              }
+              return;
+            }
+            if (e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && (e.key === "y" || e.key === "Y")) {
+              if (!tfeat.emacsKeys || pane.busy || !killRing) return;
+              e.preventDefault();
+              const el = e.target as HTMLInputElement;
+              const pos = el.selectionStart ?? pane.cmd.length;
+              onCmd(pane.cmd.slice(0, pos) + killRing + pane.cmd.slice(pos));
+              requestAnimationFrame(() => { try { el.setSelectionRange(pos + killRing.length, pos + killRing.length); } catch { /* ignore */ } });
               return;
             }
             if (slashOpen) {
@@ -2555,10 +3210,32 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, promptChar, gitBranch, gitDir
             else if (e.key === "ArrowDown") { e.preventDefault(); onNav(-1); }
             else if (e.key === "l" && e.ctrlKey) { e.preventDefault(); onClear(); }
             else if (e.key === "c" && e.ctrlKey) { e.preventDefault(); onStop(); }
+            else if ((e.key === "d" || e.key === "D") && e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+              // EOF on an empty prompt closes the pane/tab (same as `q`).
+              if (!tfeat.eofClose || pane.busy || pane.cmd !== "") return;
+              e.preventDefault();
+              onEof();
+            }
+            else if (e.key === "Tab" && ghost && !slashOpen) { e.preventDefault(); onCmd(pane.cmd + ghost); }
+            else if (e.key === "ArrowRight" && ghost && !slashOpen) {
+              const el = e.target as HTMLInputElement;
+              if (el.selectionStart === el.value.length) { e.preventDefault(); onCmd(pane.cmd + ghost); }
+            }
+            else if (e.key === "Escape" && ghost && !slashOpen) { setGhostKick(pane.cmd); }
+            else if (e.key === "Tab" && !slashOpen && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+              // Bash-style path completion (toggleable). Ghost matches win first (above).
+              if (!tfeat.pathComplete || pane.busy) return;
+              const el = e.target as HTMLInputElement;
+              if (el.selectionStart !== pane.cmd.length) return;
+              e.preventDefault();
+              onTabComplete();
+              return;
+            }
           }}
           placeholder={placeholder} disabled={pane.busy}
-          style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: "var(--term-font-size, 12px)" }}
+          style={{ flex: 1, minWidth: 0, width: "100%", fontFamily: "var(--mono)", fontSize: "var(--term-font-size, 12px)" }}
           aria-label={placeholder} />
+        </span>
         {canStop && (
           <button className="term-stop" onClick={onStop} title={t("terminal.stop")}>
             <Square size={11} aria-hidden />
@@ -2569,7 +3246,7 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, promptChar, gitBranch, gitDir
   );
 }
 
-export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, onFixAll, onOpenBuilder, aiKey, appearance, onAppearanceChange }: { root: string; onChanged: () => void; onRequestNew?: (kind: "resource" | "robot" | "pylib" | "variables" | "folder") => void; onOpenFile?: (absPath: string, line?: number) => void; onFixAll?: () => void; onOpenBuilder?: (kind: "kw" | "test") => void; aiKey?: string; appearance?: { terminalTheme?: string; terminalDesign?: string; terminalFontSize?: number }; onAppearanceChange?: (patch: { terminalTheme?: string; terminalDesign?: string; terminalFontSize?: number }) => void }) {
+export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, onFixAll, onOpenBuilder, aiKey, appearance, onAppearanceChange, terminal, onTerminalChange }: { root: string; onChanged: () => void; onRequestNew?: (kind: "resource" | "robot" | "pylib" | "variables" | "folder") => void; onOpenFile?: (absPath: string, line?: number) => void; onFixAll?: () => void; onOpenBuilder?: (kind: "kw" | "test") => void; aiKey?: string; appearance?: { terminalTheme?: string; terminalDesign?: string; terminalFontSize?: number }; onAppearanceChange?: (patch: { terminalTheme?: string; terminalDesign?: string; terminalFontSize?: number }) => void; terminal?: TerminalSettings; onTerminalChange?: (patch: Partial<TerminalSettings>) => void }) {
   const { t } = useT();
   const [terms, setTerms] = useState<TermState[]>([]);
   const [activeId, setActiveId] = useState<string>("");
@@ -2577,6 +3254,17 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
   const [hist, setHist] = useState<string[]>(() => loadHist(root));
   const [env, setEnv] = useState<string>("detecting environment…");
   const [copiedPane, setCopiedPane] = useState<string>("");
+  const [copiedCwdTerm, setCopiedCwdTerm] = useState(false);
+  const copyFullCwd = (full: string) => {
+    if (!full) return;
+    try {
+      void navigator.clipboard.writeText(full);
+    } catch {
+      void copyFallback(full);
+    }
+    setCopiedCwdTerm(true);
+    setTimeout(() => setCopiedCwdTerm(false), 1200);
+  };
   const [showHist, setShowHist] = useState(false);
   // Terminal theme/design: App passes the live appearance when available;
   // otherwise track localStorage directly (standalone / stale props).
@@ -2586,10 +3274,40 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     normalizeTerminalDesign(appearance?.terminalDesign ?? (loadSettings().appearance as any)?.terminalDesign ?? "cozy"));
   const [termFontSize, setTermFontSize] = useState<number>(() =>
     normalizeTerminalFontSize(appearance?.terminalFontSize ?? (loadSettings().appearance as any)?.terminalFontSize));
-  const [gitInfo, setGitInfo] = useState<{ branch: string; clean: boolean } | null>(null);
+  // Feature toggles: App passes live settings when wired, else localStorage.
+  const [tfeat, setTfeat] = useState<TerminalSettings>(() =>
+    sanitizeTerminalSettings(terminal ?? (loadSettings() as any)?.terminal ?? DEFAULT_TERMINAL_SETTINGS));
+  useEffect(() => {
+    if (terminal !== undefined) setTfeat(sanitizeTerminalSettings(terminal));
+  }, [terminal]);
+  const [gitInfo, setGitInfo] = useState<{ branch: string; clean: boolean; ahead: number; behind: number } | null>(null);
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
   const promptChar = terminalPromptFor(termDesign);
+  // Light terminal background? Drives the auto-contrast ANSI palette.
+  const LIGHT_TERM_THEMES = ["daybreak-term", "github-light-term", "solarized-light-term"];
+  let termLightBg = false;
+  try {
+    termLightBg =
+      tfeat.ansiContrast &&
+      (LIGHT_TERM_THEMES.includes(termTheme) ||
+        (termTheme === TERMINAL_THEME_AUTO && document.documentElement.dataset.mode === "light"));
+  } catch { termLightBg = false; }
+  // Latest terms for the beforeunload guard (avoids stale closures).
+  const termsRef = useRef(terms);
+  termsRef.current = terms;
+  // Confirm closing the window while a command runs (opt-in).
+  useEffect(() => {
+    if (!tfeat.confirmWindowClose) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (termsRef.current.some((t) => t.panes.some((q) => q.busy))) {
+        e.preventDefault();
+        try { (e as unknown as { returnValue: string }).returnValue = ""; } catch { /* ignore */ }
+      }
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [tfeat.confirmWindowClose]);
   useEffect(() => {
     if (appearance?.terminalTheme !== undefined) setTermTheme(normalizeTerminalTheme(appearance.terminalTheme));
   }, [appearance?.terminalTheme]);
@@ -2610,12 +3328,14 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
   // Another tab / the Settings modal may rewrite settings behind us.
   useEffect(() => {
     const resync = () => {
-      if (appearance?.terminalTheme === undefined || appearance?.terminalDesign === undefined || appearance?.terminalFontSize === undefined) {
+      if (appearance?.terminalTheme === undefined || appearance?.terminalDesign === undefined || appearance?.terminalFontSize === undefined || terminal === undefined) {
         try {
-          const s = loadSettings().appearance as any;
-          if (appearance?.terminalTheme === undefined) setTermTheme(normalizeTerminalTheme(s?.terminalTheme));
-          if (appearance?.terminalDesign === undefined) setTermDesign(normalizeTerminalDesign(s?.terminalDesign));
-          if (appearance?.terminalFontSize === undefined) setTermFontSize(normalizeTerminalFontSize(s?.terminalFontSize));
+          const s = loadSettings();
+          const sa = s.appearance as any;
+          if (appearance?.terminalTheme === undefined) setTermTheme(normalizeTerminalTheme(sa?.terminalTheme));
+          if (appearance?.terminalDesign === undefined) setTermDesign(normalizeTerminalDesign(sa?.terminalDesign));
+          if (appearance?.terminalFontSize === undefined) setTermFontSize(normalizeTerminalFontSize(sa?.terminalFontSize));
+          if (terminal === undefined) setTfeat(sanitizeTerminalSettings((s as any)?.terminal));
         } catch { /* ignore */ }
       }
     };
@@ -2625,7 +3345,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       window.removeEventListener("focus", resync);
       window.removeEventListener("easyrf:appearance", resync as EventListener);
     };
-  }, [appearance?.terminalTheme, appearance?.terminalDesign, appearance?.terminalFontSize]);
+  }, [appearance?.terminalTheme, appearance?.terminalDesign, appearance?.terminalFontSize, terminal]);
 
   /** Persist a theme/design/font change everywhere (App state when wired,
    *  plus :root vars + localStorage as fallback). */
@@ -2663,6 +3383,20 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState<string>("");
+  // Pane zoom (maximize one split). Cleared when the pane disappears.
+  const [zoomPane, setZoomPane] = useState<string | null>(null);
+  useEffect(() => {
+    if (!zoomPane) return;
+    if (!terms.some((t) => t.panes.some((p) => p.id === zoomPane))) setZoomPane(null);
+  }, [terms, zoomPane]);
+  // Live "running… Ns" ticker (one interval while anything runs).
+  const [, setTick] = useState(0);
+  const anyBusy = terms.some((t) => t.panes.some((p) => p.busy));
+  useEffect(() => {
+    if (!anyBusy || !tfeat.liveElapsed) return;
+    const id = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [anyBusy, tfeat.liveElapsed]);
   const histIdx = useRef<Record<string, number>>({});
   const loadDepth = useRef(0);
   const watchDepth = useRef(0);
@@ -2683,7 +3417,12 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     try {
       const st = await api.gitStatus(root);
       if (!st || typeof st.branch !== "string" || !st.branch) { setGitInfo(null); return; }
-      setGitInfo({ branch: st.branch, clean: !!st.clean });
+      setGitInfo({
+        branch: st.branch,
+        clean: !!st.clean,
+        ahead: typeof st.ahead === "number" ? st.ahead : 0,
+        behind: typeof st.behind === "number" ? st.behind : 0,
+      });
     } catch { setGitInfo(null); }
   }
 
@@ -2693,6 +3432,16 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     const abs = rel.startsWith("/") ? rel : `${root}/${rel.replace(/^\.\//, "")}`;
     onOpenFile(abs, lineNo);
   }, [root, onOpenFile]);
+
+  /** Open an http(s) URL externally (launch semantics). Opt-in confirm first. */
+  const openPaneUrl = useCallback(async (paneId: string, url: string) => {
+    try {
+      if (tfeat.confirmUrl && !(await confirmNative(`Open this link externally?\n${url}`))) return;
+      await api.openPath(url);
+    } catch (e: any) {
+      print(paneId, String(e?.message ?? e));
+    }
+  }, [tfeat.confirmUrl]);
 
   function makePane(lines: string[] = [], cwd = ""): PaneState {
     return { id: nextId("pane"), lines, cmd: "", busy: false, cwd, runId: null };
@@ -2727,7 +3476,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
           return {
             id: nextId("term"),
             name: t.name,
-            panes: t.panes.map((p) => makePane(p.lines.length ? p.lines : bannerLines(root, e), p.cwd)),
+            panes: t.panes.map((p) => ({ ...makePane(p.lines.length ? p.lines : bannerLines(root, e), p.cwd), cmd: p.cmd ?? "" })),
           };
         });
         termCount.current = maxN;
@@ -2748,8 +3497,11 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
 
   // Keep saved tabs fresh (debounced so fast output doesn't hammer storage).
   const saveTimer = useRef<number | null>(null);
-  // Branch chip for the rich prompt (repo-level; refresh on project open).
-  useEffect(() => { void refreshGit(); }, [root]);
+  // Branch chip for the rich prompt (repo-level; refresh on project open / toggle).
+  useEffect(() => {
+    if (tfeat.richPrompt) void refreshGit();
+    else setGitInfo(null);
+  }, [root, tfeat.richPrompt]);
   useEffect(() => {
     if (!terms.length) return;
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
@@ -2775,13 +3527,26 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     setTerms((ts) => ts.map((term) => {
       if (!term.panes.some((p) => p.id === paneId)) return term;
       const panes = term.panes.map((p) => (p.id === paneId ? { ...p, lines: [...p.lines, ...parts] } : p));
-      return term.id === activeIdRef.current ? { ...term, panes } : { ...term, panes, unread: true };
+      const flash = tfeat.unreadDots && term.id !== activeIdRef.current;
+      return { ...term, panes, unread: term.unread || flash };
     }));
+  }
+
+  /** Clear a pane, asking first when the toggle is on and output exists. */
+  async function requestClear(paneId: string) {
+    const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+    if (!pane) return;
+    if (pane.lines.length && tfeat.confirmClear) {
+      if (!(await confirmNative("Clear this pane's output?"))) return;
+    }
+    updatePane(paneId, (p) => ({ ...p, lines: [], echoes: [], cleared: p.lines.length ? p.lines : p.cleared }));
   }
 
   function pushHist(command: string) {
     setHist((h) => {
-      const next = [command, ...h.filter((x) => x !== command)].slice(0, HIST_CAP);
+      // histDedupe on (default): re-running moves the entry to the front.
+      // Off: every run is kept, newest first.
+      const next = (tfeat.histDedupe === false ? [command, ...h] : [command, ...h.filter((x) => x !== command)]).slice(0, HIST_CAP);
       storeHist(root, next);
       return next;
     });
@@ -2791,7 +3556,16 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     addTermCapped();
   }
 
-  function closeTerm(termId: string) {
+  /** Confirm closing when a command is still running (opt-in safety net). */
+  async function confirmBusyClose(term: TermState | undefined): Promise<boolean> {
+    if (!tfeat.confirmBusyClose) return true;
+    if (!term?.panes.some((p) => p.busy)) return true;
+    return confirmNative("A command is still running here. Close anyway?");
+  }
+
+  async function closeTerm(termId: string) {
+    const term = terms.find((x) => x.id === termId);
+    if (!(await confirmBusyClose(term))) return;
     setTerms((ts) => {
       if (ts.length <= 1) return [makeTerm(bannerLines(root, env))];
       return ts.filter((x) => x.id !== termId);
@@ -2808,7 +3582,9 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     return true;
   }
 
-  function reloadTerm(termId: string) {
+  async function reloadTerm(termId: string) {
+    const term = terms.find((x) => x.id === termId);
+    if (!(await confirmBusyClose(term))) return;
     const pane = makePane(bannerLines(root, env));
     setTerms((ts) => ts.map((x) => (x.id === termId ? { ...x, panes: [pane] } : x)));
     if (termId === activeId) setFocusPaneId(pane.id);
@@ -2828,9 +3604,12 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     setFocusPaneId(copy.panes[0]?.id ?? "");
   }
 
-  function closeOthers(termId: string) {
+  async function closeOthers(termId: string) {
     const keep = terms.find((x) => x.id === termId);
     if (!keep) return;
+    for (const t of terms) {
+      if (t.id !== termId && !(await confirmBusyClose(t))) return;
+    }
     setTerms([keep]);
     setActiveId(keep.id);
     setFocusPaneId(keep.panes[0]?.id ?? "");
@@ -2862,7 +3641,9 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
 
   function splitActive() {
     if (!active || active.panes.length >= MAX_PANES) return;
-    const pane = makePane([`— split ${active.panes.length + 1} · same project root · type \`help\` —`]);
+    // New panes inherit the focused pane's folder (toggleable).
+    const cwd = active && tfeat.splitInheritCwd ? (active.panes.find((p) => p.id === focusPaneId)?.cwd ?? active.panes[0]?.cwd ?? "") : "";
+    const pane = makePane([`— split ${active.panes.length + 1} · same project root · type \`help\` —`], cwd);
     setTerms((ts) => ts.map((x) => (x.id === active.id ? { ...x, panes: [...x.panes, pane] } : x)));
     setFocusPaneId(pane.id);
   }
@@ -2874,7 +3655,12 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     setFocusPaneId(keep.id);
   }
 
-  function closePane(termId: string, paneId: string) {
+  async function closePane(termId: string, paneId: string) {
+    const term = terms.find((x) => x.id === termId);
+    const closing = term?.panes.find((p) => p.id === paneId);
+    // Confirm only when the affected pane is busy (resetting the last pane
+    // wipes its view; closing one of many only drops that pane).
+    if (!(await confirmBusyClose(closing ? { ...(term as TermState), panes: [closing] } : undefined))) return;
     setTerms((ts) => ts.map((x) => {
       if (x.id !== termId) return x;
       if (x.panes.length <= 1) return makeTerm(bannerLines(root, env));
@@ -3027,7 +3813,23 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       return true;
     }
     if (head === "clear" || head === "cls") {
-      updatePane(paneId, (p) => ({ ...p, lines: [] }));
+      const keepRaw = arg.trim();
+      if (/^\d+$/.test(keepRaw)) {
+        // `clear 50`: wipe everything but the last N lines (index-aware).
+        const keep = Math.max(1, Math.min(tfeat.scrollback, parseInt(keepRaw, 10)));
+        const pane = terms.flatMap((x) => x.panes).find((q) => q.id === paneId);
+        if (!pane || !pane.lines.length) return true;
+        if (tfeat.confirmClear && !(await confirmNative(`Clear all but the last ${keep} lines?`))) return true;
+        const cut = pane.lines.length - keep;
+        updatePane(paneId, (q) => ({
+          ...q,
+          lines: q.lines.slice(-keep),
+          echoes: (q.echoes ?? []).filter((i) => i >= cut).map((i) => i - cut),
+          cleared: q.lines,
+        }));
+        return true;
+      }
+      void requestClear(paneId);
       return true;
     }
     if (head === "new" || head === "tab") {
@@ -3067,7 +3869,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       return true;
     }
     if (head === "close" || head === "exit" || head === "q") {
-      closePane(termId, paneId);
+      void closePane(termId, paneId);
       return true;
     }
     if (head === "rename") {
@@ -3103,8 +3905,77 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       await copyPane(paneId);
       return true;
     }
+    if (head === "cpout" || head === "copyout") {
+      const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+      const idxs = (pane?.echoes ?? []).filter((i) => Number.isInteger(i) && i >= 0 && i < (pane?.lines.length ?? 0));
+      const last = idxs.length ? idxs[idxs.length - 1] : -1;
+      const text = pane ? stripAnsiOutput(pane.lines.slice(last + 1).join("\n")).trim() : "";
+      if (!text) {
+        print(paneId, "(no command output yet — run something first)");
+        return true;
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        void copyFallback(text);
+      }
+      print(paneId, `copied ${text.split("\n").length} line(s) from the last command`);
+      return true;
+    }
+    if (head === "cpcmd" || head === "copycmd") {
+      const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+      const cmd = pane?.lastRun?.trim();
+      if (!cmd) {
+        print(paneId, "(no command yet — run something first)");
+        return true;
+      }
+      try {
+        await navigator.clipboard.writeText(cmd);
+      } catch {
+        void copyFallback(cmd);
+      }
+      print(paneId, `copied: ${cmd.length > 80 ? `${cmd.slice(0, 80)}…` : cmd}`);
+      return true;
+    }
+    if (head === "unclear" || head === "undo-clear") {
+      const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+      const saved = pane?.cleared;
+      if (!pane || !saved?.length) {
+        print(paneId, "(nothing to restore — clear/reset first)");
+        return true;
+      }
+      updatePane(paneId, (p) => ({ ...p, lines: saved, echoes: [] }));
+      print(paneId, `restored ${saved.length} line(s)`);
+      return true;
+    }
+    if (head === "fold") {
+      // Collapse every command block but the latest (foldOld must be on).
+      const pane = terms.flatMap((x) => x.panes).find((q) => q.id === paneId);
+      const echoes = (pane?.echoes ?? []).filter((i) => Number.isInteger(i) && (i as number) >= 0);
+      const latest = echoes.length ? Math.max(...echoes) : -1;
+      updatePane(paneId, (q) => ({ ...q, openBlocks: (q.openBlocks ?? []).filter((i) => i === latest) }));
+      print(paneId, "folded — latest block stays open (click a block to expand)");
+      return true;
+    }
+    if (head === "unfold") {
+      updatePane(paneId, (q) => ({ ...q, openBlocks: [...new Set([...(q.openBlocks ?? []), ...(q.echoes ?? [])])] }));
+      print(paneId, "all blocks expanded");
+      return true;
+    }
+    if (head === "keys") {
+      print(
+        paneId,
+        "prompt: Tab complete · Ctrl+F find · Ctrl+R history · Ctrl+U/K kill · Ctrl+Y yank · Alt+. last arg",
+        "panes: Alt+Up/Down cycle · Alt+PgUp/PgDn jump commands · Ctrl+D close · Ctrl+=/- font",
+      );
+      return true;
+    }
     if (head === "reset") {
-      updatePane(paneId, (p) => ({ ...p, lines: bannerLines(root, env), cmd: "" }));
+      const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+      if (pane?.lines.length && tfeat.confirmClear) {
+        if (!(await confirmNative("Clear this pane's output?"))) return true;
+      }
+      updatePane(paneId, (p) => ({ ...p, lines: bannerLines(root, env), cmd: "", echoes: [], cleared: p.lines.length ? p.lines : p.cleared }));
       return true;
     }
     if (head === "export") {
@@ -3244,11 +4115,14 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         print(paneId, t("terminal.histCleared"));
         return true;
       }
-      if (!hist.length) {
-        print(paneId, t("term.noHistory"));
+      const hq = arg.trim().toLowerCase();
+      const list = hq ? hist.filter((h) => h.toLowerCase().includes(hq)) : hist;
+      if (!list.length) {
+        print(paneId, hq ? t("term.noResults", { n: arg.trim() }) : t("term.noHistory"));
         return true;
       }
-      print(paneId, ...hist.slice().reverse().map((x, i) => `${hist.length - i}. ${x}`));
+      // Newest first, numbered so `!n` reruns the nth entry.
+      print(paneId, ...list.map((x, i) => `${i + 1}. ${x}`));
       return true;
     }
     if (head === "env") {
@@ -3740,6 +4614,32 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       } catch (e: any) {
         print(paneId, String(e));
       }
+      return true;
+    }
+    if (head === "findall" || head === "searchout") {
+      const q = arg.trim().toLowerCase();
+      if (!q) {
+        print(paneId, "usage: findall <pattern>  (search every tab's scrollback)");
+        return true;
+      }
+      const hits: string[] = [];
+      outer: for (const t of terms) {
+        for (const p of t.panes) {
+          const lines = p.lines;
+          for (let i = 0; i < lines.length; i++) {
+            if (stripAnsiOutput(lines[i]).toLowerCase().includes(q)) {
+              hits.push(`${t.name} · pane ${t.panes.indexOf(p) + 1} · L${i + 1}: ${stripAnsiOutput(lines[i]).trim().slice(0, 200)}`);
+              if (hits.length >= 50) break outer;
+            }
+          }
+        }
+      }
+      if (!hits.length) {
+        print(paneId, t("term.noResults", { n: arg.trim() }));
+        return true;
+      }
+      print(paneId, ...hits);
+      if (hits.length >= 50) print(paneId, "… (capped at 50)");
       return true;
     }
     if (head === "grep") {
@@ -4331,7 +5231,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         paneId,
         "nav: cd <dir> · .. · ~ · pwd · tree · ls",
         "run: rn [suites] [-p N] · test · rf [args] · rerun [failed] · runs · report",
-        "find: grep <text> · find <pat> · usages <kw> · doc <kw> · var [filter]",
+        "find: grep <text> · find <pat> · findall <pat> · usages <kw> · doc <kw> · var [filter]",
         "git: st · status · diff · br · branches · co <b> · lg · stash · pop · commit <msg> · push · pull · fetch · amend",
         "files: cat · open · add file · mkdir · cp · mv · rm · ren · info · reveal · backup",
         "tools: tidy · lint · doctor · fix · serve · py · pyfile · pip install · venv",
@@ -6290,7 +7190,10 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       return true;
     }
     if (head === "clearall") {
-      setTerms((ts) => ts.map((x) => ({ ...x, panes: x.panes.map((p) => ({ ...p, lines: [] })) })));
+      if (tfeat.confirmClear && terms.some((t) => t.panes.some((p) => p.lines.length))) {
+        if (!(await confirmNative("Clear output in every pane?"))) return true;
+      }
+      setTerms((ts) => ts.map((x) => ({ ...x, panes: x.panes.map((p) => ({ ...p, lines: [], echoes: [] as number[], cleared: p.lines.length ? p.lines : p.cleared })) })));
       return true;
     }
     if (head === "review") {
@@ -7672,6 +8575,21 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         "export <file> saves this pane's transcript; noteexport does it for notes.",
         "timer, watch, sleep and countdown all stop with Ctrl+C or stop.",
         "cheat prints the grouped quick reference; help <topic> filters this help.",
+        "Terminal extras (ghost Tab-complete, line numbers, jump pill) live under Settings → Appearance → Terminal.",
+        "Drop a file onto the prompt to insert its path; the funnel in Ctrl+F shows only matching lines.",
+        "Split panes zoom with the maximize button; Ctrl+D on an empty prompt closes the pane (all toggleable in Settings).",
+        "Robot runs can auto-clear first and wipes can ask first — Settings → Appearance → Terminal.",
+        "Link panes to run every command everywhere; click the folder pill to copy its path.",
+        "Tab completes project file paths; repeat Alt+. to reach older commands.",
+        "Alt+PgUp/Dn jumps between commands; cpout copies the last output; Ctrl+U/K edits the line.",
+        "Long commands beep when done (optional); un-renamed tabs follow the folder; exporthtml saves color.",
+        "Failed commands flash red (toggleable); unclear restores wiped output; Ctrl+D closes empty panes.",
+        "Alt+B/F hops words, Ctrl+Y yanks the kill; old commands fold, the sticky header tracks you.",
+        "fold/unfold collapse blocks; keys lists shortcuts; Tab completes paths (all toggleable).",
+        "Echoes show ✓/✗ + time; history dedupes repeats; branch chips show ↑ahead ↓behind.",
+    "ANSI auto-contrasts on light terminals; beep tests the bell; Tab completes paths.",
+        "Right-click output for copy/find/clear; re: enables regex find; failed blocks stay open.",
+        "Folded blocks keep failures open; selections can auto-copy; external links can ask first.",
       ];
       print(paneId, tips[Math.floor(Math.random() * tips.length)]);
       return true;
@@ -7727,6 +8645,11 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       }
       applyTermAppearance({ terminalDesign: want });
       print(paneId, `design → ${want} (${terminalPromptFor(want)} prompt)`);
+      return true;
+    }
+    if (head === "beep" || head === "beeptest") {
+      bellDone(false);
+      print(paneId, "(beep — tests the slow-finish notification sound)");
       return true;
     }
     if (head === "fontsize" || head === "font-size") {
@@ -7874,6 +8797,33 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         }
         onChanged();
         print(paneId, t("term.exportedAll", { n: i, d: dir }));
+      } catch (e: any) {
+        print(paneId, String(e));
+      }
+      return true;
+    }
+    if (head === "exporthtml" || head === "export-html") {
+      const rel = arg.trim().split(/\s+/)[0]?.replace(/^\/+/, "");
+      if (!rel) {
+        print(paneId, "usage: exporthtml <file>  (colored transcript as HTML)");
+        return true;
+      }
+      try {
+        const abs = `${root}/${rel}`;
+        const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+        const lines = pane?.lines ?? [];
+        const html = [
+          "<!doctype html>",
+          '<html lang="en"><head><meta charset="utf-8">',
+          `<title>${rel.replace(/[<>&"]/g, "")} — EasyRF transcript</title>`,
+          "<style>body{background:#0b0e14;color:#dbe4f3;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;margin:16px;overflow-wrap:anywhere} a{color:inherit}</style>",
+          "</head><body>",
+          lines.map((ln) => ansiToHtml(ln, termLightBg)).join("\n"),
+          "</body></html>",
+        ].join("\n");
+        await api.writeFile(abs, html);
+        onChanged();
+        print(paneId, `exported ${lines.length} lines → ${abs}`);
       } catch (e: any) {
         print(paneId, String(e));
       }
@@ -18566,19 +19516,113 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       }
     }
     if (!root || !command || pane?.busy) return;
+    // Fresh scrollback for robot runs (opt-in): the echo becomes line one.
+    if (tfeat.clearBeforeRun && /^(rn|test|full|retest|reflaky|rerun|dryrun|rtag|runset|runchanged)\b/.test(command)) {
+      updatePane(paneId, (p) => (p.lines.length ? { ...p, lines: [], echoes: [] } : p));
+    }
     const t0 = Date.now();
-    updatePane(paneId, (p) => ({ ...p, busy: true, lastCode: null }));
-    print(paneId, `${promptChar} ${command}`);
+    updatePane(paneId, (p) => ({ ...p, busy: true, lastCode: null, flashFail: false, startedAt: t0, runningCmd: command, lastRun: command }));
+    const stamp = tfeat.timestamps ? `[${new Date().toLocaleTimeString("en-GB", { hour12: false })}] ` : "";
+    print(paneId, `${stamp}${promptChar} ${command}`);
+    // Track the echo line for jump-to-command + copy-block features.
+    updatePane(paneId, (p) => ({ ...p, echoes: [...(p.echoes ?? []).slice(-200), p.lines.length - 1] }));
     pushHist(command);
     histIdx.current[paneId] = -1;
+    // Linked panes (opt-in): mirror the command into the term's other
+    // idle panes. History/aliases already expanded above.
+    if (tfeat.linkInput && active && active.id === termId) {
+      for (const p of active.panes) {
+        if (p.id !== paneId && !p.busy) void runLinked(termId, p.id, command);
+      }
+    }
     updatePane(paneId, (p) => ({ ...p, cmd: "" }));
     try {
       if (!(await builtin(termId, paneId, command))) await shell(paneId, command);
     } finally {
-      const ms = Date.now() - t0;
-      updatePane(paneId, (p) => ({ ...p, busy: false, runId: null, lastMs: ms }));
-      // Keep the rich prompt's branch/dirty chip fresh (cheap repo-level call).
-      void refreshGit();
+      finishRun(paneId, t0);
+    }
+  }
+
+  /** Shared run completion: timing pill, slow-flash, branch refresh. */
+  function finishRun(paneId: string, t0: number) {
+    const ms = Date.now() - t0;
+    const slowMs = Math.max(1, Math.min(300, tfeat.slowSeconds ?? 10)) * 1000;
+    const fb = { failed: false, slow: ms >= slowMs };
+    updatePane(paneId, (p) => {
+      const failed = p.lastCode != null && p.lastCode !== 0;
+      const slow = ms >= slowMs;
+      fb.failed = failed;
+      fb.slow = slow;
+      // Stamp the echo line with the outcome (opt-in). Builtins have no
+      // exit code, so they only get the duration pill (when enabled).
+      let lines = p.lines;
+      if (tfeat.echoStatus) {
+        const idxs = (p.echoes ?? []).filter((i) => Number.isInteger(i) && (i as number) >= 0 && (i as number) < p.lines.length);
+        const last = idxs.length ? idxs[idxs.length - 1] : -1;
+        const mark = p.lastCode == null
+          ? (tfeat.autoTiming ? ` · ${fmtMs(ms)}` : "")
+          : failed
+            ? ` ✗${p.lastCode}${tfeat.autoTiming ? ` · ${fmtMs(ms)}` : ""}`
+            : ` ✓${tfeat.autoTiming ? ` · ${fmtMs(ms)}` : ""}`;
+        if (last >= 0 && mark) {
+          lines = p.lines.slice();
+          lines[last] = `${p.lines[last]}${mark}`;
+        }
+      }
+      return {
+        ...p,
+        lines,
+        busy: false,
+        runId: null,
+        startedAt: null,
+        runningCmd: null,
+        lastMs: tfeat.autoTiming ? ms : null,
+        // Slow-command finish flash (own toggle + 10s floor). Red when the
+        // command failed, green when it passed. flashError extends the red
+        // flash to failed commands of any duration.
+        flashKey: (tfeat.flashDone && slow) || (tfeat.flashError && failed) ? Date.now() : p.flashKey,
+        flashFail: failed && ((tfeat.flashDone && slow) || tfeat.flashError),
+      };
+    });
+    // Opt-in completion beep for slow commands (same floor as the flash).
+    if (tfeat.bellDone && fb.slow) bellDone(fb.failed);
+    // Keep the rich prompt's branch/dirty chip fresh (cheap repo-level call).
+    if (tfeat.richPrompt) void refreshGit();
+  }
+
+  // Focus the prompt when switching tabs/panes (opt-in). Deferred a tick
+  // so the target pane exists in the DOM; harmless when it doesn't.
+  useEffect(() => {
+    if (!tfeat.focusOnSwitch || !active) return;
+    const id = window.setTimeout(() => {
+      (document.querySelector(`[data-pane-id="${focusPaneId}"] .term-prompt input`) as HTMLInputElement | null)?.focus();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [activeId, focusPaneId, tfeat.focusOnSwitch]);
+
+  // Un-renamed tabs follow the focused pane's folder (opt-in). Manually
+  // renamed tabs never match `term N`, so they are left alone.
+  useEffect(() => {
+    if (!tfeat.autoTabCwd || !active) return;
+    if (!/^term \d+$/.test(active.name)) return;
+    const label = shortCwd(focusPane?.cwd ?? active.panes[0]?.cwd ?? "");
+    if (!label || active.name === label) return;
+    const id = active.id;
+    setTerms((ts) => ts.map((t) => (t.id === id && /^term \d+$/.test(t.name) && t.name !== label ? { ...t, name: label } : t)));
+  }, [terms, activeId, focusPaneId, tfeat.autoTabCwd]);
+
+  /** Linked-pane mirror of run(): echo + execute, no history/alias work. */
+  async function runLinked(termId: string, paneId: string, command: string) {
+    const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
+    if (!root || !command || !pane || pane.busy) return;
+    const t0 = Date.now();
+    updatePane(paneId, (p) => ({ ...p, busy: true, lastCode: null, flashFail: false, startedAt: t0, runningCmd: command, lastRun: command }));
+    print(paneId, `${promptChar} ${command}`);
+    updatePane(paneId, (p) => ({ ...p, echoes: [...(p.echoes ?? []).slice(-200), p.lines.length - 1] }));
+    try {
+      if (!(await builtin(termId, paneId, command))) await shell(paneId, command);
+    } finally {
+      finishRun(paneId, t0);
     }
   }
 
@@ -18596,6 +19640,88 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       onRequestNew(kind === "folder" ? "folder" : "resource");
       return;
     }
+  }
+
+  /** Alt+Up/Down: cycle pane focus and land in that pane's prompt. */
+  function cyclePane(d: 1 | -1) {
+    const ps = active?.panes ?? [];
+    if (ps.length < 2) return;
+    const i = ps.findIndex((p) => p.id === focusPaneId);
+    const next = ps[(i < 0 ? 0 : i + d + ps.length) % ps.length];
+    setFocusPaneId(next.id);
+    requestAnimationFrame(() => {
+      (document.querySelector(`[data-pane-id="${next.id}"] .term-prompt input`) as HTMLInputElement | null)?.focus();
+    });
+  }
+
+  /** Toggle one folded command block (pane chips + fold/unfold commands share this). */
+  function toggleFold(paneId: string, k: number) {
+    updatePane(paneId, (prev) => {
+      const n = new Set(prev.openBlocks ?? []);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return { ...prev, openBlocks: [...n] };
+    });
+  }
+
+  // Project file cache for Tab completion (30s TTL, capped walk).
+  const fileCache = useRef<{ root: string; at: number; files: string[]; truncated: boolean } | null>(null);
+  async function projectFiles(): Promise<{ files: string[]; truncated: boolean }> {
+    const now = Date.now();
+    const hit = fileCache.current;
+    if (hit && hit.root === root && now - hit.at < 30000) return hit;
+    const files: string[] = [];
+    let truncated = false;
+    try {
+      const tree = await api.listTree(root);
+      const walk = (nodes: TreeNode[] | undefined): void => {
+        for (const n of nodes ?? []) {
+          if (truncated) return;
+          if (files.length >= 8000) { truncated = true; return; }
+          const rel = n.path === root ? "" : n.path.startsWith(`${root}/`) ? n.path.slice(root.length + 1) : n.path;
+          if (!rel) {
+            if (n.children?.length) walk(n.children);
+            continue;
+          }
+          files.push(n.is_dir ? `${rel}/` : rel);
+          if (n.is_dir && n.children?.length) walk(n.children);
+        }
+      };
+      walk(Array.isArray(tree) ? (tree as TreeNode[]) : [tree as TreeNode]);
+    } catch { /* ignore — completion just finds nothing */ }
+    fileCache.current = { root, at: now, files, truncated };
+    return fileCache.current;
+  }
+  /** Bash-style Tab path completion for the focused pane's prompt. */
+  async function completeInPane(paneId: string) {
+    const pane = terms.flatMap((x) => x.panes).find((q) => q.id === paneId);
+    const cmd = pane?.cmd ?? "";
+    if (!cmd || pane?.busy) return;
+    const m = cmd.match(/(\S*)$/);
+    const token = m ? m[1] : "";
+    if (!token || token.startsWith("/") || token.startsWith("~")) return;
+    const norm = token.startsWith("./") ? token.slice(2) : token;
+    const { files } = await projectFiles();
+    const hits = files.filter((f) => f.startsWith(norm)).slice(0, 50);
+    if (!hits.length) return;
+    const prefix = cmd.slice(0, cmd.length - token.length);
+    if (hits.length === 1) {
+      const done = hits[0].endsWith("/") ? hits[0] : `${hits[0]} `;
+      updatePane(paneId, (prev) => (prev.cmd === cmd ? { ...prev, cmd: prefix + done } : prev));
+      return;
+    }
+    let common = hits[0];
+    for (const h of hits.slice(1)) {
+      let i = 0;
+      while (i < common.length && common[i] === h[i]) i++;
+      common = common.slice(0, i);
+    }
+    if (common.length > norm.length) {
+      updatePane(paneId, (prev) => (prev.cmd === cmd ? { ...prev, cmd: prefix + common } : prev));
+      return;
+    }
+    print(paneId, hits.slice(0, 10).join("   "));
+    if (hits.length > 10) print(paneId, `… (${hits.length - 10} more)`);
   }
 
   if (!active) return <div className="muted">initializing terminal…</div>;
@@ -18659,7 +19785,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
           <button className={showHist ? "active" : ""} onClick={() => setShowHist((v) => !v)} title="Browse, re-run or recall command history">
             <HistoryIcon size={14} aria-hidden />{t("terminal.historyBtn")}{hist.length ? ` (${hist.length})` : ""}
           </button>
-          <button disabled={!focusPane} onClick={() => focusPane && updatePane(focusPane.id, (p) => ({ ...p, lines: [] }))} title={t("terminal.clear")}>
+          <button disabled={!focusPane} onClick={() => focusPane && void requestClear(focusPane.id)} title={t("terminal.clear")}>
             <Eraser size={14} aria-hidden /> {t("terminal.clear")}
           </button>
           <button disabled={!hist.length} onClick={() => { setHist([]); storeHist(root, []); histIdx.current = {}; }} title={t("terminal.clearHistHint")}>
@@ -18686,6 +19812,9 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
           {terms.map((x) => {
             const busy = x.panes.some((p) => p.busy);
             const renaming = renamingId === x.id;
+            const termMs = Math.max(-1, ...x.panes.map((p) => p.lastMs ?? -1));
+            const termFailed = x.panes.some((p) => p.lastCode != null && p.lastCode !== 0);
+            const runningCmd = tfeat.runningCmd ? x.panes.find((p) => p.busy && p.runningCmd)?.runningCmd : undefined;
             return (
               <span key={x.id} role="tab" tabIndex={0} aria-selected={x.id === active.id} className={`term-tab${x.id === active.id ? " active" : ""}${busy ? " busy" : ""}${x.unread ? " unread" : ""}`}
                 onClick={() => { if (!renaming) { setActiveId(x.id); setFocusPaneId(x.panes[0]?.id ?? ""); } }}
@@ -18698,9 +19827,9 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
                     setFocusPaneId(x.panes[0]?.id ?? "");
                   }
                 }}
-                title={`${x.name} · ${x.panes.length} pane${x.panes.length === 1 ? "" : "s"}${busy ? ` · ${t("terminal.running")}` : ""} · ${t("terminal.renameTitle")}`}>
+                title={`${x.name} · ${x.panes.length} pane${x.panes.length === 1 ? "" : "s"}${busy ? ` · ${t("terminal.running")}${runningCmd ? ` $ ${runningCmd.slice(0, 40)}` : ""}` : termMs >= 0 ? ` · ${fmtMs(termMs)}` : ""} · ${t("terminal.renameTitle")}`}>
                 {busy && <span className="term-dot busy sm" aria-hidden />}
-                {!busy && x.unread && <span className="term-dot unread sm" aria-hidden />}
+                {!busy && x.unread && <span className={`term-dot unread sm${termFailed ? " fail" : ""}`} aria-hidden />}
                 {renaming ? (
                   <input
                     className="term-rename"
@@ -18723,7 +19852,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
                 )}
                 {terms.length > 1 && !renaming && (
                   <span className="term-tab-x" role="button" aria-label={t("terminal.closeTab", { n: x.name })} title={t("terminal.closeTab", { n: x.name })}
-                    onClick={(e) => { e.stopPropagation(); closeTerm(x.id); }}>
+                    onClick={(e) => { e.stopPropagation(); void closeTerm(x.id); }}>
                     <X size={12} aria-hidden />
                   </span>
                 )}
@@ -18741,20 +19870,28 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
                 <span className="term-mdiv" aria-hidden />
                 <span className="term-status">
                   <span className={`term-dot${fp.busy ? " busy" : ""}`} aria-hidden />
-                  <span className="term-cwdpill" title={full}>
-                    <Folder size={12} aria-hidden />
+                  <span
+                    className={`term-cwdpill${tfeat.copyCwd ? " clickable" : ""}`}
+                    title={tfeat.copyCwd ? `${full} — click to copy` : full}
+                    onClick={tfeat.copyCwd ? () => copyFullCwd(full) : undefined}
+                  >
+                    {copiedCwdTerm ? <Check size={12} aria-hidden /> : <Folder size={12} aria-hidden />}
                     <span>{shortCwd(fp.cwd)}</span>
                   </span>
+                  {tfeat.runningCmd && fp.busy && fp.runningCmd && (
+                    <span className="term-cmd" title={fp.runningCmd}>{fp.runningCmd.slice(0, 48)}</span>
+                  )}
                   {!!fp.lines.length && (
                     <span className="term-lines muted">{fp.lines.length}</span>
                   )}
                   {fp.lastMs != null && (
-                    <span className="term-lines" title={`last command took ${fmtMs(fp.lastMs)}`}>{fmtMs(fp.lastMs)}</span>
+                    <span className={`term-lines${msTone(fp.lastMs)}`} title={`last command took ${fmtMs(fp.lastMs)}`}>{fmtMs(fp.lastMs)}</span>
                   )}
                   {fp.busy && (
                     <span className="term-running">
                       <LoaderCircle size={12} aria-hidden className="spin" />
                       {t("terminal.running")}
+                      {tfeat.liveElapsed && fp.startedAt != null && ` ${Math.max(0, Math.round((Date.now() - fp.startedAt) / 1000))}s`}
                     </span>
                   )}
                 </span>
@@ -18762,7 +19899,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
                   <button className="icon-btn dg-act" onClick={() => copyPane(fp.id)} title={t("terminal.copy")}>
                     {copiedPane === fp.id ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
                   </button>
-                  <button className="icon-btn dg-act" onClick={() => updatePane(fp.id, (p) => ({ ...p, lines: [] }))} title={t("terminal.clear")}>
+                  <button className="icon-btn dg-act" onClick={() => void requestClear(fp.id)} title={t("terminal.clear")}>
                     <Eraser size={13} aria-hidden />
                   </button>
                   {fp.busy && !!fp.runId && (
@@ -18792,15 +19929,15 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
                 {item(t("terminal.renameTerm"), Pencil, () => { setRenamingId(target.id); setRenameDraft(target.name); })}
                 {item(t("terminal.newTermHere"), SquareTerminal, () => addTermCapped(focusPane?.cwd ?? ""), false, terms.length >= MAX_TERMS)}
                 {item(t("terminal.duplicateTerm"), Copy, () => duplicateTerm(target.id), false, terms.length >= MAX_TERMS)}
-                {item(t("terminal.reloadTerm"), RotateCcw, () => reloadTerm(target.id))}
+                {item(t("terminal.reloadTerm"), RotateCcw, () => void reloadTerm(target.id))}
                 {item(t("terminal.saveTranscript"), Save, () => saveTranscript(target.id))}
                 {item(t("terminal.copyCwd"), Folder, () => {
                   const tp = target.id === activeId ? (focusPane ?? target.panes[0]) : target.panes[0];
                   void copyFallback(tp?.cwd ? `${root}/${tp.cwd}` : root);
                 })}
                 <div className="dock-sep" />
-                {item(t("terminal.closeOthers"), X, () => closeOthers(target.id), false, terms.length <= 1)}
-                {item(t("terminal.closeTab", { n: target.name }), X, () => closeTerm(target.id), true)}
+                {item(t("terminal.closeOthers"), X, () => void closeOthers(target.id), false, terms.length <= 1)}
+                {item(t("terminal.closeTab", { n: target.name }), X, () => void closeTerm(target.id), true)}
               </MenuShell>
             </>
           );
@@ -18833,7 +19970,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       {showHist && !hist.length && (
         <div className="muted" style={{ fontSize: 12 }}>{t("terminal.noHist")}</div>
       )}
-      <div className="term-panes">
+      <div className={`term-panes${zoomPane ? " zoomed" : ""}`}>
         {active.panes.map((p) => (
           <PaneView key={p.id} pane={p}
             cwdLabel={shortCwd(p.cwd)}
@@ -18842,21 +19979,34 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
             promptChar={promptChar}
             gitBranch={gitInfo?.branch}
             gitDirty={gitInfo ? !gitInfo.clean : false}
+            gitAhead={gitInfo?.ahead ?? 0}
+            gitBehind={gitInfo?.behind ?? 0}
             exitCode={p.lastCode}
+            hist={hist}
+            tfeat={tfeat}
             onOpenFile={openPaneFile}
+            onOpenUrl={(url) => openPaneUrl(p.id, url)}
             onFind={(v) => updatePane(p.id, (prev) => ({ ...prev, find: v }))}
+            lightBg={termLightBg}
+            onToggleFold={(k) => toggleFold(p.id, k)}
             onFontStep={(d) => applyTermFontSize(d === "reset" ? TERMINAL_FONT_DEFAULT : termFontSize + d)}
+            onTabComplete={() => void completeInPane(p.id)}
+            onCyclePane={(d) => cyclePane(d)}
+            onEof={() => void closePane(active.id, p.id)}
+            zoomed={zoomPane === p.id}
+            canZoom={active.panes.length > 1}
+            onZoom={() => setZoomPane((z) => (z === p.id ? null : p.id))}
             onFocusPane={() => setFocusPaneId(p.id)}
             onCmd={(v) => updatePane(p.id, (prev) => ({ ...prev, cmd: v }))}
             onSubmit={() => run(active.id, p.id)}
             onSubmitRaw={(c) => run(active.id, p.id, c)}
             onNav={(dir) => nav(p.id, dir)}
-            onClear={() => updatePane(p.id, (prev) => ({ ...prev, lines: [] }))}
+            onClear={() => void requestClear(p.id)}
             onStop={() => stopPane(p.id)}
             canStop={p.busy && !!p.runId}
             onCopy={() => copyPane(p.id)}
             copied={copiedPane === p.id}
-            onClose={() => closePane(active.id, p.id)}
+            onClose={() => void closePane(active.id, p.id)}
             canClose={active.panes.length > 1}
             placeholder={t("terminal.placeholder")} />
         ))}

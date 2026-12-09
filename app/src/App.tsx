@@ -61,6 +61,7 @@ import ProjectSetupModal from "./ProjectSetupModal";
 import AiPanel from "./AiPanel";
 import SettingsModal from "./SettingsModal";
 import EditorPane from "./EditorPane";
+import EditorBreadcrumb from "./EditorBreadcrumb";
 import EditorContextMenu, { type EdMenuItem } from "./EditorContextMenu";
 import { collectPanes, insertSplit, normalizeTree, removeSplit, treeFromFlat, type SplitDir, type SplitNode } from "./splitLayout";
 import ReportViewer from "./ReportViewer";
@@ -98,6 +99,20 @@ import { findSettingsAnchor, formatImportLine, getImportInsert, relativeImportPa
 import { joinRoot, stripRootPrefix } from "./paths";
 import { LIMITS } from "./limits";
 import { registerRobotProFeatures, attachProEditorHandlers, syncErrorLens, listTestsInFile, listSymbolsInFile, syncProMarkers, syncBookmarkGutter, pushLocalHistory, getLocalHistorySnapshot, syncConflictMarkers } from "./robotEditorPro";
+import { registerPowerActions, attachAlignLive } from "./robotEditorPower";
+import { registerDataActions } from "./robotEditorData";
+import { registerRound4Actions, attachRound4Handlers, cleanupPlusPure, getCallSignaturePure, syncLongLineDecorations } from "./robotEditorRound4";
+import { registerRound5Actions, attachRound5Handlers, autoFoldSectionsOnMount, registerExtendedColorProvider } from "./robotEditorRound5";
+import { registerRound6Actions, normalizeUnicodePure, syncFocusDimDecorations } from "./robotEditorRound6";
+import { registerRound7Actions } from "./robotEditorRound7";
+import { registerRound8Actions } from "./robotEditorRound8";
+import { registerRound9Actions, normalizeSmartQuotesPure } from "./robotEditorRound9";
+import { registerRound10Actions } from "./robotEditorRound10";
+import { registerRound11Actions } from "./robotEditorRound11";
+import { registerRound12Actions, parseGotoTargetPure } from "./robotEditorRound12";
+import { registerRound13Actions, attachRound13Handlers, countWordsPure, formatWordCount } from "./robotEditorRound13";
+import { convertIndentToSpacesPure, convertIndentToTabsPure } from "./robotEditorRound6";
+import { convertLineEndingPure } from "./robotEditorRound7";
 import { registerSemanticTokens, registerCallHierarchy, syncUnicodeDecorations, docPreviewMarkdown, countTagInFile, isLocatorKeyword, findOutgoingCalls, findIncomingCalls as findIncomingCallsFn } from "./robotEditorSemantic";
 import { syncBreakpointGutter, syncDryRunMarkers, attachBreakpointHandler, getBreakpoints, toggleBreakpoint, clearBreakpoints } from "./robotEditorDebug";
 import { attachVimHandler, isVimEnabled } from "./robotEditorVim";
@@ -114,6 +129,9 @@ import NotebookModal from "./NotebookModal";
 import TodoModal from "./TodoModal";
 import ImageViewer from "./ImageViewer";
 import { isImageFile } from "./imageUtils";
+import PdfViewer from "./PdfViewer";
+import { previewKindFor, hasPreviewToggle, defaultPreviewOn, isExcelPath, isPdfPath, isDocxPath, isJsoncPath } from "./filePreview";
+import { CsvPreview, JsonPreview, XlsxPreview, DocxPreview, MdPreview, XmlPreview, JsonlPreview, YamlPreview, TomlPreview, IniPreview, LogPreview, SvgPreview, PyVarsPreview, ComposePreview, MakefilePreview, DiffPreview, RequirementsPreview, IgnorePreview, ShellPreview, DockerPreview, UnsupportedPreview } from "./DataPreviews";
 import FileDetailsDialog, { FileDetailsCard, type DetailRow } from "./FileDetails";
 import { I18nProvider, dirFor, makeT } from "./i18n";
 import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, ALL_PANELS, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
@@ -280,9 +298,12 @@ export default function App() {
   }
   // Pinned tabs (shown first with a 📌 marker).
   const [pinned, setPinned] = useState<string[]>([]);
-  // ---- Rendered HTML preview (Robot log.html / report.html) in the main
-  // area instead of raw source. `htmlPreview` is the per-file Preview/Code
-  // toggle (reports default to Preview); `previewOnly` marks files whose
+  // ---- Rendered previews in the main area instead of raw source: HTML
+  // reports (log.html / report.html) plus data/docs kinds (csv, excel, pdf,
+  // docx, markdown, json, jsonl, xml, yaml, toml, ini, log, svg, python,
+  // compose, shell, dockerfile — see filePreview.ts).
+  // `htmlPreview` is the per-file Preview/Code toggle (reports + csv/tsv/md +
+  // toml/ini/log/compose default to Preview, the rest to Code); `previewOnly` marks files whose
   // content was never loaded (e.g. too large for the editor) so the viewer
   // stays contentless and tab switches skip wasted disk re-reads.
   const [htmlPreview, setHtmlPreview] = useState<Record<string, boolean>>({});
@@ -295,7 +316,13 @@ export default function App() {
   const isReportHtml = (p: string) => /(^|[/\\])(log|report)\.html$/i.test(p);
   function wantPreview(path: string): boolean {
     const v = htmlPreview[path];
-    return v ?? isReportHtml(path);
+    if (v !== undefined) return v;
+    if (isHtmlFile(path)) return isReportHtml(path);
+    // Data/docs preview kinds (csv/tsv/markdown) open rendered; code-first
+    // kinds (json/jsonl/xml/yaml/shell/dockerfile) open as editable Code with
+    // Preview one click away on the toggle bar.
+    if (hasPreviewToggle(path)) return defaultPreviewOn(path);
+    return false;
   }
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; path: string; pane: string } | null>(null);
   // Grouped editor right-click menu (Monaco addAction can't nest, so submenus
@@ -559,7 +586,10 @@ export default function App() {
   const fileImportsRef = useRef<string[]>([]);
   const cursorDispRef = useRef<Record<string, any>>({});
   const [cursorLines, setCursorLines] = useState<Record<string, number>>({ main: 1 });
+  const [cursorCols, setCursorCols] = useState<Record<string, number>>({ main: 1 });
+  const [cursorSels, setCursorSels] = useState<Record<string, { sL: number; sC: number; eL: number; eC: number } | null>>({});
   const cursorLine = cursorLines[focusedPane] ?? 1;
+  const cursorCol = cursorCols[focusedPane] ?? 1;
   const pendingLine = useRef<number | null>(null);
   const pendingFile = useRef<string | null>(null);
   const pendingPane = useRef<string | null>(null);
@@ -586,6 +616,30 @@ export default function App() {
     ed?.revealLineInCenter?.(line);
     ed?.setPosition?.({ lineNumber: line, column: 1 });
     ed?.focus?.();
+  }
+
+  function gotoLineHere() {
+    const ed = editorsRef.current[focusedPane];
+    const model = ed?.getModel?.();
+    if (!ed || !model) return;
+    askPrompt(t("cmd.gotoLine"), String(cursorLines[focusedPane] ?? 1), (v) => {
+      if ((settingsRef.current as any)?.editor?.gotoLineColumn !== false) {
+        const target = parseGotoTargetPure(v);
+        if (!target) return;
+        const line = Math.max(1, Math.min(target.line, model.getLineCount()));
+        let maxCol = 1;
+        try { maxCol = model.getLineMaxColumn(line); } catch { /* ignore */ }
+        const col = target.col == null ? 1 : Math.max(1, Math.min(target.col, maxCol));
+        ed.revealLineInCenter?.(line);
+        ed.setPosition?.({ lineNumber: line, column: col });
+        ed.focus?.();
+        return;
+      }
+      const n = Math.floor(Number(v.trim()));
+      if (!Number.isFinite(n)) return;
+      const line = Math.max(1, Math.min(n, model.getLineCount()));
+      reveal(line, focusedPane);
+    });
   }
 
   // Reveal a pending line once the new file content is in the editor.
@@ -870,7 +924,20 @@ export default function App() {
       showToast(`Inserted Resource ${rel}`, "success");
     } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
   };
-  actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, duplicateKeyword, organizeCurrentFile, openTestBuilder, openBuilder, openLocatorBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings, gotoTestInFile, gotoSymbolInFile, alignCellsPro, extractVariableHere, inlineVariableHere, moveKeywordHere, changeSignatureHere, toggleBreakpointHere, pasteTsvHere, insertResourceImport };
+  const toggleZenMode = () => {
+    try {
+      const s = settingsRef.current;
+      if ((s as any)?.editor?.zenMode === false) {
+        showToast("Zen mode is off — enable Settings → Code editor → Zen mode", "warning");
+        return;
+      }
+      const h = s.layout.hidden;
+      const anyVisible = !h.left || !h.right || !h.bottom;
+      updateSettings({ ...s, layout: { ...s.layout, hidden: { left: anyVisible, right: anyVisible, bottom: anyVisible } } });
+      try { document.body.classList.toggle("zen", anyVisible); } catch { /* ignore */ }
+    } catch { /* ignore */ }
+  };
+  actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, duplicateKeyword, organizeCurrentFile, openTestBuilder, openBuilder, openLocatorBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings, gotoTestInFile, gotoSymbolInFile, alignCellsPro, extractVariableHere, inlineVariableHere, moveKeywordHere, changeSignatureHere, toggleBreakpointHere, pasteTsvHere, insertResourceImport, toggleZen: toggleZenMode, showToast, askPrompt };
   fileImportsRef.current = fileImports;
 
   // ---- spellcheck (debounced, Robot prose only) ----
@@ -1195,7 +1262,7 @@ export default function App() {
           // NOTE: test gutter lives in the gutter effect above (single call site).
           syncProMarkers(m, eds, (edS as any)?.unusedVariables !== false);
           syncBookmarkGutter(m, eds, (edS as any)?.bookmarkGutter !== false && (edS as any)?.glyphMargin !== false);
-          syncUnicodeDecorations(m, eds, settings.editor.unicodeHighlight !== false);
+          syncUnicodeDecorations(m, eds, settings.editor.unicodeHighlight !== false, (settings.editor as any)?.unicodeAllowedChars ?? "");
           syncBreakpointGutter(m, eds, (edS as any)?.breakpointGutter !== false && (edS as any)?.glyphMargin !== false);
           syncConflictMarkers(m, eds, (edS as any)?.conflictMarkers !== false);
           syncDryRunMarkers(m, eds, settings.editor.dryRunLint !== false);
@@ -1277,7 +1344,7 @@ export default function App() {
       if (rfTimer.current) clearTimeout(rfTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panes, index, file, focusedPane, flakyMap, runStatusNonce, (settings.editor as any)?.diagnostics, (settings.editor as any)?.errorLens, (settings.editor as any)?.testGutter, (settings.editor as any)?.unusedVariables, (settings.editor as any)?.bookmarkGutter, (settings.editor as any)?.unicodeHighlight, (settings.editor as any)?.breakpointGutter, (settings.editor as any)?.conflictMarkers, (settings.editor as any)?.dryRunLint, (settings.editor as any)?.glyphMargin, (settings.editor as any)?.keywordTiming, (settings.editor as any)?.flakyLens]);
+  }, [panes, index, file, focusedPane, flakyMap, runStatusNonce, (settings.editor as any)?.diagnostics, (settings.editor as any)?.errorLens, (settings.editor as any)?.testGutter, (settings.editor as any)?.unusedVariables, (settings.editor as any)?.bookmarkGutter, (settings.editor as any)?.unicodeHighlight, (settings.editor as any)?.unicodeAllowedChars, (settings.editor as any)?.breakpointGutter, (settings.editor as any)?.conflictMarkers, (settings.editor as any)?.dryRunLint, (settings.editor as any)?.glyphMargin, (settings.editor as any)?.keywordTiming, (settings.editor as any)?.flakyLens]);
 
   // ---- last-run test status: map test name -> {status, elapsed} from latest output.xml ----
   useEffect(() => {
@@ -2020,6 +2087,37 @@ export default function App() {
     // rewriting the buffer on an idle timer steals the cursor and dismisses
     // the suggestion widget mid-typing.
     const doCleanup = opts?.cleanup !== false;
+    // Round-12: save-time leading-indent enforcement (all file types, size-guarded).
+    if (doCleanup && ((settings.editor as any)?.convertIndentationOnSave === "tabs" || (settings.editor as any)?.convertIndentationOnSave === "spaces") && text.length <= LIMITS.persistCleanupChars) {
+      try {
+        const tabSize = Number.isFinite(settings.editor.tabSize) ? settings.editor.tabSize : 4;
+        const toSpaces = (settings.editor as any).convertIndentationOnSave === "spaces";
+        const n = toSpaces ? convertIndentToSpacesPure(text, tabSize) : convertIndentToTabsPure(text, tabSize);
+        if (n != null) text = n;
+      } catch { /* ignore */ }
+    }
+    // Round-9: save-time line-ending enforcement (all file types, size-guarded).
+    if (doCleanup && ((settings.editor as any)?.lineEndingNormalize === "LF" || (settings.editor as any)?.lineEndingNormalize === "CRLF") && text.length <= LIMITS.persistCleanupChars) {
+      try {
+        const mode = (settings.editor as any).lineEndingNormalize as "LF" | "CRLF";
+        const n = convertLineEndingPure(text, mode);
+        if (n != null) text = n;
+      } catch { /* ignore */ }
+    }
+    // Round-9: save-time smart-quote replacement (all file types, size-guarded).
+    if (doCleanup && (settings.editor as any)?.normalizeSmartQuotes === true && text.length <= LIMITS.persistCleanupChars) {
+      try {
+        const n = normalizeSmartQuotesPure(text);
+        if (n != null) text = n;
+      } catch { /* ignore */ }
+    }
+    // Round-6: Unicode safety on explicit save (all file types, size-guarded).
+    if (doCleanup && (settings.editor as any)?.unicodeNormalizeOnSave === true && text.length <= LIMITS.persistCleanupChars) {
+      try {
+        const n = normalizeUnicodePure(text);
+        if (n != null) text = n;
+      } catch { /* ignore */ }
+    }
     if (doCleanup && (path.endsWith(".robot") || path.endsWith(".resource")) && text.length <= LIMITS.persistCleanupChars) {
       if (settings.editor.trimTrailingWhitespace) {
         const t = trimTrailingWhitespace(text);
@@ -2052,10 +2150,27 @@ export default function App() {
           if (changed) text = out.join("\n");
         } catch { /* ignore */ }
       }
+      if ((settings.editor as any)?.saveCleanupPlus !== false) {
+        try {
+          const cleaned = cleanupPlusPure(text);
+          if (cleaned != null) text = cleaned;
+        } catch { /* ignore */ }
+      }
     }
     setSaving(true);
     try {
       await api.writeFile(path, text);
+      // Round-5: organize imports on explicit save only (never autosave).
+      // Backend edits the file on disk, so re-read and sync buffers after.
+      if (doCleanup && (settings.editor as any)?.organizeImportsOnSave === true && (path.endsWith(".robot") || path.endsWith(".resource")) && root) {
+        try {
+          await api.organizeImports(root, path);
+          try {
+            const fresh = await api.readFile(path);
+            if (typeof fresh === "string" && fresh !== text) text = fresh;
+          } catch { /* keep pre-organize text */ }
+        } catch { /* backend unavailable — keep saved text */ }
+      }
       setSaveSeq((n) => n + 1);
       cachePut(path, text);
       // Mark saved everywhere this file is open — and when cleanup rewrote
@@ -2198,6 +2313,41 @@ export default function App() {
     // Image files: the viewer reads the bytes itself (base64) — never pull
     // them into the text pipeline (binary content would fail UTF-8 + toast).
     if (isImageFile(path)) {
+      binaryOnlyRef.current.delete(path);
+      setSlot(path, "", "");
+      if (isFocused(paneId)) {
+        setDiagnostics([]);
+        setOutline([]);
+        setFileImports([]);
+      }
+      return;
+    }
+    // Excel workbooks: the preview unzips via base64 — never pull the zip
+    // bytes into the text pipeline (open_file_full reports them as binary).
+    if (isExcelPath(path)) {
+      binaryOnlyRef.current.delete(path);
+      setSlot(path, "", "");
+      if (isFocused(paneId)) {
+        setDiagnostics([]);
+        setOutline([]);
+        setFileImports([]);
+      }
+      return;
+    }
+    // PDFs render in the native webview viewer straight from disk — never
+    // pull the binary bytes into the text pipeline (would fail UTF-8 + toast).
+    if (isPdfPath(path)) {
+      binaryOnlyRef.current.delete(path);
+      setSlot(path, "", "");
+      if (isFocused(paneId)) {
+        setDiagnostics([]);
+        setOutline([]);
+        setFileImports([]);
+      }
+      return;
+    }
+    // Word documents: the preview unzips via base64 — same treatment.
+    if (isDocxPath(path)) {
       binaryOnlyRef.current.delete(path);
       setSlot(path, "", "");
       if (isFocused(paneId)) {
@@ -2526,6 +2676,76 @@ export default function App() {
     return cur;
   }, [outline, cursorLine, file]);
 
+  // Signature for the keyword call under the cursor (Round-4: signatureStatus).
+  const cursorSignature = useMemo(() => {
+    try {
+      if ((settings.editor as any)?.signatureStatus === false) return null;
+      if (!isRobotFile(file)) return null;
+      const lineText = content.split("\n")[cursorLine - 1] ?? "";
+      const ed: any = editorsRef.current[focusedPane];
+      const col = ed?.getPosition?.()?.column ?? lineText.length + 1;
+      const combined = [
+        ...(index?.keywords ?? []).map((k) => ({ name: k.name, args: k.args ?? [] })),
+        ...BUILTIN_KEYWORDS.map((k) => ({ name: k.name, args: [] as string[] })),
+        ...BROWSER_KEYWORDS.map((k) => ({ name: k.name, args: [] as string[] })),
+        ...API_KEYWORDS.map((k) => ({ name: k.name, args: [] as string[] })),
+      ];
+      return getCallSignaturePure(lineText, col, combined);
+    } catch { return null; }
+  }, [content, cursorLine, file, focusedPane, index, (settings.editor as any)?.signatureStatus]);
+
+  // Word/char counts for the status bar (Round-13: showWordCount).
+  // Selection totals when non-empty, otherwise whole-file totals.
+  const wordCountLabel = useMemo(() => {
+    try {
+      if ((settings.editor as any)?.showWordCount === false || !file) return null;
+      const sel = cursorSels[focusedPane];
+      if (sel && (sel.sL !== sel.eL || sel.sC !== sel.eC)) {
+        const ed: any = editorsRef.current[focusedPane];
+        const model = ed?.getModel?.();
+        if (!model) return null;
+        const sub: string = model.getValueInRange?.({ startLineNumber: sel.sL, startColumn: sel.sC, endLineNumber: sel.eL, endColumn: sel.eC }) ?? "";
+        if (!sub) return null;
+        return `sel · ${formatWordCount(countWordsPure(sub))}`;
+      }
+      const c = countWordsPure(content);
+      return c.words >= 0 ? `${c.words.toLocaleString("en-US")} words` : formatWordCount(c);
+    } catch { return null; }
+  }, [content, cursorSels, file, focusedPane, (settings.editor as any)?.showWordCount]);
+
+  // Long-line highlight refresh (Round-4): content + toggle + rulers.
+  useEffect(() => {
+    try {
+      const mon = monacoRef.current;
+      if (!mon) return;
+      const edSet: any = (settings.editor as any) ?? {};
+      syncLongLineDecorations(
+        mon,
+        panes.map((s) => ({ ed: editorsRef.current[s.id] })),
+        edSet?.longLineHighlight !== false,
+        edSet?.rulers
+      );
+    } catch { /* ignore */ }
+  }, [panes, content, (settings.editor as any)?.longLineHighlight, (settings.editor as any)?.rulers]);
+
+  // Focus block dim refresh (Round-6): cursor + content + toggle.
+  useEffect(() => {
+    try {
+      const mon = monacoRef.current;
+      if (!mon) return;
+      const edSet: any = (settings.editor as any) ?? {};
+      syncFocusDimDecorations(
+        mon,
+        panes.map((s) => ({
+          ed: editorsRef.current[s.id],
+          content: s.content,
+          cursorLine: cursorLines[s.id] ?? 1,
+        })),
+        edSet?.focusBlockDim === true
+      );
+    } catch { /* ignore */ }
+  }, [panes, content, cursorLines, (settings.editor as any)?.focusBlockDim]);
+
 
 
   // ---- Sequential profile queue ----
@@ -2751,6 +2971,127 @@ export default function App() {
     [index, root]
   );
 
+  // Data-file palette entries for the open file's kind. They fire the Monaco
+  // action registered on the focused editor (same path as the Data context
+  // submenu), so behavior and toasts match the editor exactly. Preview-only
+  // files (excel/pdf) expose their actions in the preview toolbar instead.
+  function dataPaletteCommands(): PaletteCommand[] {
+    if (!file) return [];
+    const kind = previewKindFor(file);
+    const fire = (id: string) => () => {
+      try { (editorsRef.current[focusedPane]?.getAction?.(id) as any)?.run?.(); } catch { /* ignore */ }
+    };
+    const entry = (id: string, titleKey: Parameters<typeof t>[0]): PaletteCommand => ({ id, title: t(titleKey), hint: kind, run: fire(id) });
+    // JSONC display is tolerant but in-place edits stay strict (they must
+    // never strip comments), so only validation is offered.
+    if (kind === "json" && isJsoncPath(file)) return [entry("easyrf.dataJsoncValidate", "cmd.dataJsoncValidate")];
+    switch (kind) {
+      case "json":
+        return [
+          entry("easyrf.dataJsonPretty", "cmd.dataJsonPretty"),
+          entry("easyrf.dataJsonMinify", "cmd.dataJsonMinify"),
+          entry("easyrf.dataJsonSortKeys", "cmd.dataJsonSort"),
+          entry("easyrf.dataJsonToYaml", "cmd.dataJsonToYaml"),
+          entry("easyrf.dataJsonToJsonl", "cmd.dataJsonToJsonl"),
+        ];
+      case "jsonl":
+        return [
+          entry("easyrf.dataJsonlToArray", "cmd.dataJsonlToArray"),
+          entry("easyrf.dataJsonlToCsv", "cmd.dataJsonlToCsv"),
+          entry("easyrf.dataJsonlValidate", "cmd.dataJsonlValidate"),
+        ];
+      case "xml":
+        return [
+          entry("easyrf.dataXmlPretty", "cmd.dataXmlPretty"),
+          entry("easyrf.dataXmlMinify", "cmd.dataXmlMinify"),
+          entry("easyrf.dataXmlCopyJson", "cmd.dataXmlCopyJson"),
+          entry("easyrf.dataXmlCopyYaml", "cmd.dataXmlCopyYaml"),
+        ];
+      case "yaml":
+        return [
+          entry("easyrf.dataYamlSortKeys", "cmd.dataYamlSort"),
+          entry("easyrf.dataYamlValidate", "cmd.dataYamlValidate"),
+        ];
+      case "toml":
+        return [
+          entry("easyrf.dataTomlValidate", "cmd.dataTomlValidate"),
+          entry("easyrf.dataTomlCopyJson", "cmd.dataTomlJson"),
+          entry("easyrf.dataTomlCopyYaml", "cmd.dataTomlCopyYaml"),
+          entry("easyrf.dataTomlSortKeys", "cmd.dataTomlSort"),
+        ];
+      case "ini":
+        return [
+          entry("easyrf.dataIniValidate", "cmd.dataIniValidate"),
+          entry("easyrf.dataIniCopyJson", "cmd.dataIniJson"),
+          entry("easyrf.dataIniSortKeys", "cmd.dataIniSort"),
+          entry("easyrf.dataIniToToml", "cmd.dataIniToToml"),
+          entry("easyrf.dataIniCopyYaml", "cmd.dataIniCopyYaml"),
+        ];
+      case "python":
+        return [
+          entry("easyrf.dataPyValidate", "cmd.dataPyValidate"),
+          entry("easyrf.dataPyCopyJson", "cmd.dataPyJson"),
+          entry("easyrf.dataPyCopyRobot", "cmd.dataPyCopyRobot"),
+          entry("easyrf.dataPyCopyEnv", "cmd.dataPyCopyEnv"),
+        ];
+      case "log":
+        return [
+          entry("easyrf.dataLogCopyErrors", "cmd.dataLogCopyErrors"),
+          entry("easyrf.dataLogCopyProblems", "cmd.dataLogCopyProblems"),
+        ];
+      case "ignore":
+        return [entry("easyrf.dataIgnoreValidate", "cmd.dataIgnoreValidate")];
+      case "csv":
+      case "tsv":
+        return [
+          entry("easyrf.dataCsvCopyJson", "cmd.dataCsvJson"),
+          entry("easyrf.dataCsvCopyMd", "cmd.dataCsvMd"),
+          entry("easyrf.dataCsvCopyYaml", "cmd.dataCsvYaml"),
+          entry("easyrf.dataCsvSortBy", "cmd.dataCsvSort"),
+          entry("easyrf.dataCsvDedupe", "cmd.dataCsvDedupe"),
+          entry("easyrf.dataCsvToSemicolon", "cmd.dataCsvToSemicolon"),
+          entry("easyrf.dataCsvToComma", "cmd.dataCsvToComma"),
+        ];
+      case "markdown":
+        return [
+          entry("easyrf.dataMdCopyToc", "cmd.dataMdToc"),
+          entry("easyrf.dataMdCopyHtml", "cmd.dataMdHtml"),
+          entry("easyrf.dataMdInsertToc", "cmd.dataMdInsertToc"),
+          entry("easyrf.dataMdCopyText", "cmd.dataMdCopyText"),
+        ];
+      case "compose":
+        return [
+          entry("easyrf.dataComposeValidate", "cmd.dataComposeValidate"),
+          entry("easyrf.dataComposeCopySummary", "cmd.dataComposeSummary"),
+          entry("easyrf.dataComposeCopyImages", "cmd.dataComposeCopyImages"),
+        ];
+      case "shell":
+        return [
+          entry("easyrf.dataShellShebang", "cmd.dataShellShebang"),
+          entry("easyrf.dataShellMakeExec", "cmd.dataShellExec"),
+        ];
+      case "dockerfile":
+        return [
+          entry("easyrf.dataDockerValidate", "cmd.dataDockerValidate"),
+          entry("easyrf.dataDockerLint", "cmd.dataDockerLint"),
+          entry("easyrf.dataDockerCopySummary", "cmd.dataDockerCopySummary"),
+          entry("easyrf.dataDockerCopyRuns", "cmd.dataDockerCopyRuns"),
+        ];
+      case "makefile":
+        return [
+          entry("easyrf.dataMakeCopyTargets", "cmd.dataMakeCopyTargets"),
+        ];
+      case "requirements":
+        return [
+          entry("easyrf.dataReqValidate", "cmd.dataReqValidate"),
+          entry("easyrf.dataReqCopyNames", "cmd.dataReqCopyNames"),
+          entry("easyrf.dataReqInstall", "cmd.dataReqInstall"),
+        ];
+      default:
+        return [];
+    }
+  }
+
   const paletteCommands: PaletteCommand[] = useMemo(() => {
     const relOf = (p: string) => stripRootPrefix(root, p);
     const cmds: PaletteCommand[] = [
@@ -2863,6 +3204,10 @@ export default function App() {
       { id: "new-kw", title: t("cmd.newKw"), hint: "name, doc, args, returns", run: () => file && openBuilder() },
       { id: "new-test", title: t("cmd.newTest"), hint: "docs, tags, setup, steps, teardown", run: () => root && openTestBuilder() },
       { id: "new-locator", title: t("cmd.newLocator"), hint: "name, strategy, target file", run: () => root && openLocatorBuilder() },
+      // Data-file actions for the open file's kind: they fire the Monaco
+      // action registered on the focused editor (same path as the Data
+      // context submenu), so behavior/toasts match the editor exactly.
+      ...dataPaletteCommands(),
       { id: "bridge-status", title: t("cmd.bridgeStatus"), hint: "browser", run: () => {
         void api.bridgeStatus().then((s) => {
           showToast(!s.running ? "Bridge is off" : `Bridge :${s.port} — ${s.clients.length} client(s)`, s.running ? "success" : "info");
@@ -3274,17 +3619,7 @@ export default function App() {
           if (cell) copyText(cell);
         } catch { /* ignore */ }
       } },
-      { id: "goto-line", title: t("cmd.gotoLine"), hint: "line", run: () => {
-        const ed = editorsRef.current[focusedPane];
-        const model = ed?.getModel?.();
-        if (!ed || !model) return;
-        askPrompt(t("cmd.gotoLine"), String(cursorLine ?? 1), (v) => {
-          const n = Math.floor(Number(v.trim()));
-          if (!Number.isFinite(n)) return;
-          const line = Math.max(1, Math.min(n, model.getLineCount()));
-          reveal(line, focusedPane);
-        });
-      } },
+      { id: "goto-line", title: t("cmd.gotoLine"), hint: "line", run: () => gotoLineHere() },
       { id: "dup-line", title: t("cmd.dupLine"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.copyLinesDownAction")?.run(); } catch { /* ignore */ } } },
       { id: "del-line", title: t("cmd.delLine"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.deleteLines")?.run(); } catch { /* ignore */ } } },
       { id: "move-line-up", title: t("cmd.moveLineUp"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.moveLinesUpAction")?.run(); } catch { /* ignore */ } } },
@@ -3352,17 +3687,7 @@ export default function App() {
         const next = order[(order.indexOf(s.editor.cursorStyle as any) + 1 + order.length) % order.length] ?? "line";
         updateSettings({ ...s, editor: { ...s.editor, cursorStyle: next } });
       } },
-      { id: "goto-line", title: t("cmd.gotoLine"), hint: "line", run: () => {
-        const ed = editorsRef.current[focusedPane];
-        const model = ed?.getModel?.();
-        if (!ed || !model) return;
-        askPrompt(t("cmd.gotoLine"), String(cursorLine ?? 1), (v) => {
-          const n = Math.floor(Number(v.trim()));
-          if (!Number.isFinite(n)) return;
-          const line = Math.max(1, Math.min(n, model.getLineCount()));
-          reveal(line, focusedPane);
-        });
-      } },
+      { id: "goto-line", title: t("cmd.gotoLine"), hint: "line", run: () => gotoLineHere() },
       { id: "dup-line", title: t("cmd.dupLine"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.copyLinesDownAction")?.run(); } catch { /* ignore */ } } },
       { id: "del-line", title: t("cmd.delLine"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.deleteLines")?.run(); } catch { /* ignore */ } } },
       { id: "move-line-up", title: t("cmd.moveLineUp"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.moveLinesUpAction")?.run(); } catch { /* ignore */ } } },
@@ -3447,11 +3772,66 @@ export default function App() {
         });
       } },
       { id: "toggle-zen", title: "Toggle Zen Mode (hide all docks)", hint: "pro", run: () => {
-        const s = settingsRef.current;
-        const h = s.layout.hidden;
-        const anyVisible = !h.left || !h.right || !h.bottom;
-        updateSettings({ ...s, layout: { ...s.layout, hidden: { left: anyVisible, right: anyVisible, bottom: anyVisible } } });
+        toggleZenMode();
       } },
+      { id: "power-align-now", title: "Power: Align RF Cells Now", hint: "align", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.alignCellsNow") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "power-comment", title: "Power: Toggle Line Comment (Ctrl+/)", hint: "comment", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.toggleComment") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "power-jump-control", title: "Power: Jump to Matching FOR/IF…END (Ctrl+M)", hint: "jump", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.jumpMatchingControl") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "power-next-problem", title: "Power: Next Problem (F8)", hint: "problem", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.nextProblem") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "power-prev-problem", title: "Power: Previous Problem (Shift+F8)", hint: "problem", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.prevProblem") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "power-zoom-in", title: "Power: Zoom In (Editor Font +)", hint: "zoom", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.zoomIn") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "power-zoom-out", title: "Power: Zoom Out (Editor Font −)", hint: "zoom", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.zoomOut") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "power-zoom-reset", title: "Power: Reset Zoom (13px)", hint: "zoom", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.zoomReset") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r4-next-bookmark", title: "Round-4: Next Bookmark (Alt+N)", hint: "bookmark", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.nextBookmark") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r4-prev-bookmark", title: "Round-4: Previous Bookmark (Alt+P)", hint: "bookmark", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.prevBookmark") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r4-sort-sections", title: "Round-4: Sort Sections (Canonical Order)", hint: "sections", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.sortSections") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r4-copy-qualified", title: "Round-4: Copy Qualified Name (File.Block)", hint: "copy", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.copyQualifiedName") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r4-select-block", title: "Round-4: Select Enclosing Block (Ctrl+Shift+A)", hint: "select", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.selectBlock") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r4-skel-for", title: "Round-4: Insert FOR Loop Skeleton", hint: "skeleton", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.skeletonFor") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r4-skel-if", title: "Round-4: Insert IF Block Skeleton", hint: "skeleton", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.skeletonIf") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r4-skel-try", title: "Round-4: Insert TRY Skeleton", hint: "skeleton", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.skeletonTry") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r4-skel-while", title: "Round-4: Insert WHILE Skeleton", hint: "skeleton", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.skeletonWhile") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r4-skel-group", title: "Round-4: Insert GROUP Skeleton", hint: "skeleton", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.skeletonGroup") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r4-typewriter", title: "Round-4: Toggle Typewriter Mode", hint: "view", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.toggleTypewriter") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r5-go-back", title: "Round-5: Go Back (Cursor History Alt+Left)", hint: "navigate", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.goBack") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r5-go-forward", title: "Round-5: Go Forward (Cursor History Alt+Right)", hint: "navigate", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.goForward") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r5-sort-imports", title: "Round-5: Sort Imports A-Z", hint: "imports", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.sortImports") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r6-next-section", title: "Round-6: Next Section Header (Alt+PgDn)", hint: "navigate", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.nextSection") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r6-prev-section", title: "Round-6: Previous Section Header (Alt+PgUp)", hint: "navigate", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.prevSection") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r6-cursors-line-ends", title: "Round-6: Add Cursors to Line Ends", hint: "multicursor", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.cursorsToLineEnds") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r6-convert-spaces", title: "Round-6: Convert Indentation to Spaces", hint: "indent", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.convertToSpaces") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r6-convert-tabs", title: "Round-6: Convert Indentation to Tabs", hint: "indent", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.convertToTabs") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r6-focus-dim", title: "Round-6: Toggle Focus Block Dim", hint: "view", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.toggleFocusDim") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r7-dedupe", title: "Round-7: Remove Duplicate Lines", hint: "dedupe", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.dedupeLines") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r7-inc", title: "Round-7: Increment Number Under Cursor", hint: "number", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.incrementNumber") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r7-dec", title: "Round-7: Decrement Number Under Cursor", hint: "number", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.decrementNumber") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r7-next-test", title: "Round-7: Next Test / Keyword (F7)", hint: "navigate", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.nextTest") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r7-prev-test", title: "Round-7: Previous Test / Keyword (Shift+F7)", hint: "navigate", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.prevTest") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r7-to-lf", title: "Round-7: Convert Line Endings to LF", hint: "eol", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.convertToLF") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r7-to-crlf", title: "Round-7: Convert Line Endings to CRLF", hint: "eol", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.convertToCRLF") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r8-reverse", title: "Round-8: Reverse Lines", hint: "lines", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.reverseLines") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r8-collapse", title: "Round-8: Collapse Blank Lines", hint: "lines", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.collapseBlankLines") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r8-bookmark-toggle", title: "Round-8: Toggle Bookmark on Current Line", hint: "bookmark", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.toggleBookmark") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r8-count", title: "Round-8: Count Characters", hint: "count", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.countCharacters") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r9-transpose", title: "Round-9: Transpose Characters", hint: "edit", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.transposeCharacters") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r9-clear-bp", title: "Round-9: Clear Breakpoints in File", hint: "debug", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.clearBreakpointsInFile") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r10-trim", title: "Round-10: Trim Trailing Whitespace Now", hint: "edit", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.trimTrailingWhitespaceNow") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r10-strip", title: "Round-10: Strip Blank Lines", hint: "lines", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.stripBlankLines") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r10-surround", title: "Round-10: Surround With Character…", hint: "edit", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.surroundWithChar") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r10-copydiag", title: "Round-10: Copy Problems for Current Line", hint: "problems", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.copyDiagnostics") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r11-align-comments", title: "Round-11: Align Trailing Comments", hint: "align", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.alignTrailingComments") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r11-next-ref", title: "Round-11: Next Occurrence Under Cursor (Alt+F7)", hint: "navigate", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.nextReference") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r11-prev-ref", title: "Round-11: Previous Occurrence Under Cursor (Shift+Alt+F7)", hint: "navigate", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.prevReference") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r12-align-comments", title: "Round-12: Align Trailing Comments", hint: "align", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.alignTrailingComments") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r12-select-line", title: "Round-12: Select Line(s) (Ctrl+L)", hint: "select", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.selectLine") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r12-copy-block", title: "Round-12: Copy Enclosing Test/Keyword Block", hint: "copy", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.copyEnclosingBlock") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r12-toggle-spell", title: "Round-12: Toggle Spellcheck", hint: "spell", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.toggleSpellcheck") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r12-toggle-sticky", title: "Round-12: Toggle Sticky Scroll", hint: "view", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.toggleStickyScroll") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r12-toggle-unicode", title: "Round-12: Toggle Unicode Highlight", hint: "unicode", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.toggleUnicodeHighlight") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r13-transpose", title: "Round-13: Transpose Words (Alt+T)", hint: "edit", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.transposeWords") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r13-swapcase", title: "Round-13: Swap Case (UPPER <-> lower)", hint: "edit", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.swapCase") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r13-sort-tags", title: "Round-13: Sort Tags A-Z", hint: "tags", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.sortTagsInLine") as any)?.run?.(); } catch { /* ignore */ } } },
+      { id: "r13-last-edit", title: "Round-13: Jump to Last Edit", hint: "navigate", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.jumpToLastEdit") as any)?.run?.(); } catch { /* ignore */ } } },
       { id: "toggle-codelens", title: "Toggle CodeLens", hint: "pro", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, codeLens: !s.editor.codeLens } }); } },
       { id: "toggle-errorlens", title: "Toggle Inline Errors (ErrorLens)", hint: "pro", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, errorLens: !s.editor.errorLens } }); } },
       { id: "toggle-glyph", title: "Toggle Gutter Icons", hint: "pro", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, glyphMargin: !s.editor.glyphMargin } }); } },
@@ -4238,7 +4618,7 @@ export default function App() {
       case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "notes": return <NotesPanel root={root} onJump={openAt} />;
       case "kanban": return <KanbanPanel root={root} hidden={settings.kanban.hidden} onHiddenChange={(hidden) => updateSettings({ ...settings, kanban: { hidden } })} />;
-      case "terminal": return <Terminal root={root} aiKey={aiKey} appearance={{ terminalTheme: termThemeId, terminalDesign: termDesignId, terminalFontSize: termFontSize }} onAppearanceChange={(patch) => updateSettings({ ...settings, appearance: { ...settings.appearance, ...(patch.terminalTheme !== undefined ? { terminalTheme: patch.terminalTheme } : {}), ...(patch.terminalDesign !== undefined ? { terminalDesign: patch.terminalDesign } : {}), ...(patch.terminalFontSize !== undefined ? { terminalFontSize: patch.terminalFontSize } : {}) } })} onOpenFile={(p, line) => void openAt(p, line ?? 1)} onFixAll={() => actionsRef.current?.fixMissingImports?.()} onOpenBuilder={(k) => { if (k === "kw") openBuilder(); else openTestBuilder(); }} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
+      case "terminal": return <Terminal root={root} aiKey={aiKey} appearance={{ terminalTheme: termThemeId, terminalDesign: termDesignId, terminalFontSize: termFontSize }} onAppearanceChange={(patch) => updateSettings({ ...settings, appearance: { ...settings.appearance, ...(patch.terminalTheme !== undefined ? { terminalTheme: patch.terminalTheme } : {}), ...(patch.terminalDesign !== undefined ? { terminalDesign: patch.terminalDesign } : {}), ...(patch.terminalFontSize !== undefined ? { terminalFontSize: patch.terminalFontSize } : {}) } })} terminal={settings.terminal} onTerminalChange={(patch) => updateSettings({ ...settings, terminal: { ...settings.terminal, ...patch } })} onOpenFile={(p, line) => void openAt(p, line ?? 1)} onFixAll={() => actionsRef.current?.fixMissingImports?.()} onOpenBuilder={(k) => { if (k === "kw") openBuilder(); else openTestBuilder(); }} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
       case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async (opts?: { worktree?: boolean }) => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, opts?.worktree === true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "stats": return <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
       case "problems": return renderProblems();
@@ -4587,6 +4967,11 @@ export default function App() {
     try { cursorDispRef.current[paneId]?.dispose?.(); } catch { /* ignore */ }
     cursorDispRef.current[paneId] = e.onDidChangeCursorPosition?.((ev: any) => {
       if (ev?.position?.lineNumber) setCursorLines((prev) => ({ ...prev, [paneId]: ev.position.lineNumber }));
+      if (ev?.position?.column) setCursorCols((prev) => ({ ...prev, [paneId]: ev.position.column }));
+      try {
+        const sel = e.getSelection?.();
+        if (sel) setCursorSels((prev) => ({ ...prev, [paneId]: sel.isEmpty?.() ? null : { sL: sel.startLineNumber, sC: sel.startColumn, eL: sel.endLineNumber, eC: sel.endColumn } }));
+      } catch { /* ignore */ }
     });
     // Per-editor actions: right-click + Cmd/Ctrl palette (F1), always fresh via actionsRef.
     try {
@@ -5327,6 +5712,7 @@ export default function App() {
         });
         registerSemanticTokens(mon, { settingsRef, lookupRef });
         registerCallHierarchy(mon, lookupRef, settingsRef);
+        registerExtendedColorProvider(mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
       } catch { /* ignore */ }
       mon.languages.registerHoverProvider("robotframework", {
         provideHover: (model: any, position: any) => {
@@ -5571,6 +5957,57 @@ export default function App() {
     // would get the `easyrf` menu group.
     try {
       registerRobotEditorActions(e, mon, { actionsRef, editorsRef, paneFilesRef, lookupRef });
+    } catch { /* ignore */ }
+    try {
+      registerPowerActions(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
+    } catch { /* ignore */ }
+    try {
+      registerDataActions(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
+    } catch { /* ignore */ }
+    try {
+      registerRound4Actions(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef, lookupRef });
+    } catch { /* ignore */ }
+    try {
+      attachRound4Handlers(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef, lookupRef });
+    } catch { /* ignore */ }
+    try {
+      registerRound5Actions(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
+    } catch { /* ignore */ }
+    try {
+      attachRound5Handlers(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
+    } catch { /* ignore */ }
+    try {
+      registerRound6Actions(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
+    } catch { /* ignore */ }
+    try {
+      registerRound7Actions(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
+    } catch { /* ignore */ }
+    try {
+      registerRound8Actions(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef, lookupRef });
+    } catch { /* ignore */ }
+    try {
+      registerRound9Actions(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
+    } catch { /* ignore */ }
+    try {
+      registerRound10Actions(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
+    } catch { /* ignore */ }
+    try {
+      registerRound11Actions(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
+    } catch { /* ignore */ }
+    try {
+      registerRound12Actions(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
+    } catch { /* ignore */ }
+    try {
+      registerRound13Actions(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
+    } catch { /* ignore */ }
+    try {
+      attachRound13Handlers(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
+    } catch { /* ignore */ }
+    try {
+      autoFoldSectionsOnMount(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
+    } catch { /* ignore */ }
+    try {
+      attachAlignLive(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });
     } catch { /* ignore */ }
     e.onMouseDown((ev: any) => {
       if (focusedPane !== paneId) setFocusedPane(paneId);
@@ -5828,6 +6265,18 @@ export default function App() {
     );
   }
 
+  // Buffer write shared by the Monaco onChange path and the Preview "Format /
+  // apply" buttons: update this pane plus every other pane showing the file.
+  function applyBufferEdit(pane: string, nv: string) {
+    updatePane(pane, (s) => (s.content === nv ? s : { ...s, content: nv }));
+    // Keep every other pane showing the same file in sync.
+    for (const q of panesRef.current) {
+      if (q.id !== pane && q.file && q.file === paneOfRef(pane).file && q.content !== nv) {
+        updatePane(q.id, (s) => ({ ...s, content: nv }));
+      }
+    }
+  }
+
   function renderEditorPane(paneId: string) {
     const pane = paneId;
     const slot = paneOf(pane);
@@ -5862,6 +6311,68 @@ export default function App() {
         </div>
       );
     }
+    if (isPdfPath(slot.file)) {
+      return (
+        <div className="editorwrap htmlview" onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}>
+          <div className="html-togglebar">
+            <span className="seg" role="group" aria-label={slot.file}>
+              <button className="on" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Eye size={12} /> {t("viewer.preview")}</button>
+            </span>
+            <span style={{ flex: 1 }} />
+            <button onClick={() => setPreviewNonce((m) => ({ ...m, [slot.file]: (m[slot.file] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
+            <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
+          </div>
+          <PdfViewer key={`${slot.file}:${previewNonce[slot.file] ?? 0}`} path={slot.file} nonce={previewNonce[slot.file] ?? 0} onError={(m) => showToast(m, "error")} />
+        </div>
+      );
+    }
+    if (isDocxPath(slot.file)) {
+      // Legacy OLE .doc is not a zip — point at the external app instead.
+      if (/\.doc$/i.test(slot.file)) {
+        return (
+          <div className="editorwrap htmlview" onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}>
+            <UnsupportedPreview path={slot.file} note={t("preview.docxLegacy")} onError={(m) => showToast(m, "error")} />
+          </div>
+        );
+      }
+      return (
+        <div className="editorwrap htmlview" onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}>
+          <div className="html-togglebar">
+            <span className="seg" role="group" aria-label={slot.file}>
+              <button className="on" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Eye size={12} /> {t("viewer.preview")}</button>
+            </span>
+            <span style={{ flex: 1 }} />
+            <button onClick={() => setPreviewNonce((m) => ({ ...m, [slot.file]: (m[slot.file] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
+            <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
+          </div>
+          <DocxPreview key={`${slot.file}:${previewNonce[slot.file] ?? 0}`} path={slot.file} onError={(m) => showToast(m, "error")} />
+        </div>
+      );
+    }
+    if (isExcelPath(slot.file)) {
+      // Legacy OLE .xls is not a zip — XlsxPreview would only show a zip
+      // error, so point at the external app (or convert to .xlsx) instead.
+      if (/\.xls$/i.test(slot.file)) {
+        return (
+          <div className="editorwrap htmlview" onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}>
+            <UnsupportedPreview path={slot.file} note={t("preview.excelLegacy")} onError={(m) => showToast(m, "error")} />
+          </div>
+        );
+      }
+      return (
+        <div className="editorwrap htmlview" onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}>
+          <div className="html-togglebar">
+            <span className="seg" role="group" aria-label={slot.file}>
+              <button className="on" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Eye size={12} /> {t("viewer.preview")}</button>
+            </span>
+            <span style={{ flex: 1 }} />
+            <button onClick={() => setPreviewNonce((m) => ({ ...m, [slot.file]: (m[slot.file] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
+            <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
+          </div>
+          <XlsxPreview key={`${slot.file}:${previewNonce[slot.file] ?? 0}`} path={slot.file} onError={(m) => showToast(m, "error")} />
+        </div>
+      );
+    }
     const binarySize = binaryOnlyRef.current.get(slot.file);
     if (binarySize != null) {
       return (
@@ -5884,7 +6395,7 @@ export default function App() {
     }
     // Failed text load: never a silent white editor — show why + retry.
     const openErr = paneErrors[paneId];
-    if (slot.file && !isImageFile(slot.file) && binarySize == null && slot.content === "" && openErr && !previewOnlyRef.current.has(slot.file)) {
+    if (slot.file && !isImageFile(slot.file) && !isExcelPath(slot.file) && !isPdfPath(slot.file) && !isDocxPath(slot.file) && binarySize == null && slot.content === "" && openErr && !previewOnlyRef.current.has(slot.file)) {
       return (
         <div className="editorwrap">
           <div className="empty-editor">
@@ -5912,32 +6423,90 @@ export default function App() {
         wordWrap={settings.editor.wordWrap}
         inlayHints={settings.editor.inlayHints}
         onMount={(e, mon) => handleEditorMount(e, mon, pane)}
-        onChange={(nv) => {
-          updatePane(pane, (s) => (s.content === nv ? s : { ...s, content: nv }));
-          // Keep every other pane showing the same file in sync.
-          for (const q of panesRef.current) {
-            if (q.id !== pane && q.file && q.file === paneOfRef(pane).file && q.content !== nv) {
-              updatePane(q.id, (s) => ({ ...s, content: nv }));
-            }
-          }
-        }}
+        onChange={(nv) => applyBufferEdit(pane, nv)}
       />
     );
-    if (!isHtmlFile(slot.file)) {
+    if (!isHtmlFile(slot.file) && !hasPreviewToggle(slot.file)) {
+      const showCrumb = (settings.editor as any)?.breadcrumbBar !== false && isRobotFile(slot.file);
       return (
         <div style={{ display: "contents" }} onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}>
+          {showCrumb && (
+            <EditorBreadcrumb
+              content={slot.content}
+              line={cursorLines[pane] ?? 1}
+              onJump={(ln) => {
+                try {
+                  const ed = editorsRef.current[pane];
+                  if (!ed) return;
+                  ed.revealLineInCenter?.(ln);
+                  ed.setPosition?.({ lineNumber: ln, column: 1 });
+                  ed.focus?.();
+                } catch { /* ignore */ }
+              }}
+            />
+          )}
           {code}
         </div>
       );
     }
-    // HTML files (e.g. Robot log.html / report.html): rendered preview in the
-    // main area instead of raw source, with a Code toggle for editing.
+    // Rendered previews (Robot log.html / report.html + data/docs files):
+    // Preview in the main area with a Code toggle for editing.
     const preview = wantPreview(slot.file);
+    const isHtml = isHtmlFile(slot.file);
+    const previewKind = previewKindFor(slot.file);
     const contentLoaded = !previewOnlyRef.current.has(slot.file);
     const showCode = async () => {
       previewOnlyRef.current.delete(slot.file);
       setHtmlPreview((m) => ({ ...m, [slot.file]: false }));
-      await openFileInPane(slot.file, pane, true);
+      if (isHtml) await openFileInPane(slot.file, pane, true);
+    };
+    const showPreviewBody = () => {
+      if (isHtml) return <ReportViewer path={slot.file} nonce={previewNonce[slot.file] ?? 0} onError={(m) => showToast(m, "error")} />;
+      const onEdit = (nv: string) => applyBufferEdit(pane, nv);
+      const onError = (m: string) => showToast(m, "error");
+      switch (previewKind) {
+        case "csv":
+        case "tsv":
+          return <CsvPreview text={slot.content} path={slot.file} onEdit={onEdit} onError={onError} />;
+        case "markdown":
+          return <MdPreview text={slot.content} path={slot.file} onEdit={onEdit} onError={onError} />;
+        case "json": {
+          const jsonc = isJsoncPath(slot.file);
+          return <JsonPreview text={slot.content} onEdit={jsonc ? undefined : onEdit} tolerant={jsonc} />;
+        }
+        case "jsonl":
+          return <JsonlPreview text={slot.content} path={slot.file} onError={onError} />;
+        case "xml":
+          return <XmlPreview text={slot.content} onEdit={onEdit} onError={onError} />;
+        case "yaml":
+          return <YamlPreview text={slot.content} onEdit={onEdit} />;
+        case "toml":
+          return <TomlPreview text={slot.content} onEdit={onEdit} onError={onError} />;
+        case "ini":
+          return <IniPreview text={slot.content} onEdit={onEdit} onError={onError} />;
+        case "log":
+          return <LogPreview text={slot.content} onError={onError} />;
+        case "svg":
+          return <SvgPreview path={slot.file} />;
+        case "python":
+          return <PyVarsPreview text={slot.content} onError={onError} />;
+        case "compose":
+          return <ComposePreview text={slot.content} onError={onError} />;
+        case "makefile":
+          return <MakefilePreview text={slot.content} />;
+        case "diff":
+          return <DiffPreview text={slot.content} onError={onError} onOpen={(rel) => { if (root) void openFile(joinRoot(root, rel)); }} />;
+        case "requirements":
+          return <RequirementsPreview text={slot.content} onError={onError} />;
+        case "ignore":
+          return <IgnorePreview text={slot.content} />;
+        case "shell":
+          return <ShellPreview text={slot.content} path={slot.file} onEdit={onEdit} onError={onError} />;
+        case "dockerfile":
+          return <DockerPreview text={slot.content} path={slot.file} onError={onError} />;
+        default:
+          return code;
+      }
     };
     return (
       <div className="editorwrap htmlview" onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}>
@@ -5948,12 +6517,12 @@ export default function App() {
           </span>
           {!contentLoaded && <span className="muted" title={slot.file}>{t("viewer.tooLargeNote")}</span>}
           <span style={{ flex: 1 }} />
-          {preview && (
+          {preview && isHtml && (
             <button onClick={() => setPreviewNonce((m) => ({ ...m, [slot.file]: (m[slot.file] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
           )}
           <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
         </div>
-        {preview ? <ReportViewer path={slot.file} nonce={previewNonce[slot.file] ?? 0} onError={(m) => showToast(m, "error")} /> : code}
+        {preview ? showPreviewBody() : code}
       </div>
     );
   }
@@ -6152,6 +6721,11 @@ export default function App() {
                 })}
               </span>
             )}
+            {cursorSignature && (
+              <span className="diag-pill" title={`Signature for ${cursorSignature.name} — args from workspace index`}>
+                {cursorSignature.name}{cursorSignature.args.length ? `(${cursorSignature.args.join(", ")})` : "()"}
+              </span>
+            )}
             <span style={{ flex: 1 }} />
             <button
               className="diag-btn"
@@ -6305,6 +6879,22 @@ export default function App() {
           }] : []),
         ]}
         right={[
+          ...((settings.editor as any)?.showCursorPosition !== false && file ? [{
+            label: <span className="mono">Ln {cursorLine}, Col {cursorCol}</span>,
+            title: "cursor position — click to go to line",
+            onClick: () => gotoLineHere(),
+          }] : []),
+          ...(wordCountLabel ? [{
+            label: <span className="mono">{wordCountLabel}</span>,
+            title: "words/chars — click to copy",
+            onClick: () => {
+              try {
+                const p = (navigator as any)?.clipboard?.writeText?.(wordCountLabel);
+                if (p?.then) p.then(() => showToast(`Copied: ${wordCountLabel}`, "success")).catch(() => showToast(wordCountLabel, "info"));
+                else showToast(wordCountLabel, "info");
+              } catch { showToast(wordCountLabel, "info"); }
+            },
+          }] : []),
           { label: saving ? t("diag.saving") : dirty ? t("diag.unsaved") : t("diag.saved"), tone: (saving || dirty ? "warn" : "ok") as "warn" | "ok", title: "save state — click to save", onClick: () => save() },
         ]}
       />

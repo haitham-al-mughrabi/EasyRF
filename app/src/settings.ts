@@ -223,6 +223,250 @@ export type PerformanceSettings = {
 import type { ShortcutMap } from "./shortcuts";
 import { DEFAULT_SHORTCUTS, sanitizeShortcutMap } from "./shortcuts";
 
+/** Terminal feature toggles (this machine). Every terminal enhancement
+ *  ships behind one of these so it can be turned on/off individually. */
+export type TerminalSettings = {
+  /** file.robot:12 in output opens the editor at that line. */
+  links: boolean;
+  /** Render ANSI SGR colors instead of stripping them. */
+  ansiColors: boolean;
+  /** Git branch + dirty dot + last exit code chips in the prompt. */
+  richPrompt: boolean;
+  /** Ctrl+F find bar with highlight + jump. */
+  findBar: boolean;
+  /** Ctrl+R reverse history search. */
+  historySearch: boolean;
+  /** Auto duration pill per finished command. */
+  autoTiming: boolean;
+  /** Accent dot on background tabs with new output. */
+  unreadDots: boolean;
+  /** [HH:MM:SS] prefix on command echo lines. */
+  timestamps: boolean;
+  /** Wrap long output lines (off = horizontal scroll). */
+  wordWrap: boolean;
+  /** Ctrl+= / Ctrl+- / Ctrl+0 font zoom. */
+  fontShortcuts: boolean;
+  /** Fish-style ghost suggestion from history (Tab/→ accepts). */
+  ghostText: boolean;
+  /** Gutter line numbers on scrollback output. */
+  lineNumbers: boolean;
+  /** Jump-to-bottom pill when scrolled up and output grows. */
+  scrollPill: boolean;
+  /** Drop a file/folder onto the prompt to insert its project path. */
+  dropPath: boolean;
+  /** Alt+Up/Down cycles panes and focuses the prompt. */
+  paneKeys: boolean;
+  /** Flash the pane when a slow command (>10s) finishes. */
+  flashDone: boolean;
+  /** Collapse runs of 3+ blank output lines. */
+  compactOutput: boolean;
+  /** Linkify bare file paths too (no :line required). */
+  linksBare: boolean;
+  /** Linkify http(s) URLs (open externally). */
+  linksUrls: boolean;
+  /** Funnel button in the find bar: show only matching lines. */
+  filterOutput: boolean;
+  /** New split panes start in the focused pane's folder. */
+  splitInheritCwd: boolean;
+  /** Maximize/restore button on split panes. */
+  paneZoom: boolean;
+  /** Ctrl+D on an empty prompt closes the pane/tab (like q). */
+  eofClose: boolean;
+  /** Keep unsubmitted prompt input across reloads. */
+  keepDraft: boolean;
+  /** Ticking seconds next to "running" while a command runs. */
+  liveElapsed: boolean;
+  /** Clear the pane before robot runs (rn/test/rerun/…). */
+  clearBeforeRun: boolean;
+  /** Confirm before wiping non-empty output (clear/reset). */
+  confirmClear: boolean;
+  /** Kept transcript lines per pane (100–2000). */
+  scrollback: number;
+  /** Slow-command threshold in seconds for flash + beep (1–300). */
+  slowSeconds: number;
+  /** Submitting a command also runs it in the term's other idle panes. */
+  linkInput: boolean;
+  /** Clicking a pane body focuses its prompt. */
+  clickFocus: boolean;
+  /** Clicking a folder pill copies the full path. */
+  copyCwd: boolean;
+  /** Show the running command in headers and tab tooltips. */
+  runningCmd: boolean;
+  /** Alt+PgUp/PgDn jumps between command echoes. */
+  jumpEcho: boolean;
+  /** Alt+. inserts the last arg of the previous command. */
+  yankArg: boolean;
+  /** Ctrl+U / Ctrl+K line editing in the prompt. */
+  emacsKeys: boolean;
+  /** Red border on panes whose last command failed. */
+  failBorder: boolean;
+  /** Focus the prompt when switching tabs/panes. */
+  focusOnSwitch: boolean;
+  /** Flash red on any failed command (not just slow ones). */
+  flashError: boolean;
+  /** Un-renamed tabs follow the focused pane's folder. */
+  autoTabCwd: boolean;
+  /** Confirm closing tabs/panes with a running command. */
+  confirmBusyClose: boolean;
+  /** Beep when a slow (>10s) command finishes. */
+  bellDone: boolean;
+  /** Collapse runs of 3+ identical output lines. */
+  dedupLines: boolean;
+  /** Collapse older command blocks, keep the latest open. */
+  foldOld: boolean;
+  /** Sticky header showing the command you're scrolled into. */
+  stickEcho: boolean;
+  /** Append ✓/✗ (+duration) to the echo line when a command finishes. */
+  echoStatus: boolean;
+  /** Dedupe repeated commands in history (off keeps every run). */
+  histDedupe: boolean;
+  /** Tab-completes project-relative file paths. */
+  pathComplete: boolean;
+  /** Auto-copy text selections to the clipboard. */
+  copyOnSelect: boolean;
+  /** Confirm before opening http(s) links externally. */
+  confirmUrl: boolean;
+  /** Keep failed command blocks expanded when folding. */
+  expandErrors: boolean;
+  /** Right-click menu on output (copy / find / clear). */
+  ctxMenu: boolean;
+  /** `re:` prefix enables regex in find. */
+  findRegex: boolean;
+  /** Jump to the first failure line when a command fails. */
+  jumpToError: boolean;
+  /** Auto-contrast ANSI colors on light terminal backgrounds. */
+  ansiContrast: boolean;
+  /** Confirm closing the window while a command runs. */
+  confirmWindowClose: boolean;
+};
+
+export const DEFAULT_TERMINAL_SETTINGS: TerminalSettings = {
+  links: true,
+  ansiColors: true,
+  richPrompt: true,
+  findBar: true,
+  historySearch: true,
+  autoTiming: true,
+  unreadDots: true,
+  timestamps: false,
+  wordWrap: true,
+  fontShortcuts: true,
+  ghostText: true,
+  lineNumbers: false,
+  scrollPill: true,
+  dropPath: true,
+  paneKeys: true,
+  flashDone: true,
+  compactOutput: false,
+  linksBare: false,
+  linksUrls: true,
+  filterOutput: true,
+  splitInheritCwd: true,
+  paneZoom: true,
+  eofClose: true,
+  keepDraft: true,
+  liveElapsed: true,
+  clearBeforeRun: false,
+  confirmClear: true,
+  scrollback: 1000,
+  slowSeconds: 10,
+  linkInput: false,
+  clickFocus: true,
+  copyCwd: true,
+  runningCmd: true,
+  jumpEcho: true,
+  yankArg: true,
+  emacsKeys: true,
+  failBorder: true,
+  autoTabCwd: true,
+  confirmBusyClose: true,
+  bellDone: false,
+  dedupLines: false,
+  focusOnSwitch: true,
+  flashError: true,
+  foldOld: false,
+  stickEcho: true,
+  echoStatus: true,
+  histDedupe: true,
+  pathComplete: true,
+  copyOnSelect: false,
+  confirmUrl: false,
+  expandErrors: true,
+  ctxMenu: true,
+  findRegex: false,
+  jumpToError: false,
+  ansiContrast: true,
+  confirmWindowClose: true,
+};
+
+export function sanitizeTerminalSettings(raw: unknown): TerminalSettings {
+  const r = (raw ?? {}) as Partial<TerminalSettings>;
+  const bool = (v: unknown, fb: boolean) => (typeof v === "boolean" ? v : fb);
+  const d = DEFAULT_TERMINAL_SETTINGS;
+  return {
+    links: bool(r.links, d.links),
+    ansiColors: bool(r.ansiColors, d.ansiColors),
+    richPrompt: bool(r.richPrompt, d.richPrompt),
+    findBar: bool(r.findBar, d.findBar),
+    historySearch: bool(r.historySearch, d.historySearch),
+    autoTiming: bool(r.autoTiming, d.autoTiming),
+    unreadDots: bool(r.unreadDots, d.unreadDots),
+    timestamps: bool(r.timestamps, d.timestamps),
+    wordWrap: bool(r.wordWrap, d.wordWrap),
+    fontShortcuts: bool(r.fontShortcuts, d.fontShortcuts),
+    ghostText: bool(r.ghostText, d.ghostText),
+    lineNumbers: bool(r.lineNumbers, d.lineNumbers),
+    scrollPill: bool(r.scrollPill, d.scrollPill),
+    dropPath: bool(r.dropPath, d.dropPath),
+    paneKeys: bool(r.paneKeys, d.paneKeys),
+    flashDone: bool(r.flashDone, d.flashDone),
+    compactOutput: bool(r.compactOutput, d.compactOutput),
+    linksBare: bool(r.linksBare, d.linksBare),
+    linksUrls: bool(r.linksUrls, d.linksUrls),
+    filterOutput: bool(r.filterOutput, d.filterOutput),
+    splitInheritCwd: bool(r.splitInheritCwd, d.splitInheritCwd),
+    paneZoom: bool(r.paneZoom, d.paneZoom),
+    eofClose: bool(r.eofClose, d.eofClose),
+    keepDraft: bool(r.keepDraft, d.keepDraft),
+    liveElapsed: bool(r.liveElapsed, d.liveElapsed),
+    clearBeforeRun: bool(r.clearBeforeRun, d.clearBeforeRun),
+    confirmClear: bool(r.confirmClear, d.confirmClear),
+    scrollback: typeof r.scrollback === "number" && Number.isFinite(r.scrollback)
+      ? Math.min(2000, Math.max(100, Math.round(r.scrollback)))
+      : d.scrollback,
+    slowSeconds: typeof r.slowSeconds === "number" && Number.isFinite(r.slowSeconds)
+      ? Math.min(300, Math.max(1, Math.round(r.slowSeconds)))
+      : d.slowSeconds,
+    linkInput: bool(r.linkInput, d.linkInput),
+    clickFocus: bool(r.clickFocus, d.clickFocus),
+    copyCwd: bool(r.copyCwd, d.copyCwd),
+    runningCmd: bool(r.runningCmd, d.runningCmd),
+    jumpEcho: bool(r.jumpEcho, d.jumpEcho),
+    yankArg: bool(r.yankArg, d.yankArg),
+    emacsKeys: bool(r.emacsKeys, d.emacsKeys),
+    failBorder: bool(r.failBorder, d.failBorder),
+    autoTabCwd: bool(r.autoTabCwd, d.autoTabCwd),
+    confirmBusyClose: bool(r.confirmBusyClose, d.confirmBusyClose),
+    bellDone: bool(r.bellDone, d.bellDone),
+    dedupLines: bool(r.dedupLines, d.dedupLines),
+    focusOnSwitch: bool(r.focusOnSwitch, d.focusOnSwitch),
+    flashError: bool(r.flashError, d.flashError),
+    foldOld: bool(r.foldOld, d.foldOld),
+    stickEcho: bool(r.stickEcho, d.stickEcho),
+    echoStatus: bool(r.echoStatus, d.echoStatus),
+    histDedupe: bool(r.histDedupe, d.histDedupe),
+    pathComplete: bool(r.pathComplete, d.pathComplete),
+    copyOnSelect: bool(r.copyOnSelect, d.copyOnSelect),
+    confirmUrl: bool(r.confirmUrl, d.confirmUrl),
+    expandErrors: bool(r.expandErrors, d.expandErrors),
+    ctxMenu: bool(r.ctxMenu, d.ctxMenu),
+    findRegex: bool(r.findRegex, d.findRegex),
+    jumpToError: bool(r.jumpToError, d.jumpToError),
+    ansiContrast: bool(r.ansiContrast, d.ansiContrast),
+    confirmWindowClose: bool(r.confirmWindowClose, d.confirmWindowClose),
+  };
+}
+
 export type EditorSettings = {
   fontSize: number;
   fontFamily: string;
@@ -424,6 +668,231 @@ export type EditorSettings = {
   accessibilitySupport: boolean;
   /** Guess indent from file content. On overrides Tab size / Insert spaces. */
   detectIndentation: boolean;
+  // ---- Power editing (Round 3): every feature below has its own on/off switch ----
+  /** Sticky Section > Test/Keyword > FOR/IF breadcrumb bar above the editor. Click jumps. */
+  breadcrumbBar: boolean;
+  /** Duplicate/move/join/delete/sort line actions (palette + context menu). */
+  lineOperations: boolean;
+  /** Ctrl+/ toggles `#` line comments for RF/Python. */
+  commentToggle: boolean;
+  /** Auto-align RF cells of the current block after Tab/Enter (safe whitespace-only, ≤3 lines) + Align Now action. */
+  alignLive: boolean;
+  /** UPPER/lower/snake/kebab, wrap ${}/quotes, insert UUID/timestamp. */
+  textTransforms: boolean;
+  /** Ctrl+M jump between FOR/IF/TRY/GROUP and its END. */
+  controlJump: boolean;
+  /** Fold All Tests / Fold All Keywords / Unfold All actions. */
+  foldingActions: boolean;
+  /** F8 / Shift+F8 jumps to next/prev marker (rf/dry/layer/conflict/spell). */
+  problemNavigation: boolean;
+  /** Ctrl+D next, Ctrl+Shift+L all, Alt+Shift+Up/Down cursors. */
+  multiCursorPower: boolean;
+  /** Ctrl+= / Ctrl+- / Ctrl+0 editor font zoom. */
+  zoomControls: boolean;
+  /** Hide docks + center editor (distraction-free). Esc or toggle exits. */
+  zenMode: boolean;
+  /** Typing `${` auto-closes `}` and Tab jumps past it; wraps selection. */
+  autoCloseVariable: boolean;
+  /** Alt+N / Alt+P jumps between ◆ bookmarks (all projects, sorted). */
+  bookmarkNavigation: boolean;
+  /** Subtle highlight + hover on lines longer than your Rulers. */
+  longLineHighlight: boolean;
+  /** On save: collapse 3+ blank lines to one, ensure single trailing newline. */
+  saveCleanupPlus: boolean;
+  /** Reorder *** sections *** to canonical order via palette/context. */
+  sortSections: boolean;
+  /** Keep cursor vertically centered while typing. */
+  typewriterMode: boolean;
+  /** Copy `File.Keyword` / test name for reports. */
+  copyQualifiedName: boolean;
+  /** Insert FOR/IF/TRY/WHILE/GROUP skeletons with Tab stops. */
+  skeletonSnippets: boolean;
+  /** Show `Keyword(arg1, arg2)` for call under cursor in the top bar. */
+  signatureStatus: boolean;
+  /** Select enclosing Test/Keyword block (Ctrl+Shift+A). */
+  selectBlock: boolean;
+  /** Auto-collapse *** Settings/Variables/Comments *** on file open. */
+  autoFoldOnOpen: boolean;
+  /** Brighter active indent + bracket-pair guides at cursor. */
+  activeIndentHighlight: boolean;
+  /** Keep N lines visible around cursor (0 = off, max 10). */
+  cursorSurroundLines: number;
+  /** Alt+Left/Right jumps through cursor history across files. */
+  navigateHistory: boolean;
+  /** Dedupe + drop unused imports on explicit save (default OFF). */
+  organizeImportsOnSave: boolean;
+  /** Seed find widget from selection. */
+  findSeedWithSelection: boolean;
+  /** Wrap-around find (loop). */
+  findLoop: boolean;
+  /** Extend color picker beyond #hex to rgb()/rgba()/hsl(). */
+  colorPreviewExtended: boolean;
+  /** Render control characters visibly (default OFF). */
+  showControlChars: boolean;
+  /** Alphabetize Resource/Library/Variables import lines. */
+  sortImports: boolean;
+  /** Minimap zoom level 1-3 (default 1). */
+  minimapScale: number;
+  /** Max pinned sticky headers 1-10 (default 5). */
+  stickyMaxLines: number;
+  /** Wrap at fixed column via bounded mode; 0 = viewport (current). */
+  wordWrapColumn: number;
+  /** Bracket-pair guides switch (default ON, needs Indent guides). */
+  bracketPairGuides: boolean;
+  /** Alt+PgUp/PgDn jumps between *** section *** headers. */
+  sectionJump: boolean;
+  /** Palette/menu action placing a cursor at each selected line end. */
+  multiCursorLineEnds: boolean;
+  /** Dim all lines outside the current Test/Keyword block (default OFF). */
+  focusBlockDim: boolean;
+  /** Save-time cleanup replacing NBSP/ZWSP/RTL marks (default OFF). */
+  unicodeNormalizeOnSave: boolean;
+  /** Convert leading tabs<->spaces at current tabSize. */
+  convertIndentation: boolean;
+  /** Backspace deletes the matching closer. */
+  autoClosingDelete: "always" | "auto" | "never";
+  /** Typing over a closer skips it. */
+  autoClosingOvertype: "always" | "auto" | "never";
+  /** Hover popup delay in ms (0-2000). */
+  hoverDelay: number;
+  /** Which suggestion is pre-selected. */
+  suggestSelection: "first" | "recentlyUsed" | "recentlyUsedByPrefix";
+  /** Auto-search inside a multi-line selection. */
+  findAutoFindInSelection: "never" | "multiline" | "always";
+  /** Folding chevrons always visible or on hover. */
+  foldingShowControls: "always" | "mouseover";
+  /** Max chars for inlay values (10-200). */
+  inlayMaxLength: number;
+  /** Remove duplicate lines action. */
+  dedupeLines: boolean;
+  /** +1/-1 number actions. */
+  numberIncrement: boolean;
+  /** F7/Shift+F7 test jump. */
+  testJump: boolean;
+  /** LF/CRLF convert actions. */
+  lineEndingConvert: boolean;
+  /** Minimap on the right or left. */
+  minimapSide: "right" | "left";
+  /** Longest line shown in the minimap (50-300). */
+  minimapMaxColumn: number;
+  /** Extra character tracking in px (0-10). */
+  letterSpacing: number;
+  /** Editor font weight. */
+  fontWeight: "normal" | "bold";
+  /** Shade all matches of the current selection. */
+  selectionHighlight: boolean;
+  /** Emphasize the hovered fold range. */
+  foldingHighlight: boolean;
+  /** Underline URLs/autolinks. */
+  editorLinks: boolean;
+  /** Scrollbar thickness in px (8-20). */
+  scrollbarSize: number;
+  /** Reverse selected lines action. */
+  reverseLines: boolean;
+  /** Collapse 3+ blank lines action. */
+  collapseBlankLines: boolean;
+  /** Pin current line in Bookmarks action. */
+  bookmarkToggle: boolean;
+  /** Count characters of selection/variable/typed string. */
+  characterCounter: boolean;
+  /** Minimap slider on hover or always. */
+  minimapSlider: "mouseover" | "always";
+  /** Render real tiny text in the minimap. */
+  minimapRenderCharacters: boolean;
+  /** Wrapped-line continuation indent. */
+  wrappingIndent: "none" | "same" | "indent" | "deepIndent";
+  /** Multi-cursor paste spreads lines or pastes full text. */
+  multiCursorPaste: "spread" | "full";
+  /** Copy with no selection copies the whole line. */
+  emptySelectionClipboard: boolean;
+  /** Delay before quick suggestions pop up (0-2000ms). */
+  quickSuggestionsDelay: number;
+  /** Show color boxes in the gutter. */
+  colorDecorators: boolean;
+  /** Swap the two characters around the cursor. */
+  transposeCharacters: boolean;
+  /** Save-time replace of Word-style smart quotes. */
+  normalizeSmartQuotes: boolean;
+  /** Save-time line-ending enforcement. */
+  lineEndingNormalize: "off" | "LF" | "CRLF";
+  /** Clear-all-breakpoints action for the open file. */
+  clearBreakpoints: boolean;
+  /** Enter accepts the open suggestion. */
+  acceptSuggestionOnEnter: "on" | "smart" | "off";
+  /** Typing a commit character accepts the open suggestion. */
+  acceptSuggestionOnCommit: boolean;
+  /** Snippet suggestion placement in the widget. */
+  snippetSuggestions: "top" | "inline" | "bottom" | "none";
+  /** When the color picker opens. */
+  colorPickerActivation: "clickAndHover" | "click" | "hover";
+  /** Overview ruler lane count (0-7). */
+  overviewRulerLanes: number;
+  /** Trim trailing whitespace now (selection or file). */
+  trimTrailingWhitespaceNow: boolean;
+  /** Delete all blank lines (selection or file). */
+  stripBlankLines: boolean;
+  /** Wrap selection with a prompted bracket/quote. */
+  surroundWithChar: boolean;
+  /** Copy current-line problems to clipboard. */
+  copyDiagnostics: boolean;
+  /** Characters exempt from confusable/invisible underlines. */
+  unicodeAllowedChars: string;
+  /** Minimap hides until mouse nears it, or on scroll only. */
+  minimapAutohide: "none" | "mouseover" | "scroll";
+  /** Minimap rendering mode. */
+  minimapSize: "proportional" | "fill" | "fit";
+  /** Allow dragging selected text to move it. */
+  editorDragAndDrop: boolean;
+  /** Scrollbar visibility. */
+  scrollbarVisibility: "auto" | "visible" | "hidden";
+  /** Word characters for double-click/Ctrl+D. */
+  wordSeparators: string;
+  /** Line cursor thickness in px (0 = auto). */
+  cursorWidth: number;
+  /** Align trailing # comments to one column. */
+  alignTrailingComments: boolean;
+  /** Transforms auto-pick the word under cursor. */
+  autoSelectWordForTransform: boolean;
+  /** Alt+F7 jump between same-word occurrences. */
+  referenceJump: boolean;
+  /** Ln/Col readout in the status bar. */
+  showCursorPosition: boolean;
+  /** Hover stays open so docs can be selected. */
+  hoverSticky: boolean;
+  /** Ctrl+Click opens definitions in a peek window. */
+  definitionLinkOpensInPeek: boolean;
+  /** Gutter decoration lane width in px (0-30). */
+  lineDecorationsWidth: number;
+  /** Ctrl+L selects the full lines. */
+  selectLine: boolean;
+  /** Copy the whole enclosing Test/Keyword block. */
+  copyEnclosingBlock: boolean;
+  /** Save-time leading-indent enforcement. */
+  convertIndentationOnSave: "off" | "tabs" | "spaces";
+  /** Numeric-aware line sorting (Test2 < Test10). */
+  sortNatural: boolean;
+  /** Go-to-line prompt accepts line:col. */
+  gotoLineColumn: boolean;
+  /** Unfold by clicking past the end of a folded line. */
+  unfoldOnClickAfterEndOfLine: boolean;
+  /** Folding source: language structure or pure indentation. */
+  foldingStrategy: "auto" | "indentation";
+  /** Horizontal guides connecting brackets on the same line. */
+  bracketPairsHorizontal: boolean;
+  /** CodeLens text size in px (0 = auto). */
+  codeLensFontSize: number;
+  /** Which model feeds sticky headers. */
+  stickyScrollModel: "outlineModel" | "foldingProviderModel" | "indentationModel";
+  /** Swap the two words around the cursor (Alt+T). */
+  transposeWords: boolean;
+  /** Invert UhThOrCaSe of selection or word. */
+  swapCase: boolean;
+  /** Jump back to the last edit in the file. */
+  jumpToLastEdit: boolean;
+  /** Live words/chars readout in the status bar. */
+  showWordCount: boolean;
+  /** Sort [Tags]/tag-setting rows alphabetically. */
+  sortTagsInLine: boolean;
 };
 
 export type Settings = {
@@ -436,6 +905,7 @@ export type Settings = {
   panels: { hidden: PanelId[] };
   widgets: { hidden: string[]; pinned: string[]; prayerCity: string; prayerCountry: string; prayerMethod: number };
   appearance: { theme: AppThemeId; editorTheme: EditorThemeId; accent: AccentId; customDark: CustomColors; customLight: CustomColors; iconPack: IconPackId; terminalTheme: string; terminalDesign: string; terminalFontSize: number };
+  terminal: TerminalSettings;
   locale: { lang: Lang; numerals: Numerals; calendar: CalendarKind };
   statusbar: StatusBarSettings;
   notifications: NotificationSettings;
@@ -445,7 +915,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  editor: { fontSize: 13, fontFamily: "", lineHeight: 20, cursorStyle: "line", cursorBlinking: "smooth", wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true, mouseWheelZoom: true, renderWhitespace: "selection", rulers: [], glyphMargin: true, codeLens: true, errorLens: true, fontLigatures: true, stickyScroll: true, bracketColorization: true, indentGuides: true, tabSize: 4, insertSpaces: true, trimAutoWhitespace: true, smoothScrolling: true, lineNumbers: "on", inlineCompletions: true, colorPreview: true, autoCloseEnd: true, alignOnSave: false, semanticHighlight: true, vimMode: false, trustedWorkspace: true, formatter: "builtin", perLangTabSize: true, useEditorconfig: true, unicodeHighlight: true, blameLens: false, coverageLens: true, flakyLens: true, dryRunLint: true, dropPaste: true, keywordTiming: true, docPreview: true, tagLens: true, locatorLens: true, cellNavOnTab: true, hover: true, signatureHelp: true, documentSymbols: true, workspaceSymbols: true, folding: true, selectionRanges: true, codeHighlights: true, definition: true, references: true, documentLinks: true, callHierarchy: true, renameProvider: true, quickfixImports: true, quickfixArgs: true, quickfixNaming: true, quickfixStructure: true, quickfixCreateKeyword: true, quickfixRemoveUnused: true, quickfixMerge: true, quickfixSpelling: true, formatDocument: true, formatRange: true, formatOnType: true, formatOnPaste: true, autoIndent: true, autoClosingBrackets: true, autoClosingQuotes: true, autoSurround: true, tabCompletion: true, matchBrackets: true, occurrencesHighlight: true, lightbulb: true, contextMenu: true, copyWithSyntaxHighlighting: true, columnSelection: true, multiCursor: true, renderLineHighlight: true, cursorSmoothCaret: true, quickSuggestions: true, suggestOnTrigger: true, wordBasedSuggestions: true, suggestPreview: true, codeLensTests: true, codeLensKeywords: true, testGutter: true, scmGutter: true, currentBlockHighlight: true, todoHighlight: true, diagnostics: true, layerValidation: true, unusedVariables: true, breakpointGutter: true, bookmarkGutter: true, conflictMarkers: true, inlayVariables: true, inlayArgs: true, completionWorkspace: true, completionStdlib: true, completionBrowserApi: true, completionRobot: true, completionSnippets: true, completionJs: true, completionPaths: true, automaticLayout: true, largeFileOptimizations: true, scrollBeyondLastLine: false, renderLineHighlightOnlyWhenFocus: false, hideCursorInOverviewRuler: false, overviewRuler: true, scrollbarShadows: false, editorPadding: true, fixedOverflowWidgets: true, accessibilitySupport: true, detectIndentation: false },
+  editor: { fontSize: 13, fontFamily: "", lineHeight: 20, cursorStyle: "line", cursorBlinking: "smooth", wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true, mouseWheelZoom: true, renderWhitespace: "selection", rulers: [], glyphMargin: true, codeLens: true, errorLens: true, fontLigatures: true, stickyScroll: true, bracketColorization: true, indentGuides: true, tabSize: 4, insertSpaces: true, trimAutoWhitespace: true, smoothScrolling: true, lineNumbers: "on", inlineCompletions: true, colorPreview: true, autoCloseEnd: true, alignOnSave: false, semanticHighlight: true, vimMode: false, trustedWorkspace: true, formatter: "builtin", perLangTabSize: true, useEditorconfig: true, unicodeHighlight: true, blameLens: false, coverageLens: true, flakyLens: true, dryRunLint: true, dropPaste: true, keywordTiming: true, docPreview: true, tagLens: true, locatorLens: true, cellNavOnTab: true, hover: true, signatureHelp: true, documentSymbols: true, workspaceSymbols: true, folding: true, selectionRanges: true, codeHighlights: true, definition: true, references: true, documentLinks: true, callHierarchy: true, renameProvider: true, quickfixImports: true, quickfixArgs: true, quickfixNaming: true, quickfixStructure: true, quickfixCreateKeyword: true, quickfixRemoveUnused: true, quickfixMerge: true, quickfixSpelling: true, formatDocument: true, formatRange: true, formatOnType: true, formatOnPaste: true, autoIndent: true, autoClosingBrackets: true, autoClosingQuotes: true, autoSurround: true, tabCompletion: true, matchBrackets: true, occurrencesHighlight: true, lightbulb: true, contextMenu: true, copyWithSyntaxHighlighting: true, columnSelection: true, multiCursor: true, renderLineHighlight: true, cursorSmoothCaret: true, quickSuggestions: true, suggestOnTrigger: true, wordBasedSuggestions: true, suggestPreview: true, codeLensTests: true, codeLensKeywords: true, testGutter: true, scmGutter: true, currentBlockHighlight: true, todoHighlight: true, diagnostics: true, layerValidation: true, unusedVariables: true, breakpointGutter: true, bookmarkGutter: true, conflictMarkers: true, inlayVariables: true, inlayArgs: true, completionWorkspace: true, completionStdlib: true, completionBrowserApi: true, completionRobot: true, completionSnippets: true, completionJs: true, completionPaths: true, automaticLayout: true, largeFileOptimizations: true, scrollBeyondLastLine: false, renderLineHighlightOnlyWhenFocus: false, hideCursorInOverviewRuler: false, overviewRuler: true, scrollbarShadows: false, editorPadding: true, fixedOverflowWidgets: true, accessibilitySupport: true, detectIndentation: false, breadcrumbBar: true, lineOperations: true, commentToggle: true, alignLive: false, textTransforms: true, controlJump: true, foldingActions: true, problemNavigation: true, multiCursorPower: true, zoomControls: true, zenMode: true, autoCloseVariable: true, bookmarkNavigation: true, longLineHighlight: true, saveCleanupPlus: true, sortSections: true, typewriterMode: false, copyQualifiedName: true, skeletonSnippets: true, signatureStatus: true, selectBlock: true, autoFoldOnOpen: false, activeIndentHighlight: true, cursorSurroundLines: 0, navigateHistory: true, organizeImportsOnSave: false, findSeedWithSelection: true, findLoop: true, colorPreviewExtended: true, showControlChars: false, sortImports: true, minimapScale: 1, stickyMaxLines: 5, wordWrapColumn: 0, bracketPairGuides: true, sectionJump: true, multiCursorLineEnds: true, focusBlockDim: false, unicodeNormalizeOnSave: false, convertIndentation: true, autoClosingDelete: "auto", autoClosingOvertype: "auto", hoverDelay: 300, suggestSelection: "first", findAutoFindInSelection: "never", foldingShowControls: "always", inlayMaxLength: 48, dedupeLines: true, numberIncrement: true, testJump: true, lineEndingConvert: true, minimapSide: "right", minimapMaxColumn: 100, letterSpacing: 0, fontWeight: "normal", selectionHighlight: true, foldingHighlight: true, editorLinks: true, scrollbarSize: 12, reverseLines: true, collapseBlankLines: true, bookmarkToggle: true, characterCounter: true, minimapSlider: "mouseover", minimapRenderCharacters: false, wrappingIndent: "same", multiCursorPaste: "spread", emptySelectionClipboard: true, quickSuggestionsDelay: 10, colorDecorators: true, transposeCharacters: true, normalizeSmartQuotes: false, lineEndingNormalize: "off", clearBreakpoints: true, acceptSuggestionOnEnter: "on", acceptSuggestionOnCommit: true, snippetSuggestions: "inline", colorPickerActivation: "clickAndHover", overviewRulerLanes: 3, trimTrailingWhitespaceNow: true, stripBlankLines: true, surroundWithChar: true, copyDiagnostics: true, unicodeAllowedChars: "", minimapAutohide: "none", minimapSize: "proportional", editorDragAndDrop: true, scrollbarVisibility: "auto", wordSeparators: "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?", cursorWidth: 0, alignTrailingComments: true, autoSelectWordForTransform: false, referenceJump: true, showCursorPosition: true, hoverSticky: true, definitionLinkOpensInPeek: false, lineDecorationsWidth: 10, selectLine: true, copyEnclosingBlock: true, convertIndentationOnSave: "off", sortNatural: false, gotoLineColumn: true, unfoldOnClickAfterEndOfLine: false, foldingStrategy: "auto", bracketPairsHorizontal: true, codeLensFontSize: 0, stickyScrollModel: "outlineModel", transposeWords: true, swapCase: true, jumpToLastEdit: true, showWordCount: false, sortTagsInLine: true },
   autosave: { enabled: true, delayMs: 1500 },
   robot: { python: "", logLevel: "INFO" },
   ai: { provider: "ollama", model: "llama3.1", endpoint: "http://localhost:11434" },
@@ -454,6 +924,7 @@ export const DEFAULT_SETTINGS: Settings = {
   panels: { hidden: [] as PanelId[] },
   widgets: { hidden: [] as string[], pinned: [] as string[], prayerCity: "Makkah", prayerCountry: "Saudi Arabia", prayerMethod: 4 },
   appearance: { theme: "midnight", editorTheme: "auto", accent: "auto", customDark: {}, customLight: {}, iconPack: "lucide", terminalTheme: "auto", terminalDesign: "cozy", terminalFontSize: 12 },
+  terminal: { ...DEFAULT_TERMINAL_SETTINGS },
   locale: { lang: "en", numerals: "latn", calendar: "gregory" },
   statusbar: {
     showDate: true,
@@ -693,6 +1164,118 @@ export function loadSettings(): Settings {
         fixedOverflowWidgets: bool((editorRaw as any).fixedOverflowWidgets, DEFAULT_SETTINGS.editor.fixedOverflowWidgets),
         accessibilitySupport: bool((editorRaw as any).accessibilitySupport, DEFAULT_SETTINGS.editor.accessibilitySupport),
         detectIndentation: bool((editorRaw as any).detectIndentation, DEFAULT_SETTINGS.editor.detectIndentation),
+        breadcrumbBar: bool((editorRaw as any).breadcrumbBar, DEFAULT_SETTINGS.editor.breadcrumbBar),
+        lineOperations: bool((editorRaw as any).lineOperations, DEFAULT_SETTINGS.editor.lineOperations),
+        commentToggle: bool((editorRaw as any).commentToggle, DEFAULT_SETTINGS.editor.commentToggle),
+        alignLive: bool((editorRaw as any).alignLive, DEFAULT_SETTINGS.editor.alignLive),
+        textTransforms: bool((editorRaw as any).textTransforms, DEFAULT_SETTINGS.editor.textTransforms),
+        controlJump: bool((editorRaw as any).controlJump, DEFAULT_SETTINGS.editor.controlJump),
+        foldingActions: bool((editorRaw as any).foldingActions, DEFAULT_SETTINGS.editor.foldingActions),
+        problemNavigation: bool((editorRaw as any).problemNavigation, DEFAULT_SETTINGS.editor.problemNavigation),
+        multiCursorPower: bool((editorRaw as any).multiCursorPower, DEFAULT_SETTINGS.editor.multiCursorPower),
+        zoomControls: bool((editorRaw as any).zoomControls, DEFAULT_SETTINGS.editor.zoomControls),
+        zenMode: bool((editorRaw as any).zenMode, DEFAULT_SETTINGS.editor.zenMode),
+        autoCloseVariable: bool((editorRaw as any).autoCloseVariable, DEFAULT_SETTINGS.editor.autoCloseVariable),
+        bookmarkNavigation: bool((editorRaw as any).bookmarkNavigation, DEFAULT_SETTINGS.editor.bookmarkNavigation),
+        longLineHighlight: bool((editorRaw as any).longLineHighlight, DEFAULT_SETTINGS.editor.longLineHighlight),
+        saveCleanupPlus: bool((editorRaw as any).saveCleanupPlus, DEFAULT_SETTINGS.editor.saveCleanupPlus),
+        sortSections: bool((editorRaw as any).sortSections, DEFAULT_SETTINGS.editor.sortSections),
+        typewriterMode: bool((editorRaw as any).typewriterMode, DEFAULT_SETTINGS.editor.typewriterMode),
+        copyQualifiedName: bool((editorRaw as any).copyQualifiedName, DEFAULT_SETTINGS.editor.copyQualifiedName),
+        skeletonSnippets: bool((editorRaw as any).skeletonSnippets, DEFAULT_SETTINGS.editor.skeletonSnippets),
+        signatureStatus: bool((editorRaw as any).signatureStatus, DEFAULT_SETTINGS.editor.signatureStatus),
+        selectBlock: bool((editorRaw as any).selectBlock, DEFAULT_SETTINGS.editor.selectBlock),
+        autoFoldOnOpen: bool((editorRaw as any).autoFoldOnOpen, DEFAULT_SETTINGS.editor.autoFoldOnOpen),
+        activeIndentHighlight: bool((editorRaw as any).activeIndentHighlight, DEFAULT_SETTINGS.editor.activeIndentHighlight),
+        cursorSurroundLines: num((editorRaw as any).cursorSurroundLines, DEFAULT_SETTINGS.editor.cursorSurroundLines, 0, 10),
+        navigateHistory: bool((editorRaw as any).navigateHistory, DEFAULT_SETTINGS.editor.navigateHistory),
+        organizeImportsOnSave: bool((editorRaw as any).organizeImportsOnSave, DEFAULT_SETTINGS.editor.organizeImportsOnSave),
+        findSeedWithSelection: bool((editorRaw as any).findSeedWithSelection, DEFAULT_SETTINGS.editor.findSeedWithSelection),
+        findLoop: bool((editorRaw as any).findLoop, DEFAULT_SETTINGS.editor.findLoop),
+        colorPreviewExtended: bool((editorRaw as any).colorPreviewExtended, DEFAULT_SETTINGS.editor.colorPreviewExtended),
+        showControlChars: bool((editorRaw as any).showControlChars, DEFAULT_SETTINGS.editor.showControlChars),
+        sortImports: bool((editorRaw as any).sortImports, DEFAULT_SETTINGS.editor.sortImports),
+        minimapScale: num((editorRaw as any).minimapScale, DEFAULT_SETTINGS.editor.minimapScale, 1, 3),
+        stickyMaxLines: num((editorRaw as any).stickyMaxLines, DEFAULT_SETTINGS.editor.stickyMaxLines, 1, 10),
+        wordWrapColumn: ((editorRaw as any).wordWrapColumn === 0 ? 0 : num((editorRaw as any).wordWrapColumn, DEFAULT_SETTINGS.editor.wordWrapColumn, 40, 300)),
+        bracketPairGuides: bool((editorRaw as any).bracketPairGuides, DEFAULT_SETTINGS.editor.bracketPairGuides),
+        sectionJump: bool((editorRaw as any).sectionJump, DEFAULT_SETTINGS.editor.sectionJump),
+        multiCursorLineEnds: bool((editorRaw as any).multiCursorLineEnds, DEFAULT_SETTINGS.editor.multiCursorLineEnds),
+        focusBlockDim: bool((editorRaw as any).focusBlockDim, DEFAULT_SETTINGS.editor.focusBlockDim),
+        unicodeNormalizeOnSave: bool((editorRaw as any).unicodeNormalizeOnSave, DEFAULT_SETTINGS.editor.unicodeNormalizeOnSave),
+        convertIndentation: bool((editorRaw as any).convertIndentation, DEFAULT_SETTINGS.editor.convertIndentation),
+        autoClosingDelete: (["always", "auto", "never"] as string[]).includes(String((editorRaw as any).autoClosingDelete)) ? (editorRaw as any).autoClosingDelete : DEFAULT_SETTINGS.editor.autoClosingDelete,
+        autoClosingOvertype: (["always", "auto", "never"] as string[]).includes(String((editorRaw as any).autoClosingOvertype)) ? (editorRaw as any).autoClosingOvertype : DEFAULT_SETTINGS.editor.autoClosingOvertype,
+        hoverDelay: num((editorRaw as any).hoverDelay, DEFAULT_SETTINGS.editor.hoverDelay, 0, 2000),
+        suggestSelection: (["first", "recentlyUsed", "recentlyUsedByPrefix"] as string[]).includes(String((editorRaw as any).suggestSelection)) ? (editorRaw as any).suggestSelection : DEFAULT_SETTINGS.editor.suggestSelection,
+        findAutoFindInSelection: (["never", "multiline", "always"] as string[]).includes(String((editorRaw as any).findAutoFindInSelection)) ? (editorRaw as any).findAutoFindInSelection : DEFAULT_SETTINGS.editor.findAutoFindInSelection,
+        foldingShowControls: (["always", "mouseover"] as string[]).includes(String((editorRaw as any).foldingShowControls)) ? (editorRaw as any).foldingShowControls : DEFAULT_SETTINGS.editor.foldingShowControls,
+        inlayMaxLength: num((editorRaw as any).inlayMaxLength, DEFAULT_SETTINGS.editor.inlayMaxLength, 10, 200),
+        dedupeLines: bool((editorRaw as any).dedupeLines, DEFAULT_SETTINGS.editor.dedupeLines),
+        numberIncrement: bool((editorRaw as any).numberIncrement, DEFAULT_SETTINGS.editor.numberIncrement),
+        testJump: bool((editorRaw as any).testJump, DEFAULT_SETTINGS.editor.testJump),
+        lineEndingConvert: bool((editorRaw as any).lineEndingConvert, DEFAULT_SETTINGS.editor.lineEndingConvert),
+        minimapSide: ((editorRaw as any).minimapSide === "left" ? "left" : "right") as "right" | "left",
+        minimapMaxColumn: num((editorRaw as any).minimapMaxColumn, DEFAULT_SETTINGS.editor.minimapMaxColumn, 50, 300),
+        letterSpacing: num((editorRaw as any).letterSpacing, DEFAULT_SETTINGS.editor.letterSpacing, 0, 10),
+        fontWeight: ((editorRaw as any).fontWeight === "bold" ? "bold" : "normal") as "normal" | "bold",
+        selectionHighlight: bool((editorRaw as any).selectionHighlight, DEFAULT_SETTINGS.editor.selectionHighlight),
+        foldingHighlight: bool((editorRaw as any).foldingHighlight, DEFAULT_SETTINGS.editor.foldingHighlight),
+        editorLinks: bool((editorRaw as any).editorLinks, DEFAULT_SETTINGS.editor.editorLinks),
+        scrollbarSize: num((editorRaw as any).scrollbarSize, DEFAULT_SETTINGS.editor.scrollbarSize, 8, 20),
+        reverseLines: bool((editorRaw as any).reverseLines, DEFAULT_SETTINGS.editor.reverseLines),
+        collapseBlankLines: bool((editorRaw as any).collapseBlankLines, DEFAULT_SETTINGS.editor.collapseBlankLines),
+        bookmarkToggle: bool((editorRaw as any).bookmarkToggle, DEFAULT_SETTINGS.editor.bookmarkToggle),
+        characterCounter: bool((editorRaw as any).characterCounter, DEFAULT_SETTINGS.editor.characterCounter),
+        minimapSlider: ((editorRaw as any).minimapSlider === "always" ? "always" : "mouseover") as "mouseover" | "always",
+        minimapRenderCharacters: bool((editorRaw as any).minimapRenderCharacters, DEFAULT_SETTINGS.editor.minimapRenderCharacters),
+        wrappingIndent: (["none", "same", "indent", "deepIndent"] as string[]).includes(String((editorRaw as any).wrappingIndent)) ? (editorRaw as any).wrappingIndent : DEFAULT_SETTINGS.editor.wrappingIndent,
+        multiCursorPaste: ((editorRaw as any).multiCursorPaste === "full" ? "full" : "spread") as "spread" | "full",
+        emptySelectionClipboard: bool((editorRaw as any).emptySelectionClipboard, DEFAULT_SETTINGS.editor.emptySelectionClipboard),
+        quickSuggestionsDelay: num((editorRaw as any).quickSuggestionsDelay, DEFAULT_SETTINGS.editor.quickSuggestionsDelay, 0, 2000),
+        colorDecorators: bool((editorRaw as any).colorDecorators, DEFAULT_SETTINGS.editor.colorDecorators),
+        transposeCharacters: bool((editorRaw as any).transposeCharacters, DEFAULT_SETTINGS.editor.transposeCharacters),
+        normalizeSmartQuotes: bool((editorRaw as any).normalizeSmartQuotes, DEFAULT_SETTINGS.editor.normalizeSmartQuotes),
+        lineEndingNormalize: (["off", "LF", "CRLF"] as string[]).includes(String((editorRaw as any).lineEndingNormalize)) ? (editorRaw as any).lineEndingNormalize : DEFAULT_SETTINGS.editor.lineEndingNormalize,
+        clearBreakpoints: bool((editorRaw as any).clearBreakpoints, DEFAULT_SETTINGS.editor.clearBreakpoints),
+        acceptSuggestionOnEnter: (["on", "smart", "off"] as string[]).includes(String((editorRaw as any).acceptSuggestionOnEnter)) ? (editorRaw as any).acceptSuggestionOnEnter : DEFAULT_SETTINGS.editor.acceptSuggestionOnEnter,
+        acceptSuggestionOnCommit: bool((editorRaw as any).acceptSuggestionOnCommit, DEFAULT_SETTINGS.editor.acceptSuggestionOnCommit),
+        snippetSuggestions: (["top", "inline", "bottom", "none"] as string[]).includes(String((editorRaw as any).snippetSuggestions)) ? (editorRaw as any).snippetSuggestions : DEFAULT_SETTINGS.editor.snippetSuggestions,
+        colorPickerActivation: (["clickAndHover", "click", "hover"] as string[]).includes(String((editorRaw as any).colorPickerActivation)) ? (editorRaw as any).colorPickerActivation : DEFAULT_SETTINGS.editor.colorPickerActivation,
+        overviewRulerLanes: num((editorRaw as any).overviewRulerLanes, DEFAULT_SETTINGS.editor.overviewRulerLanes, 0, 7),
+        trimTrailingWhitespaceNow: bool((editorRaw as any).trimTrailingWhitespaceNow, DEFAULT_SETTINGS.editor.trimTrailingWhitespaceNow),
+        stripBlankLines: bool((editorRaw as any).stripBlankLines, DEFAULT_SETTINGS.editor.stripBlankLines),
+        surroundWithChar: bool((editorRaw as any).surroundWithChar, DEFAULT_SETTINGS.editor.surroundWithChar),
+        copyDiagnostics: bool((editorRaw as any).copyDiagnostics, DEFAULT_SETTINGS.editor.copyDiagnostics),
+        unicodeAllowedChars: typeof (editorRaw as any).unicodeAllowedChars === "string" ? String((editorRaw as any).unicodeAllowedChars).slice(0, 200) : DEFAULT_SETTINGS.editor.unicodeAllowedChars,
+        minimapAutohide: (["none", "mouseover", "scroll"] as string[]).includes(String((editorRaw as any).minimapAutohide)) ? (editorRaw as any).minimapAutohide : DEFAULT_SETTINGS.editor.minimapAutohide,
+        minimapSize: (["proportional", "fill", "fit"] as string[]).includes(String((editorRaw as any).minimapSize)) ? (editorRaw as any).minimapSize : DEFAULT_SETTINGS.editor.minimapSize,
+        editorDragAndDrop: bool((editorRaw as any).editorDragAndDrop, DEFAULT_SETTINGS.editor.editorDragAndDrop),
+        scrollbarVisibility: (["auto", "visible", "hidden"] as string[]).includes(String((editorRaw as any).scrollbarVisibility)) ? (editorRaw as any).scrollbarVisibility : DEFAULT_SETTINGS.editor.scrollbarVisibility,
+        wordSeparators: typeof (editorRaw as any).wordSeparators === "string" && (editorRaw as any).wordSeparators.length > 0 ? String((editorRaw as any).wordSeparators).slice(0, 200) : DEFAULT_SETTINGS.editor.wordSeparators,
+        cursorWidth: num((editorRaw as any).cursorWidth, DEFAULT_SETTINGS.editor.cursorWidth, 0, 5),
+        alignTrailingComments: bool((editorRaw as any).alignTrailingComments, DEFAULT_SETTINGS.editor.alignTrailingComments),
+        autoSelectWordForTransform: bool((editorRaw as any).autoSelectWordForTransform, DEFAULT_SETTINGS.editor.autoSelectWordForTransform),
+        referenceJump: bool((editorRaw as any).referenceJump, DEFAULT_SETTINGS.editor.referenceJump),
+        showCursorPosition: bool((editorRaw as any).showCursorPosition, DEFAULT_SETTINGS.editor.showCursorPosition),
+        hoverSticky: bool((editorRaw as any).hoverSticky, DEFAULT_SETTINGS.editor.hoverSticky),
+        definitionLinkOpensInPeek: bool((editorRaw as any).definitionLinkOpensInPeek, DEFAULT_SETTINGS.editor.definitionLinkOpensInPeek),
+        lineDecorationsWidth: num((editorRaw as any).lineDecorationsWidth, DEFAULT_SETTINGS.editor.lineDecorationsWidth, 0, 30),
+        selectLine: bool((editorRaw as any).selectLine, DEFAULT_SETTINGS.editor.selectLine),
+        copyEnclosingBlock: bool((editorRaw as any).copyEnclosingBlock, DEFAULT_SETTINGS.editor.copyEnclosingBlock),
+        convertIndentationOnSave: (["off", "tabs", "spaces"] as string[]).includes(String((editorRaw as any).convertIndentationOnSave)) ? (editorRaw as any).convertIndentationOnSave : DEFAULT_SETTINGS.editor.convertIndentationOnSave,
+        sortNatural: bool((editorRaw as any).sortNatural, DEFAULT_SETTINGS.editor.sortNatural),
+        gotoLineColumn: bool((editorRaw as any).gotoLineColumn, DEFAULT_SETTINGS.editor.gotoLineColumn),
+        unfoldOnClickAfterEndOfLine: bool((editorRaw as any).unfoldOnClickAfterEndOfLine, DEFAULT_SETTINGS.editor.unfoldOnClickAfterEndOfLine),
+        foldingStrategy: ((editorRaw as any).foldingStrategy === "indentation" ? "indentation" : "auto") as "auto" | "indentation",
+        bracketPairsHorizontal: bool((editorRaw as any).bracketPairsHorizontal, DEFAULT_SETTINGS.editor.bracketPairsHorizontal),
+        codeLensFontSize: num((editorRaw as any).codeLensFontSize, DEFAULT_SETTINGS.editor.codeLensFontSize, 0, 24),
+        stickyScrollModel: (["outlineModel", "foldingProviderModel", "indentationModel"] as string[]).includes(String((editorRaw as any).stickyScrollModel)) ? (editorRaw as any).stickyScrollModel : DEFAULT_SETTINGS.editor.stickyScrollModel,
+        transposeWords: bool((editorRaw as any).transposeWords, DEFAULT_SETTINGS.editor.transposeWords),
+        swapCase: bool((editorRaw as any).swapCase, DEFAULT_SETTINGS.editor.swapCase),
+        jumpToLastEdit: bool((editorRaw as any).jumpToLastEdit, DEFAULT_SETTINGS.editor.jumpToLastEdit),
+        showWordCount: bool((editorRaw as any).showWordCount, DEFAULT_SETTINGS.editor.showWordCount),
+        sortTagsInLine: bool((editorRaw as any).sortTagsInLine, DEFAULT_SETTINGS.editor.sortTagsInLine),
       },
       autosave: { ...DEFAULT_SETTINGS.autosave, ...(p.autosave ?? {}) },
       robot: { ...DEFAULT_SETTINGS.robot, ...(p.robot ?? {}) },
@@ -714,6 +1297,7 @@ export function loadSettings(): Settings {
         return { hidden, pinned, prayerCity: city, prayerCountry: country, prayerMethod: method };
       })(),
       appearance: { theme, editorTheme, accent, customDark, customLight, iconPack, terminalTheme, terminalDesign, terminalFontSize },
+      terminal: sanitizeTerminalSettings((p as any).terminal),
       locale: { lang, numerals, calendar },
       statusbar: { ...DEFAULT_SETTINGS.statusbar, ...((p as any).statusbar ?? {}) },
       notifications: sanitizeNotifications((p as any).notifications),

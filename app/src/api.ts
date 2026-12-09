@@ -230,6 +230,7 @@ export const api = {
   runShellTracked: (projectRoot: string, command: string, runId: string) => invoke<{ code: number; output: string }>("run_shell_tracked", { projectRoot, command, runId }),
   stopShell: (runId: string) => invoke<string>("stop_shell", { runId }),
   openPath: (path: string) => invoke<string>("open_path", { path }),
+  makeExecutable: (path: string) => invoke<string>("make_executable", { path }),
   downloadAudio: (url: string) => invoke<string>("download_audio", { url }),
   revealInManager: (path: string) => invoke<string>("reveal_in_manager", { path }),
   keywordBlock: (layer: string, name: string, doc: string, args: string, steps: { keyword: string; args: string }[], returns: string) =>

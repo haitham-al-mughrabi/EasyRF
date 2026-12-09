@@ -227,12 +227,14 @@ export function findOutgoingCalls(content: string, defLine: number): { line: num
 // Unicode confusables beyond invisible chars (already flagged): mixed-script / lookalikes.
 const CONFUSABLE_RE = /[\u00a0\u2000-\u200a\u202f\u205f\u3000\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad\u0391-\u03a9\u0410-\u042f]/g;
 
-export function findUnicodeIssues(line: string): { col: number; char: string; code: string }[] {
+export function findUnicodeIssues(line: string, allowed?: Set<string> | string): { col: number; char: string; code: string }[] {
   const out: { col: number; char: string; code: string }[] = [];
   try {
+    const allow = allowed instanceof Set ? allowed : new Set(typeof allowed === "string" ? [...allowed] : []);
     let m: RegExpExecArray | null;
     CONFUSABLE_RE.lastIndex = 0;
     while ((m = CONFUSABLE_RE.exec(line))) {
+      if (allow.size && allow.has(m[0])) continue;
       const cp = (m[0].codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0");
       out.push({ col: m.index + 1, char: m[0], code: `U+${cp}` });
       if (out.length >= 5) break;
@@ -241,7 +243,7 @@ export function findUnicodeIssues(line: string): { col: number; char: string; co
   return out;
 }
 
-export function syncUnicodeDecorations(mon: any, editors: { ed: any; file: string }[], enabled: boolean) {
+export function syncUnicodeDecorations(mon: any, editors: { ed: any; file: string }[], enabled: boolean, allowedChars = "") {
   try {
     if (!mon) return;
     for (const { ed } of editors) {
@@ -257,11 +259,12 @@ export function syncUnicodeDecorations(mon: any, editors: { ed: any; file: strin
         if (!enabled || (model.getLineCount?.() ?? 0) > LIMITS.featureLines) continue;
         // Only scan visible-ish range: first 2000 lines.
         const n = Math.min(model.getLineCount?.() ?? 0, 2000);
+        const allow = new Set(typeof allowedChars === "string" ? [...allowedChars].slice(0, 200) : []);
         const decos: any[] = [];
         for (let ln = 1; ln <= n; ln++) {
           const line: string = model.getLineContent?.(ln) ?? "";
           if (!line) continue;
-          const issues = findUnicodeIssues(line);
+          const issues = findUnicodeIssues(line, allow);
           for (const iss of issues) {
             decos.push({ range: new mon.Range(ln, iss.col, ln, iss.col + 1), options: { inlineClassName: "easyrf-unicode", hoverMessage: { value: `Confusable/invisible character ${iss.code} — may break names at runtime` } } });
             if (decos.length >= 100) break;
