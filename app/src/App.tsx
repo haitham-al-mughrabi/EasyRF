@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { AlertTriangle, AppWindow, Box, Bot, Check, ChevronDown, ChevronRight, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileText, FlaskConical, Folder, FolderPlus, GitBranch, Globe, History, KanbanSquare, LayoutGrid, MapPin, Moon, Package, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Variable, Wrench, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Box, Bot, Check, ChevronDown, ChevronRight, Columns2, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileCode2, FileText, FlaskConical, Folder, FolderPlus, GitBranch, Globe, History, KanbanSquare, LayoutGrid, MapPin, Moon, Package, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Variable, Wrench, X } from "lucide-react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
@@ -41,6 +41,19 @@ import BookmarksPanel from "./BookmarksPanel";
 import SnippetsPanel from "./SnippetsPanel";
 import DataGenPanel from "./DataGenPanel";
 import PerformancePanel from "./PerformancePanel";
+import ExplorerOutline from "./ExplorerOutline";
+import OutlinePanel from "./OutlinePanel";
+import SuitesPanel from "./SuitesPanel";
+import DebugPanel from "./DebugPanel";
+import LocatorsPanel from "./LocatorsPanel";
+import HistoryPanel from "./HistoryPanel";
+import CoveragePanel from "./CoveragePanel";
+import GraphPanel from "./GraphPanel";
+import EnvPanel from "./EnvPanel";
+import DbPanel from "./DbPanel";
+import TracePanel from "./TracePanel";
+import EvidencePanel from "./EvidencePanel";
+import TodosPanel from "./TodosPanel";
 import PanelErrorBoundary from "./PanelError";
 import UsagesModal from "./UsagesModal";
 import ProjectWizard, { type TemplateId } from "./ProjectWizard";
@@ -106,7 +119,7 @@ import { I18nProvider, dirFor, makeT } from "./i18n";
 import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, ALL_PANELS, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
 import Toasts from "./Toasts";
 import { useToasts } from "./useToasts";
-import { normalizeAppThemeId, themeModeOf, resolveMonacoThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, APP_THEMES, normalizeAccent, accentOverrideVars, isCustomThemeId, buildCustomVars, buildCustomMonaco, sanitizeCustomColors } from "./themes";
+import { normalizeAppThemeId, themeModeOf, resolveMonacoThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, APP_THEMES, normalizeAccent, accentOverrideVars, isCustomThemeId, buildCustomVars, buildCustomMonaco, sanitizeCustomColors, normalizeTerminalTheme, normalizeTerminalDesign, terminalThemeVars, TERMINAL_THEME_AUTO, normalizeTerminalFontSize } from "./themes";
 import { ICON_PACKS, normalizeIconPack } from "./icons";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
 import { loadSession, saveSession, clearSession, type SessionState } from "./settings";
@@ -114,14 +127,14 @@ import type { Diag, ProjectConfig } from "./api";
 import { loadBridgePort } from "./browserBridge";
 import type { LucideIcon } from "lucide-react";
 
-// Panels-menu categories: 24 panels grouped so the menu stays short.
+// Panels-menu categories: 36 panels grouped so the menu stays short.
 // Every PanelId must appear in exactly one category.
 const PANEL_CATS: { key: "project" | "run" | "write" | "organize" | "assist"; Icon: LucideIcon; ids: PanelId[] }[] = [
-  { key: "project", Icon: Folder, ids: ["explorer", "search", "git"] },
-  { key: "run", Icon: Play, ids: ["results", "terminal", "problems", "stats", "profiles", "performance"] },
-  { key: "write", Icon: Pencil, ids: ["keywords", "snippets", "vars", "imports", "docs", "libs", "dupes", "health"] },
-  { key: "organize", Icon: KanbanSquare, ids: ["kanban", "notes", "tags", "bookmarks"] },
-  { key: "assist", Icon: Sparkles, ids: ["ai", "widgets", "datagen"] },
+  { key: "project", Icon: Folder, ids: ["explorer", "outline", "suites", "search", "git"] },
+  { key: "run", Icon: Play, ids: ["results", "history", "terminal", "problems", "stats", "coverage", "profiles", "performance", "debug", "evidence"] },
+  { key: "write", Icon: Pencil, ids: ["keywords", "locators", "graph", "snippets", "vars", "imports", "docs", "libs", "dupes", "health"] },
+  { key: "organize", Icon: KanbanSquare, ids: ["kanban", "notes", "tags", "trace", "todos", "bookmarks"] },
+  { key: "assist", Icon: Sparkles, ids: ["ai", "widgets", "datagen", "env", "db"] },
 ];
 
 export default function App() {
@@ -136,6 +149,9 @@ export default function App() {
     ? settings.appearance?.customLight
     : settings.appearance?.customDark) as Record<string, string> | undefined;
   const customKey = appThemeId.startsWith("custom-") ? JSON.stringify(sanitizeCustomColors(customColors ?? {})) : "";
+  const termThemeId = normalizeTerminalTheme((settings.appearance as any)?.terminalTheme ?? TERMINAL_THEME_AUTO);
+  const termDesignId = normalizeTerminalDesign((settings.appearance as any)?.terminalDesign ?? "cozy");
+  const termFontSize = normalizeTerminalFontSize((settings.appearance as any)?.terminalFontSize);
   // Legacy name kept for minimal downstream churn: "theme" is now the app theme id.
   const theme = appThemeId;
   const t = makeT(lang);
@@ -182,16 +198,30 @@ export default function App() {
         }
       }
     } catch { /* ignore */ }
+    // Terminal theme + design: dataset drives design CSS, --term-* vars
+    // drive colors ("auto" inherits the UI theme's --log-* vars).
+    try {
+      const root = document.documentElement;
+      root.dataset.termTheme = termThemeId;
+      root.dataset.termDesign = termDesignId;
+      const vars = terminalThemeVars(termThemeId);
+      for (const k of ["--term-bg", "--term-fg", "--term-muted", "--term-accent", "--term-green", "--term-yellow", "--term-red"]) {
+        if (vars) root.style.setProperty(k, (vars as Record<string, string>)[k]);
+        else root.style.removeProperty(k);
+      }
+      root.style.setProperty("--term-font-size", `${termFontSize}px`);
+    } catch { /* ignore */ }
     if (monacoRef.current) {
       try { monacoRef.current.editor.setTheme(editorMonacoId); } catch { /* ignore */ }
     }
     document.documentElement.dir = dir;
     document.documentElement.lang = lang;
-  }, [appThemeId, themeMode, editorMonacoId, accentId, customKey, dir, lang, iconPack]);
+  }, [appThemeId, themeMode, editorMonacoId, accentId, customKey, dir, lang, iconPack, termThemeId, termDesignId, termFontSize]);
 
   function updateSettings(s: Settings) {
     setSettingsState(s);
     saveSettings(s);
+    try { window.dispatchEvent(new Event("easyrf:appearance")); } catch { /* ignore */ }
     // Explorer git badges follow the new setting immediately.
     if (s.git.showTreeBadges) void refreshGitBadges();
     else setGitBadges(null);
@@ -3140,6 +3170,18 @@ export default function App() {
       { id: "widgets", title: t("tabs.widgets"), hint: "panel", run: () => focusPanel("widgets") },
       { id: "datagen", title: t("cmd.datagen"), hint: "panel", run: () => focusPanel("datagen") },
       { id: "performance", title: (t as any)("cmd.performance") ?? "Open performance monitor", hint: "panel", run: () => focusPanel("performance") },
+      { id: "outline", title: (t as any)("cmd.outline") ?? "Open file outline", hint: "panel", run: () => focusPanel("outline") },
+      { id: "suites", title: (t as any)("cmd.suites") ?? "Open test explorer", hint: "panel", run: () => focusPanel("suites") },
+      { id: "debug", title: (t as any)("cmd.debug") ?? "Open breakpoints", hint: "panel", run: () => focusPanel("debug") },
+      { id: "locators", title: (t as any)("cmd.locators") ?? "Open locator repository", hint: "panel", run: () => focusPanel("locators") },
+      { id: "history", title: (t as any)("cmd.history") ?? "Open run history", hint: "panel", run: () => focusPanel("history") },
+      { id: "coverage", title: (t as any)("cmd.coverage") ?? "Open dead-code coverage", hint: "panel", run: () => focusPanel("coverage") },
+      { id: "graph", title: (t as any)("cmd.graph") ?? "Open keyword call graph", hint: "panel", run: () => focusPanel("graph") },
+      { id: "env", title: (t as any)("cmd.envs") ?? "Open environment matrix", hint: "panel", run: () => focusPanel("env") },
+      { id: "db", title: (t as any)("cmd.db") ?? "Open database explorer", hint: "panel", run: () => focusPanel("db") },
+      { id: "trace", title: (t as any)("cmd.trace") ?? "Open requirements trace", hint: "panel", run: () => focusPanel("trace") },
+      { id: "evidence", title: (t as any)("cmd.evidence") ?? "Open screenshots & evidence", hint: "panel", run: () => focusPanel("evidence") },
+      { id: "todos", title: (t as any)("cmd.todos") ?? "Open TODO list", hint: "panel", run: () => focusPanel("todos") },
       { id: "tidy-file", title: t("cmd.tidyFile"), hint: "format", run: () => tidyCurrentFile() },
       { id: "robotidy-file", title: "Format with Robotidy", hint: "format", run: () => robotidyCurrentFile() },
       { id: "robocop-project", title: "Lint project with Robocop", hint: "lint", run: () => {
@@ -4131,35 +4173,18 @@ export default function App() {
           <div style={{ color: "var(--muted)", padding: 8 }}>{t("explorer.openHint")}</div>
         )}
         {outline.length > 0 && (
-          <div style={{ borderTop: "1px solid var(--border)", padding: 8, maxHeight: 180, overflow: "auto" }}>
-            <div style={{ color: "var(--muted)", fontSize: 11 }}>{t("explorer.outline")}{file.endsWith(".robot") ? t("explorer.outline.tests") : ""}</div>
-            {outline.map((k) => (
-              <div key={`${k.kind}${k.name}${k.line}`} className="tnode" title={k.kind === "kw" && k.args?.length ? `${k.name}(${k.args.join(", ")})` : (k.docType ?? (k.kind === "test" ? "Test case" : ""))} onClick={() => reveal(k.line)}>
-                {k.kind === "test" ? <FlaskConical size={13} style={{ verticalAlign: "-2px" }} /> : <Diamond size={11} style={{ verticalAlign: "-1px" }} />} {k.name}
-                {k.kind === "test" && (k.tags ?? []).length > 0 && (
-                  <span style={{ marginInlineStart: 6 }} dir="ltr">
-                    {(k.tags ?? []).slice(0, 3).map((tg) => (
-                      <span key={tg} className="pill" style={{ fontSize: 10, marginInlineEnd: 3, cursor: "pointer" }}
-                        title={t("tags.openInExplorer", { n: tg })}
-                        onClick={(e) => { e.stopPropagation(); setTagFilter({ text: tg, nonce: Date.now() }); focusPanel("tags"); }}>#{tg}</span>
-                    ))}
-                    {(k.tags ?? []).length > 3 && <span className="muted" style={{ fontSize: 10 }}>+{(k.tags ?? []).length - 3}</span>}
-                  </span>
-                )}
-                {k.kind === "test" && (
-                  <span style={{ marginInlineStart: 6, opacity: 0.7, display: "inline-flex", alignItems: "center", gap: 4, verticalAlign: "middle" }}>
-                      <span title={t("tip.runTest", { n: k.name })} style={{ cursor: "pointer", display: "inline-flex" }} onClick={(e) => { e.stopPropagation(); runSingleTest(k.name); }}><Play size={12} /></span>
-                      <span title={t("tip.duplicateTest", { n: k.name })} style={{ cursor: "pointer", display: "inline-flex" }} onClick={(e) => { e.stopPropagation(); duplicateTest(k.name); }}><Copy size={12} /></span>
-                    </span>
-                )}
-                {k.kind === "kw" && !file.endsWith(".py") && (
-                  <span style={{ marginInlineStart: 6, opacity: 0.7, display: "inline-flex", alignItems: "center", verticalAlign: "middle" }}>
-                      <span title={t("tip.duplicateKeyword", { n: k.name })} style={{ cursor: "pointer", display: "inline-flex" }} onClick={(e) => { e.stopPropagation(); duplicateKeyword(k.name); }}><Copy size={12} /></span>
-                    </span>
-                )}
-              </div>
-            ))}
-          </div>
+          <ExplorerOutline
+            outline={outline}
+            isRobot={file.endsWith(".robot")}
+            cursorLine={cursorLine}
+            onReveal={reveal}
+            onRunTest={(name) => runSingleTest(name)}
+            onDuplicateTest={(name) => duplicateTest(name)}
+            onDuplicateKw={(name) => duplicateKeyword(name)}
+            onUsages={showUsages}
+            onOpenTag={(tg) => { setTagFilter({ text: tg, nonce: Date.now() }); focusPanel("tags"); }}
+            onOpenPanel={() => focusPanel("outline")}
+          />
         )}
       </>
     );
@@ -4213,7 +4238,7 @@ export default function App() {
       case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "notes": return <NotesPanel root={root} onJump={openAt} />;
       case "kanban": return <KanbanPanel root={root} hidden={settings.kanban.hidden} onHiddenChange={(hidden) => updateSettings({ ...settings, kanban: { hidden } })} />;
-      case "terminal": return <Terminal root={root} aiKey={aiKey} onOpenFile={(p) => void openAt(p, 1)} onFixAll={() => actionsRef.current?.fixMissingImports?.()} onOpenBuilder={(k) => { if (k === "kw") openBuilder(); else openTestBuilder(); }} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
+      case "terminal": return <Terminal root={root} aiKey={aiKey} appearance={{ terminalTheme: termThemeId, terminalDesign: termDesignId, terminalFontSize: termFontSize }} onAppearanceChange={(patch) => updateSettings({ ...settings, appearance: { ...settings.appearance, ...(patch.terminalTheme !== undefined ? { terminalTheme: patch.terminalTheme } : {}), ...(patch.terminalDesign !== undefined ? { terminalDesign: patch.terminalDesign } : {}), ...(patch.terminalFontSize !== undefined ? { terminalFontSize: patch.terminalFontSize } : {}) } })} onOpenFile={(p, line) => void openAt(p, line ?? 1)} onFixAll={() => actionsRef.current?.fixMissingImports?.()} onOpenBuilder={(k) => { if (k === "kw") openBuilder(); else openTestBuilder(); }} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
       case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async (opts?: { worktree?: boolean }) => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, opts?.worktree === true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "stats": return <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
       case "problems": return renderProblems();
@@ -4268,6 +4293,22 @@ export default function App() {
           onJump={(p, line) => openAt(p, line)}
         />
       );
+      case "outline": return <OutlinePanel file={file} content={content} onJump={(line) => reveal(line)} onRunTest={(name) => runSingleTest(name)} onUsages={showUsages} />;
+      case "suites": return <SuitesPanel root={root} onJump={openAt} onRun={(sel) => {
+        if (!root || (!sel.suites.length && !sel.tests.length)) return;
+        setRunRequest({ suites: sel.suites.length ? sel.suites : ["Tests"], tests: sel.tests, vars: [], nonce: Date.now() });
+        openRun();
+      }} />;
+      case "debug": return <DebugPanel currentFile={file} onJump={openAt} />;
+      case "locators": return <LocatorsPanel root={root} onJump={openAt} onInsert={(text) => void onInsert(text)} />;
+      case "history": return <HistoryPanel root={root} onRerun={(r) => rerunHistory(r)} onView={(xml) => void openFile(xml)} />;
+      case "coverage": return <CoveragePanel root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
+      case "graph": return <GraphPanel root={root} index={index} onJump={openAt} onUsages={showUsages} />;
+      case "env": return <EnvPanel root={root} onJump={openAt} />;
+      case "db": return <DbPanel onInsert={(text) => void onInsert(text)} />;
+      case "trace": return <TracePanel root={root} onJump={openAt} />;
+      case "evidence": return <EvidencePanel root={root} onView={(p) => void openFile(p)} />;
+      case "todos": return <TodosPanel root={root} onJump={openAt} />;
     }
   }
 
@@ -5795,11 +5836,12 @@ export default function App() {
         <div className="editorwrap">
           <div className="empty-editor">
             <div className="empty-card">
+              <span className="empty-ic" aria-hidden><FileText size={22} /></span>
               <div className="empty-title">{t("empty.title")}</div>
-              <div className="muted">{t("empty.hint")}</div>
-              <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
-                <button onClick={() => focusPanel("search")}>{t("empty.search")}</button>
-                <button onClick={() => setShowPalette(true)}>{t("empty.palette")}</button>
+              <div className="empty-hint">{t("empty.hint")}</div>
+              <div className="row empty-actions">
+                <button className="btn-ic" onClick={() => focusPanel("search")}><Search size={14} aria-hidden />{t("empty.search")}</button>
+                <button className="primary btn-ic" onClick={() => setShowPalette(true)}><kbd aria-hidden>⌘K</kbd> {t("empty.palette").replace(/^⌘K\s*/, "")}</button>
                 {panes.length > 1 && <button onClick={() => closePane(pane)}>{t("tab.closeSplit")}</button>}
               </div>
             </div>
@@ -5826,10 +5868,11 @@ export default function App() {
         <div className="editorwrap">
           <div className="empty-editor">
             <div className="empty-card" style={{ maxWidth: 460 }}>
-              <div className="empty-title" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Package size={14} /> {slot.file.split("/").slice(-1)[0]}</div>
-              <div className="muted" style={{ marginBottom: 8 }}>{t("binary.hint")}</div>
+              <span className="empty-ic warn" aria-hidden><Package size={22} /></span>
+              <div className="empty-title">{slot.file.split("/").slice(-1)[0]}</div>
+              <div className="empty-hint">{t("binary.hint")}</div>
               <FileDetailsCard path={slot.file} size={binarySize} />
-              <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
+              <div className="row empty-actions">
                 <button onClick={() => revealInExplorer(slot.file)}>{t("tab.revealExplorer")}</button>
                 <button onClick={() => revealInManager(slot.file)}>{t("tab.reveal")}</button>
                 <button onClick={() => closeTab(slot.file, pane)}>{t("tab.close")}</button>
@@ -5846,10 +5889,11 @@ export default function App() {
         <div className="editorwrap">
           <div className="empty-editor">
             <div className="empty-card">
-              <div className="empty-title" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><FileText size={14} /> {slot.file.split("/").slice(-1)[0]}</div>
-              <div className="muted" dir="auto">{openErr}</div>
-              <div className="row" style={{ justifyContent: "center", marginTop: 12 }}>
-                <button onClick={() => { clearPaneError(paneId); void openFileInPane(slot.file, paneId, true); }}>{t("common.refresh")}</button>
+              <span className="empty-ic bad" aria-hidden><FileText size={22} /></span>
+              <div className="empty-title">{slot.file.split("/").slice(-1)[0]}</div>
+              <div className="empty-hint" dir="auto">{openErr}</div>
+              <div className="row empty-actions">
+                <button className="primary" onClick={() => { clearPaneError(paneId); void openFileInPane(slot.file, paneId, true); }}>{t("common.refresh")}</button>
                 <button onClick={() => closeTab(slot.file, paneId)}>{t("tab.close")}</button>
               </div>
             </div>
@@ -6081,22 +6125,27 @@ export default function App() {
 
         <div className="center">
           <div className="diagbar">
-            <span className="diagbar-path" title={file || t("diag.noFile")}>{file ? relPath(file) : t("diag.noFile")}</span>
+            <span className="diagbar-path" title={file || t("diag.noFile")}>
+              <FileCode2 size={13} aria-hidden />
+              <span className="diagbar-path-tx">{file ? relPath(file) : t("diag.noFile")}</span>
+            </span>
             {file.endsWith(".robot") && (
-              <button onClick={runCurrentFile} title={t("tip.runFile", { n: file.split("/").pop() ?? file })} style={{ marginInlineStart: 6, display: "inline-flex", alignItems: "center" }}><Play size={12} /></button>
+              <button className="diag-btn icon-only" onClick={runCurrentFile} title={t("tip.runFile", { n: file.split("/").pop() ?? file })}><Play size={12} aria-hidden /></button>
             )}
             {cursorTest && (
-              <button onClick={() => runSingleTest(cursorTest)} title={t("tip.runCursorTest", { n: cursorTest })} style={{ marginInlineStart: 4, display: "inline-flex", alignItems: "center", gap: 3 }}><Play size={12} /><FlaskConical size={12} /></button>
+              <button className="diag-btn icon-only" onClick={() => runSingleTest(cursorTest)} title={t("tip.runCursorTest", { n: cursorTest })}><Play size={12} aria-hidden /><FlaskConical size={12} aria-hidden /></button>
             )}
-            {diagnostics.length === 0 ? <span className="ok">{t("diag.layersOk")}</span> : <span className="warn" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><AlertTriangle size={12} /> {diagnostics.length} {t("diag.layerIssues")}</span>}
+            {diagnostics.length === 0
+              ? <span className="diag-pill ok"><span className="dot" aria-hidden />{t("diag.layersOk")}</span>
+              : <button className="diag-pill warn" onClick={() => focusPanel("problems")} title={t("diag.layerIssues")}><AlertTriangle size={12} aria-hidden /> {diagnostics.length} {t("diag.layerIssues")}</button>}
             {settings.editor.spellcheck && spellCount > 0 && isRobotFile(file) && (
-              <span className="warn" title="Possible typos in comments/docs — hover a dotted word for fixes" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Pencil size={12} /> {spellCount} spell</span>
+              <button className="diag-pill warn" onClick={() => focusPanel("problems")} title="Possible typos in comments/docs — hover a dotted word for fixes"><Pencil size={12} aria-hidden /> {spellCount} spell</button>
             )}
             {rfCount > 0 && isRobotFile(file) && (
-              <span className="warn" title="Code checks: argument counts, control blocks, settings — see Problems for details" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><AlertTriangle size={12} /> {rfCount} checks</span>
+              <button className="diag-pill warn" onClick={() => focusPanel("problems")} title="Code checks: argument counts, control blocks, settings — see Problems for details"><AlertTriangle size={12} aria-hidden /> {rfCount} checks</button>
             )}
             {isRobotFile(file) && outline.length > 0 && (
-              <span className="muted" title={t("explorer.outline")}>
+              <span className="diag-pill" title={t("explorer.outline")}>
                 {t("diag.counts", {
                   t: String(outline.filter((o) => o.kind === "test").length),
                   k: String(outline.filter((o) => o.kind === "kw").length),
@@ -6105,20 +6154,24 @@ export default function App() {
             )}
             <span style={{ flex: 1 }} />
             <button
+              className="diag-btn"
               title={t("tab.splitRight")}
               onClick={() => { if (file) void splitPane(file, "vertical", focusedPane); }}
               disabled={!file}
-            >⫽ {t("split.right")}</button>
+            ><Columns2 size={13} aria-hidden /> {t("split.right")}</button>
             <button
+              className="diag-btn"
               title={t("tab.splitDown")}
               onClick={() => { if (file) void splitPane(file, "horizontal", focusedPane); }}
               disabled={!file}
-              style={{ marginInlineStart: 4 }}
-            >⫿ {t("split.down")}</button>
+            ><Rows2 size={13} aria-hidden /> {t("split.down")}</button>
             {panes.length > 1 && (
-              <button title={t("tab.closeSplit")} onClick={() => closePane(focusedPane)} style={{ marginInlineStart: 4 }}>⫼ {t("tab.closeSplit")}</button>
+              <button className="diag-btn icon-only" title={t("tab.closeSplit")} onClick={() => closePane(focusedPane)}><X size={13} aria-hidden /></button>
             )}
-            <span title={t("tip.autosave")} style={{ marginInlineStart: 8 }}>{saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}</span>
+            <span className="diag-save" title={t("tip.autosave")}>
+              <span className={`dot ${saving ? "saving" : dirty ? "dirty" : "saved"}`} aria-hidden />
+              {saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}
+            </span>
           </div>
           <div className="split-container single">
             {splitTree ? (

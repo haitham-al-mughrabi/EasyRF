@@ -369,6 +369,29 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
+  // JUnit XML export of the loaded report (CI / Xray / Jenkins friendly).
+  function downloadJUnit() {
+    if (!tree) return;
+    const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const cases = flat.map((x) => {
+      const secs = (x.test.elapsed_ms / 1000).toFixed(3);
+      const head = `    <testcase classname="${esc(x.suite)}" name="${esc(x.test.name)}" time="${secs}">`;
+      if (isSkip(x.test)) return `${head}<skipped message="${esc(x.test.message.split("\n")[0] ?? "")}" /></testcase>`;
+      if (isFail(x.test)) return `${head}<failure message="${esc(x.test.message.split("\n")[0] ?? "failed")}">${esc(x.test.message)}</failure></testcase>`;
+      return `${head}</testcase>`;
+    });
+    const total = flat.length;
+    const fails = flat.filter((x) => isFail(x.test)).length;
+    const skips = flat.filter((x) => isSkip(x.test)).length;
+    const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="EasyRF" tests="${total}" failures="${fails}" skipped="${skips}">\n${cases.join("\n")}\n</testsuite>`;
+    const blob = new Blob([doc], { type: "text/xml" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `easyrf-junit-${new Date().toISOString().replace(/[:.]/g, "-")}.xml`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
   async function compareWith(otherXml: string, label: string) {
     if (!tree) return;
     try {
@@ -753,6 +776,14 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
                     <button onClick={downloadSummary} title={t("results.downloadSummary")}>
                       <Download size={13} /> .md
                     </button>
+                    <button onClick={downloadJUnit} disabled={!tree || !flat.length} title="Download JUnit XML (CI / Xray / Jenkins)">
+                      <Download size={13} /> JUnit
+                    </button>
+                    {root && (
+                      <button onClick={() => { api.openPath(`${root}/Results/Reports`).catch((e: any) => onError?.(String(e?.message ?? e))); }} title="Open Results/Reports in file manager">
+                        <ExternalLink size={13} /> Reports
+                      </button>
+                    )}
                   </div>
                 </>
               )}

@@ -43,7 +43,9 @@ export type DockOrient = "horizontal" | "vertical";
 export type PanelId =
   | "explorer" | "keywords" | "ai"
   | "results" | "search" | "notes" | "kanban" | "terminal" | "git" | "stats" | "problems"
-  | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health" | "libs" | "widgets" | "datagen" | "performance";
+  | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health" | "libs" | "widgets" | "datagen" | "performance"
+  | "outline" | "suites" | "debug" | "locators"
+  | "history" | "coverage" | "graph" | "env" | "db" | "trace" | "evidence" | "todos";
 
 export type DockLayout = {
   zones: Record<DockZone, PanelId[]>;
@@ -62,13 +64,15 @@ export const ALL_PANELS: PanelId[] = [
   "explorer", "keywords", "ai",
   "results", "search", "notes", "kanban", "terminal", "git", "stats", "problems",
   "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance",
+  "outline", "suites", "debug", "locators",
+  "history", "coverage", "graph", "env", "db", "trace", "evidence", "todos",
 ];
 
 export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   zones: {
-    left: ["explorer"],
-    right: ["keywords", "ai"],
-    bottom: ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance"],
+    left: ["explorer", "outline", "suites"],
+    right: ["keywords", "ai", "debug", "locators", "graph"],
+    bottom: ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance", "history", "coverage", "env", "db", "trace", "evidence", "todos"],
   },
   active: { left: "explorer", right: "keywords", bottom: "results" },
   sizes: { left: 284, right: 348, bottom: 238 },
@@ -77,6 +81,39 @@ export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   orient: { left: "vertical", right: "vertical", bottom: "horizontal" },
   iconsOnly: { left: false, right: false, bottom: false },
 };
+
+// Persona presets: one-click dock layouts for the panels tab.
+// Writer = authoring keywords/tests, Runner = executing + triage,
+// Reviewer = quality + traceability. Applied via Settings → Panels.
+export const LAYOUT_PRESETS: { id: string; zones: Record<DockZone, PanelId[]>; active: Record<DockZone, PanelId> }[] = [
+  {
+    id: "writer",
+    zones: {
+      left: ["explorer", "outline"],
+      right: ["keywords", "locators", "vars", "snippets", "ai"],
+      bottom: ["problems", "search", "docs", "imports", "graph", "results", "notes", "kanban", "terminal", "git", "stats", "tags", "bookmarks", "profiles", "dupes", "health", "libs", "widgets", "datagen", "performance", "suites", "debug", "history", "coverage", "env", "db", "trace", "evidence", "todos"],
+    },
+    active: { left: "explorer", right: "keywords", bottom: "problems" },
+  },
+  {
+    id: "runner",
+    zones: {
+      left: ["explorer", "suites"],
+      right: ["debug", "history", "env", "profiles", "ai"],
+      bottom: ["results", "terminal", "evidence", "coverage", "performance", "problems", "search", "notes", "kanban", "git", "stats", "tags", "bookmarks", "snippets", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "outline", "keywords", "locators", "graph", "db", "trace", "todos"],
+    },
+    active: { left: "suites", right: "history", bottom: "results" },
+  },
+  {
+    id: "reviewer",
+    zones: {
+      left: ["explorer", "trace"],
+      right: ["graph", "coverage", "health", "todos", "git"],
+      bottom: ["problems", "dupes", "docs", "stats", "history", "evidence", "results", "search", "notes", "kanban", "terminal", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "libs", "widgets", "datagen", "performance", "outline", "suites", "debug", "locators", "env", "db", "keywords", "ai"],
+    },
+    active: { left: "trace", right: "coverage", bottom: "problems" },
+  },
+];
 
 const clampSize = (v: unknown, lo: number, hi: number, fb: number) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fb;
@@ -398,7 +435,7 @@ export type Settings = {
   kanban: { hidden: string[] };
   panels: { hidden: PanelId[] };
   widgets: { hidden: string[]; pinned: string[]; prayerCity: string; prayerCountry: string; prayerMethod: number };
-  appearance: { theme: AppThemeId; editorTheme: EditorThemeId; accent: AccentId; customDark: CustomColors; customLight: CustomColors; iconPack: IconPackId };
+  appearance: { theme: AppThemeId; editorTheme: EditorThemeId; accent: AccentId; customDark: CustomColors; customLight: CustomColors; iconPack: IconPackId; terminalTheme: string; terminalDesign: string; terminalFontSize: number };
   locale: { lang: Lang; numerals: Numerals; calendar: CalendarKind };
   statusbar: StatusBarSettings;
   notifications: NotificationSettings;
@@ -416,7 +453,7 @@ export const DEFAULT_SETTINGS: Settings = {
   kanban: { hidden: [] as string[] },
   panels: { hidden: [] as PanelId[] },
   widgets: { hidden: [] as string[], pinned: [] as string[], prayerCity: "Makkah", prayerCountry: "Saudi Arabia", prayerMethod: 4 },
-  appearance: { theme: "midnight", editorTheme: "auto", accent: "auto", customDark: {}, customLight: {}, iconPack: "lucide" },
+  appearance: { theme: "midnight", editorTheme: "auto", accent: "auto", customDark: {}, customLight: {}, iconPack: "lucide", terminalTheme: "auto", terminalDesign: "cozy", terminalFontSize: 12 },
   locale: { lang: "en", numerals: "latn", calendar: "gregory" },
   statusbar: {
     showDate: true,
@@ -503,6 +540,17 @@ export function loadSettings(): Settings {
     };
     const customDark = sanitizeColors((p as any).appearance?.customDark);
     const customLight = sanitizeColors((p as any).appearance?.customLight);
+    const rawTermTheme: unknown = (p as any).appearance?.terminalTheme;
+    const terminalTheme =
+      rawTermTheme === "auto" || typeof rawTermTheme !== "string" ? "auto" : rawTermTheme.trim() || "auto";
+    const rawTermDesign: unknown = (p as any).appearance?.terminalDesign;
+    const terminalDesign =
+      typeof rawTermDesign === "string" && rawTermDesign.trim() ? rawTermDesign.trim() : "cozy";
+    const rawTermFont: unknown = (p as any).appearance?.terminalFontSize;
+    const terminalFontSize =
+      typeof rawTermFont === "number" && Number.isFinite(rawTermFont)
+        ? Math.min(20, Math.max(10, Math.round(rawTermFont)))
+        : 12;
     const rawPack: unknown = (p as any).appearance?.iconPack;
     const iconPack =
       typeof rawPack === "string" && rawPack.trim() ? rawPack.trim() : DEFAULT_SETTINGS.appearance.iconPack;
@@ -665,7 +713,7 @@ export function loadSettings(): Settings {
         const method = Number.isInteger(w.prayerMethod) ? (w.prayerMethod as number) : DEFAULT_SETTINGS.widgets.prayerMethod;
         return { hidden, pinned, prayerCity: city, prayerCountry: country, prayerMethod: method };
       })(),
-      appearance: { theme, editorTheme, accent, customDark, customLight, iconPack },
+      appearance: { theme, editorTheme, accent, customDark, customLight, iconPack, terminalTheme, terminalDesign, terminalFontSize },
       locale: { lang, numerals, calendar },
       statusbar: { ...DEFAULT_SETTINGS.statusbar, ...((p as any).statusbar ?? {}) },
       notifications: sanitizeNotifications((p as any).notifications),

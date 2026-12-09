@@ -3810,3 +3810,107 @@ export function buildCustomMonaco(themeId: string, custom: Record<string, string
 }
 
 export { soft };
+
+/* ================= Terminal themes + designs =================
+ * Terminal themes color ONLY the terminal output/prompt (bg, text,
+ * prompt accent, status colors). "auto" follows the active UI theme's
+ * --log-bg / --log-fg / --accent. Designs control density + frame
+ * (card / flat / glass / neon) and the prompt glyph. */
+
+export type TerminalTheme = {
+  id: string;
+  name: string;
+  blurb: string;
+  bg: string;
+  fg: string;
+  muted: string;
+  accent: string;
+  green: string;
+  yellow: string;
+  red: string;
+};
+
+export const TERMINAL_THEMES: TerminalTheme[] = [
+  { id: "midnight", name: "Midnight", blurb: "Default navy · indigo prompt", bg: "#070b11", fg: "#c9d4e8", muted: "#7d8aa0", accent: "#6b9bff", green: "#34d399", yellow: "#fbbf24", red: "#f87171" },
+  { id: "dracula", name: "Dracula", blurb: "Gothic purple-pink", bg: "#282a36", fg: "#f8f8f2", muted: "#b9bccb", accent: "#bd93f9", green: "#50fa7b", yellow: "#f1fa8c", red: "#ff5555" },
+  { id: "tokyo-night", name: "Tokyo Night", blurb: "Neon blue on indigo", bg: "#10111c", fg: "#c0caf5", muted: "#9aa3c7", accent: "#7aa2f7", green: "#9ece6a", yellow: "#e0af68", red: "#f7768e" },
+  { id: "nord", name: "Nord Polar", blurb: "Arctic frost · low glare", bg: "#242933", fg: "#d8dee9", muted: "#b8c0d1", accent: "#88c0d0", green: "#a3be8c", yellow: "#ebcb8b", red: "#bf616a" },
+  { id: "monokai", name: "Monokai", blurb: "Warm sunset keywords", bg: "#1e1c1f", fg: "#fcfcfa", muted: "#c1c0c0", accent: "#ffd866", green: "#a9dc76", yellow: "#ffd866", red: "#ff6188" },
+  { id: "solarized-dark", name: "Solarized Dark", blurb: "Deep sea classic", bg: "#001e27", fg: "#93a1a1", muted: "#839496", accent: "#268bd2", green: "#859900", yellow: "#b58900", red: "#dc322f" },
+  { id: "gruvbox", name: "Gruvbox", blurb: "Retro amber earth", bg: "#1d2021", fg: "#ebdbb2", muted: "#bdae93", accent: "#fe8019", green: "#b8bb26", yellow: "#fabd2f", red: "#fb4934" },
+  { id: "one-dark", name: "One Dark", blurb: "Atom soft red-cyan pop", bg: "#1b1e24", fg: "#abb2bf", muted: "#828997", accent: "#61afef", green: "#98c379", yellow: "#e5c07b", red: "#e06c75" },
+  { id: "catppuccin", name: "Catppuccin", blurb: "Pastel candy espresso", bg: "#11111b", fg: "#cdd6f4", muted: "#a6adc8", accent: "#89b4fa", green: "#a6e3a1", yellow: "#f9e2af", red: "#f38ba8" },
+  { id: "github-dark", name: "GitHub Dark", blurb: "Dimmed Primer blue", bg: "#010409", fg: "#c9d1d9", muted: "#8b949e", accent: "#58a6ff", green: "#3fb950", yellow: "#d29922", red: "#f85149" },
+  { id: "matrix", name: "Matrix", blurb: "Green phosphor on black", bg: "#020604", fg: "#33ff66", muted: "#1d8a44", accent: "#33ff66", green: "#33ff66", yellow: "#ccff00", red: "#ff4444" },
+  { id: "amber", name: "Amber CRT", blurb: "Warm amber terminal", bg: "#0d0800", fg: "#ffb000", muted: "#a06a00", accent: "#ffb000", green: "#7dff5e", yellow: "#ffd166", red: "#ff5c39" },
+  { id: "daybreak-term", name: "Daybreak", blurb: "Light paper terminal", bg: "#f4f6fb", fg: "#0f172a", muted: "#5b6b84", accent: "#2f6df6", green: "#0c9b6c", yellow: "#b45309", red: "#dc2626" },
+  { id: "github-light-term", name: "GitHub Light", blurb: "Crisp white terminal", bg: "#ffffff", fg: "#1f2328", muted: "#59636e", accent: "#0969da", green: "#1a7f37", yellow: "#9a6700", red: "#d1242c" },
+  { id: "solarized-light-term", name: "Solarized Light", blurb: "Warm paper · etched cyan", bg: "#fdf6e3", fg: "#586e75", muted: "#657b83", accent: "#268bd2", green: "#859900", yellow: "#b58900", red: "#dc322f" },
+];
+
+export const TERMINAL_THEME_AUTO = "auto";
+
+export function normalizeTerminalTheme(v: unknown): string {
+  if (v === "auto" || v === undefined || v === null || v === "") return TERMINAL_THEME_AUTO;
+  if (typeof v === "string" && TERMINAL_THEMES.some((t) => t.id === v)) return v;
+  return TERMINAL_THEME_AUTO;
+}
+
+export function getTerminalTheme(id: string | undefined | null): TerminalTheme | null {
+  if (!id || id === TERMINAL_THEME_AUTO) return null;
+  return TERMINAL_THEMES.find((t) => t.id === id) ?? null;
+}
+
+/** CSS vars applied to :root when a fixed terminal theme is active.
+ *  `null` (auto) means the terminal inherits --log-bg/--log-fg/--accent. */
+export function terminalThemeVars(id: string | undefined | null): Record<string, string> | null {
+  const th = getTerminalTheme(id);
+  if (!th) return null;
+  return {
+    "--term-bg": th.bg,
+    "--term-fg": th.fg,
+    "--term-muted": th.muted,
+    "--term-accent": th.accent,
+    "--term-green": th.green,
+    "--term-yellow": th.yellow,
+    "--term-red": th.red,
+  };
+}
+
+export type TerminalDesign = {
+  id: string;
+  name: string;
+  blurb: string;
+  prompt: string;
+};
+
+export const TERMINAL_DESIGNS: TerminalDesign[] = [
+  { id: "cozy", name: "Cozy", blurb: "Balanced card · $ prompt", prompt: "$" },
+  { id: "compact", name: "Compact", blurb: "Dense rows · small text", prompt: "$" },
+  { id: "roomy", name: "Roomy", blurb: "Airy padding · large text", prompt: "$" },
+  { id: "flat", name: "Flat", blurb: "Sharp borderless · › prompt", prompt: "›" },
+  { id: "glass", name: "Glass", blurb: "Translucent blur · ❯ prompt", prompt: "❯" },
+  { id: "neon", name: "Neon", blurb: "Glow frame · ➜ prompt", prompt: "➜" },
+];
+
+export const TERMINAL_DESIGN_DEFAULT = "cozy";
+
+export function normalizeTerminalDesign(v: unknown): string {
+  if (typeof v === "string" && TERMINAL_DESIGNS.some((d) => d.id === v)) return v;
+  return TERMINAL_DESIGN_DEFAULT;
+}
+
+export function terminalPromptFor(designId: string | undefined | null): string {
+  return TERMINAL_DESIGNS.find((d) => d.id === designId)?.prompt ?? "$";
+}
+
+export const TERMINAL_FONT_DEFAULT = 12;
+export const TERMINAL_FONT_MIN = 10;
+export const TERMINAL_FONT_MAX = 20;
+
+export function normalizeTerminalFontSize(v: unknown): number {
+  if (typeof v === "number" && Number.isFinite(v)) {
+    return Math.min(TERMINAL_FONT_MAX, Math.max(TERMINAL_FONT_MIN, Math.round(v)));
+  }
+  return TERMINAL_FONT_DEFAULT;
+}

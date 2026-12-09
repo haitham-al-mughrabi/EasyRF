@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { DockZone, PanelId, Settings, ToastDesign, ToastKind, ToastPosition } from "./settings";
-import { DEFAULT_SETTINGS, AI_PRESETS, sanitizeDockLayout } from "./settings";
+import { DEFAULT_SETTINGS, AI_PRESETS, LAYOUT_PRESETS, sanitizeDockLayout } from "./settings";
 import { PANEL_ICONS } from "./panelIcons";
 import { WIDGET_DEFS } from "./WidgetsPanel";
 
@@ -42,7 +42,7 @@ import {
 } from "lucide-react";
 import { CODE_EDITOR_GROUPS } from "./codeEditorConfig";
 import { CodeEditorPreview } from "./codeEditorPreview";
-import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors } from "./themes";
+import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors, TERMINAL_THEMES, TERMINAL_DESIGNS, TERMINAL_THEME_AUTO, normalizeTerminalTheme, normalizeTerminalDesign, terminalPromptFor, normalizeTerminalFontSize, TERMINAL_FONT_DEFAULT, TERMINAL_FONT_MIN, TERMINAL_FONT_MAX } from "./themes";
 import { ICON_PACKS, normalizeIconPack, packPreview } from "./icons";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -778,6 +778,101 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           </>
                         )}
                       </div>
+                      <div className="theme-group" style={{ marginTop: 12 }}>
+                        <div className="theme-group-head" style={{ cursor: "default" }}>
+                          <span>▸</span>
+                          <span>{lang === "ar" ? "طرفية الأوامر" : "Terminal"}</span>
+                          {(() => {
+                            const tn = normalizeTerminalTheme((settings.appearance as any)?.terminalTheme);
+                            const dn = normalizeTerminalDesign((settings.appearance as any)?.terminalDesign);
+                            const tName = tn === TERMINAL_THEME_AUTO ? (lang === "ar" ? "تلقائي" : "Auto") : (TERMINAL_THEMES.find((x) => x.id === tn)?.name ?? tn);
+                            const dName = TERMINAL_DESIGNS.find((x) => x.id === dn)?.name ?? dn;
+                            return <span className="pill ok" style={{ marginInlineStart: 6 }}>{tName} · {dName} ✓</span>;
+                          })()}
+                        </div>
+                        <div style={{ fontSize: 12, color: "var(--muted)", margin: "2px 0 6px" }}>
+                          {lang === "ar"
+                            ? "ألوان الطرفية فقط (تلقائي = تتبع ثيم الواجهة). التصميم يغيّر الكثافة والإطار ورمز الموجه."
+                            : "Terminal-only colors (Auto follows the UI theme). Design changes density, frame and prompt glyph."}
+                        </div>
+                        <div className="theme-grid">
+                          <button
+                            type="button"
+                            onClick={() => onChange({ ...settings, appearance: { ...settings.appearance, terminalTheme: TERMINAL_THEME_AUTO } })}
+                            title={lang === "ar" ? "تلقائي — يتبع ثيم الواجهة" : "Auto — follows the UI theme"}
+                            className={normalizeTerminalTheme((settings.appearance as any)?.terminalTheme) === TERMINAL_THEME_AUTO ? "theme-card active" : "theme-card"}
+                            style={{ textAlign: "start" }}
+                          >
+                            <span dir="ltr" style={{ borderRadius: 8, border: "1px solid var(--border)", background: "linear-gradient(135deg, var(--log-bg) 50%, var(--panel) 50%)", padding: "6px 8px", fontFamily: "var(--mono)", fontSize: 11, display: "flex", flexDirection: "column", gap: 2, minHeight: 56 }}>
+                              <span style={{ color: "var(--log-fg)" }}>$ <span style={{ color: "var(--muted)" }}>rn</span></span>
+                              <span style={{ color: "var(--green)", fontSize: 10 }}>✓ 1 passed</span>
+                            </span>
+                            <span className="theme-card-name">{lang === "ar" ? "تلقائي" : "Auto"}{normalizeTerminalTheme((settings.appearance as any)?.terminalTheme) === TERMINAL_THEME_AUTO ? " ✓" : ""}</span>
+                            <span className="muted" style={{ fontSize: 11 }}>{lang === "ar" ? "يتبع ثيم الواجهة" : "Follows the UI theme"}</span>
+                          </button>
+                          {TERMINAL_THEMES.map((th) => {
+                            const active = normalizeTerminalTheme((settings.appearance as any)?.terminalTheme) === th.id;
+                            return (
+                              <button
+                                key={th.id}
+                                type="button"
+                                onClick={() => onChange({ ...settings, appearance: { ...settings.appearance, terminalTheme: th.id } })}
+                                title={`${th.name} — ${th.blurb}`}
+                                className={active ? "theme-card active" : "theme-card"}
+                                style={{ textAlign: "start" }}
+                              >
+                                <span dir="ltr" style={{ borderRadius: 8, border: "1px solid var(--border)", background: th.bg, padding: "6px 8px", fontFamily: "var(--mono)", fontSize: 11, display: "flex", flexDirection: "column", gap: 2, minHeight: 56 }}>
+                                  <span><span style={{ color: th.accent, fontWeight: 700 }}>$</span> <span style={{ color: th.fg }}>rn</span></span>
+                                  <span style={{ color: th.green, fontSize: 10 }}>✓ passed</span>
+                                  <span style={{ color: th.muted, fontSize: 10 }}>···</span>
+                                </span>
+                                <span className="theme-card-name">{th.name}{active ? " ✓" : ""}</span>
+                                <span className="muted" style={{ fontSize: 11 }}>{th.blurb}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div style={{ fontSize: 12, fontWeight: 700, margin: "10px 0 6px" }}>{lang === "ar" ? "التصميم" : "Design"}</div>
+                        <div className="theme-grid">
+                          {TERMINAL_DESIGNS.map((d) => {
+                            const active = normalizeTerminalDesign((settings.appearance as any)?.terminalDesign) === d.id;
+                            return (
+                              <button
+                                key={d.id}
+                                type="button"
+                                onClick={() => onChange({ ...settings, appearance: { ...settings.appearance, terminalDesign: d.id } })}
+                                title={`${d.name} — ${d.blurb}`}
+                                className={active ? "theme-card active" : "theme-card"}
+                                style={{ textAlign: "start" }}
+                              >
+                                <span dir="ltr" style={{ borderRadius: 8, border: "1px solid var(--border)", background: "var(--log-bg)", padding: "6px 8px", fontFamily: "var(--mono)", fontSize: 11, display: "flex", flexDirection: "column", gap: 2, minHeight: 56 }}>
+                                  <span><span style={{ color: "var(--accent)", fontWeight: 700 }}>{d.prompt}</span> <span style={{ color: "var(--log-fg)" }}>help</span></span>
+                                  <span style={{ color: "var(--muted)", fontSize: 10 }}>{d.blurb}</span>
+                                </span>
+                                <span className="theme-card-name">{d.name}{active ? " ✓" : ""}</span>
+                                <span className="muted" style={{ fontSize: 11 }}>{d.blurb} · <code className="mono-break">{terminalPromptFor(d.id)}</code></span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {(() => {
+                          const fs = normalizeTerminalFontSize((settings.appearance as any)?.terminalFontSize);
+                          const setFs = (n: number) =>
+                            onChange({ ...settings, appearance: { ...settings.appearance, terminalFontSize: normalizeTerminalFontSize(n) } });
+                          return (
+                            <div className="row" style={{ marginTop: 10, alignItems: "center" }}>
+                              <span style={{ fontSize: 12, fontWeight: 700 }}>{lang === "ar" ? "حجم الخط" : "Font size"}</span>
+                              <button type="button" onClick={() => setFs(fs - 1)} disabled={fs <= TERMINAL_FONT_MIN} aria-label={lang === "ar" ? "تصغير" : "Decrease"}>−</button>
+                              <code className="mono-break">{fs}px</code>
+                              <button type="button" onClick={() => setFs(fs + 1)} disabled={fs >= TERMINAL_FONT_MAX} aria-label={lang === "ar" ? "تكبير" : "Increase"}>+</button>
+                              {fs !== TERMINAL_FONT_DEFAULT && (
+                                <button type="button" onClick={() => setFs(TERMINAL_FONT_DEFAULT)}>{lang === "ar" ? "إعادة" : "Reset"}</button>
+                              )}
+                              <span className="muted" style={{ fontSize: 11 }}>10–20px · Ctrl+= / Ctrl+-</span>
+                            </div>
+                          );
+                        })()}
+                      </div>
                     </>
                   );
                 })()}
@@ -837,6 +932,18 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       case "widgets": return t("tabs.widgets");
                       case "datagen": return t("tabs.datagen");
                       case "performance": return (t as any)("tabs.performance") ?? id;
+                      case "outline": return (t as any)("tabs.outline") ?? id;
+                      case "suites": return (t as any)("tabs.suites") ?? id;
+                      case "debug": return (t as any)("tabs.debug") ?? id;
+                      case "locators": return (t as any)("tabs.locators") ?? id;
+                      case "history": return (t as any)("tabs.history") ?? id;
+                      case "coverage": return (t as any)("tabs.coverage") ?? id;
+                      case "graph": return (t as any)("tabs.graph") ?? id;
+                      case "env": return (t as any)("tabs.env") ?? id;
+                      case "db": return (t as any)("tabs.db") ?? id;
+                      case "trace": return (t as any)("tabs.trace") ?? id;
+                      case "evidence": return (t as any)("tabs.evidence") ?? id;
+                      case "todos": return (t as any)("tabs.todos") ?? id;
                       default: return id;
                     }
                   };
@@ -873,6 +980,19 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                         >
                           {t("settings.panelsHideBottom")}
                         </button>
+                        {LAYOUT_PRESETS.map((p) => (
+                          <button
+                            key={p.id}
+                            onClick={() => onChange({
+                              ...settings,
+                              layout: sanitizeDockLayout({ ...(settings.layout as any), zones: p.zones, active: p.active }),
+                            })}
+                            title={`Persona layout: ${p.id} (Writer / Runner / Reviewer workflow)`}
+                            style={{ borderColor: "var(--accent)" }}
+                          >
+                            {p.id === "writer" ? "✎ Writer" : p.id === "runner" ? "▶ Runner" : "✓ Reviewer"}
+                          </button>
+                        ))}
                       </div>
                       <div className="form-section" style={{ marginBottom: 10 }}>
                         <h4>{t("settings.panelsOrientation")}</h4>

@@ -1,11 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, type TreeNode, type ReportSuite } from "./api";
-import { loadSettings, aiBackendFor } from "./settings";
+import { loadSettings, saveSettings, aiBackendFor } from "./settings";
+import { TERMINAL_THEMES, TERMINAL_DESIGNS, normalizeTerminalTheme, normalizeTerminalDesign, terminalPromptFor, terminalThemeVars, TERMINAL_THEME_AUTO, normalizeTerminalFontSize, TERMINAL_FONT_DEFAULT, TERMINAL_FONT_MIN, TERMINAL_FONT_MAX } from "./themes";
+import { renderTerminalLine, stripAnsiOutput, countOccurrences } from "./terminalRender";
 import { generatePassword, generatePhone, generateUsername, generateUuid, generateCoinFlip, generateDice, generateParagraph, toSnakeCase, pick, COUNTRIES } from "./testData";
 import { loadNotes, storeNotes } from "./NotesPanel";
 import { useT } from "./i18n";
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Columns2,
   Copy,
   Eraser,
@@ -25,6 +29,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Search,
   Square,
   SquareTerminal,
   Trash2,
@@ -1044,6 +1049,11 @@ const HELP = [
   "  caffeine <mg> <hrs>     remaining caffeine (5h half-life)",
   "  gpa <grades...>         GPA average (A+..F)",
   "  wordle <guess> <answer> score guess: G/Y/_",
+  "  themes                  list terminal color themes",
+  "  theme [name|auto]       terminal colors (auto = follow UI theme)",
+  "  designs                 list terminal frame designs",
+  "  design [name]           terminal density/frame (cozy|compact|roomy|flat|glass|neon)",
+  "  fontsize [n|+|-|reset] terminal font size (10-20, default 12)",
   "  !!                      repeat the last command",
   "  !<start>                 repeat the last command starting with <start>",
   "Anything else runs in the system shell (non-interactive).",
@@ -1365,6 +1375,11 @@ const SLASH_COMMANDS: { cmd: string; insert: string; desc: string }[] = [
   { cmd: "httpcode", insert: "httpcode ", desc: "What an HTTP status code means" },
   { cmd: "port", insert: "port ", desc: "Default port for a service" },
   { cmd: "tip", insert: "tip", desc: "Random terminal feature tip" },
+  { cmd: "themes", insert: "themes", desc: "List terminal color themes" },
+  { cmd: "theme", insert: "theme ", desc: "Terminal colors (theme [name|auto])" },
+  { cmd: "designs", insert: "designs", desc: "List terminal frame designs" },
+  { cmd: "design", insert: "design ", desc: "Terminal density/frame (design [name])" },
+  { cmd: "fontsize", insert: "fontsize ", desc: "Terminal font size (fontsize [n|+|-|reset])" },
   { cmd: "aireview", insert: "aireview ", desc: "AI review of the diff" },
   { cmd: "commitmsg", insert: "commitmsg", desc: "AI commit message for staged changes" },
   { cmd: "otp", insert: "otp", desc: "Random 6-digit verification code" },
@@ -2096,8 +2111,8 @@ const QUICK_FNS = [
   { label: "pip list", title: "installed python packages", cmd: "pip list", Icon: Package },
 ];
 
-type PaneState = { id: string; lines: string[]; cmd: string; busy: boolean; cwd: string; runId: string | null };
-type TermState = { id: string; name: string; panes: PaneState[] };
+type PaneState = { id: string; lines: string[]; cmd: string; busy: boolean; cwd: string; runId: string | null; find?: string; lastCode?: number | null; lastMs?: number | null };
+type TermState = { id: string; name: string; panes: PaneState[]; unread?: boolean };
 
 // Strip ANSI color/motion codes so tool output (pytest, robot, ls --color)
 // stays readable in the plain <pre> log.
@@ -2113,6 +2128,12 @@ function shortCwd(cwd: string): string {
   if (!cwd) return "~";
   const s = `~/${cwd}`;
   return s.length > 26 ? "…/" + s.slice(-25) : s;
+}
+
+// Human duration for the auto timing pill (850ms / 1.2s).
+function fmtMs(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return "";
+  return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`;
 }
 
 // Resolve a `cd` target against the pane dir. Absolute (`/x`) and `~` mean
@@ -2310,12 +2331,22 @@ async function fetchEnv(): Promise<string> {
   }
 }
 
-function PaneView({ pane, cwdLabel, cwdFull, bare, onFocusPane, onCmd, onSubmit, onSubmitRaw, onNav, onClear, onStop, canStop, onCopy, copied, onClose, canClose, placeholder }: {
+function PaneView({ pane, cwdLabel, cwdFull, bare, promptChar, gitBranch, gitDirty, exitCode, onOpenFile, onFind, onFontStep, onFocusPane, onCmd, onSubmit, onSubmitRaw, onNav, onClear, onStop, canStop, onCopy, copied, onClose, canClose, placeholder }: {
   pane: PaneState;
   cwdLabel: string;
   cwdFull: string;
   /** When true the header lives in the merged tab strip — render body only. */
   bare?: boolean;
+  /** Prompt glyph from the active terminal design (cozy "$", neon "➜", …). */
+  promptChar?: string;
+  /** Repo branch for the rich prompt (hidden when not a repo). */
+  gitBranch?: string | null;
+  gitDirty?: boolean;
+  /** Last shell exit code (chip shown only when non-zero). */
+  exitCode?: number | null;
+  onOpenFile: (relPath: string, lineNo?: number) => void;
+  onFind: (v: string) => void;
+  onFontStep: (d: 1 | -1 | "reset") => void;
   onFocusPane: () => void;
   onCmd: (v: string) => void;
   onSubmit: () => void;
@@ -2331,9 +2362,43 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, onFocusPane, onCmd, onSubmit,
   placeholder: string;
 }) {
   const { t } = useT();
-  const preRef = useRef<HTMLPreElement | null>(null);
+  const preRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const findInputRef = useRef<HTMLInputElement | null>(null);
   const [slashIdx, setSlashIdx] = useState(0);
   const [slashFocus, setSlashFocus] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findIdx, setFindIdx] = useState(0);
+  const findQ = (findOpen ? (pane.find ?? "") : "").trim();
+  // Rich transcript: ANSI colors + file:line links + find highlights.
+  // Two passes — count matches first so the "current" mark can clamp.
+  const { nodes: richNodes, matchCount } = useMemo(() => {
+    const lines = pane.lines.slice(-500);
+    const q = findQ.toLowerCase();
+    let total = 0;
+    if (q) {
+      for (const ln of lines) total += countOccurrences(stripAnsiOutput(ln).toLowerCase(), q);
+    }
+    const counter = { n: 0 };
+    const cur = total ? ((findIdx % total) + total) % total : -1;
+    return {
+      matchCount: total,
+      nodes: lines.map((ln, i) => (
+        <div className="term-line" key={i}>
+          {renderTerminalLine(ln, i, { onOpenFile, find: q || undefined, counter, current: cur })}
+        </div>
+      )),
+    };
+  }, [pane.lines, findQ, findIdx, onOpenFile]);
+  const curPos = matchCount ? (((findIdx % matchCount) + matchCount) % matchCount) + 1 : 0;
+  const stepFind = (d: 1 | -1) =>
+    setFindIdx((v) => (matchCount ? (v + d + matchCount) % matchCount : 0));
+  // Jump the current find hit into view (never yanks on new output —
+  // only query / navigation changes scroll).
+  useEffect(() => {
+    if (!findOpen || !findQ) return;
+    preRef.current?.querySelector('[data-fcur="1"]')?.scrollIntoView({ block: "nearest" });
+  }, [findOpen, findQ, findIdx]);
   // Sticky-bottom follow for new output. The <pre> itself grows unboundedly
   // with content (its pane has no height cap), so the element that really
   // scrolls is the nearest overflowing ancestor — usually the shared
@@ -2374,6 +2439,9 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, onFocusPane, onCmd, onSubmit,
         {!!pane.lines.length && (
           <span className="term-lines muted" title={t("terminal.lines", { n: pane.lines.length })}>{pane.lines.length}</span>
         )}
+        {pane.lastMs != null && (
+          <span className="term-lines" title={`last command took ${fmtMs(pane.lastMs)}`}>{fmtMs(pane.lastMs)}</span>
+        )}
         <span style={{ flex: 1 }} />
         {pane.busy && (
           <span className="term-running">
@@ -2390,7 +2458,7 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, onFocusPane, onCmd, onSubmit,
       </div>
       )}
       {pane.lines.length ? (
-        <pre className="log term-out" ref={preRef}>{pane.lines.slice(-500).join("\n")}</pre>
+        <div className="log term-out term-rich" ref={preRef}>{richNodes}</div>
       ) : (
         <div className="term-empty">{t("terminal.emptyOut")}</div>
       )}
@@ -2412,13 +2480,59 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, onFocusPane, onCmd, onSubmit,
           <div className="term-slash-foot">↑↓ navigate · Tab fill · Enter runs the pick · Esc dismiss</div>
         </div>
       )}
+      {findOpen && (
+        <div className="term-findbar">
+          <Search size={12} aria-hidden style={{ color: "var(--faint)", flex: "none" }} />
+          <input
+            ref={findInputRef}
+            value={pane.find ?? ""}
+            onChange={(e) => { onFind(e.target.value); setFindIdx(0); }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); stepFind(e.shiftKey ? -1 : 1); }
+              else if (e.key === "Escape") { e.preventDefault(); onFind(""); setFindOpen(false); inputRef.current?.focus(); }
+            }}
+            placeholder="Find in output — Enter next · Shift+Enter prev · Esc close"
+            aria-label="Find in terminal output"
+            style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: "var(--term-font-size, 12px)" }}
+          />
+          <span className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11 }} aria-live="polite">
+            {findQ ? (matchCount ? `${curPos}/${matchCount}` : "0") : ""}
+          </span>
+          <button className="icon-btn sm" onClick={() => stepFind(-1)} disabled={!matchCount} title="Previous match (Shift+Enter)"><ChevronUp size={13} aria-hidden /></button>
+          <button className="icon-btn sm" onClick={() => stepFind(1)} disabled={!matchCount} title="Next match (Enter)"><ChevronDown size={13} aria-hidden /></button>
+          <button className="icon-btn sm" onClick={() => { onFind(""); setFindOpen(false); inputRef.current?.focus(); }} title="Close find (Esc)"><X size={13} aria-hidden /></button>
+        </div>
+      )}
       <div className="term-prompt">
         <span className="term-ps1" title={cwdFull}>{cwdLabel}</span>
-        <span className="term-dollar" aria-hidden>$</span>
+        {!!gitBranch && (
+          <span className="term-branch" title={gitDirty ? `⎇ ${gitBranch} — uncommitted changes` : `⎇ ${gitBranch}`}>
+            <GitBranch size={11} aria-hidden />
+            <span className="term-branch-name">{gitBranch}</span>
+            {gitDirty && <span className="dot dirty" aria-hidden />}
+          </span>
+        )}
+        {exitCode != null && exitCode !== 0 && (
+          <span className="term-exit" title={`last command exited with code ${exitCode}`}>✗{exitCode}</span>
+        )}
+        <span className="term-dollar" aria-hidden>{promptChar ?? "$"}</span>
         <input value={pane.cmd} onChange={(e) => onCmd(e.target.value)}
+          ref={inputRef}
           onFocus={() => { onFocusPane(); setSlashFocus(true); }}
           onBlur={() => setSlashFocus(false)}
           onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "f" || e.key === "F")) {
+              e.preventDefault();
+              setFindOpen(true);
+              setFindIdx(0);
+              requestAnimationFrame(() => findInputRef.current?.focus());
+              return;
+            }
+            if ((e.ctrlKey || e.metaKey) && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "_" || e.key === "0")) {
+              e.preventDefault();
+              onFontStep(e.key === "0" ? "reset" : (e.key === "=" || e.key === "+" ? 1 : -1));
+              return;
+            }
             if (slashOpen) {
               if (e.key === "ArrowDown") { e.preventDefault(); setSlashIdx((v) => (v + 1) % slashItems.length); return; }
               if (e.key === "ArrowUp") { e.preventDefault(); setSlashIdx((v) => (v - 1 + slashItems.length) % slashItems.length); return; }
@@ -2443,7 +2557,7 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, onFocusPane, onCmd, onSubmit,
             else if (e.key === "c" && e.ctrlKey) { e.preventDefault(); onStop(); }
           }}
           placeholder={placeholder} disabled={pane.busy}
-          style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }}
+          style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: "var(--term-font-size, 12px)" }}
           aria-label={placeholder} />
         {canStop && (
           <button className="term-stop" onClick={onStop} title={t("terminal.stop")}>
@@ -2455,7 +2569,7 @@ function PaneView({ pane, cwdLabel, cwdFull, bare, onFocusPane, onCmd, onSubmit,
   );
 }
 
-export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, onFixAll, onOpenBuilder, aiKey }: { root: string; onChanged: () => void; onRequestNew?: (kind: "resource" | "robot" | "pylib" | "variables" | "folder") => void; onOpenFile?: (absPath: string) => void; onFixAll?: () => void; onOpenBuilder?: (kind: "kw" | "test") => void; aiKey?: string }) {
+export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, onFixAll, onOpenBuilder, aiKey, appearance, onAppearanceChange }: { root: string; onChanged: () => void; onRequestNew?: (kind: "resource" | "robot" | "pylib" | "variables" | "folder") => void; onOpenFile?: (absPath: string, line?: number) => void; onFixAll?: () => void; onOpenBuilder?: (kind: "kw" | "test") => void; aiKey?: string; appearance?: { terminalTheme?: string; terminalDesign?: string; terminalFontSize?: number }; onAppearanceChange?: (patch: { terminalTheme?: string; terminalDesign?: string; terminalFontSize?: number }) => void }) {
   const { t } = useT();
   const [terms, setTerms] = useState<TermState[]>([]);
   const [activeId, setActiveId] = useState<string>("");
@@ -2464,6 +2578,88 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
   const [env, setEnv] = useState<string>("detecting environment…");
   const [copiedPane, setCopiedPane] = useState<string>("");
   const [showHist, setShowHist] = useState(false);
+  // Terminal theme/design: App passes the live appearance when available;
+  // otherwise track localStorage directly (standalone / stale props).
+  const [termTheme, setTermTheme] = useState<string>(() =>
+    normalizeTerminalTheme(appearance?.terminalTheme ?? (loadSettings().appearance as any)?.terminalTheme ?? TERMINAL_THEME_AUTO));
+  const [termDesign, setTermDesign] = useState<string>(() =>
+    normalizeTerminalDesign(appearance?.terminalDesign ?? (loadSettings().appearance as any)?.terminalDesign ?? "cozy"));
+  const [termFontSize, setTermFontSize] = useState<number>(() =>
+    normalizeTerminalFontSize(appearance?.terminalFontSize ?? (loadSettings().appearance as any)?.terminalFontSize));
+  const [gitInfo, setGitInfo] = useState<{ branch: string; clean: boolean } | null>(null);
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
+  const promptChar = terminalPromptFor(termDesign);
+  useEffect(() => {
+    if (appearance?.terminalTheme !== undefined) setTermTheme(normalizeTerminalTheme(appearance.terminalTheme));
+  }, [appearance?.terminalTheme]);
+  useEffect(() => {
+    if (appearance?.terminalDesign !== undefined) setTermDesign(normalizeTerminalDesign(appearance.terminalDesign));
+  }, [appearance?.terminalDesign]);
+  useEffect(() => {
+    if (appearance?.terminalFontSize !== undefined) setTermFontSize(normalizeTerminalFontSize(appearance.terminalFontSize));
+  }, [appearance?.terminalFontSize]);
+  // Clearing the unread dot once its tab becomes active.
+  useEffect(() => {
+    if (!activeId) return;
+    setTerms((ts) => {
+      if (!ts.some((t) => t.id === activeId && t.unread)) return ts;
+      return ts.map((t) => (t.id === activeId ? { ...t, unread: false } : t));
+    });
+  }, [activeId]);
+  // Another tab / the Settings modal may rewrite settings behind us.
+  useEffect(() => {
+    const resync = () => {
+      if (appearance?.terminalTheme === undefined || appearance?.terminalDesign === undefined || appearance?.terminalFontSize === undefined) {
+        try {
+          const s = loadSettings().appearance as any;
+          if (appearance?.terminalTheme === undefined) setTermTheme(normalizeTerminalTheme(s?.terminalTheme));
+          if (appearance?.terminalDesign === undefined) setTermDesign(normalizeTerminalDesign(s?.terminalDesign));
+          if (appearance?.terminalFontSize === undefined) setTermFontSize(normalizeTerminalFontSize(s?.terminalFontSize));
+        } catch { /* ignore */ }
+      }
+    };
+    window.addEventListener("focus", resync);
+    window.addEventListener("easyrf:appearance", resync as EventListener);
+    return () => {
+      window.removeEventListener("focus", resync);
+      window.removeEventListener("easyrf:appearance", resync as EventListener);
+    };
+  }, [appearance?.terminalTheme, appearance?.terminalDesign, appearance?.terminalFontSize]);
+
+  /** Persist a theme/design/font change everywhere (App state when wired,
+   *  plus :root vars + localStorage as fallback). */
+  function applyTermAppearance(patch: { terminalTheme?: string; terminalDesign?: string; terminalFontSize?: number }) {
+    const nextTheme = patch.terminalTheme !== undefined ? normalizeTerminalTheme(patch.terminalTheme) : termTheme;
+    const nextDesign = patch.terminalDesign !== undefined ? normalizeTerminalDesign(patch.terminalDesign) : termDesign;
+    const nextFont = patch.terminalFontSize !== undefined ? normalizeTerminalFontSize(patch.terminalFontSize) : termFontSize;
+    setTermTheme(nextTheme);
+    setTermDesign(nextDesign);
+    setTermFontSize(nextFont);
+    if (onAppearanceChange) {
+      onAppearanceChange({ terminalTheme: nextTheme, terminalDesign: nextDesign, terminalFontSize: nextFont });
+      return;
+    }
+    try {
+      const s = loadSettings();
+      (s.appearance as any).terminalTheme = nextTheme;
+      (s.appearance as any).terminalDesign = nextDesign;
+      (s.appearance as any).terminalFontSize = nextFont;
+      saveSettings(s);
+    } catch { /* ignore */ }
+    try {
+      const rootEl = document.documentElement;
+      rootEl.dataset.termTheme = nextTheme;
+      rootEl.dataset.termDesign = nextDesign;
+      rootEl.style.setProperty("--term-font-size", `${nextFont}px`);
+      const vars = terminalThemeVars(nextTheme);
+      for (const k of ["--term-bg", "--term-fg", "--term-muted", "--term-accent", "--term-green", "--term-yellow", "--term-red"]) {
+        if (vars) rootEl.style.setProperty(k, (vars as Record<string, string>)[k]);
+        else rootEl.style.removeProperty(k);
+      }
+      window.dispatchEvent(new Event("easyrf:appearance"));
+    } catch { /* ignore */ }
+  }
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState<string>("");
@@ -2476,6 +2672,27 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
 
   const active = terms.find((x) => x.id === activeId) ?? terms[0];
   const focusPane: PaneState | undefined = active?.panes.find((p) => p.id === focusPaneId) ?? active?.panes[0];
+
+  /** Step the font size (side-rail stepper, Ctrl+= / Ctrl+- / Ctrl+0). */
+  function applyTermFontSize(next: number) {
+    applyTermAppearance({ terminalFontSize: next });
+  }
+
+  /** Repo branch + dirty flag for the rich prompt (repo-level, shared by panes). */
+  async function refreshGit() {
+    try {
+      const st = await api.gitStatus(root);
+      if (!st || typeof st.branch !== "string" || !st.branch) { setGitInfo(null); return; }
+      setGitInfo({ branch: st.branch, clean: !!st.clean });
+    } catch { setGitInfo(null); }
+  }
+
+  /** Open a transcript file:line link in the editor. */
+  const openPaneFile = useCallback((rel: string, lineNo?: number) => {
+    if (!onOpenFile || !rel) return;
+    const abs = rel.startsWith("/") ? rel : `${root}/${rel.replace(/^\.\//, "")}`;
+    onOpenFile(abs, lineNo);
+  }, [root, onOpenFile]);
 
   function makePane(lines: string[] = [], cwd = ""): PaneState {
     return { id: nextId("pane"), lines, cmd: "", busy: false, cwd, runId: null };
@@ -2531,6 +2748,8 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
 
   // Keep saved tabs fresh (debounced so fast output doesn't hammer storage).
   const saveTimer = useRef<number | null>(null);
+  // Branch chip for the rich prompt (repo-level; refresh on project open).
+  useEffect(() => { void refreshGit(); }, [root]);
   useEffect(() => {
     if (!terms.length) return;
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
@@ -2552,7 +2771,12 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
   }
 
   function print(paneId: string, ...parts: string[]) {
-    updatePane(paneId, (p) => ({ ...p, lines: [...p.lines, ...parts] }));
+    // Output arriving in a background tab raises its unread dot.
+    setTerms((ts) => ts.map((term) => {
+      if (!term.panes.some((p) => p.id === paneId)) return term;
+      const panes = term.panes.map((p) => (p.id === paneId ? { ...p, lines: [...p.lines, ...parts] } : p));
+      return term.id === activeIdRef.current ? { ...term, panes } : { ...term, panes, unread: true };
+    }));
   }
 
   function pushHist(command: string) {
@@ -2622,8 +2846,9 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     const term = terms.find((x) => x.id === termId);
     if (!term) return;
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    // Downloads are plain text: strip SGR colors, keep readable content.
     const body = term.panes
-      .map((p, i) => `--- ${term.name} · pane ${i + 1} · ${p.cwd || "~"} ---\n${p.lines.join("\n")}`)
+      .map((p, i) => `--- ${term.name} · pane ${i + 1} · ${p.cwd || "~"} ---\n${stripAnsiOutput(p.lines.join("\n"))}`)
       .join("\n\n");
     const blob = new Blob([body], { type: "text/plain;charset=utf-8" });
     const a = document.createElement("a");
@@ -2679,8 +2904,11 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
       const dir = pane?.cwd ? `${root}/${pane.cwd}` : root;
       const r = await api.runShellTracked(dir, command, runId);
-      let out = stripAnsi(r.output) || "(no output)";
+      // Stored raw so SGR colors render; the transcript renderer strips
+      // non-color sequences, copy/export strip everything.
+      let out = r.output || "(no output)";
       if (cap > 0 && out.length > cap) out = `${out.slice(0, cap)}\n… (truncated, ${out.length - cap} more chars)`;
+      updatePane(paneId, (p) => ({ ...p, lastCode: r.code }));
       print(paneId, `(exit ${r.code})`, out);
     } catch (e: any) {
       print(paneId, String(e));
@@ -2707,7 +2935,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
   async function copyPane(paneId: string) {
     const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
     if (!pane) return;
-    const text = pane.lines.join("\n");
+    const text = stripAnsiOutput(pane.lines.join("\n"));
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -2887,7 +3115,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       try {
         const abs = `${root}/${arg.trim().split(/\s+/)[0].replace(/^\/+/, "")}`;
         const pane = terms.flatMap((x) => x.panes).find((p) => p.id === paneId);
-        await api.writeFile(abs, pane ? pane.lines.join("\n") : "");
+        await api.writeFile(abs, pane ? stripAnsiOutput(pane.lines.join("\n")) : "");
         onChanged();
         print(paneId, t("term.exported", { n: abs }));
       } catch (e: any) {
@@ -4108,7 +4336,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         "files: cat · open · add file · mkdir · cp · mv · rm · ren · info · reveal · backup",
         "tools: tidy · lint · doctor · fix · serve · py · pyfile · pip install · venv",
         "data: uuid · pass · mail · phone · coin · dice · pin · lorem · slug · token · b64",
-        "term: help · which · echo · sleep · jobs · load · repeat · export · calc · cheat",
+        "term: help · which · echo · sleep · jobs · load · repeat · export · calc · cheat · theme · design · fontsize",
         "more: kws · organize · renkw · renvar · schema · config · failed · logs · head · upper · lower · date · rand · pick · envs · varsets · procs"
       );
       return true;
@@ -7448,6 +7676,83 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       print(paneId, tips[Math.floor(Math.random() * tips.length)]);
       return true;
     }
+    if (head === "themes") {
+      print(paneId, `terminal themes (${TERMINAL_THEMES.length} + auto):`);
+      for (const th of TERMINAL_THEMES) {
+        const cur = normalizeTerminalTheme(termTheme) === th.id ? " ✓" : "";
+        print(paneId, `  ${th.id.padEnd(18)} ${th.blurb}${cur}`);
+      }
+      print(paneId, `  ${TERMINAL_THEME_AUTO.padEnd(18)} follow the UI theme${normalizeTerminalTheme(termTheme) === TERMINAL_THEME_AUTO ? " ✓" : ""}`);
+      print(paneId, "usage: theme [name|auto]");
+      return true;
+    }
+    if (head === "theme") {
+      const want = arg.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+      if (!want) {
+        const cur = TERMINAL_THEMES.find((x) => x.id === normalizeTerminalTheme(termTheme));
+        print(paneId, `theme: ${normalizeTerminalTheme(termTheme)}${cur ? ` — ${cur.blurb}` : " — follows the UI theme"}`);
+        print(paneId, "usage: theme [name|auto] · themes lists all");
+        return true;
+      }
+      if (want !== TERMINAL_THEME_AUTO && !TERMINAL_THEMES.some((x) => x.id === want || x.name.toLowerCase() === want)) {
+        print(paneId, `unknown theme: ${arg.trim()} (try: themes)`);
+        return true;
+      }
+      const id = want === TERMINAL_THEME_AUTO ? TERMINAL_THEME_AUTO
+        : (TERMINAL_THEMES.find((x) => x.id === want) ?? TERMINAL_THEMES.find((x) => x.name.toLowerCase() === want))!.id;
+      applyTermAppearance({ terminalTheme: id });
+      print(paneId, `theme → ${id}${id === TERMINAL_THEME_AUTO ? " (follows UI theme)" : ""}`);
+      return true;
+    }
+    if (head === "designs") {
+      print(paneId, `terminal designs (${TERMINAL_DESIGNS.length}):`);
+      for (const d of TERMINAL_DESIGNS) {
+        const cur = normalizeTerminalDesign(termDesign) === d.id ? " ✓" : "";
+        print(paneId, `  ${d.id.padEnd(10)} ${d.blurb}${cur}`);
+      }
+      print(paneId, "usage: design [name]");
+      return true;
+    }
+    if (head === "design") {
+      const want = arg.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+      if (!want) {
+        const cur = TERMINAL_DESIGNS.find((x) => x.id === normalizeTerminalDesign(termDesign));
+        print(paneId, `design: ${normalizeTerminalDesign(termDesign)}${cur ? ` — ${cur.blurb}` : ""}`);
+        print(paneId, "usage: design [cozy|compact|roomy|flat|glass|neon] · designs lists all");
+        return true;
+      }
+      if (!TERMINAL_DESIGNS.some((x) => x.id === want)) {
+        print(paneId, `unknown design: ${arg.trim()} (try: designs)`);
+        return true;
+      }
+      applyTermAppearance({ terminalDesign: want });
+      print(paneId, `design → ${want} (${terminalPromptFor(want)} prompt)`);
+      return true;
+    }
+    if (head === "fontsize" || head === "font-size") {
+      const want = arg.trim().toLowerCase();
+      if (!want) {
+        print(paneId, `fontsize: ${termFontSize}px (10-20, default ${TERMINAL_FONT_DEFAULT})`);
+        print(paneId, "usage: fontsize [10-20|+|-|reset] · Ctrl+= / Ctrl+- / Ctrl+0 work too");
+        return true;
+      }
+      let next = termFontSize;
+      if (want === "reset" || want === "default" || want === "auto") next = TERMINAL_FONT_DEFAULT;
+      else if (want === "+" || want === "bigger" || want === "inc") next = termFontSize + 1;
+      else if (want === "-" || want === "smaller" || want === "dec") next = termFontSize - 1;
+      else {
+        const n = parseInt(want, 10);
+        if (!Number.isFinite(n)) {
+          print(paneId, `unknown size: ${arg.trim()} (try: fontsize 13)`);
+          return true;
+        }
+        next = n;
+      }
+      next = normalizeTerminalFontSize(next);
+      applyTermAppearance({ terminalFontSize: next });
+      print(paneId, `fontsize → ${next}px`);
+      return true;
+    }
     if (head === "aireview") {
       try {
         const file = arg.trim().split(/\s+/)[0]?.replace(/^\/+/, "");
@@ -7565,7 +7870,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         let i = 0;
         for (const p of panes) {
           i += 1;
-          await api.writeFile(`${root}/${dir}/pane-${i}.txt`, p.lines.join("\n"));
+          await api.writeFile(`${root}/${dir}/pane-${i}.txt`, stripAnsiOutput(p.lines.join("\n")));
         }
         onChanged();
         print(paneId, t("term.exportedAll", { n: i, d: dir }));
@@ -18261,15 +18566,19 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       }
     }
     if (!root || !command || pane?.busy) return;
-    updatePane(paneId, (p) => ({ ...p, busy: true }));
-    print(paneId, `$ ${command}`);
+    const t0 = Date.now();
+    updatePane(paneId, (p) => ({ ...p, busy: true, lastCode: null }));
+    print(paneId, `${promptChar} ${command}`);
     pushHist(command);
     histIdx.current[paneId] = -1;
     updatePane(paneId, (p) => ({ ...p, cmd: "" }));
     try {
       if (!(await builtin(termId, paneId, command))) await shell(paneId, command);
     } finally {
-      updatePane(paneId, (p) => ({ ...p, busy: false, runId: null }));
+      const ms = Date.now() - t0;
+      updatePane(paneId, (p) => ({ ...p, busy: false, runId: null, lastMs: ms }));
+      // Keep the rich prompt's branch/dirty chip fresh (cheap repo-level call).
+      void refreshGit();
     }
   }
 
@@ -18292,7 +18601,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
   if (!active) return <div className="muted">initializing terminal…</div>;
 
   return (
-    <div className="term-root">
+    <div className="term-root" data-term-theme={termTheme} data-term-design={termDesign}>
       <div className="panel-card term-side" aria-label="Terminal actions">
         <div className="term-side-group">
           <span className="term-side-lb">{t("terminal.groupNew")}</span>
@@ -18302,6 +18611,31 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
           <button disabled={!focusPane || focusPane.busy} onClick={() => promptAdd("folder")} title={t("tip.termAddFolder")}>
             <FolderPlus size={14} aria-hidden /> {t("terminal.folder")}
           </button>
+        </div>
+        <div className="term-side-group">
+          <span className="term-side-lb">{t("terminal.groupDisplay")}</span>
+          <label className="term-pick" title="Terminal color theme (themes lists all, theme sets one)">
+            <span>Theme</span>
+            <select value={termTheme} onChange={(e) => applyTermAppearance({ terminalTheme: e.target.value })} aria-label="Terminal color theme">
+              <option value={TERMINAL_THEME_AUTO}>Auto (UI theme)</option>
+              {TERMINAL_THEMES.map((th) => (
+                <option key={th.id} value={th.id}>{th.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="term-pick" title="Terminal frame design (designs lists all, design sets one)">
+            <span>Design</span>
+            <select value={termDesign} onChange={(e) => applyTermAppearance({ terminalDesign: e.target.value })} aria-label="Terminal design">
+              {TERMINAL_DESIGNS.map((d) => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </select>
+          </label>
+          <div className="term-fontstep" title="Terminal font size (fontsize command, Ctrl+= / Ctrl+-)">
+            <button onClick={() => applyTermFontSize(termFontSize - 1)} disabled={termFontSize <= TERMINAL_FONT_MIN} aria-label="Decrease terminal font size">−</button>
+            <span aria-live="polite">{termFontSize}px</span>
+            <button onClick={() => applyTermFontSize(termFontSize + 1)} disabled={termFontSize >= TERMINAL_FONT_MAX} aria-label="Increase terminal font size">+</button>
+          </div>
         </div>
         <div className="term-side-group">
           <span className="term-side-lb">{t("terminal.groupRun")}</span>
@@ -18353,7 +18687,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
             const busy = x.panes.some((p) => p.busy);
             const renaming = renamingId === x.id;
             return (
-              <span key={x.id} role="tab" tabIndex={0} aria-selected={x.id === active.id} className={`term-tab${x.id === active.id ? " active" : ""}${busy ? " busy" : ""}`}
+              <span key={x.id} role="tab" tabIndex={0} aria-selected={x.id === active.id} className={`term-tab${x.id === active.id ? " active" : ""}${busy ? " busy" : ""}${x.unread ? " unread" : ""}`}
                 onClick={() => { if (!renaming) { setActiveId(x.id); setFocusPaneId(x.panes[0]?.id ?? ""); } }}
                 onDoubleClick={() => { setRenamingId(x.id); setRenameDraft(x.name); }}
                 onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setActiveId(x.id); setTabMenu({ x: e.clientX, y: e.clientY, id: x.id }); }}
@@ -18366,6 +18700,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
                 }}
                 title={`${x.name} · ${x.panes.length} pane${x.panes.length === 1 ? "" : "s"}${busy ? ` · ${t("terminal.running")}` : ""} · ${t("terminal.renameTitle")}`}>
                 {busy && <span className="term-dot busy sm" aria-hidden />}
+                {!busy && x.unread && <span className="term-dot unread sm" aria-hidden />}
                 {renaming ? (
                   <input
                     className="term-rename"
@@ -18412,6 +18747,9 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
                   </span>
                   {!!fp.lines.length && (
                     <span className="term-lines muted">{fp.lines.length}</span>
+                  )}
+                  {fp.lastMs != null && (
+                    <span className="term-lines" title={`last command took ${fmtMs(fp.lastMs)}`}>{fmtMs(fp.lastMs)}</span>
                   )}
                   {fp.busy && (
                     <span className="term-running">
@@ -18501,6 +18839,13 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
             cwdLabel={shortCwd(p.cwd)}
             cwdFull={p.cwd ? `${root}/${p.cwd}` : root}
             bare={active.panes.length === 1}
+            promptChar={promptChar}
+            gitBranch={gitInfo?.branch}
+            gitDirty={gitInfo ? !gitInfo.clean : false}
+            exitCode={p.lastCode}
+            onOpenFile={openPaneFile}
+            onFind={(v) => updatePane(p.id, (prev) => ({ ...prev, find: v }))}
+            onFontStep={(d) => applyTermFontSize(d === "reset" ? TERMINAL_FONT_DEFAULT : termFontSize + d)}
             onFocusPane={() => setFocusPaneId(p.id)}
             onCmd={(v) => updatePane(p.id, (prev) => ({ ...prev, cmd: v }))}
             onSubmit={() => run(active.id, p.id)}

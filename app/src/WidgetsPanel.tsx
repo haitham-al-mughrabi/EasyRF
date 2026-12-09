@@ -20,7 +20,7 @@ export type WidgetId =
   | "weather" | "today" | "board" | "countdown"
   | "notes" | "bookmarks" | "chats"
   | "runs" | "docs" | "dupes" | "commits"
-  | "calendar" | "worldclock" | "password" | "problems";
+  | "calendar" | "worldclock" | "password" | "problems" | "launchpad";
 
 export const WIDGET_DEFS: { id: WidgetId; titleKey: string }[] = [
   { id: "run", titleKey: "widgets.lastRun" },
@@ -51,6 +51,7 @@ export const WIDGET_DEFS: { id: WidgetId; titleKey: string }[] = [
   { id: "worldclock", titleKey: "widgets.worldclock" },
   { id: "password", titleKey: "widgets.password" },
   { id: "problems", titleKey: "widgets.problems" },
+  { id: "launchpad", titleKey: "widgets.launchpad" },
 ];
 
 const PRAYERS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"] as const;
@@ -1615,6 +1616,18 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
               </div>
             </>
           )}
+        </Card>
+        )}
+        {vis("launchpad") && (
+        <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><LayoutGrid size={13} /> {(t as any)("widgets.launchpad") ?? "Explorer launchpad"}</span>} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="launchpad">
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+            {(["outline", "suites", "debug", "locators", "history", "coverage", "graph", "env", "db", "trace", "evidence", "todos"] as PanelId[]).map((id) => (
+              <button key={id} onClick={() => onFocus(id)} style={{ fontSize: 11 }} title={`Open ${id} panel`}>
+                {id}
+              </button>
+            ))}
+          </div>
+          <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>Jump to any explorer panel.</div>
         </Card>
         )}
         {vis("countdown") && (
