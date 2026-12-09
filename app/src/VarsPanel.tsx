@@ -28,6 +28,11 @@ export default function VarsPanel({ root, onJump, onUsages }: {
   const [filter, setFilter] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   const [copied, setCopied] = useState("");
+  const [showSecrets, setShowSecrets] = useState(false);
+
+  function isSecret(name: string): boolean {
+    return /SECRET|PASSWORD|PASSWD|TOKEN|API[_-]?KEY|PRIVATE[_-]?KEY/i.test(name);
+  }
 
   useEffect(() => {
     if (!root) return;
@@ -79,22 +84,28 @@ export default function VarsPanel({ root, onJump, onUsages }: {
           {t("vars.summary", { n: vars.length, s: counts.scalar, l: counts.list, d: counts.dict })}
         </span>
         <span style={{ flex: 1 }} />
+        <button onClick={() => setShowSecrets((s) => !s)} title={showSecrets ? "Hide secret values" : "Show secret values (masked by default)"}>
+          {showSecrets ? "🙈" : "🔒"}
+        </button>
         <button onClick={() => {
           if (root) api.indexWorkspace(root).then((idx) => setVars(idx.variables)).catch((e) => setErr(String(e)));
         }} title={t("common.refresh")}>{t("common.refresh")}</button>
       </div>
       <div className="panel-card vars-list">
       {!shown.length && <div className="muted">{t("vars.empty")}</div>}
-      {shown.slice(0, 200).map((v, i) => (
+      {shown.slice(0, 200).map((v, i) => {
+        const secret = isSecret(v.name);
+        const display = !v.value ? "" : secret && !showSecrets ? "••••••••" : v.value.slice(0, 80);
+        return (
         <div key={`${v.source}${v.line}${i}`} className="git-row">
           <span className="pill" dir="ltr" style={{ fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}
             onClick={() => void copy(v.name)} title={t("vars.copyHint", { n: v.name })}>
-            {kindOf(v.name) === "scalar" ? "＄" : kindOf(v.name) === "list" ? "☰" : kindOf(v.name) === "dict" ? "▦" : "٪"} {v.name}
+            {kindOf(v.name) === "scalar" ? "＄" : kindOf(v.name) === "list" ? "☰" : kindOf(v.name) === "dict" ? "▦" : "٪"} {v.name}{secret ? " 🔒" : ""}
           </span>
           {v.value && (
             <span className="muted" dir="ltr" style={{ fontFamily: "var(--mono)", fontSize: 11, overflowWrap: "anywhere", maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-              title={v.value}>
-              = {v.value.slice(0, 80)}
+              title={secret && !showSecrets ? "Secret masked — click 🔒 to reveal" : v.value}>
+              = {display}
             </span>
           )}
           <span style={{ flex: 1 }} />
@@ -108,7 +119,8 @@ export default function VarsPanel({ root, onJump, onUsages }: {
           </button>
           <button onClick={() => onUsages(v.name)} title={t("vars.usagesHint", { n: v.name })}>⌖</button>
         </div>
-      ))}
+        );
+      })}
       {shown.length > 200 && <div className="muted">{t("vars.andMore", { n: shown.length - 200 })}</div>}
       </div>
     </div>

@@ -1,0 +1,318 @@
+// Dock layout (left/right/bottom panels) extracted from App.tsx.
+// Owns layout state, visibility, drag-drop, resizing, auto-hide, menus.
+// Pure move — behavior identical. Owner passes settings/updateSettings +
+// showToast/t/setTabMenu; render code in App is untouched (flat destructure).
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, type DockLayout, type DockZone, type PanelId, type Settings } from "./settings";
+
+export default function useDockLayout(opts: {
+  settings: Settings;
+  updateSettings: (s: Settings) => void;
+  showToast: (msg: string, kind: "success" | "error" | "warning" | "info") => void;
+  t: (key: any, params?: any) => string;
+  setTabMenu: (m: null) => void;
+}) {
+  const { settings, updateSettings, showToast, t, setTabMenu } = opts;
+  const [dockMenu, setDockMenu] = useState<{ id: PanelId; x: number; y: number } | null>(null);
+  // Global right-click menu (anywhere without its own menu): show/hide panels per dock.
+  const [anyMenu, setAnyMenu] = useState<{ x: number; y: number } | null>(null);
+  // Panels-menu state: filter text + collapsed categories (reset per open).
+  const [panelFilter, setPanelFilter] = useState("");
+  const [openCats, setOpenCats] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    if (anyMenu) {
+      setPanelFilter("");
+      setOpenCats({});
+    }
+  }, [anyMenu]);
+  const [dragOverZone, setDragOverZone] = useState<DockZone | null>(null);
+  const [draggingId, setDraggingId] = useState<PanelId | null>(null);
+  const layout: DockLayout = useMemo(() => sanitizeDockLayout(settings.layout), [settings.layout]);
+  const hiddenPanels = useMemo(
+    () => new Set<string>(Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : []),
+    [settings],
+  );
+  const visibleTabs = useCallback(
+    (zone: DockZone): PanelId[] => layout.zones[zone].filter((p) => !hiddenPanels.has(p)),
+    [layout, hiddenPanels],
+  );
+
+  function setLayout(next: DockLayout) {
+    updateSettings({ ...settings, layout: sanitizeDockLayout(next) });
+  }
+
+  function panelZone(id: PanelId): DockZone {
+    return (["left", "right", "bottom"] as DockZone[]).find((z) => layout.zones[z].includes(id)) ?? "bottom";
+  }
+
+  function focusPanel(id: PanelId) {
+    // A hidden panel is revealed first so palette / health links keep working.
+    const curHidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
+    const panels = curHidden.includes(id)
+      ? { hidden: curHidden.filter((p) => p !== id) as PanelId[] }
+      : settings.panels;
+    const zone = panelZone(id);
+    if (layout.hidden[zone]) {
+      updateSettings({
+        ...settings,
+        panels,
+        layout: sanitizeDockLayout({ ...layout, hidden: { ...layout.hidden, [zone]: false }, active: { ...layout.active, [zone]: id } }),
+      });
+      return;
+    }
+    if (layout.active[zone] === id && !curHidden.includes(id)) return;
+    updateSettings({
+      ...settings,
+      panels,
+      layout: sanitizeDockLayout({ ...layout, active: { ...layout.active, [zone]: id } }),
+    });
+  }
+
+  function panelTitle(id: PanelId): string {
+    switch (id) {
+      case "explorer": return t("dock.explorer");
+      case "keywords": return t("side.keywordsVars");
+      case "ai": return t("side.ai");
+      case "results": return t("tabs.results");
+      case "search": return t("tabs.search");
+      case "kanban": return t("tabs.kanban");
+      case "notes": return t("tabs.notes");
+      case "terminal": return t("tabs.terminal");
+      case "git": return t("tabs.git");
+      case "stats": return t("tabs.stats");
+      case "problems": return t("tabs.problems");
+      case "tags": return t("tabs.tags");
+      case "bookmarks": return t("tabs.bookmarks");
+      case "snippets": return t("tabs.snippets");
+      case "profiles": return t("tabs.profiles");
+      case "imports": return t("tabs.imports");
+      case "vars": return t("tabs.vars");
+      case "docs": return t("tabs.docs");
+      case "dupes": return t("tabs.dupes");
+      case "health": return t("tabs.health");
+      case "libs": return t("tabs.libs");
+      case "widgets": return t("tabs.widgets");
+      case "datagen": return t("tabs.datagen");
+      case "performance": return (t as any)("tabs.performance") ?? "Performance";
+      default: return id;
+    }
+  }
+
+  // Double-click a dock tab hides that panel (same as unchecking it in
+  // Settings → Panels). A toast says how to bring it back; restorable via
+  // palette (focusPanel unhides), Settings → Panels → Show all, or move.
+  function hidePanel(id: PanelId) {
+    const curHidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
+    if (curHidden.includes(id)) return;
+    updateSettings({ ...settings, panels: { hidden: [...curHidden, id] as PanelId[] } });
+    showToast(t("dock.hiddenHint", { name: panelTitle(id) }), "info");
+  }
+
+  // Toggle a single panel's visibility (same store as Settings → Panels).
+  function togglePanelHidden(id: PanelId) {
+    const curHidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
+    const next = curHidden.includes(id) ? curHidden.filter((p) => p !== id) : [...curHidden, id];
+    updateSettings({ ...settings, panels: { hidden: next as PanelId[] } });
+  }
+
+  // Right-click anywhere without its own menu → panel show/hide menu.
+  // Skips events already handled (dock tabs, tree, editor tabs, veils) and
+  // native-menu surfaces (inputs, monaco, modals, palette, toasts).
+  useEffect(() => {
+    const onMenu = (e: MouseEvent) => {
+      if (e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (!t || typeof t.closest !== "function") return;
+      if (t.closest("input, textarea, select, [contenteditable], .monaco-editor, .monaco-menu, .modal, .palette, .dock-menu, .dock-menu-veil, .toast-card, .ctx-menu, .ctx-veil, .ctx-sub-floating")) return;
+      e.preventDefault();
+      setDockMenu(null);
+      setTabMenu(null);
+      setAnyMenu({ x: e.clientX, y: e.clientY });
+    };
+    document.addEventListener("contextmenu", onMenu);
+    return () => document.removeEventListener("contextmenu", onMenu);
+  }, [setTabMenu]);
+
+  function movePanel(id: PanelId, to: DockZone, index?: number) {
+    const zones: Record<DockZone, PanelId[]> = {
+      left: layout.zones.left.filter((p) => p !== id),
+      right: layout.zones.right.filter((p) => p !== id),
+      bottom: layout.zones.bottom.filter((p) => p !== id),
+    };
+    const fromZone = (Object.keys(layout.zones) as DockZone[]).find((z) => layout.zones[z].includes(id));
+    const fromIdx = fromZone ? layout.zones[fromZone].indexOf(id) : -1;
+    let idx = index ?? zones[to].length;
+    if (fromZone === to && fromIdx >= 0 && fromIdx < idx) idx -= 1;
+    idx = Math.max(0, Math.min(idx, zones[to].length));
+    zones[to].splice(idx, 0, id);
+    const active = { ...layout.active };
+    for (const z of ["left", "right", "bottom"] as DockZone[]) {
+      if (zones[z].length && !zones[z].includes(active[z])) active[z] = zones[z][zones[z].length - 1];
+    }
+    if (zones[to].length) active[to] = id;
+    setLayout({ zones, active, sizes: layout.sizes, hidden: layout.hidden, autoHide: layout.autoHide, orient: layout.orient, iconsOnly: layout.iconsOnly });
+    setDockMenu(null);
+    setDragOverZone(null);
+  }
+
+  function resetLayout() {
+    setLayout(DEFAULT_DOCK_LAYOUT);
+  }
+
+  function toggleDock(zone: DockZone) {
+    setLayout({ ...layout, hidden: { ...layout.hidden, [zone]: !layout.hidden[zone] }, autoHide: { ...layout.autoHide } });
+  }
+
+  function setAutoHide(zone: DockZone, v: boolean) {
+    // Turning auto-hide off restores a dock it collapsed — otherwise `hidden`
+    // stays stuck and the dock keeps behaving as if auto-hide were still on.
+    setLayout(sanitizeDockLayout({
+      ...layout,
+      autoHide: { ...layout.autoHide, [zone]: v },
+      hidden: { ...layout.hidden, [zone]: v ? layout.hidden[zone] : false },
+    }));
+  }
+
+  function dockShowTitle(zone: DockZone): string {
+    return zone === "left" ? t("dock.showLeft") : zone === "right" ? t("dock.showRight") : t("dock.showBottom");
+  }
+
+  function dockHideTitle(zone: DockZone): string {
+    return zone === "left" ? t("dock.hideLeft") : zone === "right" ? t("dock.hideRight") : t("dock.hideBottom");
+  }
+
+  function dockChev(zone: DockZone): string {
+    // Points outward (where the dock collapses to). Mirrored for RTL via .flip-rtl.
+    return zone === "left" ? "«" : zone === "right" ? "»" : "∨";
+  }
+
+  function dockExpandChev(zone: DockZone): string {
+    // Points inward (where the dock reappears from).
+    return zone === "left" ? "»" : zone === "right" ? "«" : "∧";
+  }
+
+  const sizeDrag = useRef<null | { zone: DockZone; base: DockLayout; parentLeft: number; parentRight: number; parentBottom: number; el: HTMLElement }>(null);
+  const sizeRaf = useRef(0);
+
+  function clampDockSize(zone: DockZone, v: number): number {
+    if (zone === "bottom") return Math.min(640, Math.max(120, Math.round(v)));
+    return Math.min(720, Math.max(180, Math.round(v)));
+  }
+
+  function onResizerDown(e: RPointerEvent, zone: DockZone) {
+    const col = (e.currentTarget as HTMLElement).parentElement;
+    const wb = col?.closest(".workbench");
+    const r = wb?.getBoundingClientRect();
+    if (!col || !r) return;
+    e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    sizeDrag.current = { zone, base: layout, parentLeft: r.left, parentRight: r.right, parentBottom: r.bottom, el: e.currentTarget as HTMLElement };
+    (e.currentTarget as HTMLElement).classList.add("dragging");
+    document.body.classList.add(zone === "bottom" ? "docking-h" : "docking-v");
+    const move = (ev: PointerEvent) => {
+      const d = sizeDrag.current;
+      if (!d) return;
+      const rect = col.getBoundingClientRect();
+      // Physical side: compare dock edges to workbench edges (direction-agnostic).
+      const onLeftEdge = Math.abs(rect.left - d.parentLeft) < Math.abs(rect.right - d.parentRight);
+      const raw = d.zone === "bottom" ? d.parentBottom - ev.clientY : onLeftEdge ? ev.clientX - d.parentLeft : d.parentRight - ev.clientX;
+      const size = clampDockSize(d.zone, raw);
+      cancelAnimationFrame(sizeRaf.current);
+      sizeRaf.current = requestAnimationFrame(() => {
+        const cur = sizeDrag.current;
+        if (!cur) return;
+        const l = sanitizeDockLayout({ ...cur.base, sizes: { ...cur.base.sizes, [cur.zone]: size } });
+        updateSettings({ ...settings, layout: l });
+      });
+    };
+    const up = () => {
+      sizeDrag.current?.el.classList.remove("dragging");
+      sizeDrag.current = null;
+      document.body.classList.remove("docking-v", "docking-h");
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  function activeOf(zone: DockZone): PanelId | undefined {
+    const tabs = visibleTabs(zone);
+    if (!tabs.length) return undefined;
+    return tabs.includes(layout.active[zone]) ? layout.active[zone] : tabs[0];
+  }
+
+  // Keep the active tab visible: dock strips scroll horizontally with a hidden
+  // scrollbar, so without this the active tab can sit off-screen (e.g. Data Gen
+  // at the far right of a crowded bottom dock). Runs post-paint and verifies
+  // with rect math, so it holds even when scrollIntoView no-ops in the webview.
+  useEffect(() => {
+    const follow = () => {
+      for (const z of ["left", "right", "bottom"] as DockZone[]) {
+        try {
+          const bar = document.querySelector(`.docktabbar[data-zone="${z}"]`) as HTMLElement | null;
+          const id = activeOf(z);
+          if (!bar || !id) continue;
+          const el = bar.querySelector(`[data-panel-tab="${id}"]`) as HTMLElement | null;
+          if (!el) continue;
+          el.scrollIntoView({ block: "nearest", inline: "nearest" });
+          // Fallback: rect-delta math is direction-agnostic (holds in LTR and
+          // in RTL, where scrollLeft goes negative in Chromium/WKWebView).
+          const barRect = bar.getBoundingClientRect();
+          const elRect = el.getBoundingClientRect();
+          if (elRect.left < barRect.left) bar.scrollLeft += elRect.left - barRect.left - 8;
+          else if (elRect.right > barRect.right) bar.scrollLeft += elRect.right - barRect.right + 8;
+        } catch { /* ignore */ }
+      }
+    };
+    const raf = requestAnimationFrame(follow);
+    // Window/dock resizes can also push the active tab out of view.
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => follow()) : null;
+    try {
+      document.querySelectorAll(".docktabbar").forEach((b) => ro?.observe(b));
+    } catch { /* ignore */ }
+    return () => { cancelAnimationFrame(raf); ro?.disconnect(); };
+    // Re-run when tab order, visibility or the active tab in any zone changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout.zones, layout.active, hiddenPanels]);
+
+  // Auto-hide: when enabled for a dock, a primary click/tap outside that dock
+  // collapses it. Right-clicks never trigger (so the dock menu stays usable),
+  // clicks inside menus/modals/palette never trigger, and the dock you're
+  // interacting with stays open. Restore via rails, shortcuts or palette.
+  useEffect(() => {
+    const anyOn = (["left", "right", "bottom"] as DockZone[]).some((z) => layout.autoHide[z] && !layout.hidden[z]);
+    if (!anyOn) return;
+    const onDown = (e: PointerEvent) => {
+      if (e.button === 2) return;
+      const t = e.target as HTMLElement | null;
+      if (!t || !(t as HTMLElement).closest) return;
+      if (t.closest(".dock-menu, .dock-menu-veil, .modal, .palette, .toast, .toasts")) return;
+      const inside = t.closest("[data-dock]");
+      const keep = inside?.getAttribute("data-dock") as DockZone | null;
+      const next = { ...layout.hidden };
+      let changed = false;
+      for (const z of ["left", "right", "bottom"] as DockZone[]) {
+        if (layout.autoHide[z] && !layout.hidden[z] && z !== keep) {
+          next[z] = true;
+          changed = true;
+        }
+      }
+      if (changed) setLayout({ ...layout, hidden: next });
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout.autoHide, layout.hidden]);
+
+  return {
+    layout, hiddenPanels, visibleTabs, setLayout, panelZone,
+    focusPanel, hidePanel, togglePanelHidden, movePanel, resetLayout,
+    toggleDock, setAutoHide, dockShowTitle, dockHideTitle, dockChev, dockExpandChev,
+    onResizerDown, clampDockSize, activeOf, panelTitle,
+    dockMenu, setDockMenu, anyMenu, setAnyMenu, panelFilter, setPanelFilter,
+    openCats, setOpenCats, dragOverZone, setDragOverZone, draggingId, setDraggingId,
+  };
+}

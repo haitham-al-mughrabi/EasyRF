@@ -200,6 +200,33 @@ export async function pickMany(clientId: string, tabId: number | null, timeoutMs
   return data as PickManyResult;
 }
 
+export type RecordedEvent = {
+  kind: "click" | "fill" | "select";
+  selector: string;
+  format: LocatorFormat;
+  xpath: string[]; css: string[];
+  snapshot: { tag: string; text: string | null; id: string | null; frame: string; ariaLabel?: string | null };
+  value: string; url: string; ts: number;
+};
+
+/** Start action recording (click/input/select journal). Returns immediately; stop with stopRecording. */
+export async function startRecording(clientId: string, tabId: number | null): Promise<void> {
+  await api.bridgeRequest(clientId, "startRecording", {}, tabId ?? null, 15000);
+}
+
+/** Stop recording and return the journal. Esc in the page also stops (long-poll path). */
+export async function stopRecording(clientId: string, tabId: number | null): Promise<RecordedEvent[]> {
+  const data = await api.bridgeRequest(clientId, "stopRecording", {}, tabId ?? null, 15000);
+  return (data?.events ?? []) as RecordedEvent[];
+}
+
+export async function recordingStatus(clientId: string, tabId: number | null): Promise<{ recording: boolean; count: number }> {
+  try {
+    const data = await api.bridgeRequest(clientId, "recordingStatus", {}, tabId ?? null, 10000);
+    return { recording: !!data?.recording, count: Number(data?.count ?? 0) };
+  } catch { return { recording: false, count: 0 }; }
+}
+
 /** Deterministic attribute-first alternatives for the first element matched
  *  by a selector (no AI involved). */
 export async function suggestAlternatives(clientId: string, tabId: number | null, selector: string): Promise<{ xpath: string[]; css: string[] }> {

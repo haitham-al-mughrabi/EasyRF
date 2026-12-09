@@ -4,10 +4,11 @@ import type { Settings } from "./settings";
 import { useT } from "./i18n";
 import {
   BRIDGE_DEFAULT_PORT, cancelPick, collectInBrowser, evalInBrowser, generateViaBrowserAI, generateViaEasyAI,
-  highlightInBrowser, isDynamicTemplate, loadBridgePort, pickElement, pickMany, pushTheme, readAppTheme, saveBridgePort, suggestAlternatives,
+  highlightInBrowser, isDynamicTemplate, loadBridgePort, pickElement, pickMany, pushTheme, readAppTheme, recordingStatus, saveBridgePort, startRecording, stopRecording, suggestAlternatives,
   suggestLocatorName,
-  type BridgeStatus, type LocatorFormat, type PickResult, type UiThemePush,
+  type BridgeStatus, type LocatorFormat, type PickResult, type RecordedEvent, type UiThemePush,
 } from "./browserBridge";
+import { titleOf, recStepText as recStepTextOf } from "./qualityLogic";
 import { AlertTriangle, Expand, HardDriveDownload, Lightbulb, X } from "lucide-react";
 
 /**
@@ -17,7 +18,7 @@ import { AlertTriangle, Expand, HardDriveDownload, Lightbulb, X } from "lucide-r
  * - Click-to-pick elements, deterministic XPath/CSS suggestions.
  * - Generates resilient locators via Browser AI (isolated + MAIN fallback) or EasyRF AI.
  */
-export default function BrowserLink({ settings, sessionKey, selector, onUse, fileLocators, namePrefix, onQuickSave, projectRoot, contextName }: {
+export default function BrowserLink({ settings, sessionKey, selector, onUse, fileLocators, namePrefix, onQuickSave, projectRoot, contextName, onOpenFile }: {
   settings: Settings;
   sessionKey: string;
   selector: string;
@@ -27,6 +28,7 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
   onQuickSave?: (name: string, selector: string) => Promise<string>;
   projectRoot?: string;
   contextName?: string;
+  onOpenFile?: (absPath: string) => void;
 }) {
   const { t } = useT();
   const [status, setStatus] = useState<BridgeStatus | null>(null);
@@ -56,6 +58,13 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
   const [pickName, setPickName] = useState("");
   const [saving, setSaving] = useState("");
   const [fileTest, setFileTest] = useState<{ name: string; value: string; count: number; kind: string }[] | null>(null);
+  const [recActive, setRecActive] = useState(false);
+  const [recEvents, setRecEvents] = useState<RecordedEvent[]>([]);
+  const [recNames, setRecNames] = useState<Record<string, string>>({});
+  const [recValid, setRecValid] = useState<Record<number, number | null>>({});
+  const [recPageFile, setRecPageFile] = useState("POM/Keywords/UI/Pages/Shared/Recorded.resource");
+  const [recModuleFile, setRecModuleFile] = useState("POM/Keywords/UI/Modules/Recorded.resource");
+  const [recModuleName, setRecModuleName] = useState("Recorded Flow");
 
   /** Other names in this file storing the exact same selector value. */
   function dupOthers(value: string, selfName: string): string[] {
@@ -347,6 +356,164 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
       await api.bridgeRequest(client.id, "inspect", { mode: "start" }, tabId ?? null, 15000);
       setMsg(t("blink.inspectOpen"));
     } catch (e: any) { setErr(String(e?.message ?? e)); }
+  }
+
+  async function doRecordStart() {
+    if (!client) { setErr(t("blink.noClient")); return; }
+    setErr(""); setMsg(""); setBusy("rec");
+    try {
+      await startRecording(client.id, tabId);
+      setRecActive(true);
+      setRecEvents([]);
+      setRecNames({});
+      setMsg("● Recording — click/type in the page, then Stop");
+    } catch (e: any) { setErr(String(e?.message ?? e)); }
+    finally { setBusy(""); }
+  }
+
+  async function doRecordStop() {
+    if (!client) { setErr(t("blink.noClient")); return; }
+    setErr(""); setBusy("rec");
+    try {
+      const evts = await stopRecording(client.id, tabId);
+      setRecActive(false);
+      setRecEvents(evts);
+      setRecValid({});
+      const names: Record<string, string> = {};
+      evts.forEach((e, i) => {
+        // Dedupe: reuse the existing locator name when the value already exists.
+        const dup = (fileLocators ?? []).find((l) => l.value.trim() === e.selector.trim());
+        names[i] = dup ? dup.name : suggestLocatorName(e.snapshot, namePrefix ?? "");
+      });
+      setRecNames(names);
+      setMsg(evts.length ? `Recorded ${evts.length} step(s) — validating against the live page…` : "No steps recorded");
+      // Live validation (best-effort, non-blocking): count matches per recorded selector.
+      void (async () => {
+        for (let i = 0; i < evts.length; i++) {
+          try {
+            const r = await evalInBrowser(client.id, tabId, evts[i].selector);
+            setRecValid((m) => ({ ...m, [i]: r.count }));
+          } catch { setRecValid((m) => ({ ...m, [i]: -1 })); }
+        }
+        setMsg(evts.length ? `Recorded ${evts.length} step(s) — review, rename, then Save locators` : "No steps recorded");
+      })();
+    } catch (e: any) { setErr(String(e?.message ?? e)); }
+    finally { setBusy(""); }
+  }
+
+  function recStepText(e: RecordedEvent, name: string): string {
+    return recStepTextOf(e.kind, name, e.value);
+  }
+
+  function recBlock(): string {
+    return recEvents.map((e, i) => recStepText(e, recNames[i] || `STEP_${i + 1}_LOCATOR`)).join("\n");
+  }
+
+  async function doRecordSaveAll() {
+    if (!onQuickSave || !recEvents.length) return;
+    setErr(""); setSaving("rec-all");
+    let ok = 0, reused = 0;
+    for (let i = 0; i < recEvents.length; i++) {
+      const e = recEvents[i];
+      const want = recNames[i] || suggestLocatorName(e.snapshot, namePrefix ?? "");
+      const dup = (fileLocators ?? []).find((l) => l.value.trim() === e.selector.trim());
+      if (dup) {
+        // Reuse existing locator — keep the recorded name in sync so generation uses it.
+        if (dup.name !== want) setRecNames((m) => ({ ...m, [i]: dup.name }));
+        reused++;
+        ok++;
+        continue;
+      }
+      try {
+        await onQuickSave(want, e.selector);
+        ok++;
+      } catch (e: any) { setErr(String(e?.message ?? e)); break; }
+    }
+    setMsg(reused ? `Saved ${ok}/${recEvents.length} locators (${reused} reused)` : `Saved ${ok}/${recEvents.length} locators`);
+    setSaving("");
+  }
+
+  async function doRecordGenerate() {
+    if (!recEvents.length || !projectRoot) { setErr(!projectRoot ? "Open a project first" : "Nothing recorded"); return; }
+    setErr(""); setMsg(""); setSaving("rec-gen");
+    try {
+      // 1. Ensure locators exist (reuse exact-value matches, auto-suffix handled by onQuickSave).
+      const locFor: string[] = [];
+      if (onQuickSave) {
+        for (let i = 0; i < recEvents.length; i++) {
+          const e = recEvents[i];
+          const dup = (fileLocators ?? []).find((l) => l.value.trim() === e.selector.trim());
+          const want = recNames[i] || suggestLocatorName(e.snapshot, namePrefix ?? "") || (dup?.name ?? `STEP_${i + 1}`);
+          if (dup) {
+            if (dup.name !== want) setRecNames((m) => ({ ...m, [i]: dup.name }));
+            locFor.push(dup.name);
+            continue;
+          }
+          try { await onQuickSave(want, e.selector); }
+          catch { /* already exists — keep going */ }
+          locFor.push(want);
+        }
+      } else {
+        for (let i = 0; i < recEvents.length; i++) locFor.push(recNames[i] || suggestLocatorName(recEvents[i].snapshot, namePrefix ?? ""));
+      }
+      const joinAbs = (rel: string) => {
+        const clean = rel.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+        const base = projectRoot.replace(/\/$/, "");
+        return `${base}/${clean}`;
+      };
+      const pageAbs = joinAbs(recPageFile || "POM/Keywords/UI/Pages/Shared/Recorded.resource");
+      const modAbs = joinAbs(recModuleFile || "POM/Keywords/UI/Modules/Recorded.resource");
+      const pageCalls: { name: string; args: string }[] = [];
+      for (let i = 0; i < recEvents.length; i++) {
+        const e = recEvents[i];
+        const loc = locFor[i];
+        const locVar = `\${${loc}}`;
+        const label = titleOf(loc);
+        let pageName: string;
+        let pageArgs = "";
+        let steps: { keyword: string; args: string }[];
+        let callArgs = "";
+        if (e.kind === "fill") {
+          pageName = `Recorded Fill ${label}`;
+          const safeVal = (e.value ?? "").replace(/\s+/g, " ").slice(0, 200);
+          // Parametrized: caller can override, default is what was typed.
+          pageArgs = `\${text}=${safeVal}`;
+          steps = [{ keyword: "Generic Fill Input Field Element", args: `element_locator=${locVar}    text_to_fill=\${text}` }];
+          callArgs = `text=${safeVal}`;
+        } else if (e.kind === "select") {
+          pageName = `Recorded Select ${label}`;
+          const safeVal = (e.value ?? "").replace(/\s+/g, " ").slice(0, 200);
+          pageArgs = `\${label}=${safeVal}`;
+          steps = [{ keyword: "Select Options By", args: `${locVar}    label    \${label}` }];
+          callArgs = `label=${safeVal}`;
+        } else {
+          pageName = `Recorded Click ${label}`;
+          steps = [{ keyword: "Generic Click Element", args: `element_locator=${locVar}` }];
+        }
+        const block = await api.keywordBlock("UI/Pages", pageName, `Recorded from ${e.url} (${e.kind})`, pageArgs, steps, "");
+        await api.upsertKeywordInFile(pageAbs, null, block);
+        try {
+          const stmts = await api.importsForBody(projectRoot, pageAbs, block);
+          if (stmts.length) await api.applyImportStatements(pageAbs, stmts);
+          if (e.kind === "select") {
+            try { await api.applyImportStatements(pageAbs, ["Library    Browser"]); } catch {}
+          }
+        } catch {}
+        pageCalls.push({ name: pageName, args: callArgs });
+      }
+      const modName = recModuleName.trim() || "Recorded Flow";
+      const modBlock = await api.keywordBlock("UI/Modules", modName, `Recorded flow (${recEvents.length} steps)`, "",
+        pageCalls.map((p) => ({ keyword: p.name, args: p.args })), "");
+      await api.upsertKeywordInFile(modAbs, null, modBlock);
+      try {
+        const stmts = await api.importsForBody(projectRoot, modAbs, modBlock);
+        if (stmts.length) await api.applyImportStatements(modAbs, stmts);
+      } catch {}
+      setMsg(`Generated ${pageCalls.length} Page keyword(s) in ${recPageFile} + Module "${modName}" in ${recModuleFile}`);
+      try { onOpenFile?.(pageAbs); } catch {}
+      try { setTimeout(() => { try { onOpenFile?.(modAbs); } catch {} }, 250); } catch {}
+    } catch (e: any) { setErr(String(e?.message ?? e)); }
+    finally { setSaving(""); }
   }
 
   async function testFile(onlyFailed = false) {
@@ -722,6 +889,86 @@ export default function BrowserLink({ settings, sessionKey, selector, onUse, fil
               })}
             </div>
           )}
+
+          {/* recorder: click/type journal -> RF steps */}
+          <div style={{ borderTop: "1px solid var(--border)", marginTop: 8, paddingTop: 8 }}>
+            <div className="row wrap" style={{ alignItems: "center" }}>
+              <span style={{ fontSize: 12 }}>● Rec</span>
+              {!recActive ? (
+                <button onClick={() => void doRecordStart()} disabled={busy === "rec" || !running || !client} title="Record clicks + fills in the page (Esc stops in-page)">
+                  {busy === "rec" ? "…" : "Start recording"}
+                </button>
+              ) : (
+                <button className="primary" onClick={() => void doRecordStop()} disabled={busy === "rec"} title="Stop and load the recorded steps">
+                  {busy === "rec" ? "…" : `Stop (${recEvents.length || "…"})`}
+                </button>
+              )}
+              {!!recEvents.length && !recActive && (
+                <>
+                  <button onClick={() => { setRecEvents([]); setRecNames({}); }} title="Clear">Clear</button>
+                  {onQuickSave && (
+                    <button onClick={() => void doRecordSaveAll()} disabled={!!saving} title="Save every recorded locator to the target file">
+                      {saving === "rec-all" ? "…" : "Save locators"}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => { try { void navigator.clipboard.writeText(recBlock()); setMsg("Steps copied — paste into a Page/Module keyword"); } catch {} }}
+                    title="Copy RF steps"
+                  >
+                    Copy steps
+                  </button>
+                </>
+              )}
+            </div>
+            {!!recEvents.length && (
+              <div style={{ fontSize: 11, marginTop: 4, maxHeight: 160, overflowY: "auto" }} dir="ltr">
+                {recEvents.map((e, i) => {
+                  const v = recValid[i];
+                  const badge = v == null ? "…" : v === 1 ? "✓" : v === 0 ? "0×" : v === -1 ? "ERR" : `${v}×`;
+                  const badgeColor = v == null ? "var(--muted)" : v === 1 ? "var(--green)" : "var(--red)";
+                  const dup = (fileLocators ?? []).find((l) => l.value.trim() === e.selector.trim());
+                  return (
+                  <div key={i} style={{ marginTop: 4, padding: "4px 6px", border: "1px solid var(--border)", borderRadius: "var(--radius)" }}>
+                    <div className="row" style={{ marginTop: 0 }}>
+                      <span className="muted" style={{ minWidth: 18 }}>{i + 1}.</span>
+                      <span title={v == null ? "Validating…" : v === 1 ? "Unique match — good to save" : "Not unique — pick may need review"} style={{ color: badgeColor, minWidth: 26, fontFamily: "var(--mono)" }}>{badge}</span>
+                      <code className="muted" style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={e.selector}>
+                        {e.kind} · {e.snapshot.tag}{e.snapshot.text ? ` “${e.snapshot.text.slice(0, 28)}”` : ""} · {e.selector.slice(0, 80)}
+                      </code>
+                      <button onClick={() => { setRecEvents((ev) => ev.filter((_, j) => j !== i)); }} title="Remove">✕</button>
+                    </div>
+                    {dup && <div style={{ fontSize: 10, color: "var(--yellow)" }}>⚠ reuses {dup.name}</div>}
+                    <div className="row" style={{ marginTop: 4 }}>
+                      <input value={recNames[i] ?? ""} onChange={(ev) => setRecNames((m) => ({ ...m, [i]: ev.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "") }))}
+                        placeholder="NAME" dir="ltr" style={{ flex: 1, minWidth: 100, fontFamily: "var(--mono)", fontSize: 11 }} />
+                      <code className="muted" style={{ fontSize: 10, maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={recStepText(e, recNames[i] || `STEP_${i + 1}`)}>
+                        {recStepText(e, recNames[i] || `STEP_${i + 1}`).slice(0, 80)}
+                      </code>
+                    </div>
+                  </div>
+                  );
+                })}
+                <pre className="log" dir="ltr" style={{ maxHeight: 80, marginTop: 4 }}>{recBlock()}</pre>
+                {!!projectRoot && (
+                  <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
+                    <input value={recPageFile} onChange={(e) => setRecPageFile(e.target.value)} placeholder="POM/Keywords/UI/Pages/Shared/Recorded.resource"
+                      dir="ltr" title="Page file (project-relative)" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 11 }} />
+                    <div className="row" style={{ marginTop: 0 }}>
+                      <input value={recModuleFile} onChange={(e) => setRecModuleFile(e.target.value)} placeholder="POM/Keywords/UI/Modules/Recorded.resource"
+                        dir="ltr" title="Module file (project-relative)" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 11 }} />
+                      <input value={recModuleName} onChange={(e) => setRecModuleName(e.target.value)} placeholder="Recorded Flow"
+                        dir="ltr" title="Module keyword name" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 11 }} />
+                    </div>
+                    <div className="row" style={{ marginTop: 0 }}>
+                      <button className="primary" onClick={() => void doRecordGenerate()} disabled={!!saving || !recEvents.length} title="Create one Page keyword per step + one Module flow keyword (auto-imports)">
+                        {saving === "rec-gen" ? "…" : "Generate Page + Module"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* generate */}
           <div style={{ borderTop: "1px solid var(--border)", marginTop: 8, paddingTop: 8 }}>

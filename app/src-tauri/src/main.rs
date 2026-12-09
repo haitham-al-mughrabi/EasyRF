@@ -2288,6 +2288,172 @@ async fn run_tests(
     Ok(s)
 }
 
+/// Streaming variant of `run_tests`: same args + `run_id`, emits
+/// `run-output` events (`{ run_id, chunk }`) as robot/pabot writes,
+/// then returns the full output like `run_tests` (history recorded).
+/// The frontend filters by `run_id` so concurrent windows don't mix logs.
+#[tauri::command]
+async fn run_tests_live(
+    project_root: String,
+    suites: Vec<String>,
+    extra_vars: Vec<String>,
+    log_level: Option<String>,
+    python: Option<String>,
+    output_dir: Option<String>,
+    tests: Vec<String>,
+    tags_include: Vec<String>,
+    tags_exclude: Vec<String>,
+    dry_run: bool,
+    parallel: u32,
+    run_id: String,
+    window: tauri::Window,
+    state: tauri::State<'_, RunState>,
+) -> Result<String, String> {
+    use tauri::Emitter;
+    let py = match python {
+        Some(p) if !p.trim().is_empty() => p,
+        _ => detect_python().await?.python,
+    };
+    let log_level_s = log_level.clone().unwrap_or_else(|| "INFO".into());
+    let out_dir_s = output_dir.clone().unwrap_or_else(|| "Results/Reports".into());
+    let mut cmd = tokio::process::Command::new(py);
+    #[cfg(not(windows))]
+    {
+        cmd.process_group(0);
+    }
+    if parallel > 1 {
+        cmd.arg("-m").arg("pabot");
+    } else {
+        cmd.arg("-m").arg("robot");
+    }
+    cmd.current_dir(&project_root);
+    cmd.stdout(std::process::Stdio::piped());
+    cmd.stderr(std::process::Stdio::piped());
+    let args = robot_args(
+        &suites, &extra_vars, &log_level_s, &out_dir_s,
+        &tests, &tags_include, &tags_exclude, dry_run, parallel,
+    );
+    let argfile: Option<PathBuf> = if parallel <= 1 {
+        match spill_argfile(&args) {
+            Some((path, body)) => {
+                std::fs::write(&path, body).map_err(|e| e.to_string())?;
+                cmd.arg("--argumentfile").arg(&path);
+                Some(path)
+            }
+            None => {
+                for a in &args {
+                    cmd.arg(a);
+                }
+                None
+            }
+        }
+    } else {
+        for a in &args {
+            cmd.arg(a);
+        }
+        None
+    };
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let win_label = window.label().to_string();
+    if let Some(pid) = child.id() {
+        state.0.lock().await.insert(win_label.clone(), pid);
+    }
+    let t0 = std::time::Instant::now();
+    let full: std::sync::Arc<tokio::sync::Mutex<String>> = std::sync::Arc::new(tokio::sync::Mutex::new(String::new()));
+    let mut stdout = child.stdout.take();
+    let mut stderr = child.stderr.take();
+    let win_out = window.clone();
+    let rid_out = run_id.clone();
+    let full_out = full.clone();
+    let out_task = tokio::spawn(async move {
+        if let Some(o) = stdout.as_mut() {
+            use tokio::io::AsyncReadExt;
+            let mut buf = [0u8; 8192];
+            loop {
+                match o.read(&mut buf).await {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let chunk = String::from_utf8_lossy(&buf[..n]).to_string();
+                        {
+                            let mut f = full_out.lock().await;
+                            f.push_str(&chunk);
+                            if f.len() > 200_000 {
+                                let cut = f.len() - 200_000;
+                                f.drain(..cut);
+                            }
+                        }
+                        let _ = win_out.emit("run-output", serde_json::json!({ "run_id": rid_out, "chunk": chunk }));
+                    }
+                    Err(_) => break,
+                }
+            }
+        }
+    });
+    let win_err = window.clone();
+    let rid_err = run_id.clone();
+    let full_err = full.clone();
+    let err_task = tokio::spawn(async move {
+        if let Some(e) = stderr.as_mut() {
+            use tokio::io::AsyncReadExt;
+            let mut buf = [0u8; 8192];
+            loop {
+                match e.read(&mut buf).await {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let chunk = String::from_utf8_lossy(&buf[..n]).to_string();
+                        {
+                            let mut f = full_err.lock().await;
+                            f.push_str(&chunk);
+                            if f.len() > 200_000 {
+                                let cut = f.len() - 200_000;
+                                f.drain(..cut);
+                            }
+                        }
+                        let _ = win_err.emit("run-output", serde_json::json!({ "run_id": rid_err, "chunk": chunk }));
+                    }
+                    Err(_) => break,
+                }
+            }
+        }
+    });
+    let status = child.wait().await.map_err(|e| e.to_string())?;
+    let _ = out_task.await;
+    let _ = err_task.await;
+    let elapsed_secs = t0.elapsed().as_secs_f64();
+    state.0.lock().await.remove(&win_label);
+    if let Some(p) = argfile {
+        let _ = std::fs::remove_file(&p);
+    }
+    let s = full.lock().await.clone();
+    if !dry_run {
+        let xml = PathBuf::from(&project_root).join(&out_dir_s).join("output.xml");
+        let (passed, failed, skipped) = results_summary(xml.to_string_lossy().to_string())
+            .map(|r| (r.passed, r.failed, r.skipped))
+            .unwrap_or((0, 0, 0));
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        record_run(
+            &project_root,
+            &RunRecord {
+                ts,
+                suites: suites.clone(),
+                vars: extra_vars.clone(),
+                log_level: log_level_s.clone(),
+                passed,
+                failed,
+                skipped,
+                elapsed_secs,
+                output_xml: xml.to_string_lossy().to_string(),
+                code: status.code().unwrap_or(-1),
+            },
+        );
+    }
+    let _ = window.emit("run-output", serde_json::json!({ "run_id": run_id, "done": true }));
+    Ok(s)
+}
+
 #[derive(Serialize)]
 struct SearchHit {
     file: String,
@@ -5352,6 +5518,124 @@ fn tidy_robot(content: String) -> Result<TidyResult, String> {
 }
 
 #[derive(Debug, Serialize, Clone)]
+struct ToolVersions {
+    robot: Option<String>,
+    robocop: Option<String>,
+    robotidy: Option<String>,
+    pabot: Option<String>,
+}
+
+fn short_version(out: &str) -> Option<String> {
+    let first = out.lines().find(|l| !l.trim().is_empty())?.trim().to_string();
+    if first.is_empty() { None } else { Some(first.chars().take(120).collect()) }
+}
+
+async fn py_module_version(py: &str, module: &str, flag: &str) -> Option<String> {
+    let out = tokio::process::Command::new(py)
+        .arg("-m")
+        .arg(module)
+        .arg(flag)
+        .output()
+        .await
+        .ok()?;
+    if !out.status.success() && out.stdout.is_empty() && out.stderr.is_empty() {
+        return None;
+    }
+    let combined = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    short_version(&combined)
+}
+
+/// Versions of the RF toolchain for the Env/Health panels. Missing tools
+/// return None so the UI can offer one-click `pip install`.
+#[tauri::command]
+async fn tool_versions(python: Option<String>) -> Result<ToolVersions, String> {
+    let py = match python {
+        Some(p) if !p.trim().is_empty() => p,
+        _ => detect_python().await?.python,
+    };
+    let (robot, robocop, robotidy, pabot) = tokio::join!(
+        py_module_version(&py, "robot", "--version"),
+        py_module_version(&py, "robocop", "--version"),
+        py_module_version(&py, "robotidy", "--version"),
+        py_module_version(&py, "pabot", "--version"),
+    );
+    Ok(ToolVersions { robot, robocop, robotidy, pabot })
+}
+
+/// Run Robocop on the project (or a single path) and return raw output
+/// truncated to 30k chars. Error tells how to install when missing.
+#[tauri::command]
+async fn robocop_lint(project_root: String, target: Option<String>, python: Option<String>) -> Result<String, String> {
+    let py = match python {
+        Some(p) if !p.trim().is_empty() => p,
+        _ => detect_python().await?.python,
+    };
+    let tgt = target.filter(|s| !s.trim().is_empty()).unwrap_or(project_root.clone());
+    let out = tokio::process::Command::new(&py)
+        .arg("-m")
+        .arg("robocop")
+        .arg(&tgt)
+        .current_dir(&project_root)
+        .output()
+        .await
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                format!("python not found: {py}")
+            } else {
+                e.to_string()
+            }
+        })?;
+    let mut s = String::new();
+    s.push_str(&String::from_utf8_lossy(&out.stdout));
+    s.push_str(&String::from_utf8_lossy(&out.stderr));
+    if s.trim().is_empty() {
+        return Ok("robocop: clean (no issues)".to_string());
+    }
+    if s.contains("No module named robocop") {
+        return Err("robocop is not installed for this Python — pip install robotframework-robocop".to_string());
+    }
+    Ok(s.chars().take(30000).collect())
+}
+
+/// Format Robot content with real Robotidy via a temp file. Returns the
+/// formatted text; error tells how to install when missing.
+#[tauri::command]
+async fn robotidy_format(content: String, python: Option<String>) -> Result<String, String> {
+    if content.len() > 512 * 1024 {
+        return Err("file too large to format".to_string());
+    }
+    let py = match python {
+        Some(p) if !p.trim().is_empty() => p,
+        _ => detect_python().await?.python,
+    };
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = std::env::temp_dir().join(format!("easyrf-tidy-{stamp}.robot"));
+    std::fs::write(&tmp, &content).map_err(|e| e.to_string())?;
+    let out = tokio::process::Command::new(&py)
+        .arg("-m")
+        .arg("robotidy")
+        .arg(&tmp)
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    if !out.status.success() && stderr.contains("No module named robotidy") {
+        let _ = std::fs::remove_file(&tmp);
+        return Err("robotidy is not installed for this Python — pip install robotidy".to_string());
+    }
+    let formatted = std::fs::read_to_string(&tmp).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&tmp);
+    if !out.status.success() && formatted == content {
+        let msg = stderr.trim().lines().next().unwrap_or("robotidy failed").to_string();
+        return Err(msg.chars().take(500).collect());
+    }
+    Ok(formatted)
+}
+
+#[derive(Debug, Serialize, Clone)]
 struct ReportTest {
     name: String,
     status: String,
@@ -6902,7 +7186,7 @@ fn main() {
             list_tree, read_file, paths_exist, open_file_full, write_file, parse_file, validate_layer,
             validate_project,
             resolve_import, prepare_insert, scaffold_new_project,
-            keyword_template, detect_python, run_tests, index_workspace,
+            keyword_template, detect_python, run_tests, run_tests_live, index_workspace,
             list_results, results_summary, search_text,
             create_dir, create_file, generate_sized_file, rename_path, move_path, delete_path,
             list_pythons, create_venv, pip_install, robot_version, rfbrowser_init,
@@ -6910,7 +7194,7 @@ fn main() {
             read_file_base64, open_path, download_audio, reveal_in_manager, file_info,
             keyword_block, get_keyword_block, upsert_keyword_in_file,
             imports_for_body, apply_import_statements,
-            find_usages, project_stats, project_tags, project_imports, project_docs, project_duplicates, tidy_robot, lib_keywords, report_tree, list_runs,
+            find_usages, project_stats, project_tags, project_imports, project_docs, project_duplicates, tidy_robot, robotidy_format, robocop_lint, tool_versions, lib_keywords, report_tree, list_runs,
             project_disk_usage, system_stats, process_snapshot,
             test_block, get_test_block, upsert_test_in_file, list_tests, list_suite_tests, list_robot_suites,
             upsert_locator_in_file, get_locator, remove_locator,

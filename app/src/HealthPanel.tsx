@@ -30,6 +30,8 @@ export default function HealthPanel({ root, onFocus, refreshKey }: {
   const [loading, setLoading] = useState(false);
   const [nonce, setNonce] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [tools, setTools] = useState<{ robot: string | null; robocop: string | null; robotidy: string | null; pabot: string | null } | null>(null);
+  const [lint, setLint] = useState<{ count: number; sample: string } | null>(null);
 
   function copySummary() {
     if (!rows.length) return;
@@ -54,6 +56,15 @@ export default function HealthPanel({ root, onFocus, refreshKey }: {
       return;
     }
     setLoading(true);
+    try { api.toolVersions(undefined).then(setTools).catch(() => setTools(null)); } catch { }
+    try {
+      api.robocopLint(root, undefined, undefined).then((out) => {
+        if (out.includes("clean")) { setLint({ count: 0, sample: "clean" }); return; }
+        if (out.includes("not installed")) { setLint(null); return; }
+        const lines = out.split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 200);
+        setLint({ count: lines.length, sample: lines[0]?.slice(0, 160) ?? "" });
+      }).catch(() => setLint(null));
+    } catch { }
     Promise.allSettled([
       api.projectDocs(root),
       api.projectDuplicates(root),
@@ -142,6 +153,11 @@ export default function HealthPanel({ root, onFocus, refreshKey }: {
           {copied ? t("health.copied") : t("health.copy")}
         </div>
       </div>
+      {!!tools && (
+        <div className="muted" dir="ltr" style={{ fontSize: 11, fontFamily: "var(--mono)", marginBottom: 6 }}>
+          {tools.robot ? `robot ${tools.robot.split(" ").pop() ?? ""}` : "robot ?"} · {tools.robocop ? `robocop ✓` : "robocop — pip install robotframework-robocop"} · {tools.robotidy ? `robotidy ✓` : "robotidy — pip install robotidy"} · {tools.pabot ? `pabot ✓` : "pabot — pip install robotframework-pabot"}
+        </div>
+      )}
       {loading && !rows.length && <div className="muted">{t("health.checking")}</div>}
       {!!rows.length && (
       <div className="panel-card">
@@ -169,6 +185,20 @@ export default function HealthPanel({ root, onFocus, refreshKey }: {
       </div>
       )}
       {!loading && !rows.length && <div className="muted">{t("health.noData")}</div>}
+      {!!lint && (
+        <div className="panel-card" style={{ marginTop: 6 }}>
+          <div className="git-row">
+            <span style={{ color: lint.count ? "var(--yellow)" : "var(--green)", fontWeight: 700 }} dir="ltr">{lint.count}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <b>Robocop</b>
+              <span className="muted" style={{ fontSize: 11, marginInlineStart: 8 }}>lint — run via palette: Lint project with Robocop</span>
+              <div className="muted" dir="ltr" style={{ fontSize: 11, fontFamily: "var(--mono)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={lint.sample}>
+                {lint.sample || "clean"}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="muted" style={{ fontSize: 11, marginTop: 6 }} dir="auto">{t("health.hint")}</div>
     </div>
   );

@@ -93,6 +93,10 @@ export function TreeView({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  // Large-folder guard: cap rendered children per dir (filter bypasses).
+  // 10k-file dirs previously built 10k React nodes on every keystroke.
+  const [uncapped, setUncapped] = useState<Set<string>>(() => new Set());
+  const DIR_KID_CAP = 300;
   // Dialog state replaces window.prompt/confirm (blocked in Tauri webviews,
   // which is why New file/folder appeared to do nothing).
   const [createDlg, setCreateDlg] = useState<{ dir: string; kind: NewFileKind } | null>(null);
@@ -348,7 +352,12 @@ export function TreeView({
 
   function renderNode(n: TreeNode, depth = 0): React.ReactNode {
     const f = filter.toLowerCase();
-    const kids = (n.children ?? []).map((c) => renderNode(c, depth + 1)).filter(Boolean);
+    const rawKids = n.children ?? [];
+    // Cap BEFORE recursing so a 10k-file folder only builds 300 subtrees.
+    // uncapped dirs + active filter render everything (filter already narrows).
+    const capped = !f && !uncapped.has(n.path) && rawKids.length > DIR_KID_CAP;
+    const shownKids = capped ? rawKids.slice(0, DIR_KID_CAP) : rawKids;
+    const kids = shownKids.map((c) => renderNode(c, depth + 1)).filter(Boolean);
     if (n.is_dir) {
       if (f && !n.path.toLowerCase().includes(f) && kids.every((k) => k == null)) return null;
       const open = !!f || expanded.has(n.path);
@@ -389,7 +398,18 @@ export function TreeView({
               return null;
             })()}
           </div>
-          {open && <div className="tree-children">{kids}</div>}
+          {open && <div className="tree-children">{kids}
+            {capped && (
+              <button
+                className="tnode file"
+                style={{ paddingInlineStart: 20, color: "var(--accent)", cursor: "pointer" }}
+                onClick={(e) => { e.stopPropagation(); setUncapped((s) => new Set(s).add(n.path)); }}
+                title={`Show all ${rawKids.length} items (rendering ${DIR_KID_CAP} for speed)`}
+              >
+                … {rawKids.length - DIR_KID_CAP} more (click to show all)
+              </button>
+            )}
+          </div>}
         </div>
       );
     }

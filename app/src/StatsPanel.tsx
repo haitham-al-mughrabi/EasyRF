@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api } from "./api";
+import useProjectStats from "./useProjectStats";
 import { useT } from "./i18n";
 import {
   AlertTriangle,
@@ -18,14 +18,6 @@ import {
   Wrench,
 } from "lucide-react";
 
-type Stats = {
-  files: Record<string, number>;
-  keywords_by_layer: Record<string, number>;
-  variables: number;
-  violation_total: number;
-  violations: { file: string; message: string; line: number }[];
-  unused?: { kind: string; name: string; source: string; line: number }[];
-};
 
 const LAYER_ORDER = ["UI · Generic", "UI · Pages", "UI · Modules", "API · Calls", "API · Actions", "DB", "Libraries", "Tests", "Other"];
 
@@ -41,7 +33,8 @@ const LAYER_COLORS: Record<string, string> = {
   Other: "var(--faint)",
 };
 
-type StatsTab = "overview" | "violations" | "unused";
+type StatsTab = "overview" | "violations" | "unused" | "coverage";
+
 
 export default function StatsPanel({ root, onJump, onRemove }: {
   root: string;
@@ -49,9 +42,7 @@ export default function StatsPanel({ root, onJump, onRemove }: {
   onRemove: (kind: string, name: string, relSource: string) => void;
 }) {
   const { t } = useT();
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [unused, setUnused] = useState<{ kind: string; name: string; source: string; line: number }[] | null>(null);
-  const [err, setErr] = useState("");
+  const { stats, unused, err, cov, quar, toggleQuar, loadCoverage } = useProjectStats(root);
   const [tab, setTab] = useState<StatsTab>("overview");
   const [vSearch, setVSearch] = useState("");
   const [uSearch, setUSearch] = useState("");
@@ -60,10 +51,9 @@ export default function StatsPanel({ root, onJump, onRemove }: {
   const [uAll, setUAll] = useState(false);
 
   useEffect(() => {
-    if (!root) return;
-    api.projectStats(root).then(setStats).catch((e) => setErr(String(e)));
-    api.findUnused(root).then(setUnused).catch(() => setUnused([]));
-  }, [root]);
+    if (tab === "coverage" && !cov) void loadCoverage();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
 
   const violations = useMemo(() => stats?.violations ?? [], [stats]);
   const unusedList = useMemo(() => unused ?? [], [unused]);
@@ -133,6 +123,14 @@ export default function StatsPanel({ root, onJump, onRemove }: {
           onClick={() => setTab("overview")}
         >
           <Gauge size={14} /> {t("stats.tabOverview")}
+        </button>
+        <button
+          role="tab"
+          aria-selected={tab === "coverage"}
+          className={`res-tab${tab === "coverage" ? " active" : ""}`}
+          onClick={() => setTab("coverage")}
+        >
+          <CircleCheck size={14} /> {t("stats.tabCoverage")} {cov && !cov.loading ? <span className="res-tab-n">{cov.ran}</span> : null}
         </button>
         <button
           role="tab"
@@ -206,6 +204,70 @@ export default function StatsPanel({ root, onJump, onRemove }: {
                 <ArrowRight size={14} aria-hidden className="flip-rtl" />
               </button>
             </div>
+          </>
+        )}
+
+        {tab === "coverage" && (
+          <>
+            <div className="row" style={{ marginBottom: 6 }}>
+              <button onClick={() => void loadCoverage()} disabled={cov?.loading} title={t("common.refresh")}>↻ {t("stats.coverageRefresh")}</button>
+              <span className="muted" style={{ fontSize: 11 }}>
+                {cov?.loading ? t("stats.coverageLoading") : cov?.lastRun ? cov.lastRun.split("/").slice(-3).join("/") : t("stats.coverageEmpty")}
+              </span>
+            </div>
+            {!cov || (cov.loading && !cov.bySuite.length && !cov.unrun.length) ? (
+              <div className="muted">{t("stats.coverageLoading")}</div>
+            ) : (
+              <>
+                <div className="res-cards">
+                  <div className="res-card info"><span className="res-card-tx"><b>{cov.ran}</b><span>{t("stats.coverageRan")}</span></span></div>
+                  <div className="res-card ok"><span className="res-card-tx"><b>{cov.passed}</b><span>{t("results.passed")}</span></span></div>
+                  <div className={`res-card ${cov.failed ? "bad" : "ok"}`}><span className="res-card-tx"><b>{cov.failed}</b><span>{t("results.failed")}</span></span></div>
+                  <div className="res-card warn"><span className="res-card-tx"><b>{cov.unrun.length}</b><span>{t("stats.coverageUnrun")}</span></span></div>
+                </div>
+                {cov.bySuite.length > 0 && (
+                  <div className="res-panel">
+                    <div className="res-panel-h"><span>{t("stats.coverageBySuite")}</span></div>
+                    {cov.bySuite.slice(0, 30).map((s) => {
+                      const total = s.pass + s.fail + s.skip;
+                      return (
+                        <div key={s.suite} className="res-tagrow" style={{ cursor: "default" }}>
+                          <span className="res-tag" title={s.suite}>{s.suite || "(root)"}</span>
+                          <span className="segbar res-tagbar" aria-hidden>
+                            <i className="seg-pass" style={{ width: `${(100 * s.pass) / Math.max(1, total)}%` }} />
+                            <i className="seg-fail" style={{ width: `${(100 * s.fail) / Math.max(1, total)}%` }} />
+                            <i className="seg-skip" style={{ width: `${(100 * s.skip) / Math.max(1, total)}%` }} />
+                          </span>
+                          <span className="muted res-tagcounts">✓{s.pass} ✗{s.fail}{s.skip ? ` ○${s.skip}` : ""}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {cov.unrun.length > 0 && (
+                  <div className="res-panel">
+                    <div className="res-panel-h"><span>{t("stats.coverageUnrunTitle", { n: cov.unrun.length })}</span></div>
+                    <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>{t("stats.coverageUnrunHint")}</div>
+                    {cov.unrun.slice(0, 30).map((f) => (
+                      <div key={f} className="kwrow" onClick={() => onJump(abs(f), 1)} title={f}>
+                        <CircleDot size={12} style={{ color: "var(--yellow)", verticalAlign: "-2px" }} /> <span style={{ fontFamily: "var(--mono)", fontSize: 11 }}>{f}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {quar.length > 0 && (
+                  <div className="res-panel">
+                    <div className="res-panel-h"><span>{t("stats.quarantineTitle", { n: quar.length })}</span></div>
+                    {quar.slice(0, 30).map((q) => (
+                      <div key={q} className="git-row">
+                        <span style={{ flex: 1, overflowWrap: "anywhere", fontFamily: "var(--mono)", fontSize: 12 }}>{q}</span>
+                        <button onClick={() => toggleQuar(q)} title={t("stats.quarantineRemove")}>✕</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
           </>
         )}
 

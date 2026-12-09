@@ -7,6 +7,9 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PANEL_ICONS } from "./panelIcons";
 import { MenuShell } from "./menu";
 import RightPanel from "./RightPanel";
+import ProblemsPanel from "./ProblemsPanel";
+import useRunQueue from "./useRunQueue";
+import useDockLayout from "./useDockLayout";
 import Tree from "./Tree";
 import RunModal from "./RunModal";
 import ApiModal from "./ApiModal";
@@ -322,60 +325,10 @@ export default function App() {
   const [gitBadges, setGitBadges] = useState<{ staged: string[]; unstaged: string[]; untracked: string[] } | null>(null);
   const [gitBranch, setGitBranch] = useState("");
   const [gitFile, setGitFile] = useState<string | null>(null);
-  const [runRequest, setRunRequest] = useState<{ suites: string[]; tests: string[]; vars: string[]; tagsInclude?: string[]; tagsExclude?: string[]; nonce: number } | null>(null);
   // Bumped on every successful save so panels like Health re-check.
   const [saveSeq, setSaveSeq] = useState(0);
-  // Sequential profile queue: items run one after another via the nonce
-  // handshake in onFinished. queueNonceRef holds the nonce of the
-  // in-flight queue item so manual runs never advance the queue.
-  type QueueItem = {
-    key: string; name: string;
-    suites: string[]; tests: string[]; vars: string[];
-    tagsInclude: string[]; tagsExclude: string[];
-    status: "pending" | "running" | "done" | "failed" | "cancelled";
-    result?: { passed: number; failed: number; skipped: number } | null;
-  };
-  const [queue, setQueue] = useState<QueueItem[]>([]);
-  const queueRef = useRef<QueueItem[]>([]);
-  const queueNonceRef = useRef<number | null>(null);
-  function setQueueBoth(next: QueueItem[]) {
-    queueRef.current = next;
-    setQueue(next);
-  }
   const [statsNonce, setStatsNonce] = useState(0);
   const [tagFilter, setTagFilter] = useState<{ text: string; nonce: number } | null>(null);
-  const [dockMenu, setDockMenu] = useState<{ id: PanelId; x: number; y: number } | null>(null);
-  // Global right-click menu (anywhere without its own menu): show/hide panels per dock.
-  const [anyMenu, setAnyMenu] = useState<{ x: number; y: number } | null>(null);
-  // Panels-menu state: filter text + collapsed categories (reset per open).
-  const [panelFilter, setPanelFilter] = useState("");
-  const [openCats, setOpenCats] = useState<Record<string, boolean>>({});
-  useEffect(() => {
-    if (anyMenu) {
-      setPanelFilter("");
-      setOpenCats({});
-    }
-  }, [anyMenu]);
-  const [dragOverZone, setDragOverZone] = useState<DockZone | null>(null);
-  const [draggingId, setDraggingId] = useState<PanelId | null>(null);
-  const layout: DockLayout = useMemo(() => sanitizeDockLayout(settings.layout), [settings.layout]);
-  const hiddenPanels = useMemo(
-    () => new Set<string>(Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : []),
-    [settings],
-  );
-  const visibleTabs = useCallback(
-    (zone: DockZone): PanelId[] => layout.zones[zone].filter((p) => !hiddenPanels.has(p)),
-    [layout, hiddenPanels],
-  );
-
-  function setLayout(next: DockLayout) {
-    updateSettings({ ...settings, layout: sanitizeDockLayout(next) });
-  }
-
-  function panelZone(id: PanelId): DockZone {
-    return (["left", "right", "bottom"] as DockZone[]).find((z) => layout.zones[z].includes(id)) ?? "bottom";
-  }
-
   // The Run dialog (popup from the top header), replacing the old bottom-dock tab.
   function openRun() {
     if (!root) {
@@ -394,273 +347,6 @@ export default function App() {
     setShowApi(true);
   }
 
-  // Queue/profile/shortcut/rerun requests open the Run dialog if it isn't already.
-  useEffect(() => {
-    if (runRequest && root) setShowRun(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runRequest?.nonce]);
-
-  function focusPanel(id: PanelId) {
-    // A hidden panel is revealed first so palette / health links keep working.
-    const curHidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
-    const panels = curHidden.includes(id)
-      ? { hidden: curHidden.filter((p) => p !== id) as PanelId[] }
-      : settings.panels;
-    const zone = panelZone(id);
-    if (layout.hidden[zone]) {
-      updateSettings({
-        ...settings,
-        panels,
-        layout: sanitizeDockLayout({ ...layout, hidden: { ...layout.hidden, [zone]: false }, active: { ...layout.active, [zone]: id } }),
-      });
-      return;
-    }
-    if (layout.active[zone] === id && !curHidden.includes(id)) return;
-    updateSettings({
-      ...settings,
-      panels,
-      layout: sanitizeDockLayout({ ...layout, active: { ...layout.active, [zone]: id } }),
-    });
-  }
-
-  // Double-click a dock tab hides that panel (same as unchecking it in
-  // Settings → Panels). A toast says how to bring it back; restorable via
-  // palette (focusPanel unhides), Settings → Panels → Show all, or move.
-  function hidePanel(id: PanelId) {
-    const curHidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
-    if (curHidden.includes(id)) return;
-    updateSettings({ ...settings, panels: { hidden: [...curHidden, id] as PanelId[] } });
-    showToast(t("dock.hiddenHint", { name: panelTitle(id) }), "info");
-  }
-
-  // Toggle a single panel's visibility (same store as Settings → Panels).
-  function togglePanelHidden(id: PanelId) {
-    const curHidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
-    const next = curHidden.includes(id) ? curHidden.filter((p) => p !== id) : [...curHidden, id];
-    updateSettings({ ...settings, panels: { hidden: next as PanelId[] } });
-  }
-
-  // Right-click anywhere without its own menu → panel show/hide menu.
-  // Skips events already handled (dock tabs, tree, editor tabs, veils) and
-  // native-menu surfaces (inputs, monaco, modals, palette, toasts).
-  useEffect(() => {
-    const onMenu = (e: MouseEvent) => {
-      if (e.defaultPrevented) return;
-      const t = e.target as HTMLElement | null;
-      if (!t || typeof t.closest !== "function") return;
-      if (t.closest("input, textarea, select, [contenteditable], .monaco-editor, .monaco-menu, .modal, .palette, .dock-menu, .dock-menu-veil, .toast-card, .ctx-menu, .ctx-veil, .ctx-sub-floating")) return;
-      e.preventDefault();
-      setDockMenu(null);
-      setTabMenu(null);
-      setAnyMenu({ x: e.clientX, y: e.clientY });
-    };
-    document.addEventListener("contextmenu", onMenu);
-    return () => document.removeEventListener("contextmenu", onMenu);
-  }, []);
-
-  function movePanel(id: PanelId, to: DockZone, index?: number) {
-    const zones: Record<DockZone, PanelId[]> = {
-      left: layout.zones.left.filter((p) => p !== id),
-      right: layout.zones.right.filter((p) => p !== id),
-      bottom: layout.zones.bottom.filter((p) => p !== id),
-    };
-    const fromZone = (Object.keys(layout.zones) as DockZone[]).find((z) => layout.zones[z].includes(id));
-    const fromIdx = fromZone ? layout.zones[fromZone].indexOf(id) : -1;
-    let idx = index ?? zones[to].length;
-    if (fromZone === to && fromIdx >= 0 && fromIdx < idx) idx -= 1;
-    idx = Math.max(0, Math.min(idx, zones[to].length));
-    zones[to].splice(idx, 0, id);
-    const active = { ...layout.active };
-    for (const z of ["left", "right", "bottom"] as DockZone[]) {
-      if (zones[z].length && !zones[z].includes(active[z])) active[z] = zones[z][zones[z].length - 1];
-    }
-    if (zones[to].length) active[to] = id;
-    setLayout({ zones, active, sizes: layout.sizes, hidden: layout.hidden, autoHide: layout.autoHide, orient: layout.orient, iconsOnly: layout.iconsOnly });
-    setDockMenu(null);
-    setDragOverZone(null);
-  }
-
-  function resetLayout() {
-    setLayout(DEFAULT_DOCK_LAYOUT);
-  }
-
-  function toggleDock(zone: DockZone) {
-    setLayout({ ...layout, hidden: { ...layout.hidden, [zone]: !layout.hidden[zone] }, autoHide: { ...layout.autoHide } });
-  }
-
-  function setAutoHide(zone: DockZone, v: boolean) {
-    // Turning auto-hide off restores a dock it collapsed — otherwise `hidden`
-    // stays stuck and the dock keeps behaving as if auto-hide were still on.
-    setLayout(sanitizeDockLayout({
-      ...layout,
-      autoHide: { ...layout.autoHide, [zone]: v },
-      hidden: { ...layout.hidden, [zone]: v ? layout.hidden[zone] : false },
-    }));
-  }
-
-  function dockShowTitle(zone: DockZone): string {
-    return zone === "left" ? t("dock.showLeft") : zone === "right" ? t("dock.showRight") : t("dock.showBottom");
-  }
-
-  function dockHideTitle(zone: DockZone): string {
-    return zone === "left" ? t("dock.hideLeft") : zone === "right" ? t("dock.hideRight") : t("dock.hideBottom");
-  }
-
-  function dockChev(zone: DockZone): string {
-    // Points outward (where the dock collapses to). Mirrored for RTL via .flip-rtl.
-    return zone === "left" ? "«" : zone === "right" ? "»" : "∨";
-  }
-
-  function dockExpandChev(zone: DockZone): string {
-    // Points inward (where the dock reappears from).
-    return zone === "left" ? "»" : zone === "right" ? "«" : "∧";
-  }
-
-  const sizeDrag = useRef<null | { zone: DockZone; base: DockLayout; parentLeft: number; parentRight: number; parentBottom: number; el: HTMLElement }>(null);
-  const sizeRaf = useRef(0);
-
-  function clampDockSize(zone: DockZone, v: number): number {
-    if (zone === "bottom") return Math.min(640, Math.max(120, Math.round(v)));
-    return Math.min(720, Math.max(180, Math.round(v)));
-  }
-
-  function onResizerDown(e: React.PointerEvent, zone: DockZone) {
-    const col = (e.currentTarget as HTMLElement).parentElement;
-    const wb = col?.closest(".workbench");
-    const r = wb?.getBoundingClientRect();
-    if (!col || !r) return;
-    e.preventDefault();
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-    sizeDrag.current = { zone, base: layout, parentLeft: r.left, parentRight: r.right, parentBottom: r.bottom, el: e.currentTarget as HTMLElement };
-    (e.currentTarget as HTMLElement).classList.add("dragging");
-    document.body.classList.add(zone === "bottom" ? "docking-h" : "docking-v");
-    const move = (ev: PointerEvent) => {
-      const d = sizeDrag.current;
-      if (!d) return;
-      const rect = col.getBoundingClientRect();
-      // Physical side: compare dock edges to workbench edges (direction-agnostic).
-      const onLeftEdge = Math.abs(rect.left - d.parentLeft) < Math.abs(rect.right - d.parentRight);
-      const raw = d.zone === "bottom" ? d.parentBottom - ev.clientY : onLeftEdge ? ev.clientX - d.parentLeft : d.parentRight - ev.clientX;
-      const size = clampDockSize(d.zone, raw);
-      cancelAnimationFrame(sizeRaf.current);
-      sizeRaf.current = requestAnimationFrame(() => {
-        const cur = sizeDrag.current;
-        if (!cur) return;
-        const l = sanitizeDockLayout({ ...cur.base, sizes: { ...cur.base.sizes, [cur.zone]: size } });
-        updateSettings({ ...settings, layout: l });
-      });
-    };
-    const up = () => {
-      sizeDrag.current?.el.classList.remove("dragging");
-      sizeDrag.current = null;
-      document.body.classList.remove("docking-v", "docking-h");
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  }
-
-  function activeOf(zone: DockZone): PanelId | undefined {
-    const tabs = visibleTabs(zone);
-    if (!tabs.length) return undefined;
-    return tabs.includes(layout.active[zone]) ? layout.active[zone] : tabs[0];
-  }
-
-  // Keep the active tab visible: dock strips scroll horizontally with a hidden
-  // scrollbar, so without this the active tab can sit off-screen (e.g. Data Gen
-  // at the far right of a crowded bottom dock). Runs post-paint and verifies
-  // with rect math, so it holds even when scrollIntoView no-ops in the webview.
-  useEffect(() => {
-    const follow = () => {
-      for (const z of ["left", "right", "bottom"] as DockZone[]) {
-        try {
-          const bar = document.querySelector(`.docktabbar[data-zone="${z}"]`) as HTMLElement | null;
-          const id = activeOf(z);
-          if (!bar || !id) continue;
-          const el = bar.querySelector(`[data-panel-tab="${id}"]`) as HTMLElement | null;
-          if (!el) continue;
-          el.scrollIntoView({ block: "nearest", inline: "nearest" });
-          // Fallback: rect-delta math is direction-agnostic (holds in LTR and
-          // in RTL, where scrollLeft goes negative in Chromium/WKWebView).
-          const barRect = bar.getBoundingClientRect();
-          const elRect = el.getBoundingClientRect();
-          if (elRect.left < barRect.left) bar.scrollLeft += elRect.left - barRect.left - 8;
-          else if (elRect.right > barRect.right) bar.scrollLeft += elRect.right - barRect.right + 8;
-        } catch { /* ignore */ }
-      }
-    };
-    const raf = requestAnimationFrame(follow);
-    // Window/dock resizes can also push the active tab out of view.
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => follow()) : null;
-    try {
-      document.querySelectorAll(".docktabbar").forEach((b) => ro?.observe(b));
-    } catch { /* ignore */ }
-    return () => { cancelAnimationFrame(raf); ro?.disconnect(); };
-    // Re-run when tab order, visibility or the active tab in any zone changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout.zones, layout.active, hiddenPanels]);
-
-  // Auto-hide: when enabled for a dock, a primary click/tap outside that dock
-  // collapses it. Right-clicks never trigger (so the dock menu stays usable),
-  // clicks inside menus/modals/palette never trigger, and the dock you're
-  // interacting with stays open. Restore via rails, shortcuts or palette.
-  useEffect(() => {
-    const anyOn = (["left", "right", "bottom"] as DockZone[]).some((z) => layout.autoHide[z] && !layout.hidden[z]);
-    if (!anyOn) return;
-    const onDown = (e: PointerEvent) => {
-      if (e.button === 2) return;
-      const t = e.target as HTMLElement | null;
-      if (!t || !(t as HTMLElement).closest) return;
-      if (t.closest(".dock-menu, .dock-menu-veil, .modal, .palette, .toast, .toasts")) return;
-      const inside = t.closest("[data-dock]");
-      const keep = inside?.getAttribute("data-dock") as DockZone | null;
-      const next = { ...layout.hidden };
-      let changed = false;
-      for (const z of ["left", "right", "bottom"] as DockZone[]) {
-        if (layout.autoHide[z] && !layout.hidden[z] && z !== keep) {
-          next[z] = true;
-          changed = true;
-        }
-      }
-      if (changed) setLayout({ ...layout, hidden: next });
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    return () => document.removeEventListener("pointerdown", onDown, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout.autoHide, layout.hidden]);
-
-  function panelTitle(id: PanelId): string {
-    switch (id) {
-      case "explorer": return t("dock.explorer");
-      case "keywords": return t("side.keywordsVars");
-      case "ai": return t("side.ai");
-      case "results": return t("tabs.results");
-      case "search": return t("tabs.search");
-      case "kanban": return t("tabs.kanban");
-      case "notes": return t("tabs.notes");
-      case "terminal": return t("tabs.terminal");
-      case "git": return t("tabs.git");
-      case "stats": return t("tabs.stats");
-      case "problems": return t("tabs.problems");
-      case "tags": return t("tabs.tags");
-      case "bookmarks": return t("tabs.bookmarks");
-      case "snippets": return t("tabs.snippets");
-      case "profiles": return t("tabs.profiles");
-      case "imports": return t("tabs.imports");
-      case "vars": return t("tabs.vars");
-      case "docs": return t("tabs.docs");
-      case "dupes": return t("tabs.dupes");
-      case "health": return t("tabs.health");
-      case "libs": return t("tabs.libs");
-      case "widgets": return t("tabs.widgets");
-      case "datagen": return t("tabs.datagen");
-      case "performance": return (t as any)("tabs.performance") ?? "Performance";
-      default: return id;
-    }
-  }
   const [showWizard, setShowWizard] = useState(false);
   const [wizardPreset, setWizardPreset] = useState<TemplateId | null>(null);
 
@@ -701,11 +387,75 @@ export default function App() {
   const [detailsDlg, setDetailsDlg] = useState<{ path: string; extra?: DetailRow[] } | null>(null);
   const [projectDiags, setProjectDiags] = useState<{ file: string; diagnostics: Diag[] }[] | null>(null);
   const [validating, setValidating] = useState(false);
+
+  type RobocopDiag = Diag & { severity?: string; rule?: string };
+  const [robocopDiags, setRobocopDiags] = useState<{ file: string; diagnostics: RobocopDiag[] }[] | null>(null);
+
+  function parseRobocop(out: string, projRoot: string): { file: string; diagnostics: RobocopDiag[] }[] {
+    const base = projRoot.replace(/\\/g, "/").replace(/\/$/, "");
+    const byFile = new Map<string, RobocopDiag[]>();
+    for (const raw of out.split("\n")) {
+      const line = raw.trim();
+      if (!line || /clean \(no issues\)/i.test(line) || /no module named robocop/i.test(line)) continue;
+      const m = /^(.+?):(\d+)(?::(\d+))?\s+(.*)$/.exec(line);
+      if (!m) continue;
+      let f = m[1].trim().replace(/\\/g, "/");
+      const ln = Math.max(1, parseInt(m[2], 10) || 1);
+      let rest = (m[4] ?? "").trim().slice(0, 300);
+      if (!f || !rest) continue;
+      // Severity + rule: "[W] RULE (rule-name) message" or "[E] ..." or "W0912 ...".
+      let severity = "";
+      let rule = "";
+      let msg = rest;
+      let sm = /^\[([EWIC])\]\s*(\S+)?\s*(?:\(([^)]+)\))?\s*(.*)$/.exec(rest);
+      if (sm) {
+        severity = sm[1];
+        rule = (sm[2] || sm[3] || "").trim();
+        msg = (sm[4] || rest).trim() || rest;
+      } else {
+        sm = /^([EWIC])\d{3,4}\b\s*(.*)$/.exec(rest);
+        if (sm) { severity = sm[1]; rule = rest.split(/\s/)[0]; msg = sm[2] || rest; }
+      }
+      const label = rule ? `${rule} ${msg}`.trim().slice(0, 300) : msg;
+      if (f.startsWith(base + "/")) f = f.slice(base.length + 1);
+      // Drop absolute system paths outside the project (site-packages noise).
+      if (/^([A-Za-z]:\/|\/)/.test(f) && !f.startsWith(base)) {
+        // Keep only the tail if it looks like a project file (Tests/..., POM/...).
+        const idx = f.search(/(Tests|POM|Resources|Libraries|Utilities)\//);
+        if (idx >= 0) f = f.slice(idx);
+        else continue;
+      }
+      if (!/\.(robot|resource)$/i.test(f)) continue;
+      let arr = byFile.get(f);
+      if (!arr) { arr = []; byFile.set(f, arr); }
+      if (arr.length < 100) arr.push({ message: label, line: ln, severity: severity || undefined, rule: rule || undefined });
+      if (byFile.size >= 200) break;
+    }
+    return [...byFile.entries()].map(([file, diagnostics]) => ({ file, diagnostics })).sort((a, b) => a.file.localeCompare(b.file));
+  }
   const [renamePreview, setRenamePreview] = useState<{ oldName: string; newName: string; kind: "keyword" | "variable"; hits: { file: string; replacements: number }[] } | null>(null);
   // Replaces window.prompt (broken in Tauri webviews): {title, initial, onSubmit}.
   const [promptDlg, setPromptDlg] = useState<{ title: string; initial: string; onSubmit: (v: string) => void } | null>(null);
   const [promptVal, setPromptVal] = useState("");
   const { toasts, showToast, pushToast, dismissToast } = useToasts(settings.notifications);
+  const {
+    layout, hiddenPanels, visibleTabs, setLayout, panelZone,
+    focusPanel, hidePanel, togglePanelHidden, movePanel, resetLayout,
+    toggleDock, setAutoHide, dockShowTitle, dockHideTitle, dockChev, dockExpandChev,
+    onResizerDown, clampDockSize, activeOf, panelTitle,
+    dockMenu, setDockMenu, anyMenu, setAnyMenu, panelFilter, setPanelFilter,
+    openCats, setOpenCats, dragOverZone, setDragOverZone, draggingId, setDraggingId,
+  } = useDockLayout({ settings, updateSettings, showToast, t, setTabMenu });
+  const {
+    runRequest, setRunRequest, queue, runSeq,
+    runCurrentFile, runSingleTest, rerunHistory, queueRun, startQueue,
+    cancelQueue, handleRunFinished, rerunSuite, rerunFailed, rerunTests, rerunFailedInFile,
+  } = useRunQueue({ root, tree, file, t, showToast, focusPanel, openRun });
+  // Queue/profile/shortcut/rerun requests open the Run dialog if it isn't already.
+  useEffect(() => {
+    if (runRequest && root) setShowRun(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runRequest?.nonce]);
   const [recents, setRecents] = useState<RecentProject[]>(loadRecents);
   const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(null);
   const [opening, setOpening] = useState<{ path: string; stage: number; error?: string } | null>(null);
@@ -731,7 +481,6 @@ export default function App() {
   const [rfCount, setRfCount] = useState(0);
   const [rfDiags, setRfDiags] = useState<{ message: string; line: number }[]>([]);
   const testStatusRef = useRef<Record<string, { status: string; elapsed: number }>>({});
-  const [runSeq, setRunSeq] = useState(0);
   const [runStatusNonce, setRunStatusNonce] = useState(0);
   // Browser-bridge presence for the status bar (cheap 5s poll, global).
   const [bridgeInfo, setBridgeInfo] = useState<{ running: boolean; count: number; names: string } | null>(null);
@@ -776,7 +525,7 @@ export default function App() {
     const id = setInterval(poll, 5000);
     return () => { alive = false; clearInterval(id); };
   }, []);
-  const problemsCount = diagnostics.length + rfDiags.length + (projectDiags?.reduce((a, g) => a + g.diagnostics.length, 0) ?? 0);
+  const problemsCount = diagnostics.length + rfDiags.length + (projectDiags?.reduce((a, g) => a + g.diagnostics.length, 0) ?? 0) + (robocopDiags?.reduce((a, g) => a + g.diagnostics.length, 0) ?? 0);
   const fileImportsRef = useRef<string[]>([]);
   const cursorDispRef = useRef<Record<string, any>>({});
   const [cursorLines, setCursorLines] = useState<Record<string, number>>({ main: 1 });
@@ -2722,12 +2471,7 @@ export default function App() {
     }
   }
 
-  function runCurrentFile() {
-    if (!root || !file.endsWith(".robot")) return;
-    const rel = stripRootPrefix(root, file);
-    setRunRequest({ suites: [rel], tests: [], vars: [], nonce: Date.now() });
-    openRun();
-  }
+  // (run queue lives in useRunQueue — see hook)
 
   // Test containing the cursor (outline order defines block extents).
   const cursorTest = useMemo(() => {
@@ -2752,169 +2496,18 @@ export default function App() {
     return cur;
   }, [outline, cursorLine, file]);
 
-  function runSingleTest(testName: string, suiteFile?: string) {
-    const target = suiteFile ?? (file.endsWith(".robot") ? file : "");
-    if (!root || !target) return;
-    // Simulated breakpoint stop: if the target file has breakpoints, announce the first one.
-    try {
-      const bps = getBreakpoints(target);
-      if (bps.length) showToast(`Breakpoints at ${bps.slice(0, 5).join(", ")} — running "${testName}" (stop simulated)`, "info");
-    } catch { /* ignore */ }
-    const rel = stripRootPrefix(root, target);
-    setRunRequest({ suites: [rel], tests: [testName], vars: [], nonce: Date.now() });
-    openRun();
-  }
 
-  function rerunHistory(r: { suites: string[]; vars: string[] }) {
-    if (!root) return;
-    setRunRequest({ suites: r.suites.length ? r.suites : ["Tests"], tests: [], vars: r.vars ?? [], nonce: Date.now() });
-    openRun();
-  }
 
   // ---- Sequential profile queue ----
-  function queueRun(p: { suites: string[]; tests: string[]; vars: string[]; tagsInclude: string[]; tagsExclude: string[] }): number {
-    const nonce = Date.now() + Math.floor(Math.random() * 1000);
-    queueNonceRef.current = nonce;
-    setRunRequest({ ...p, nonce });
-    openRun();
-    return nonce;
-  }
 
-  function startQueue(items: { name: string; suites: string[]; tests: string[]; vars: string[]; tagsInclude: string[]; tagsExclude: string[] }[]) {
-    if (!root || !items.length) return;
-    const built: QueueItem[] = items.map((p, i) => ({
-      key: `${Date.now()}-${i}`, name: p.name,
-      suites: p.suites.length ? p.suites : ["Tests"], tests: p.tests, vars: p.vars,
-      tagsInclude: p.tagsInclude, tagsExclude: p.tagsExclude, status: "pending" as const,
-    }));
-    built[0].status = "running";
-    setQueueBoth(built);
-    queueRun(built[0]);
-  }
 
-  function advanceQueue(summary: { passed: number; failed: number; skipped: number } | null, nonce: number) {
-    if (nonce !== queueNonceRef.current) {
-      // Manual run while a queue item was flagged running: abandon it so
-      // the queue never advances on a stranger's completion.
-      if (queueRef.current.some((q) => q.status === "running")) {
-        setQueueBoth(queueRef.current.map((q) => (q.status === "running" ? { ...q, status: "failed" as const } : q)));
-      }
-      if (summary) {
-        showToast(t("toast.runDone", { p: summary.passed, f: summary.failed, s: summary.skipped }), "success");
-        focusPanel("results");
-      }
-      return;
-    }
-    queueNonceRef.current = null;
-    const cur = queueRef.current;
-    const idx = cur.findIndex((q) => q.status === "running");
-    if (idx < 0) return;
-    const item = cur[idx];
-    const failed = !summary || summary.failed > 0;
-    const marked = cur.map((q, i) => (i === idx ? { ...q, status: (failed ? "failed" as const : "done" as const), result: summary } : q));
-    if (!summary) {
-      // Infra failure (killed run, bad env): stop the queue, don't burn
-      // through the remaining profiles pointlessly.
-      setQueueBoth(marked.map((q) => (q.status === "pending" ? { ...q, status: "cancelled" as const } : q)));
-      showToast(t("profiles.queueAborted", { n: item.name }), "warning");
-      return;
-    }
-    const next = marked.find((q) => q.status === "pending");
-    if (!next) {
-      setQueueBoth(marked);
-      const fails = marked.filter((q) => q.status === "failed").length;
-      showToast(t("profiles.queueDone", { d: marked.length, f: fails }), "success");
-      focusPanel("results");
-      return;
-    }
-    setQueueBoth(marked.map((q) => (q.key === next.key ? { ...q, status: "running" as const } : q)));
-    queueRun(next);
-  }
 
-  function cancelQueue() {
-    queueNonceRef.current = null;
-    setQueueBoth(queueRef.current.map((q) => (q.status === "pending" || q.status === "running" ? { ...q, status: "cancelled" as const } : q)));
-    void api.stopRun().catch(() => {});
-    showToast(t("profiles.queueCancelled"), "warning");
-  }
 
-  function handleRunFinished(s: { passed: number; failed: number; skipped: number } | null, nonce: number) {
-    setRunSeq((n) => n + 1);
-    // Queue items chain via nonce; manual runs keep the old behavior.
-    if (queueRef.current.length && queueRef.current.some((q) => q.status === "running" || q.status === "pending")) {
-      advanceQueue(s, nonce);
-      return;
-    }
-    if (s) {
-      showToast(t("toast.runDone", { p: s.passed, f: s.failed, s: s.skipped }), "success");
-      focusPanel("results");
-    }
-  }
 
-  function rerunSuite(suiteName: string) {
-    if (!root || !suiteName.trim() || !tree) return;
-    const matches: { rel: string; depth: number }[] = [];
-    const visit = (n: TreeNode, depth: number) => {
-      const rel = stripRootPrefix(root, n.path);
-      if (n.is_dir) {
-        if (n.name === suiteName) matches.push({ rel, depth });
-        for (const c of n.children ?? []) visit(c, depth + 1);
-      } else if (n.name.endsWith(".robot") && n.name.slice(0, -".robot".length) === suiteName) {
-        matches.push({ rel, depth });
-      }
-    };
-    visit(tree, 0);
-    matches.sort((a, b) => a.depth - b.depth);
-    const hit = matches[0];
-    if (!hit) {
-      showToast(t("toast.suiteNotFound", { n: suiteName }), "warning");
-      return;
-    }
-    setRunRequest({ suites: [hit.rel], tests: [], vars: [], nonce: Date.now() });
-    openRun();
-  }
 
-  async function rerunFailed(xml: string, r: { suites: string[]; vars: string[] }) {
-    if (!root) return;
-    try {
-      const names = await api.failedTests(xml);
-      if (!names.length) {
-        showToast(t("toast.noFailed"), "warning");
-        return;
-      }
-      setRunRequest({ suites: r.suites.length ? r.suites : ["Tests"], tests: names, vars: r.vars ?? [], nonce: Date.now() });
-      openRun();
-    } catch (e: any) {
-      showToast(String(e), "error");
-    }
-  }
+
 
   // Rerun the failed tests of the latest run, scoped to the current suite file.
-  async function rerunFailedInFile() {
-    if (!root) return;
-    if (!file.endsWith(".robot")) {
-      showToast(t("runner.initial"), "warning");
-      return;
-    }
-    const rel = stripRootPrefix(root, file);
-    try {
-      const runs = await api.listRuns(root).catch(() => []);
-      const latest = runs?.[0];
-      if (!latest?.output_xml) {
-        showToast(t("results.empty"), "warning");
-        return;
-      }
-      const names = await api.failedTests(latest.output_xml);
-      if (!names.length) {
-        showToast(t("toast.noFailed"), "warning");
-        return;
-      }
-      setRunRequest({ suites: [rel], tests: names, vars: [], nonce: Date.now() });
-      openRun();
-    } catch (e: any) {
-      showToast(String(e?.message ?? e), "error");
-    }
-  }
 
   async function refreshGitBadges(proj?: string) {
     const r = proj ?? root;
@@ -2974,6 +2567,21 @@ export default function App() {
     } finally {
       setValidating(false);
     }
+  }
+
+  async function lintCurrentFile() {
+    if (!root || !file || !isRobotFile(file)) { showToast(t("tidy.notRobot"), "warning"); return; }
+    try {
+      const rel = stripRootPrefix(root, file);
+      const out = await api.robocopLint(root, rel, settings.robot?.python || undefined);
+      const groups = parseRobocop(out, root);
+      setRobocopDiags((prev) => {
+        const rest = (prev ?? []).filter((g) => g.file !== rel);
+        return [...rest, ...groups].sort((a, b) => a.file.localeCompare(b.file));
+      });
+      const total = groups.reduce((a, g) => a + g.diagnostics.length, 0);
+      showToast(total ? `Robocop: ${total} issue(s) in ${rel}` : `Robocop: ${rel} clean`, total ? "warning" : "success");
+    } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
   }
 
   const [pendingDelete, setPendingDelete] = useState<{ kind: string; name: string; relSource: string } | null>(null);
@@ -3062,6 +2670,25 @@ export default function App() {
       showToast(t("tidy.done", { n: r.changed }), "success");
     } catch (e: any) {
       showToast(String(e), "error");
+    }
+  }
+
+  async function robotidyCurrentFile() {
+    if (!file || !isRobotFile(file)) {
+      showToast(t("tidy.notRobot"), "warning");
+      return;
+    }
+    try {
+      const formatted = await api.robotidyFormat(content, settings.robot?.python || undefined);
+      if (formatted === content) {
+        showToast(t("tidy.clean"), "success");
+        return;
+      }
+      setContent(formatted);
+      await persist(file, formatted);
+      showToast("Robotidy: formatted", "success");
+    } catch (e: any) {
+      showToast(String(e?.message ?? e), "error");
     }
   }
 
@@ -3514,6 +3141,36 @@ export default function App() {
       { id: "datagen", title: t("cmd.datagen"), hint: "panel", run: () => focusPanel("datagen") },
       { id: "performance", title: (t as any)("cmd.performance") ?? "Open performance monitor", hint: "panel", run: () => focusPanel("performance") },
       { id: "tidy-file", title: t("cmd.tidyFile"), hint: "format", run: () => tidyCurrentFile() },
+      { id: "robotidy-file", title: "Format with Robotidy", hint: "format", run: () => robotidyCurrentFile() },
+      { id: "robocop-project", title: "Lint project with Robocop", hint: "lint", run: () => {
+        if (!root) { showToast("Open a project first", "warning"); return; }
+        void api.robocopLint(root, undefined, settings.robot?.python || undefined)
+          .then((out) => {
+            const groups = parseRobocop(out, root);
+            const total = groups.reduce((a, g) => a + g.diagnostics.length, 0);
+            setRobocopDiags(groups);
+            if (!total) showToast(out.includes("clean") ? "Robocop: clean" : out.slice(0, 200) || "Robocop: clean", "success");
+            else showToast(`Robocop: ${total} issue(s) in ${groups.length} file(s)`, "warning");
+            focusPanel("problems");
+          })
+          .catch((e: any) => showToast(String(e?.message ?? e), "error"));
+      } },
+      { id: "robocop-file", title: "Lint open file with Robocop", hint: "lint", run: () => {
+        if (!root || !file || !isRobotFile(file)) { showToast(t("tidy.notRobot"), "warning"); return; }
+        const rel = stripRootPrefix(root, file);
+        void api.robocopLint(root, rel, settings.robot?.python || undefined)
+          .then((out) => {
+            const groups = parseRobocop(out, root);
+            setRobocopDiags((prev) => {
+              const rest = (prev ?? []).filter((g) => g.file !== rel);
+              return [...rest, ...groups].sort((a, b) => a.file.localeCompare(b.file));
+            });
+            const total = groups.reduce((a, g) => a + g.diagnostics.length, 0);
+            showToast(total ? `Robocop: ${total} issue(s) in ${rel}` : `Robocop: ${rel} clean`, total ? "warning" : "success");
+            focusPanel("problems");
+          })
+          .catch((e: any) => showToast(String(e?.message ?? e), "error"));
+      } },
       { id: "validate", title: t("cmd.validate"), hint: "project", run: () => validateWholeProject() },
       { id: "fix-imports", title: t("cmd.fixImports"), hint: "imports", run: () => fixMissingImports() },
       { id: "reindex", title: t("cmd.reindex"), run: () => refreshIndex() },
@@ -4529,54 +4186,21 @@ export default function App() {
 
   function renderProblems() {
     return (
-      <div className="panel">
-        <div className="panel-card panel-toolbar">
-          <button onClick={fixMissingImports} disabled={!file} title={t("tip.fixImports")}>{t("bottom.problems.fix")}</button>
-          <button onClick={validateWholeProject} disabled={!root || validating} title={t("tip.validateProject")}>
-            {validating ? t("bottom.problems.validating") : t("bottom.problems.validate")}
-          </button>
-        </div>
-        <div className="panel-card">
-        {diagnostics.map((d, i) => (
-          <div key={`cur${i}`} onClick={() => reveal(d.line)} title={t("tip.jumpToLine", { n: d.line })}
-            style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 5 }}>
-            <AlertTriangle size={12} style={{ flexShrink: 0 }} /> L{d.line}: {d.message}
-            {d.fix && (
-              <button onClick={(e) => { e.stopPropagation(); createFixFile(d.fix!); }} title={t("tip.createMissingFile", { n: d.fix })}
-                style={{ marginInlineStart: 8 }}>+ {t("bottom.problems.createFile")}</button>
-            )}
-          </div>
-        ))}
-        {rfDiags.map((d, i) => (
-          <div key={`rf${i}`} onClick={() => reveal(d.line)} title={t("tip.jumpToLine", { n: d.line })}
-            style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 5 }}>
-            <AlertTriangle size={12} style={{ flexShrink: 0 }} /> L{d.line}: {d.message}
-          </div>
-        ))}
-        {projectDiags && (
-          projectDiags.length === 0 ? (
-            <div className="muted">{t("bottom.problems.projectClean")}</div>
-          ) : (
-            projectDiags.map((g) => (
-              <div key={g.file} style={{ marginTop: 4 }}>
-                <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}><FileText size={12} /> {g.file} ({g.diagnostics.length})</div>
-                {g.diagnostics.map((d, i) => (
-                  <div key={i} onClick={() => openAt(`${root.replace(/\/$/, "")}/${g.file}`, d.line)} title={t("tip.jumpToLine", { n: d.line })}
-                    style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", marginInlineStart: 12, display: "flex", alignItems: "center", gap: 5 }}>
-                    <AlertTriangle size={12} style={{ flexShrink: 0 }} /> L{d.line}: {d.message}
-                    {d.fix && (
-                      <button onClick={(e) => { e.stopPropagation(); createFixFile(d.fix!); }} title={t("tip.createMissingFile", { n: d.fix })}
-                        style={{ marginInlineStart: 8 }}>+ {t("bottom.problems.createFile")}</button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ))
-          )
-        )}
-        {!diagnostics.length && !rfDiags.length && !projectDiags && <div className="muted">{t("bottom.problems.none")}</div>}
-        </div>
-      </div>
+      <ProblemsPanel
+        diagnostics={diagnostics}
+        rfDiags={rfDiags}
+        projectDiags={projectDiags}
+        robocopDiags={robocopDiags}
+        root={root}
+        file={file}
+        validating={validating}
+        onReveal={reveal}
+        onOpenAt={openAt}
+        onFixMissingImports={() => void fixMissingImports()}
+        onValidate={() => void validateWholeProject()}
+        onCreateFixFile={(fx) => void createFixFile(fx)}
+        onLintFile={() => void lintCurrentFile()}
+      />
     );
   }
 
@@ -4585,7 +4209,7 @@ export default function App() {
       case "explorer": return renderExplorer();
       case "keywords": return <RightPanel projectRoot={root} index={index} importedSources={fileImports} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} onRenameVar={renameVariable} />;
       case "ai": return <AiPanel settings={settings} root={root} currentFile={file} currentContent={content} diagnostics={diagnostics.map((d) => `L${d.line}: ${d.message}`)} sessionKey={aiKey} onSessionKey={setAiKey} onInsertCode={(code) => void onInsert(code)} />;
-      case "results": return <Results root={root} refreshKey={runSeq} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunSuite={rerunSuite} onViewFile={(p) => void openFile(p)} onOpenRun={() => openRun()} onError={(m) => showToast(m, "error")} />;
+      case "results": return <Results root={root} refreshKey={runSeq} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunTests={(tests, suites) => rerunTests(tests, suites)} onRerunSuite={rerunSuite} onViewFile={(p) => void openFile(p)} onOpenRun={() => openRun()} onError={(m) => showToast(m, "error")} />;
       case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "notes": return <NotesPanel root={root} onJump={openAt} />;
       case "kanban": return <KanbanPanel root={root} hidden={settings.kanban.hidden} onHiddenChange={(hidden) => updateSettings({ ...settings, kanban: { hidden } })} />;
@@ -6879,7 +6503,7 @@ export default function App() {
         />
       )}
       {usages && (
-        <UsagesModal name={usages.name} hits={usages.hits} onJump={openAt} onClose={() => setUsages(null)} />
+        <UsagesModal name={usages.name} hits={usages.hits} onJump={openAt} onClose={() => setUsages(null)} root={root} />
       )}
       {detailsDlg && (
         <FileDetailsDialog path={detailsDlg.path} extra={detailsDlg.extra} onClose={() => setDetailsDlg(null)} onError={(m) => showToast(m, "error")} />

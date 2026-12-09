@@ -154,6 +154,8 @@ export const api = {
   detectPython: () => invoke<{ python: string; robot: boolean }>("detect_python"),
   runTests: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string, outputDir: string, tests: string[], tagsInclude: string[], tagsExclude: string[], dryRun: boolean, parallel: number) =>
     invoke<string>("run_tests", { projectRoot, suites, extraVars, logLevel, python, outputDir, tests, tagsInclude, tagsExclude, dryRun, parallel }),
+  runTestsLive: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string, outputDir: string, tests: string[], tagsInclude: string[], tagsExclude: string[], dryRun: boolean, parallel: number, runId: string) =>
+    invoke<string>("run_tests_live", { projectRoot, suites, extraVars, logLevel, python, outputDir, tests, tagsInclude, tagsExclude, dryRun, parallel, runId }),
   searchReplace: (projectRoot: string, query: string, replacement: string, caseSensitive: boolean, wholeWord: boolean, dryRun: boolean) =>
     invoke<{ file: string; line: number; before: string; after: string }[]>("search_replace", { projectRoot, query, replacement, caseSensitive, wholeWord, dryRun }),
   aiAsk: (provider: string, endpoint: string, model: string, key: string, system: string, prompt: string) =>
@@ -199,6 +201,12 @@ export const api = {
     invoke<{ kind: string; name: string; defs: { file: string; line: number }[] }[]>("project_duplicates", { projectRoot }),
   tidyRobot: (content: string) =>
     invoke<{ formatted: string; changed: number }>("tidy_robot", { content }),
+  robotidyFormat: (content: string, python?: string) =>
+    invoke<string>("robotidy_format", { content, python: python ?? null }),
+  robocopLint: (projectRoot: string, target?: string, python?: string) =>
+    invoke<string>("robocop_lint", { projectRoot, target: target ?? null, python: python ?? null }),
+  toolVersions: (python?: string) =>
+    invoke<{ robot: string | null; robocop: string | null; robotidy: string | null; pabot: string | null }>("tool_versions", { python: python ?? null }),
   libKeywords: (python: string | undefined, library: string) =>
     invoke<{ name: string; version: string; doc: string; keywords: { name: string; args: string[]; doc: string }[] }>("lib_keywords", { python: python ?? null, library }),
   createDir: (path: string) => invoke<void>("create_dir", { path }),

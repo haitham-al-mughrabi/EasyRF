@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type ProjectConfig, type ProjectTag, type SuiteTests } from "./api";
 import { effectiveOutputDir, effectiveLogLevel, effectivePython, effectiveVars, envSummary, getActiveEnv } from "./env";
 import type { Settings } from "./settings";
+import { getBreakpoints } from "./robotEditorDebug";
+import { listen } from "@tauri-apps/api/event";
+import { isSecretVar, redactVar } from "./qualityLogic";
+import { computeFlaky } from "./robotEditorGitLens";
 
 import { useT } from "./i18n";
 import { FlaskConical, Folder, Timer, Zap } from "lucide-react";
@@ -43,6 +47,45 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
   const [tagsOpen, setTagsOpen] = useState(false);
   const [tagsQuery, setTagsQuery] = useState("");
   const [customTag, setCustomTag] = useState("");
+  const [quar, setQuar] = useState<string[]>(() => {
+    try { const p = JSON.parse(localStorage.getItem("easyrf.quarantine.v1") || "[]"); return Array.isArray(p) ? p.filter((x) => typeof x === "string").slice(0, 500) : []; }
+    catch { return []; }
+  });
+  const [traceOnce, setTraceOnce] = useState(false);
+  const [flaky, setFlaky] = useState<{ name: string; runs: number; fails: number; rate: number }[] | null>(null);
+  const [flakyBusy, setFlakyBusy] = useState(false);
+
+  async function loadFlaky() {
+    if (!root || flakyBusy) return;
+    setFlakyBusy(true);
+    try {
+      const info = await computeFlaky(root, 5);
+      setFlaky(Object.entries(info).map(([name, v]) => ({ name, ...v })).sort((a, b) => b.rate - a.rate).slice(0, 50));
+    } catch { setFlaky([]); }
+    finally { setFlakyBusy(false); }
+  }
+
+  function quarantineFlaky() {
+    if (!flaky?.length) return;
+    const cur = new Set([...quar, ...flaky.map((f) => f.name)].slice(0, 500));
+    const next = [...cur];
+    setQuar(next);
+    try { localStorage.setItem("easyrf.quarantine.v1", JSON.stringify(next)); } catch {}
+    setPickedTests(next);
+    setTestMode("exclude");
+  }
+
+  const bpCount = useMemo(() => {
+    if (!root) return 0;
+    try {
+      let n = 0;
+      for (const s of suites) {
+        const abs = joinRoot(root, s);
+        n += (getBreakpoints(abs)?.length ?? 0) + (getBreakpoints(s)?.length ?? 0);
+      }
+      return n;
+    } catch { return 0; }
+  }, [root, suites]);
 
   // Elapsed clock while a run is in flight (1s ticks, cleaned up on stop).
   useEffect(() => {
@@ -336,7 +379,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
     return `--test ${flags.slice(0, 5).join(" --test ")} … (+${flags.length - 5} more)`;
   }
 
-  async function run(dry = false, suitesOverride?: string[], testsOverride?: string[], adhocOverride?: string[], tagsIncOverride?: string[], tagsExcOverride?: string[], nonce?: number) {
+  async function run(dry = false, suitesOverride?: string[], testsOverride?: string[], adhocOverride?: string[], tagsIncOverride?: string[], tagsExcOverride?: string[], nonce?: number, logLevelOverride?: string) {
     // No test filtering -> no test data needed (skip parsing entirely).
     const cache = testsOverride || testMode === "all" ? suiteTests : await refreshSuiteTests();
     // Exclude-expansion against a capped listing would silently drop tests.
@@ -353,6 +396,9 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
     onBusyChange?.(true);
     setStartedAt(Date.now());
     setNow(Date.now());
+    const lvl = logLevelOverride || (traceOnce ? "TRACE" : logLevel);
+    const rid = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+    let unlisten: (() => void) | null = null;
     try {
       const vars = effectiveVars(active, runAdhoc);
       const inc = tagsIncOverride ?? incTags;
@@ -362,8 +408,26 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       const runner = par > 1 ? `pabot x${par}` : "robot";
       const scope = runTests.length ? flagsPreview(runTests) : `all tests in ${runSuites.length} suite${runSuites.length === 1 ? "" : "s"}`;
       const exclNote = !testsOverride && testMode === "exclude" && pickedTests.length ? ` (excluding ${pickedTests.join(", ")})` : "";
-      setLog(`using ${py} · ${runner} · env=${active.name} · loglevel=${logLevel} · out=${dry ? "(none — dry run)" : outputDir}\n$ ${par > 1 ? "pabot" : "robot"} ${dry ? "--dryrun " : ""}${par > 1 ? `--processes ${par} ` : ""}${scope}${exclNote}${inc.map((t) => ` --include ${t}`).join("")}${exc.map((t) => ` --exclude ${t}`).join("")}${vars.map((v) => ` --variable ${v}`).join(" ")} ${runSuites.join(" ")}\n…`);
-      const out = await api.runTests(root, runSuites, vars, logLevel, py, outputDir, runTests, inc, exc, dry, par);
+      const bpNote = bpCount ? ` · breakpoints ${bpCount} (simulated — run pauses are manual)` : "";
+      const safeVars = vars.map(redactForLog);
+      setLog(`using ${py} · ${runner} · env=${active.name} · loglevel=${lvl} · out=${dry ? "(none — dry run)" : outputDir}${bpNote}\n$ ${par > 1 ? "pabot" : "robot"} ${dry ? "--dryrun " : ""}${par > 1 ? `--processes ${par} ` : ""}${scope}${exclNote}${inc.map((t) => ` --include ${t}`).join("")}${exc.map((t) => ` --exclude ${t}`).join("")}${safeVars.map((v) => ` --variable ${v}`).join(" ")} ${runSuites.join(" ")}\n…\n`);
+      try {
+        unlisten = await listen("run-output", (ev: any) => {
+          const p = (ev?.payload ?? {}) as { run_id?: string; chunk?: string; done?: boolean };
+          if (p.run_id !== rid) return;
+          if (p.done) return;
+          if (typeof p.chunk === "string" && p.chunk) setLog((prev) => (prev + p.chunk).slice(-30000));
+        });
+      } catch { unlisten = null; }
+      let out = "";
+      try {
+        out = await api.runTestsLive(root, runSuites, vars, lvl, py, outputDir, runTests, inc, exc, dry, par, rid);
+      } catch (e: any) {
+        // Fallback to the blocking runner (old backend / invoke error).
+        try { unlisten?.(); } catch {}
+        unlisten = null;
+        out = await api.runTests(root, runSuites, vars, lvl, py, outputDir, runTests, inc, exc, dry, par);
+      }
       setLog(out.slice(-12000) || (dry ? "(dry-run passed — no output)" : "(no output)"));
       if (!dry) {
         // Best-effort completion summary for toast + auto-open of Results.
@@ -382,10 +446,21 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
       // profile queue can advance instead of stalling forever.
       if (!dry) onFinished?.(null, nonce ?? 0);
     } finally {
+      try { unlisten?.(); } catch {}
       setBusy(false);
       onBusyChange?.(false);
       setStartedAt(null);
+      setTraceOnce(false);
     }
+  }
+
+  function excludeQuarantined() {
+    if (!quar.length) return;
+    // Quarantine = test-name exclusion (uses the exclude-mode expansion path).
+    const cur = new Set(pickedTests);
+    for (const q of quar) cur.add(q);
+    setPickedTests([...cur]);
+    setTestMode("exclude");
   }
 
   async function copyCmd() {
@@ -404,6 +479,83 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
     } catch {
       void copyFallback(cmd);
     }
+  }
+
+  function redactForLog(v: string): string { return redactVar(v); }
+
+  function buildCiYaml(): string {
+    const py = (pyNow() || "python3").replace(/"/g, "");
+    const vars = varsNow();
+    const varLines = vars.map((v) => {
+      const m = v.match(/^([^:=]+)([:=])(.*)$/);
+      if (!m) return '          --variable "' + v.replace(/"/g, '\\"') + '" \\';
+      const n = m[1], sep = m[2];
+      if (isSecretVar(v)) {
+        const key = n.trim().toUpperCase().replace(/[^A-Z0-9_]/g, "_");
+        return '          --variable "' + n + sep + '$' + '{{ secrets.' + key + ' }}" \\';
+      }
+      return '          --variable "' + v.replace(/"/g, '\\"') + '" \\';
+    });
+    const cmdParts = [
+      `${py} -m ${parallel > 1 ? `pabot --processes ${parallel}` : "robot"}`,
+      " --pythonpath .",
+      ` --loglevel ${logLevel}`,
+      " --outputdir Results/Reports",
+      ...pickedTests.map((tst) => ` --test "${tst.replace(/"/g, '\\"')}"`),
+      ...incTags.map((tg) => ` --include "${tg}"`),
+      ...excTags.map((tg) => ` --exclude "${tg}"`),
+      ...varLines.map((l) => `\n${l.slice(0, -2)}`).join(""),
+      ...suites.map((s) => ` "${s}"`),
+    ];
+    const runCmd = cmdParts.join("").replace(/\n\s*\n/g, "\n");
+    return [
+      "name: EasyRF Robot Tests",
+      "",
+      "on:",
+      "  push:",
+      "  pull_request:",
+      "  workflow_dispatch:",
+      "",
+      "jobs:",
+      "  robot:",
+      "    runs-on: ubuntu-latest",
+      "    steps:",
+      "      - uses: actions/checkout@v4",
+      "      - uses: actions/setup-python@v5",
+      "        with:",
+      '          python-version: "3.11"',
+      "      - name: Install deps",
+      "        run: |",
+      "          pip install -U pip",
+      '          pip install robotframework rpaframework-browser || pip install robotframework-browser || true',
+      ...(parallel > 1 ? ['          pip install robotframework-pabot || true'] : []),
+      "          rfbrowser init || python -m Browser.entry init || true",
+      "      - name: Run Robot",
+      "        run: |",
+      `          ${runCmd}`,
+      "      - uses: actions/upload-artifact@v4",
+      "        if: always()",
+      "        with:",
+      "          name: robot-reports",
+      "          path: Results/Reports",
+      "",
+    ].join("\n");
+  }
+
+  async function copyCi() {
+    const yml = buildCiYaml();
+    try { await navigator.clipboard.writeText(yml); setCopied(true); setTimeout(() => setCopied(false), 1500); }
+    catch { void copyFallback(yml); }
+  }
+
+  function downloadCi() {
+    const yml = buildCiYaml();
+    const blob = new Blob([yml], { type: "text/yaml" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "easyrf-tests.yml";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
   const testsSummary = testMode === "all" || !pickedTests.length
@@ -623,11 +775,28 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
         <input value={adhoc} onChange={(e) => setAdhoc(e.target.value)} placeholder={t("runner.extraVars")} title={t("tip.runnerAdhoc")}
           style={{ flex: "1 1 160px", minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} />
         <span className="pill" title={`${t("tip.runnerActiveSet")}\n${envSummary(active)}\n${varsNow().join("\n")}`}><span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><FlaskConical size={12} /> {active.name}</span></span>
-        <span className="pill" title={t("tip.runnerLogLevel")}>{logLevel}</span>
+        <span className="pill" title={t("tip.runnerLogLevel")}>{traceOnce ? "TRACE (once)" : logLevel}</span>
+        {!!bpCount && <span className="pill" title="Breakpoints in the selected suites (simulated — Alt+Click gutter to toggle)">● {bpCount} bp</span>}
+        {!!quar.length && (
+          <button onClick={excludeQuarantined} title={`Exclude ${quar.length} quarantined test(s) via test-name exclusion`}>
+            ⛔ {quar.length}
+          </button>
+        )}
+        <button onClick={() => void loadFlaky()} disabled={!root || flakyBusy} title="Detect flaky tests from the last 5 runs (pass↔fail)">
+          {flakyBusy ? "…" : `Flaky${flaky?.length ? ` (${flaky.length})` : ""}`}
+        </button>
+        {!!flaky?.length && (
+          <button onClick={quarantineFlaky} title={`Quarantine all ${flaky.length} flaky test(s) (excludes them from runs)`}>
+            ⛔ Flaky
+          </button>
+        )}
         {isModified && <button onClick={applyPreset} title={t("runner.envDrives")}>↺ {t("runner.resetToEnv")}</button>}
         <button onClick={onManage} title={t("tip.runnerManage")}>{t("runner.env")}</button>
         <button onClick={copyCmd} title={t("tip.runnerCopyCmd")}>{copied ? t("runner.copied") : t("runner.copyCmd")}</button>
+        <button onClick={copyCi} title="Copy GitHub Actions workflow for this run config">Copy CI</button>
+        <button onClick={downloadCi} title="Download easyrf-tests.yml workflow">.yml</button>
         <button onClick={() => run(true)} disabled={!root || !suites.length || busy} title={t("tip.runnerValidate")}>{t("runner.validate")}</button>
+        <button onClick={() => { setTraceOnce(true); void run(false); }} disabled={!root || !suites.length || busy} title="Run once with --loglevel TRACE for deep debugging (report + log show keywords)">TRACE</button>
         <button className="primary" onClick={() => run(false)} disabled={!root || !suites.length || busy}>{busy ? t("runner.running") : t("runner.run")}</button>
         {busy && <button onClick={stop} title={t("tip.runnerStop")}>{t("runner.stop")}</button>}
         {busy && startedAt != null && (

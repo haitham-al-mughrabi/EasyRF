@@ -26,6 +26,7 @@ import {
 import { useT } from "./i18n";
 import { copyFallback } from "./dialog";
 import { formatDateTime } from "./format";
+import { normalizeFailure, clusterFailures, buildTimeline } from "./qualityLogic";
 
 function fmtMs(ms: number) {
   if (ms < 0) return "—";
@@ -140,13 +141,14 @@ function SuiteNode({ suite, depth, filter, search, failedOnly, showSkipped, tag,
   );
 }
 
-type ResultsTab = "tests" | "summary" | "compare";
+type ResultsTab = "tests" | "summary" | "compare" | "failures" | "timeline";
 
-export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRerunSuite, onViewFile, onOpenRun, onError }: {
+export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRerunSuite, onRerunTests, onViewFile, onOpenRun, onError }: {
   root: string;
   refreshKey?: number;
   onRerun: (r: RunRecord) => void;
   onRerunFailed: (xml: string, r: RunRecord) => void;
+  onRerunTests?: (tests: string[], suites: string[]) => void;
   onRerunSuite: (suite: string) => void;
   onViewFile?: (path: string) => void;
   onOpenRun?: () => void;
@@ -174,6 +176,17 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
     added: { suite: string; test: ReportTest }[]; removed: { suite: string; name: string }[];
   } | null>(null);
   const [err, setErr] = useState("");
+  const [quar, setQuar] = useState<string[]>(() => {
+    try { const p = JSON.parse(localStorage.getItem("easyrf.quarantine.v1") || "[]"); return Array.isArray(p) ? p.filter((x) => typeof x === "string").slice(0, 500) : []; }
+    catch { return []; }
+  });
+  function toggleQuar(name: string) {
+    setQuar((prev) => {
+      const next = prev.includes(name) ? prev.filter((x) => x !== name) : [...prev, name].slice(0, 500);
+      try { localStorage.setItem("easyrf.quarantine.v1", JSON.stringify(next)); } catch { }
+      return next;
+    });
+  }
   const { t, lang, numerals, calendar } = useT();
   const prefs = { lang, numerals, calendar };
 
@@ -274,6 +287,8 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
     return [...s].sort((a, b) => a.localeCompare(b));
   }, [flat]);
   const slowest = useMemo(() => [...flat].sort((a, b) => b.test.elapsed_ms - a.test.elapsed_ms).slice(0, 5), [flat]);
+  const failureClusters: { key: string; sample: string; items: { suite: string; test: ReportTest }[] }[] = useMemo(() => clusterFailures(flat as any) as any, [flat]);
+  const timeline: { sorted: { suite: string; test: ReportTest }[]; total: number; avg: number; bySuite: [string, { count: number; ms: number; fail: number }][] } = useMemo(() => buildTimeline(flat as any) as any, [flat]);
   const tagStats = useMemo(() => {
     const m = new Map<string, { pass: number; fail: number; skip: number }>();
     for (const x of flat) {
@@ -541,6 +556,22 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
               </button>
               <button
                 role="tab"
+                aria-selected={tab === "failures"}
+                className={`res-tab${tab === "failures" ? " active" : ""}`}
+                onClick={() => setTab("failures")}
+              >
+                <CircleX size={14} /> {t("results.tabFailures")} {failed > 0 && <span className="res-tab-n">{failureClusters.length}</span>}
+              </button>
+              <button
+                role="tab"
+                aria-selected={tab === "timeline"}
+                className={`res-tab${tab === "timeline" ? " active" : ""}`}
+                onClick={() => setTab("timeline")}
+              >
+                <Hourglass size={14} /> {t("results.tabTimeline")}
+              </button>
+              <button
+                role="tab"
                 aria-selected={tab === "summary"}
                 className={`res-tab${tab === "summary" ? " active" : ""}`}
                 onClick={() => setTab("summary")}
@@ -723,6 +754,113 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
                       <Download size={13} /> .md
                     </button>
                   </div>
+                </>
+              )}
+
+              {tab === "failures" && (
+                <>
+                  {failureClusters.length === 0 && (
+                    <div className="res-empty">
+                      <CircleCheck size={18} aria-hidden />
+                      <div>{t("results.noFailures")}</div>
+                    </div>
+                  )}
+                  {failureClusters.map((c, i) => (
+                    <div key={c.key} className="res-panel">
+                      <div className="res-panel-h">
+                        <span title={c.sample}>#{i + 1} · {c.key} <span className="muted">×{c.items.length}</span></span>
+                        <span className="row" style={{ gap: 4 }}>
+                          {onRerunTests && (
+                            <button
+                              title={t("tip.rerunFailed", { n: c.items.length })}
+                              onClick={() => {
+                                const tests = [...new Set(c.items.map((x) => x.test.name))];
+                                const suites = [...new Set((selectedRun?.suites?.length ? selectedRun.suites : c.items.map((x) => x.suite)))];
+                                onRerunTests(tests, suites);
+                              }}
+                            >
+                              <Play size={12} /> {t("results.rerunCluster")}
+                            </button>
+                          )}
+                          <button
+                            title={t("results.copyNames")}
+                            onClick={() => {
+                              const names = [...new Set(c.items.map((x) => x.test.name))].join("\n");
+                              try { void navigator.clipboard.writeText(names); } catch { void copyFallback(names); }
+                            }}
+                          >
+                            {t("results.copyNames")}
+                          </button>
+                        </span>
+                      </div>
+                      <div className="muted" dir="ltr" style={{ fontSize: 11, overflowWrap: "anywhere" }}>{c.sample || t("results.noFailure")}</div>
+                      <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 2 }}>
+                        {c.items.slice(0, 12).map((x) => (
+                          <div
+                            key={`${x.suite}\n${x.test.name}`}
+                            className="res-diffrow"
+                            onClick={() => tree && viewTest(x.suite, x.test)}
+                            title={`${x.suite} — ${x.test.message.split("\n")[0]?.slice(0, 200) ?? ""}`}
+                            style={{ display: "flex", alignItems: "center", gap: 6 }}
+                          >
+                            <span style={{ flex: 1 }}>{x.test.name} <span className="muted">({x.suite} · {fmtMs(x.test.elapsed_ms)})</span></span>
+                            <button
+                              title={quar.includes(x.test.name) ? "Unquarantine (include in runs)" : "Quarantine (exclude from runs via Runner ⛔)"}
+                              onClick={(e) => { e.stopPropagation(); toggleQuar(x.test.name); }}
+                              style={{ opacity: quar.includes(x.test.name) ? 1 : 0.6, border: quar.includes(x.test.name) ? "1px solid var(--yellow)" : undefined }}
+                            >
+                              {quar.includes(x.test.name) ? "⛔" : "○"}
+                            </button>
+                          </div>
+                        ))}
+                        {c.items.length > 12 && <div className="muted" style={{ fontSize: 11 }}>+ {c.items.length - 12} {t("results.more")}</div>}
+                      </div>
+                    </div>
+                  ))}
+                </>
+              )}
+
+              {tab === "timeline" && (
+                <>
+                  <div className="res-panel">
+                    <div className="res-panel-h">
+                      <span>{t("results.timelineTitle")}</span>
+                      <span className="muted" style={{ fontWeight: 400, fontSize: 11 }}>
+                        {t("results.timelineMeta", { n: flat.length, total: fmtMs(timeline.total), avg: fmtMs(Math.round(timeline.avg)) })}
+                      </span>
+                    </div>
+                    {timeline.sorted.map((x) => {
+                      const pct = Math.max(2, (100 * Math.max(0, x.test.elapsed_ms)) / timeline.total);
+                      return (
+                        <button
+                          key={`${x.suite}${x.test.name}`}
+                          className="res-slowrow"
+                          title={`${x.suite} — ${x.test.status} — ${x.test.message.split("\n")[0]?.slice(0, 200) ?? ""}`}
+                          onClick={() => viewTest(x.suite, x.test)}
+                        >
+                          <span className={isFail(x.test) ? "dot-fail" : x.test.status === "PASS" ? "dot-pass" : "dot-skip"} />
+                          <span className="res-slowname">{x.test.name} <span className="muted">({x.suite})</span></span>
+                          <span className="res-slowbar"><i style={{ width: `${pct}%` }} /></span>
+                          <span className="res-slowtime">{fmtMs(x.test.elapsed_ms)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {timeline.bySuite.length > 0 && (
+                    <div className="res-panel">
+                      <div className="res-panel-h"><span>{t("results.bySuite")}</span></div>
+                      {timeline.bySuite.map(([suite, s]) => (
+                        <div key={suite} className="res-tagrow" style={{ cursor: "default" }}>
+                          <span className="res-tag" title={suite}>{suite}</span>
+                          <span className="segbar res-tagbar" aria-hidden>
+                            <i className="seg-pass" style={{ width: `${(100 * (s.count - s.fail)) / Math.max(1, s.count)}%` }} />
+                            <i className="seg-fail" style={{ width: `${(100 * s.fail) / Math.max(1, s.count)}%` }} />
+                          </span>
+                          <span className="muted res-tagcounts">{fmtMs(s.ms)} · {s.count} {t("results.tests")}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
 

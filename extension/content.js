@@ -529,6 +529,7 @@
   /* ---------- click-to-pick ---------- */
 
   let picking = null;
+  let recording = null;
   function pickCleanup() {
     if (!picking) return;
     try { picking.unhover?.(); } catch {}
@@ -544,6 +545,141 @@
       picking.badge?.remove();
     } catch {}
     picking = null;
+  }
+
+  /* ---------- action recording: click/input/select journal ---------- */
+  function recBadgeText() {
+    const n = recording?.events.length ?? 0;
+    return (pageLang === "ar" ? `تسجيل EasyRF: ${n} · Esc للإنهاء` : `EasyRF recording: ${n} · Esc stops`);
+  }
+  function recPaint() {
+    try { if (recording?.badge) recording.badge.textContent = recBadgeText(); } catch {}
+  }
+  function recDescribe(el) {
+    try {
+      const sug = suggestForElement(el);
+      sug.snapshot.frame = framePathOf(el);
+      return sug;
+    } catch {
+      return { snapshot: snapshotOf(el, framePathOf(el)), xpath: [], css: [] };
+    }
+  }
+  function recPush(kind, el, value) {
+    if (!recording) return;
+    try {
+      const d = recDescribe(el);
+      const best = d.xpath[0] || d.css[0] || "";
+      if (!best) return;
+      const last = recording.events[recording.events.length - 1];
+      // Coalesce repeated fills on the same element (typing -> one Fill).
+      if (last && last.kind === kind && last.selector === best && (kind === "fill" || kind === "select")) {
+        last.value = value ?? "";
+        last.ts = Date.now();
+        recPaint();
+        return;
+      }
+      recording.events.push({
+        kind, selector: best,
+        format: d.xpath[0] ? "xpath" : "css",
+        xpath: d.xpath.slice(0, 2), css: d.css.slice(0, 2),
+        snapshot: d.snapshot, value: value ?? "",
+        url: location.href, ts: Date.now(),
+      });
+      if (recording.events.length > 300) recording.events.shift();
+      recPaint();
+    } catch {}
+  }
+  function startRecording() {
+    if (recording) throw new Error("already recording — stop it first");
+    if (picking) throw new Error("picker is active — finish picking first");
+    const { ctxs } = eachContext();
+    const badge = document.createElement("div");
+    Object.assign(badge.style, {
+      position: "fixed", top: "12px", left: "50%", transform: "translateX(-50%)", zIndex: "2147483647",
+      background: "#b42318", color: "#fff", padding: "8px 14px", borderRadius: "8px",
+      font: "600 13px system-ui, sans-serif", boxShadow: "0 4px 16px rgba(0,0,0,.35)", pointerEvents: "none"
+    });
+    const events = [];
+    recording = { events, badge, listeners: [] };
+    badge.textContent = recBadgeText();
+    try { document.documentElement.appendChild(badge); } catch {}
+    const fns = {
+      click: (e) => {
+        const t = pickTarget(e);
+        if (!t || t.nodeType !== 1 || t === badge) return;
+        // Don't record clicks on the badge itself; let the page work normally.
+        recPush("click", t, "");
+      },
+      input: (e) => {
+        const t = pickTarget(e);
+        if (!t || t.nodeType !== 1) return;
+        const tag = (t.tagName || "").toLowerCase();
+        if (tag === "input" || tag === "textarea") {
+          const type = (t.getAttribute("type") || "").toLowerCase();
+          if (type === "checkbox" || type === "radio" || type === "submit" || type === "button") return;
+          recPush("fill", t, t.value ?? "");
+        } else if (t.isContentEditable) {
+          recPush("fill", t, t.innerText ?? "");
+        }
+      },
+      change: (e) => {
+        const t = pickTarget(e);
+        if (!t || t.nodeType !== 1) return;
+        const tag = (t.tagName || "").toLowerCase();
+        if (tag === "select") {
+          const sel = t.selectedOptions?.[0];
+          recPush("select", t, sel ? (sel.value || sel.text) : t.value);
+        } else if (tag === "input") {
+          const type = (t.getAttribute("type") || "").toLowerCase();
+          if (type === "checkbox" || type === "radio") recPush("click", t, t.checked ? "checked" : "");
+          else recPush("fill", t, t.value ?? "");
+        }
+      },
+      key: (e) => {
+        if (e.key === "Escape") {
+          const done = recording?.events ?? [];
+          recCleanup();
+          // Resolve via stored resolver (startRecording promise).
+          try { recordingResolve?.({ ok: true, events: done }); } catch {}
+          recordingResolve = null;
+        }
+      }
+    };
+    const listeners = [];
+    for (const { root } of ctxs) {
+      try {
+        root.addEventListener("click", fns.click, true);
+        root.addEventListener("input", fns.input, true);
+        root.addEventListener("change", fns.change, true);
+        root.addEventListener("keydown", fns.key, true);
+        listeners.push({ root, fns });
+      } catch {}
+    }
+    recording.listeners = listeners;
+  }
+  let recordingResolve = null;
+  function recCleanup() {
+    if (!recording) return;
+    for (const { root, fns } of recording.listeners) {
+      try {
+        root.removeEventListener("click", fns.click, true);
+        root.removeEventListener("input", fns.input, true);
+        root.removeEventListener("change", fns.change, true);
+        root.removeEventListener("keydown", fns.key, true);
+      } catch {}
+    }
+    try { recording.badge?.remove(); } catch {}
+    recording.listeners = [];
+  }
+  function stopRecording() {
+    if (!recording) throw new Error("not recording");
+    const done = recording.events;
+    recCleanup();
+    const out = { ok: true, events: done };
+    recording = null;
+    try { recordingResolve?.(out); } catch {}
+    recordingResolve = null;
+    return out;
   }
 
   function pickTarget(e) {
@@ -1401,6 +1537,37 @@
       case "cancelPick":
         pickCleanup();
         return { ok: true, cancelled: true };
+      case "startRecording": {
+        startRecording();
+        if ((p.timeoutMs || 0) > 0) {
+          const ms = Math.min(Math.max(p.timeoutMs, 5000), 600000);
+          setTimeout(() => {
+            try {
+              if (recording) {
+                const done = recording.events;
+                recCleanup();
+                const r = recordingResolve;
+                recording = null;
+                recordingResolve = null;
+                // Timeout resolves only if caller is still waiting (long-poll).
+                try { r?.({ ok: true, events: done, timedOut: true }); } catch {}
+              }
+            } catch {}
+          }, ms);
+        }
+        // Long-poll: keep the message channel open until Esc / stopRecording / timeout.
+        if (p.wait) {
+          return await new Promise((resolve) => { recordingResolve = resolve; });
+        }
+        return { ok: true, started: true };
+      }
+      case "stopRecording": {
+        // Esc path already resolved the long-poll; this is the explicit stop.
+        if (!recording) return { ok: true, events: [], stopped: true };
+        return stopRecording();
+      }
+      case "recordingStatus":
+        return { ok: true, recording: !!recording, count: recording?.events.length ?? 0 };
       case "inspect": {
         if ((p.mode || "start") === "stop") return stopInspector();
         await stopInspector();
