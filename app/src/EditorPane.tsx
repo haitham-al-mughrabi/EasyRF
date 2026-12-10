@@ -124,7 +124,7 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
   const effOccurrences = (settings as any)?.occurrencesHighlight === false || tooLarge ? "off" as const : "singleFile" as const;
   const effLightbulb = (settings as any)?.lightbulb !== false;
   const effCopyRich = (settings as any)?.copyWithSyntaxHighlighting !== false;
-  const effColumnSel = (settings as any)?.columnSelection !== false;
+  const effColumnSel = (settings as any)?.columnSelection === true;
   const effMultiCursor = (settings as any)?.multiCursor !== false ? "alt" as const : "ctrlCmd" as const;
   const effLineHighlight = (settings as any)?.renderLineHighlight !== false ? "all" as const : "none" as const;
   const effSmoothCaret = (settings as any)?.cursorSmoothCaret !== false ? "on" as const : "off" as const;

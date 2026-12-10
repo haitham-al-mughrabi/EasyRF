@@ -158,7 +158,7 @@ export const CODE_EDITOR_GROUPS: CodeEditorGroup[] = [
       { key: "mouseWheelZoom", label: "Mouse-wheel zoom", doc: "Ctrl/Cmd+wheel changes font size. When OFF, wheel always scrolls." },
       { key: "contextMenu", label: "Context menu", doc: "Grouped right-click menu (Navigate, Refactor, Run, Cells, Surround, New, View + native Go to/Format/Cut-Copy-Paste). When OFF, right-click does nothing." },
       { key: "copyWithSyntaxHighlighting", label: "Copy with colors", doc: "Copies rich text with syntax colors for docs/slides. Plain text when OFF." },
-      { key: "columnSelection", label: "Column selection", doc: "Alt+drag or Shift+Alt+arrows for rectangular selection. When OFF, only linear selection." },
+      { key: "columnSelection", label: "Column selection", doc: "Rectangular (box) selection. When ON, every mouse drag selects a rectangle (Alt+drag still works when OFF). When OFF, drags select linearly." },
       { key: "multiCursor", label: "Multi-cursor (Alt+Click)", doc: "Alt+Click adds cursors. When OFF, Alt+Click does nothing (also frees Alt+Click for breakpoint toggle only)." },
       { key: "semanticHighlight", label: "Semantic highlight", doc: "Colors variables, control words, settings, tags and deprecated aliases beyond the TextMate grammar. When OFF, only basic syntax colors." },
       { key: "colorPreview", label: "Color preview + picker", doc: "Shows #rrggbb swatches and the color picker. When OFF, hex stays plain text (provider is skipped)." },

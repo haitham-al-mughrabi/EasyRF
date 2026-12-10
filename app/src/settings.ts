@@ -217,7 +217,10 @@ export type StatusBarSettings = {
 export type ToastPosition =
   | "top-left" | "top-right" | "bottom-left" | "bottom-right" | "top-center" | "bottom-center";
 /** Toast visual style. */
-export type ToastDesign = "glass" | "solid" | "outline";
+export type ToastDesign =
+  | "glass" | "solid" | "outline"
+  | "pill" | "filled" | "minimal" | "neon" | "soft"
+  | "rail" | "banner" | "center" | "compact" | "titled";
 /** Toast notification preferences (this machine). */
 export type NotificationSettings = {
   position: ToastPosition;
@@ -927,12 +930,49 @@ export type EditorSettings = {
   sortTagsInLine: boolean;
 };
 
+/** Version-control preferences (Settings → Git). Empty identity fields mean
+ *  "use the repo's own git config" — nothing is forced into the repo. */
+export type GitSettings = {
+  /** Green/amber/gray dots in the file explorer. */
+  showTreeBadges: boolean;
+  /** Commit author name. "" = git config default. */
+  authorName: string;
+  /** Commit author email. "" = git config default. */
+  authorEmail: string;
+  /** Branch name for `git init` in a non-repo folder. */
+  defaultBranch: string;
+  /** Ask before discard / delete-branch / drop-stash / uncommit / revert / amend. */
+  confirmDestructive: boolean;
+};
+
+export const DEFAULT_GIT_SETTINGS: GitSettings = {
+  showTreeBadges: true,
+  authorName: "",
+  authorEmail: "",
+  defaultBranch: "main",
+  confirmDestructive: true,
+};
+
+export function sanitizeGitSettings(raw: unknown): GitSettings {
+  const r = (raw ?? {}) as Partial<GitSettings>;
+  const text = (v: unknown, max: number) =>
+    typeof v === "string" ? v.trim().slice(0, max) : "";
+  const branch = text((r as any).defaultBranch, 100).replace(/\s+/g, "-");
+  return {
+    showTreeBadges: typeof r.showTreeBadges === "boolean" ? r.showTreeBadges : DEFAULT_GIT_SETTINGS.showTreeBadges,
+    authorName: text((r as any).authorName, 100),
+    authorEmail: text((r as any).authorEmail, 254),
+    defaultBranch: branch || DEFAULT_GIT_SETTINGS.defaultBranch,
+    confirmDestructive: typeof r.confirmDestructive === "boolean" ? r.confirmDestructive : DEFAULT_GIT_SETTINGS.confirmDestructive,
+  };
+}
+
 export type Settings = {
   editor: EditorSettings;
   autosave: { enabled: boolean; delayMs: number };
   robot: { python: string; logLevel: string };
   ai: { provider: AiProvider; model: string; endpoint: string; temperature: number; maxTokens: number; stream: boolean; systemPrompt: string };
-  git: { showTreeBadges: boolean };
+  git: GitSettings;
   kanban: { hidden: string[] };
   panels: { hidden: PanelId[] };
   widgets: { hidden: string[]; pinned: string[]; prayerCity: string; prayerCountry: string; prayerMethod: number };
@@ -944,14 +984,16 @@ export type Settings = {
   performance: PerformanceSettings;
   layout: DockLayout;
   shortcuts: ShortcutMap;
+  /** Settings schema revision (drives one-time migrations in loadSettings). */
+  schemaRev: number;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  editor: { fontSize: 13, fontFamily: "", lineHeight: 20, cursorStyle: "line", cursorBlinking: "smooth", wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true, mouseWheelZoom: true, renderWhitespace: "selection", rulers: [], glyphMargin: true, codeLens: true, errorLens: true, fontLigatures: true, stickyScroll: true, bracketColorization: true, indentGuides: true, tabSize: 4, insertSpaces: true, trimAutoWhitespace: true, smoothScrolling: true, lineNumbers: "on", inlineCompletions: true, colorPreview: true, autoCloseEnd: true, alignOnSave: false, semanticHighlight: true, vimMode: false, trustedWorkspace: true, formatter: "builtin", perLangTabSize: true, useEditorconfig: true, unicodeHighlight: true, blameLens: false, coverageLens: true, flakyLens: true, dryRunLint: true, dropPaste: true, keywordTiming: true, docPreview: true, tagLens: true, locatorLens: true, cellNavOnTab: true, hover: true, signatureHelp: true, documentSymbols: true, workspaceSymbols: true, folding: true, selectionRanges: true, codeHighlights: true, definition: true, references: true, documentLinks: true, callHierarchy: true, renameProvider: true, quickfixImports: true, quickfixArgs: true, quickfixNaming: true, quickfixStructure: true, quickfixCreateKeyword: true, quickfixRemoveUnused: true, quickfixMerge: true, quickfixSpelling: true, formatDocument: true, formatRange: true, formatOnType: true, formatOnPaste: true, autoIndent: true, autoClosingBrackets: true, autoClosingQuotes: true, autoSurround: true, tabCompletion: true, matchBrackets: true, occurrencesHighlight: true, lightbulb: true, contextMenu: true, copyWithSyntaxHighlighting: true, columnSelection: true, multiCursor: true, renderLineHighlight: true, cursorSmoothCaret: true, quickSuggestions: true, suggestOnTrigger: true, wordBasedSuggestions: true, suggestPreview: true, codeLensTests: true, codeLensKeywords: true, testGutter: true, scmGutter: true, currentBlockHighlight: true, todoHighlight: true, diagnostics: true, layerValidation: true, unusedVariables: true, breakpointGutter: true, bookmarkGutter: true, conflictMarkers: true, inlayVariables: true, inlayArgs: true, completionWorkspace: true, completionStdlib: true, completionBrowserApi: true, completionRobot: true, completionSnippets: true, completionJs: true, completionPaths: true, automaticLayout: true, largeFileOptimizations: true, scrollBeyondLastLine: false, renderLineHighlightOnlyWhenFocus: false, hideCursorInOverviewRuler: false, overviewRuler: true, scrollbarShadows: false, editorPadding: true, fixedOverflowWidgets: true, accessibilitySupport: true, detectIndentation: false, breadcrumbBar: true, lineOperations: true, commentToggle: true, alignLive: false, textTransforms: true, controlJump: true, foldingActions: true, problemNavigation: true, multiCursorPower: true, zoomControls: true, zenMode: true, autoCloseVariable: true, bookmarkNavigation: true, longLineHighlight: true, saveCleanupPlus: true, sortSections: true, typewriterMode: false, copyQualifiedName: true, skeletonSnippets: true, signatureStatus: true, selectBlock: true, autoFoldOnOpen: false, activeIndentHighlight: true, cursorSurroundLines: 0, navigateHistory: true, organizeImportsOnSave: false, findSeedWithSelection: true, findLoop: true, colorPreviewExtended: true, showControlChars: false, sortImports: true, minimapScale: 1, stickyMaxLines: 5, wordWrapColumn: 0, bracketPairGuides: true, sectionJump: true, multiCursorLineEnds: true, focusBlockDim: false, unicodeNormalizeOnSave: false, convertIndentation: true, autoClosingDelete: "auto", autoClosingOvertype: "auto", hoverDelay: 300, suggestSelection: "first", findAutoFindInSelection: "never", foldingShowControls: "always", inlayMaxLength: 48, dedupeLines: true, numberIncrement: true, testJump: true, lineEndingConvert: true, minimapSide: "right", minimapMaxColumn: 100, letterSpacing: 0, fontWeight: "normal", selectionHighlight: true, foldingHighlight: true, editorLinks: true, scrollbarSize: 12, reverseLines: true, collapseBlankLines: true, bookmarkToggle: true, characterCounter: true, minimapSlider: "mouseover", minimapRenderCharacters: false, wrappingIndent: "same", multiCursorPaste: "spread", emptySelectionClipboard: true, quickSuggestionsDelay: 10, colorDecorators: true, transposeCharacters: true, normalizeSmartQuotes: false, lineEndingNormalize: "off", clearBreakpoints: true, acceptSuggestionOnEnter: "on", acceptSuggestionOnCommit: true, snippetSuggestions: "inline", colorPickerActivation: "clickAndHover", overviewRulerLanes: 3, trimTrailingWhitespaceNow: true, stripBlankLines: true, surroundWithChar: true, copyDiagnostics: true, unicodeAllowedChars: "", minimapAutohide: "none", minimapSize: "proportional", editorDragAndDrop: true, scrollbarVisibility: "auto", wordSeparators: "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?", cursorWidth: 0, alignTrailingComments: true, autoSelectWordForTransform: false, referenceJump: true, showCursorPosition: true, hoverSticky: true, definitionLinkOpensInPeek: false, lineDecorationsWidth: 10, selectLine: true, copyEnclosingBlock: true, convertIndentationOnSave: "off", sortNatural: false, gotoLineColumn: true, unfoldOnClickAfterEndOfLine: false, foldingStrategy: "auto", bracketPairsHorizontal: true, codeLensFontSize: 0, stickyScrollModel: "outlineModel", transposeWords: true, swapCase: true, jumpToLastEdit: true, showWordCount: false, sortTagsInLine: true },
+  editor: { fontSize: 13, fontFamily: "", lineHeight: 20, cursorStyle: "line", cursorBlinking: "smooth", wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true, mouseWheelZoom: true, renderWhitespace: "selection", rulers: [], glyphMargin: true, codeLens: true, errorLens: true, fontLigatures: true, stickyScroll: true, bracketColorization: true, indentGuides: true, tabSize: 4, insertSpaces: true, trimAutoWhitespace: true, smoothScrolling: true, lineNumbers: "on", inlineCompletions: true, colorPreview: true, autoCloseEnd: true, alignOnSave: false, semanticHighlight: true, vimMode: false, trustedWorkspace: true, formatter: "builtin", perLangTabSize: true, useEditorconfig: true, unicodeHighlight: true, blameLens: false, coverageLens: true, flakyLens: true, dryRunLint: true, dropPaste: true, keywordTiming: true, docPreview: true, tagLens: true, locatorLens: true, cellNavOnTab: true, hover: true, signatureHelp: true, documentSymbols: true, workspaceSymbols: true, folding: true, selectionRanges: true, codeHighlights: true, definition: true, references: true, documentLinks: true, callHierarchy: true, renameProvider: true, quickfixImports: true, quickfixArgs: true, quickfixNaming: true, quickfixStructure: true, quickfixCreateKeyword: true, quickfixRemoveUnused: true, quickfixMerge: true, quickfixSpelling: true, formatDocument: true, formatRange: true, formatOnType: true, formatOnPaste: true, autoIndent: true, autoClosingBrackets: true, autoClosingQuotes: true, autoSurround: true, tabCompletion: true, matchBrackets: true, occurrencesHighlight: true, lightbulb: true, contextMenu: true, copyWithSyntaxHighlighting: true, columnSelection: false, multiCursor: true, renderLineHighlight: true, cursorSmoothCaret: true, quickSuggestions: true, suggestOnTrigger: true, wordBasedSuggestions: true, suggestPreview: true, codeLensTests: true, codeLensKeywords: true, testGutter: true, scmGutter: true, currentBlockHighlight: true, todoHighlight: true, diagnostics: true, layerValidation: true, unusedVariables: true, breakpointGutter: true, bookmarkGutter: true, conflictMarkers: true, inlayVariables: true, inlayArgs: true, completionWorkspace: true, completionStdlib: true, completionBrowserApi: true, completionRobot: true, completionSnippets: true, completionJs: true, completionPaths: true, automaticLayout: true, largeFileOptimizations: true, scrollBeyondLastLine: false, renderLineHighlightOnlyWhenFocus: false, hideCursorInOverviewRuler: false, overviewRuler: true, scrollbarShadows: false, editorPadding: true, fixedOverflowWidgets: true, accessibilitySupport: true, detectIndentation: false, breadcrumbBar: true, lineOperations: true, commentToggle: true, alignLive: false, textTransforms: true, controlJump: true, foldingActions: true, problemNavigation: true, multiCursorPower: true, zoomControls: true, zenMode: true, autoCloseVariable: true, bookmarkNavigation: true, longLineHighlight: true, saveCleanupPlus: true, sortSections: true, typewriterMode: false, copyQualifiedName: true, skeletonSnippets: true, signatureStatus: true, selectBlock: true, autoFoldOnOpen: false, activeIndentHighlight: true, cursorSurroundLines: 0, navigateHistory: true, organizeImportsOnSave: false, findSeedWithSelection: true, findLoop: true, colorPreviewExtended: true, showControlChars: false, sortImports: true, minimapScale: 1, stickyMaxLines: 5, wordWrapColumn: 0, bracketPairGuides: true, sectionJump: true, multiCursorLineEnds: true, focusBlockDim: false, unicodeNormalizeOnSave: false, convertIndentation: true, autoClosingDelete: "auto", autoClosingOvertype: "auto", hoverDelay: 300, suggestSelection: "first", findAutoFindInSelection: "never", foldingShowControls: "always", inlayMaxLength: 48, dedupeLines: true, numberIncrement: true, testJump: true, lineEndingConvert: true, minimapSide: "right", minimapMaxColumn: 100, letterSpacing: 0, fontWeight: "normal", selectionHighlight: true, foldingHighlight: true, editorLinks: true, scrollbarSize: 12, reverseLines: true, collapseBlankLines: true, bookmarkToggle: true, characterCounter: true, minimapSlider: "mouseover", minimapRenderCharacters: false, wrappingIndent: "same", multiCursorPaste: "spread", emptySelectionClipboard: true, quickSuggestionsDelay: 10, colorDecorators: true, transposeCharacters: true, normalizeSmartQuotes: false, lineEndingNormalize: "off", clearBreakpoints: true, acceptSuggestionOnEnter: "on", acceptSuggestionOnCommit: true, snippetSuggestions: "inline", colorPickerActivation: "clickAndHover", overviewRulerLanes: 3, trimTrailingWhitespaceNow: true, stripBlankLines: true, surroundWithChar: true, copyDiagnostics: true, unicodeAllowedChars: "", minimapAutohide: "none", minimapSize: "proportional", editorDragAndDrop: true, scrollbarVisibility: "auto", wordSeparators: "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?", cursorWidth: 0, alignTrailingComments: true, autoSelectWordForTransform: false, referenceJump: true, showCursorPosition: true, hoverSticky: true, definitionLinkOpensInPeek: false, lineDecorationsWidth: 10, selectLine: true, copyEnclosingBlock: true, convertIndentationOnSave: "off", sortNatural: false, gotoLineColumn: true, unfoldOnClickAfterEndOfLine: false, foldingStrategy: "auto", bracketPairsHorizontal: true, codeLensFontSize: 0, stickyScrollModel: "outlineModel", transposeWords: true, swapCase: true, jumpToLastEdit: true, showWordCount: false, sortTagsInLine: true },
   autosave: { enabled: true, delayMs: 1500 },
   robot: { python: "", logLevel: "INFO" },
   ai: { provider: "ollama", model: "llama3.1", endpoint: "http://localhost:11434", temperature: 0.2, maxTokens: 1024, stream: true, systemPrompt: "" },
-  git: { showTreeBadges: true },
+  git: { ...DEFAULT_GIT_SETTINGS },
   kanban: { hidden: [] as string[] },
   panels: { hidden: [] as PanelId[] },
   widgets: { hidden: [] as string[], pinned: [] as string[], prayerCity: "Makkah", prayerCountry: "Saudi Arabia", prayerMethod: 4 },
@@ -971,12 +1013,13 @@ export const DEFAULT_SETTINGS: Settings = {
   performance: { enabled: true, autoRefresh: true, refreshMs: 2000, historyLen: 60, showInStatusbar: true, includeProjectSize: true, includeProcesses: true, lowOverhead: false },
   layout: DEFAULT_DOCK_LAYOUT,
   shortcuts: DEFAULT_SHORTCUTS,
+  schemaRev: 1,
 };
 
 const TOAST_POSITIONS: ToastPosition[] = [
   "top-left", "top-right", "bottom-left", "bottom-right", "top-center", "bottom-center",
 ];
-const TOAST_DESIGNS: ToastDesign[] = ["glass", "solid", "outline"];
+const TOAST_DESIGNS: ToastDesign[] = ["glass", "solid", "outline", "pill", "filled", "minimal", "neon", "soft", "rail", "banner", "center", "compact", "titled"];
 
 export function sanitizeNotifications(raw: unknown): NotificationSettings {
   const r = (raw ?? {}) as Partial<NotificationSettings>;
@@ -1016,6 +1059,10 @@ export function loadSettings(): Settings {
     const raw = localStorage.getItem(KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const p = JSON.parse(raw);
+    // Schema revision for one-time migrations (absent = pre-rev, i.e. 0).
+    const storedRev = typeof (p as any).schemaRev === "number" && (p as any).schemaRev >= 0
+      ? Math.floor((p as any).schemaRev)
+      : 0;
     const rawTheme: unknown =
       (p as any).appearance?.theme ?? (p as any).theme ?? DEFAULT_SETTINGS.appearance.theme;
     let theme: string;
@@ -1069,7 +1116,7 @@ export function loadSettings(): Settings {
       typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fb;
     const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
     void strList;
-    return {
+    const out: Settings = {
       editor: {
         ...DEFAULT_SETTINGS.editor,
         ...editorRaw,
@@ -1312,7 +1359,7 @@ export function loadSettings(): Settings {
       autosave: { ...DEFAULT_SETTINGS.autosave, ...(p.autosave ?? {}) },
       robot: { ...DEFAULT_SETTINGS.robot, ...(p.robot ?? {}) },
       ai: sanitizeAiSettings((p as any).ai),
-      git: { ...DEFAULT_SETTINGS.git, ...((p as any).git ?? {}) },
+      git: sanitizeGitSettings((p as any).git),
       kanban: { hidden: Array.isArray((p as any).kanban?.hidden) ? (p as any).kanban.hidden.filter((x: unknown) => typeof x === "string") : [] },
       panels: {
         hidden: Array.isArray((p as any).panels?.hidden)
@@ -1336,7 +1383,16 @@ export function loadSettings(): Settings {
       performance: sanitizePerformance((p as any).performance),
       layout: sanitizeDockLayout((p as any).layout),
       shortcuts: sanitizeShortcutMap((p as any).shortcuts),
+      schemaRev: 1,
     };
+    // Rev 1: `columnSelection` used to default to true, which makes EVERY
+    // mouse drag a rectangular (box) selection in Monaco. Reset it once for
+    // profiles saved under that bad default; anyone who explicitly wants
+    // box-select drags can re-enable it in Settings (the toggle persists).
+    if (storedRev < 1 && (editorRaw as any).columnSelection === true) {
+      out.editor.columnSelection = false;
+    }
+    return out;
   } catch {
     return DEFAULT_SETTINGS;
   }

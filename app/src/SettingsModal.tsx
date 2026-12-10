@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import type { DockZone, PanelId, Settings, TerminalSettings, ToastDesign, ToastKind, ToastPosition } from "./settings";
-import { DEFAULT_SETTINGS, AI_PRESETS, AI_MAX_TOKENS_CHOICES, LAYOUT_PRESETS, sanitizeDockLayout, DEFAULT_TERMINAL_SETTINGS, sanitizeTerminalSettings, sanitizeAiSettings, sanitizeNotifications, sanitizePerformance } from "./settings";
+import type { DockZone, PanelId, Settings, ToastDesign, ToastKind, ToastPosition } from "./settings";
+import { DEFAULT_SETTINGS, AI_PRESETS, AI_MAX_TOKENS_CHOICES, LAYOUT_PRESETS, sanitizeDockLayout, sanitizeTerminalSettings, sanitizeAiSettings, sanitizeNotifications, sanitizePerformance } from "./settings";
 import { sanitizeShortcutMap } from "./shortcuts";
 import { PANEL_ICONS } from "./panelIcons";
 import { WIDGET_DEFS } from "./WidgetsPanel";
@@ -39,11 +39,13 @@ import {
   Gauge,
   Sparkles,
   Pin,
+  SquareTerminal,
 } from "lucide-react";
 import { CODE_EDITOR_GROUPS } from "./codeEditorConfig";
 import { CodeEditorPreview } from "./codeEditorPreview";
-import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors, TERMINAL_THEMES, TERMINAL_DESIGNS, TERMINAL_THEME_AUTO, normalizeTerminalTheme, normalizeTerminalDesign, terminalPromptFor, normalizeTerminalFontSize, TERMINAL_FONT_DEFAULT, TERMINAL_FONT_MIN, TERMINAL_FONT_MAX } from "./themes";
+import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors } from "./themes";
 import { ICON_PACKS, normalizeIconPack, packPreview } from "./icons";
+import TerminalSettingsTab from "./TerminalSettingsTab";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -73,6 +75,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
     { id: "performance", label: (t as any)("settings.tab.performance") ?? "Performance", Icon: Activity },
     { id: "notifications", label: t("settings.tab.notifications"), Icon: Bell },
     { id: "appearance", label: t("settings.tab.appearance"), Icon: Palette },
+    { id: "terminal", label: t("settings.tab.terminal"), Icon: SquareTerminal },
     { id: "language", label: t("settings.tab.language"), Icon: Languages },
   ];
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(
@@ -81,11 +84,10 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   const [themeQuery, setThemeQuery] = useState("");
   const [darkOpen, setDarkOpen] = useState(false);
   const [lightOpen, setLightOpen] = useState(false);
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [packsOpen, setPacksOpen] = useState(false);
+  const [appearanceSub, setAppearanceSub] = useState<"themes" | "editor" | "icons">("themes");
   const [codeGroup, setCodeGroup] = useState(CODE_EDITOR_GROUPS[0]?.id ?? "completions");
   const [codeQuery, setCodeQuery] = useState("");
-  const set = <K extends keyof Settings, F extends keyof Settings[K]>(section: K, field: F, value: Settings[K][F]) =>
+  const set = <K extends Exclude<keyof Settings, "schemaRev">, F extends keyof Settings[K]>(section: K, field: F, value: Settings[K][F]) =>
     onChange({ ...settings, [section]: { ...settings[section], [field]: value } });
   const importRef = useRef<HTMLInputElement | null>(null);
 
@@ -155,6 +157,8 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                     {lang === "ar" ? "فتح محرر الأكواد" : "Open Code editor"}
                   </button>
                 </div>
+                <div className="form-section">
+                  <h4>{lang === "ar" ? "النص" : "Text"}</h4>
                 <Field label={t("settings.fontSize")}>
                   <input type="number" min={10} max={24} value={settings.editor.fontSize}
                     onChange={(e) => set("editor", "fontSize", Number(e.target.value) || 13)} style={{ width: 70 }} />
@@ -170,6 +174,9 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <input type="number" min={14} max={40} value={settings.editor.lineHeight ?? 20}
                     onChange={(e) => set("editor", "lineHeight" as any, (Number(e.target.value) || 20) as any)} style={{ width: 70 }} />
                 </Field>
+                </div>
+                <div className="form-section">
+                  <h4>{lang === "ar" ? "المؤشر والأسطر والأدلة" : "Cursor, lines & guides"}</h4>
                 <Field label="Cursor style">
                   <select value={settings.editor.cursorStyle ?? "line"} onChange={(e) => set("editor", "cursorStyle" as any, e.target.value as any)}>
                     {["line", "block", "underline", "line-thin", "block-outline", "underline-thin"].map((c) => <option key={c} value={c}>{c}</option>)}
@@ -185,15 +192,18 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                     {["on", "off", "relative", "interval"].map((c) => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </Field>
-                <Field label="Tab size (RF = 4)">
-                  <input type="number" min={2} max={8} value={settings.editor.tabSize ?? 4}
-                    onChange={(e) => set("editor", "tabSize" as any, (Number(e.target.value) || 4) as any)} style={{ width: 70 }} />
-                </Field>
                 <Field label="Rulers (comma, e.g. 100,120)">
                   <input value={(settings.editor.rulers ?? []).join(",")} onChange={(e) => {
                     const rulers = e.target.value.split(",").map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n > 0 && n < 300).slice(0, 5);
                     onChange({ ...settings, editor: { ...settings.editor, rulers } });
                   }} placeholder="100" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+                </Field>
+                </div>
+                <div className="form-section">
+                  <h4>{lang === "ar" ? "المسافة البادئة والملفات" : "Indentation & files"}</h4>
+                <Field label="Tab size (RF = 4)">
+                  <input type="number" min={2} max={8} value={settings.editor.tabSize ?? 4}
+                    onChange={(e) => set("editor", "tabSize" as any, (Number(e.target.value) || 4) as any)} style={{ width: 70 }} />
                 </Field>
                 <Field label={t("settings.customWords")}>
                   <input
@@ -217,6 +227,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 <Field label="Per-language tab size (RF 4, YAML 2)">
                   <input type="checkbox" checked={settings.editor.perLangTabSize !== false} onChange={(e) => set("editor", "perLangTabSize" as any, e.target.checked as any)} />
                 </Field>
+                </div>
               </>
             )}
             {tab === "codeEditor" && (
@@ -402,6 +413,8 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "ai" && (
               <>
+                <div className="form-section">
+                  <h4>{lang === "ar" ? "الاتصال" : "Connection"}</h4>
                 <Field label={t("settings.provider")}>
                   <select value={settings.ai.provider} onChange={(e) => {
                     const p = e.target.value as Settings["ai"]["provider"];
@@ -430,6 +443,9 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <input value={settings.ai.endpoint} onChange={(e) => set("ai", "endpoint", e.target.value)}
                     placeholder="http://localhost:11434" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
                 </Field>
+                </div>
+                <div className="form-section">
+                  <h4>{lang === "ar" ? "التوليد" : "Generation"}</h4>
                 <Field label={`${t("settings.temperature")} (${settings.ai.temperature.toFixed(2)})`}>
                   <input
                     type="range" min={0} max={2} step={0.05} value={settings.ai.temperature}
@@ -452,6 +468,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                     style={{ flex: 1, minWidth: 200, resize: "vertical" }}
                     title={t("settings.systemPromptHint")} />
                 </Field>
+                </div>
               </>
             )}
             {tab === "appearance" && (
@@ -535,19 +552,10 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   const editorOpts = editorThemeOptions();
                   const editorList = editorOpts.filter((o) =>
                     !q || o.name.toLowerCase().includes(q) || o.id.toLowerCase().includes(q));
-                  const showEditor = searching || editorOpen;
-                  const editorActiveName = curEditor === "auto"
-                    ? (lang === "ar" ? "تلقائي" : "Auto")
-                    : (APP_THEMES.find((t) => monacoThemeId(t.id) === curEditor)?.name ?? curEditor);
                   const packsList = ICON_PACKS.filter((p) =>
                     !q || p.name.toLowerCase().includes(q) || p.nameAr.includes(themeQuery.trim())
                     || p.blurb.toLowerCase().includes(q) || p.blurbAr.includes(themeQuery.trim())
                     || p.id.includes(q));
-                  const showPacks = searching || packsOpen;
-                  const packsActiveName = (() => {
-                    const ap = ICON_PACKS.find((p) => p.id === normalizeIconPack(settings.appearance?.iconPack));
-                    return ap ? (lang === "ar" ? ap.nameAr : ap.name) : undefined;
-                  })();
                   const midnightBg = APP_THEMES.find((t) => t.id === "midnight")?.monacoColors["editor.background"] ?? "#0a0e14";
                   const daybreakBg = APP_THEMES.find((t) => t.id === "daybreak")?.monacoColors["editor.background"] ?? "#f4f6fb";
                   const VS_PREVIEWS: Record<string, { bg: string; fg: string; kw: string; str: string }> = {
@@ -628,17 +636,45 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       <span className="muted" style={{ fontSize: 11 }}>{open ? (lang === "ar" ? "طي" : "Hide") : (lang === "ar" ? "عرض" : "Show")}</span>
                     </button>
                   );
+                  const APPEARANCE_SUBS = [
+                    { id: "themes", label: lang === "ar" ? "الثيمات" : "Themes" },
+                    { id: "editor", label: lang === "ar" ? "محرر الأكواد" : "Code editor" },
+                    { id: "icons", label: lang === "ar" ? "حزم الأيقونات" : "Icon packs" },
+                  ] as const;
                   return (
                     <>
+                      <div className="seg" role="tablist" style={{ display: "flex", width: "100%", marginBottom: 8 }}>
+                        {APPEARANCE_SUBS.map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={appearanceSub === s.id}
+                            className={appearanceSub === s.id ? "on" : ""}
+                            onClick={() => setAppearanceSub(s.id)}
+                            style={{ flex: 1, justifyContent: "center" }}
+                          >
+                            {s.label}
+                          </button>
+                        ))}
+                      </div>
                       <div className="row" style={{ marginBottom: 8 }}>
                         <input
                           value={themeQuery}
                           onChange={(e) => setThemeQuery(e.target.value)}
-                          placeholder={lang === "ar" ? "ابحث عن ثيم… (dracula، أزرق…)" : "Search themes… (dracula, blue…)"}
+                          placeholder={
+                            appearanceSub === "editor"
+                              ? lang === "ar" ? "ابحث عن ثيم محرر…" : "Search editor themes…"
+                              : appearanceSub === "icons"
+                                ? lang === "ar" ? "ابحث عن حزم أيقونات…" : "Search icon packs…"
+                                : lang === "ar" ? "ابحث عن ثيم… (dracula، أزرق…)" : "Search themes… (dracula, blue…)"
+                          }
                           style={{ flex: 1 }}
                         />
                         {themeQuery && <button onClick={() => setThemeQuery("")}>{lang === "ar" ? "مسح" : "Clear"}</button>}
                       </div>
+                      {appearanceSub === "themes" && (
+                      <>
                       <div className="theme-group">
                         {groupHead("dark", showDark, () => setDarkOpen((v) => !v), darkList.length, APP_THEMES.filter((x) => x.mode === "dark").length, darkActive)}
                         {showDark && (
@@ -750,33 +786,17 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           </button>
                         )}
                       </div>
-                      <div className="theme-group" style={{ marginTop: 12 }}>
-                        <button
-                          type="button"
-                          className="theme-group-head"
-                          onClick={() => setEditorOpen((v) => !v)}
-                          aria-expanded={showEditor}
-                          title={showEditor ? (lang === "ar" ? "طي" : "Collapse") : (lang === "ar" ? "فتح" : "Expand")}
-                        >
-                          <span className={`theme-chev${showEditor ? " open" : ""}`}>▸</span>
-                          <span>{lang === "ar" ? "محرر الأكواد" : "Code editor"}</span>
-                          <span className="muted">· {editorList.length}/{editorOpts.length}</span>
-                          {editorActiveName && !searching && (
-                            <span className="pill ok" style={{ marginInlineStart: 6 }}>{editorActiveName} ✓</span>
-                          )}
-                          <span style={{ flex: 1 }} />
-                          <span className="muted" style={{ fontSize: 11 }}>{showEditor ? (lang === "ar" ? "طي" : "Hide") : (lang === "ar" ? "عرض" : "Show")}</span>
-                        </button>
-                        {showEditor && (
-                          editorList.length ? (
-                            <div className="theme-grid">
-                              {editorList.map(editorCard)}
-                            </div>
-                          ) : (
-                            <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج." : "No matches."}</div>
-                          )
+                      </>
+                      )}
+                      {appearanceSub === "editor" && (
+                      <>
+                        {editorList.length ? (
+                          <div className="theme-grid">
+                            {editorList.map(editorCard)}
+                          </div>
+                        ) : (
+                          <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج." : "No matches."}</div>
                         )}
-                      </div>
                       <div style={{ fontSize: 12, color: "var(--muted)" }}>
                         {lang === "ar"
                           ? "تلقائي يتبع ثيم الواجهة. اختر ثيمًا ثابتًا لفصل ألوان المحرر عن الواجهة."
@@ -788,28 +808,13 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           <> {lang === "ar" ? "المحسوب:" : "Resolved:"} <code className="mono-break">{monacoThemeId(cur)}</code></>
                         )}
                       </div>
-                      <div className="theme-group" style={{ marginTop: 12 }}>
-                        <button
-                          type="button"
-                          className="theme-group-head"
-                          onClick={() => setPacksOpen((v) => !v)}
-                          aria-expanded={showPacks}
-                          title={showPacks ? (lang === "ar" ? "طي" : "Collapse") : (lang === "ar" ? "فتح" : "Expand")}
-                        >
-                          <span className={`theme-chev${showPacks ? " open" : ""}`}>▸</span>
-                          <span>{lang === "ar" ? "حزم الأيقونات" : "Icon packs"}</span>
-                          <span className="muted">· {packsList.length}/{ICON_PACKS.length}</span>
-                          {packsActiveName && !searching && (
-                            <span className="pill ok" style={{ marginInlineStart: 6 }}>{packsActiveName} ✓</span>
-                          )}
-                          <span style={{ flex: 1 }} />
-                          <span className="muted" style={{ fontSize: 11 }}>{showPacks ? (lang === "ar" ? "طي" : "Hide") : (lang === "ar" ? "عرض" : "Show")}</span>
-                        </button>
-                        {showPacks && (
-                          <>
-                            <div style={{ fontSize: 12, color: "var(--muted)", margin: "2px 0 6px" }}>
-                              {t("settings.iconsHint" as any)}
-                            </div>
+                      </>
+                      )}
+                      {appearanceSub === "icons" && (
+                      <>
+                        <div style={{ fontSize: 12, color: "var(--muted)", margin: "2px 0 6px" }}>
+                          {t("settings.iconsHint" as any)}
+                        </div>
                             {packsList.length ? (
                               <div className="iconpack-grid">
                                 {packsList.map((p) => {
@@ -836,216 +841,15 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                             ) : (
                               <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج." : "No matches."}</div>
                             )}
-                          </>
-                        )}
-                      </div>
-                      <div className="theme-group" style={{ marginTop: 12 }}>
-                        <div className="theme-group-head" style={{ cursor: "default" }}>
-                          <span>▸</span>
-                          <span>{lang === "ar" ? "طرفية الأوامر" : "Terminal"}</span>
-                          {(() => {
-                            const tn = normalizeTerminalTheme((settings.appearance as any)?.terminalTheme);
-                            const dn = normalizeTerminalDesign((settings.appearance as any)?.terminalDesign);
-                            const tName = tn === TERMINAL_THEME_AUTO ? (lang === "ar" ? "تلقائي" : "Auto") : (TERMINAL_THEMES.find((x) => x.id === tn)?.name ?? tn);
-                            const dName = TERMINAL_DESIGNS.find((x) => x.id === dn)?.name ?? dn;
-                            return <span className="pill ok" style={{ marginInlineStart: 6 }}>{tName} · {dName} ✓</span>;
-                          })()}
-                        </div>
-                        <div style={{ fontSize: 12, color: "var(--muted)", margin: "2px 0 6px" }}>
-                          {lang === "ar"
-                            ? "ألوان الطرفية فقط (تلقائي = تتبع ثيم الواجهة). التصميم يغيّر الكثافة والإطار ورمز الموجه."
-                            : "Terminal-only colors (Auto follows the UI theme). Design changes density, frame and prompt glyph."}
-                        </div>
-                        <div className="theme-grid">
-                          <button
-                            type="button"
-                            onClick={() => onChange({ ...settings, appearance: { ...settings.appearance, terminalTheme: TERMINAL_THEME_AUTO } })}
-                            title={lang === "ar" ? "تلقائي — يتبع ثيم الواجهة" : "Auto — follows the UI theme"}
-                            className={normalizeTerminalTheme((settings.appearance as any)?.terminalTheme) === TERMINAL_THEME_AUTO ? "theme-card active" : "theme-card"}
-                            style={{ textAlign: "start" }}
-                          >
-                            <span dir="ltr" style={{ borderRadius: 8, border: "1px solid var(--border)", background: "linear-gradient(135deg, var(--log-bg) 50%, var(--panel) 50%)", padding: "6px 8px", fontFamily: "var(--mono)", fontSize: 11, display: "flex", flexDirection: "column", gap: 2, minHeight: 56 }}>
-                              <span style={{ color: "var(--log-fg)" }}>$ <span style={{ color: "var(--muted)" }}>rn</span></span>
-                              <span style={{ color: "var(--green)", fontSize: 10 }}>✓ 1 passed</span>
-                            </span>
-                            <span className="theme-card-name">{lang === "ar" ? "تلقائي" : "Auto"}{normalizeTerminalTheme((settings.appearance as any)?.terminalTheme) === TERMINAL_THEME_AUTO ? " ✓" : ""}</span>
-                            <span className="muted" style={{ fontSize: 11 }}>{lang === "ar" ? "يتبع ثيم الواجهة" : "Follows the UI theme"}</span>
-                          </button>
-                          {TERMINAL_THEMES.map((th) => {
-                            const active = normalizeTerminalTheme((settings.appearance as any)?.terminalTheme) === th.id;
-                            return (
-                              <button
-                                key={th.id}
-                                type="button"
-                                onClick={() => onChange({ ...settings, appearance: { ...settings.appearance, terminalTheme: th.id } })}
-                                title={`${th.name} — ${th.blurb}`}
-                                className={active ? "theme-card active" : "theme-card"}
-                                style={{ textAlign: "start" }}
-                              >
-                                <span dir="ltr" style={{ borderRadius: 8, border: "1px solid var(--border)", background: th.bg, padding: "6px 8px", fontFamily: "var(--mono)", fontSize: 11, display: "flex", flexDirection: "column", gap: 2, minHeight: 56 }}>
-                                  <span><span style={{ color: th.accent, fontWeight: 700 }}>$</span> <span style={{ color: th.fg }}>rn</span></span>
-                                  <span style={{ color: th.green, fontSize: 10 }}>✓ passed</span>
-                                  <span style={{ color: th.muted, fontSize: 10 }}>···</span>
-                                </span>
-                                <span className="theme-card-name">{th.name}{active ? " ✓" : ""}</span>
-                                <span className="muted" style={{ fontSize: 11 }}>{th.blurb}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <div style={{ fontSize: 12, fontWeight: 700, margin: "10px 0 6px" }}>{lang === "ar" ? "التصميم" : "Design"}</div>
-                        <div className="theme-grid">
-                          {TERMINAL_DESIGNS.map((d) => {
-                            const active = normalizeTerminalDesign((settings.appearance as any)?.terminalDesign) === d.id;
-                            return (
-                              <button
-                                key={d.id}
-                                type="button"
-                                onClick={() => onChange({ ...settings, appearance: { ...settings.appearance, terminalDesign: d.id } })}
-                                title={`${d.name} — ${d.blurb}`}
-                                className={active ? "theme-card active" : "theme-card"}
-                                style={{ textAlign: "start" }}
-                              >
-                                <span dir="ltr" style={{ borderRadius: 8, border: "1px solid var(--border)", background: "var(--log-bg)", padding: "6px 8px", fontFamily: "var(--mono)", fontSize: 11, display: "flex", flexDirection: "column", gap: 2, minHeight: 56 }}>
-                                  <span><span style={{ color: "var(--accent)", fontWeight: 700 }}>{d.prompt}</span> <span style={{ color: "var(--log-fg)" }}>help</span></span>
-                                  <span style={{ color: "var(--muted)", fontSize: 10 }}>{d.blurb}</span>
-                                </span>
-                                <span className="theme-card-name">{d.name}{active ? " ✓" : ""}</span>
-                                <span className="muted" style={{ fontSize: 11 }}>{d.blurb} · <code className="mono-break">{terminalPromptFor(d.id)}</code></span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                        {(() => {
-                          const fs = normalizeTerminalFontSize((settings.appearance as any)?.terminalFontSize);
-                          const setFs = (n: number) =>
-                            onChange({ ...settings, appearance: { ...settings.appearance, terminalFontSize: normalizeTerminalFontSize(n) } });
-                          const sb = sanitizeTerminalSettings(settings.terminal).scrollback;
-                          const setSb = (n: number) =>
-                            onChange({ ...settings, terminal: { ...sanitizeTerminalSettings(settings.terminal), scrollback: n } });
-                          const clampSb = (n: number) => Math.min(2000, Math.max(100, Math.round(n)));
-                        const slow = sanitizeTerminalSettings(settings.terminal).slowSeconds;
-                        const setSlow = (n: number) =>
-                          onChange({ ...settings, terminal: { ...sanitizeTerminalSettings(settings.terminal), slowSeconds: n } });
-                        const clampSlow = (n: number) => Math.min(300, Math.max(1, Math.round(n)));
-                          return (
-                            <>
-                            <div className="row" style={{ marginTop: 10, alignItems: "center" }}>
-                              <span style={{ fontSize: 12, fontWeight: 700 }}>{lang === "ar" ? "حجم الخط" : "Font size"}</span>
-                              <button type="button" onClick={() => setFs(fs - 1)} disabled={fs <= TERMINAL_FONT_MIN} aria-label={lang === "ar" ? "تصغير" : "Decrease"}>−</button>
-                              <code className="mono-break">{fs}px</code>
-                              <button type="button" onClick={() => setFs(fs + 1)} disabled={fs >= TERMINAL_FONT_MAX} aria-label={lang === "ar" ? "تكبير" : "Increase"}>+</button>
-                              {fs !== TERMINAL_FONT_DEFAULT && (
-                                <button type="button" onClick={() => setFs(TERMINAL_FONT_DEFAULT)}>{lang === "ar" ? "إعادة" : "Reset"}</button>
-                              )}
-                              <span className="muted" style={{ fontSize: 11 }}>10–20px · Ctrl+= / Ctrl+-</span>
-                            </div>
-                            <div className="row" style={{ marginTop: 6, alignItems: "center" }}>
-                              <span style={{ fontSize: 12, fontWeight: 700 }}>{lang === "ar" ? "أسطر السجل" : "Scrollback"}</span>
-                              <button type="button" onClick={() => setSb(clampSb(sb - 100))} disabled={sb <= 100} aria-label={lang === "ar" ? "تقليل" : "Decrease"}>−</button>
-                              <code className="mono-break">{sb}</code>
-                              <button type="button" onClick={() => setSb(clampSb(sb + 100))} disabled={sb >= 2000} aria-label={lang === "ar" ? "زيادة" : "Increase"}>+</button>
-                              {sb !== 500 && (
-                                <button type="button" onClick={() => setSb(500)}>{lang === "ar" ? "إعادة" : "Reset"}</button>
-                              )}
-                              <span className="muted" style={{ fontSize: 11 }}>100–2000 lines</span>
-                            </div>
-                            <div className="row" style={{ marginTop: 6, alignItems: "center" }}>
-                              <span style={{ fontSize: 12, fontWeight: 700 }}>{lang === "ar" ? "عتبة البطء" : "Slow threshold"}</span>
-                              <button type="button" onClick={() => setSlow(clampSlow(slow - 5))} disabled={slow <= 1} aria-label={lang === "ar" ? "تقليل" : "Decrease"}>−</button>
-                              <code className="mono-break">{slow}s</code>
-                              <button type="button" onClick={() => setSlow(clampSlow(slow + 5))} disabled={slow >= 300} aria-label={lang === "ar" ? "زيادة" : "Increase"}>+</button>
-                              {slow !== 10 && (
-                                <button type="button" onClick={() => setSlow(10)}>{lang === "ar" ? "إعادة" : "Reset"}</button>
-                              )}
-                              <span className="muted" style={{ fontSize: 11 }}>1–300s · flash + beep floor</span>
-                            </div>
-                        </>
-                          );
-                        })()}
-                        <div style={{ fontSize: 12, fontWeight: 700, margin: "10px 0 4px" }}>{lang === "ar" ? "المزايا" : "Features"}</div>
-                        <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 4 }}>
-                          {lang === "ar"
-                            ? "كل ميزة جديدة في الطرفية لها مفتاح مستقل."
-                            : "Every terminal enhancement has its own on/off switch."}
-                        </div>
-                        {(() => {
-                          const tf: TerminalSettings = { ...DEFAULT_TERMINAL_SETTINGS, ...((settings.terminal ?? {}) as Partial<TerminalSettings>) };
-                          const setTf = (p: Partial<TerminalSettings>) =>
-                            onChange({ ...settings, terminal: { ...tf, ...p } });
-                          const items: { key: keyof TerminalSettings; label: string; labelAr: string; hint: string }[] = [
-                            { key: "links", label: "Clickable file links", labelAr: "روابط ملفات قابلة للنقر", hint: "file.robot:12 opens the editor" },
-                            { key: "ansiColors", label: "ANSI colors", labelAr: "ألوان ANSI", hint: "render git/robot/pytest colors" },
-                            { key: "richPrompt", label: "Rich prompt", labelAr: "موجه غني", hint: "branch · dirty dot · exit code" },
-                            { key: "findBar", label: "Find in output", labelAr: "بحث في المخرجات", hint: "Ctrl+F per pane" },
-                            { key: "historySearch", label: "Reverse history search", labelAr: "بحث عكسي في السجل", hint: "Ctrl+R in the prompt" },
-                            { key: "autoTiming", label: "Command timing", labelAr: "توقيت الأوامر", hint: "duration pill per command" },
-                            { key: "unreadDots", label: "Unread dots", labelAr: "نقاط غير المقروء", hint: "background tabs with new output" },
-                            { key: "timestamps", label: "Command timestamps", labelAr: "طابع زمني للأوامر", hint: "[HH:MM:SS] echo prefix" },
-                            { key: "wordWrap", label: "Wrap long lines", labelAr: "التفاف الأسطر", hint: "off = horizontal scroll" },
-                            { key: "fontShortcuts", label: "Font zoom shortcuts", labelAr: "اختصارات الخط", hint: "Ctrl+= / Ctrl+- / Ctrl+0" },
-                            { key: "ghostText", label: "Ghost completion", labelAr: "إكمال شبحي", hint: "Tab accepts the history suggestion" },
-                            { key: "lineNumbers", label: "Output line numbers", labelAr: "أرقام أسطر المخرجات", hint: "gutter for scrollback" },
-                            { key: "scrollPill", label: "New-output pill", labelAr: "زر المخرجات الجديدة", hint: "jump to bottom when scrolled up" },
-                            { key: "dropPath", label: "Drop files into prompt", labelAr: "إفلات الملفات في الموجه", hint: "inserts the project path" },
-                            { key: "paneKeys", label: "Pane cycle keys", labelAr: "مفاتيح التنقل بين اللوحات", hint: "Alt+Up / Alt+Down" },
-                            { key: "flashDone", label: "Slow-command flash", labelAr: "وميض الأوامر البطيئة", hint: "glow when a >10s command ends" },
-                            { key: "compactOutput", label: "Collapse blank lines", labelAr: "طي الأسطر الفارغة", hint: "3+ blanks become one marker" },
-                            { key: "linksBare", label: "Bare path links", labelAr: "روابط المسارات المجردة", hint: "linkify paths without :line" },
-                            { key: "linksUrls", label: "Clickable URLs", labelAr: "روابط قابلة للنقر", hint: "http(s) links open externally" },
-                            { key: "filterOutput", label: "Filter to matches", labelAr: "تصفية حسب التطابق", hint: "funnel button in the find bar" },
-                            { key: "splitInheritCwd", label: "Splits keep folder", labelAr: "الاحتفاظ بالمجلد عند التقسيم", hint: "new panes start in the focused folder" },
-                            { key: "linkInput", label: "Linked panes", labelAr: "اللوحات المرتبطة", hint: "submit runs in all idle panes" },
-                            { key: "clickFocus", label: "Click focuses prompt", labelAr: "النقر يركز على الموجه", hint: "click output to focus input" },
-                            { key: "copyCwd", label: "Click copies folder", labelAr: "النقر ينسخ المجلد", hint: "cwd pills copy the full path" },
-                            { key: "runningCmd", label: "Show running command", labelAr: "إظهار الأمر الجاري", hint: "headers + tab tooltips" },
-                            { key: "jumpEcho", label: "Jump between commands", labelAr: "التنقل بين الأوامر", hint: "Alt+PgUp / Alt+PgDn" },
-                            { key: "yankArg", label: "Yank last arg (Alt+.)", labelAr: "لصق آخر وسيط", hint: "insert previous command's last word" },
-                            { key: "emacsKeys", label: "Emacs line keys", labelAr: "مفاتيح تحرير السطر", hint: "Ctrl+U/K kill, Ctrl+Y yank, Alt+B/F words" },
-                            { key: "failBorder", label: "Failed-pane border", labelAr: "إطار اللوحة الفاشلة", hint: "red border when last command failed" },
-                            { key: "autoTabCwd", label: "Tabs follow folder", labelAr: "التبويبات تتبع المجلد", hint: "un-renamed tabs track the folder" },
-                            { key: "confirmBusyClose", label: "Confirm busy close", labelAr: "تأكيد الإغلاق المشغول", hint: "asks before closing running commands" },
-                            { key: "bellDone", label: "Beep on slow finish", labelAr: "صوت عند الانتهاء البطيء", hint: "sound when a >10s command ends" },
-                            { key: "dedupLines", label: "Collapse repeats", labelAr: "طي الأسطر المكررة", hint: "3+ identical lines become one marker" },
-                            { key: "clearBeforeRun", label: "Clear before robot runs", labelAr: "مسح قبل تشغيل الروبوت", hint: "rn/test/rerun start clean" },
-                            { key: "confirmClear", label: "Confirm before wiping", labelAr: "تأكيد قبل المسح", hint: "asks before clear/reset" },
-                            { key: "paneZoom", label: "Pane zoom button", labelAr: "زر تكبير اللوحة", hint: "maximize one split pane" },
-                            { key: "eofClose", label: "Ctrl+D closes pane", labelAr: "إغلاق بزر Ctrl+D", hint: "EOF on an empty prompt (like q)" },
-                            { key: "keepDraft", label: "Keep prompt drafts", labelAr: "الاحتفاظ بالمسودات", hint: "unsubmitted input survives reload" },
-                            { key: "liveElapsed", label: "Live running timer", labelAr: "مؤقت التشغيل المباشر", hint: "ticking seconds while busy" },
-                            { key: "focusOnSwitch", label: "Focus prompt on switch", labelAr: "تركيز الموجه عند التبديل", hint: "focus input when changing tabs/panes" },
-                            { key: "flashError", label: "Flash on failure", labelAr: "وميض عند الفشل", hint: "red flash for any failed command" },
-                            { key: "ansiContrast", label: "ANSI auto-contrast", labelAr: "تباين تلقائي", hint: "readable colors on light terminals" },
-                            { key: "confirmWindowClose", label: "Confirm window close", labelAr: "تأكيد إغلاق النافذة", hint: "asks if a command is still running" },
-                            { key: "foldOld", label: "Fold old commands", labelAr: "طي الأوامر القديمة", hint: "collapse older blocks, keep latest open" },
-                            { key: "stickEcho", label: "Sticky command header", labelAr: "ترويسة ملتصقة", hint: "shows the command you're scrolled into" },
-                            { key: "echoStatus", label: "Echo status marks", labelAr: "علامات الحالة", hint: "✓/✗ + time on the echo line" },
-                            { key: "histDedupe", label: "Dedupe history", labelAr: "إزالة تكرار السجل", hint: "re-runs move to the front" },
-                            { key: "pathComplete", label: "Tab path completion", labelAr: "إكمال المسارات", hint: "Tab completes project files" },
-                            { key: "copyOnSelect", label: "Copy on select", labelAr: "النسخ عند التحديد", hint: "auto-copy output selections" },
-                            { key: "confirmUrl", label: "Confirm external links", labelAr: "تأكيد الروابط الخارجية", hint: "asks before opening URLs" },
-                            { key: "expandErrors", label: "Keep failures open", labelAr: "إبقاء الإخفاقات مفتوحة", hint: "failed blocks never auto-fold" },
-                          ];
-                          return (
-                            <div>
-                              {items.map((it) => (
-                                <label key={it.key} className="checkline" title={it.hint}>
-                                  <input
-                                    type="checkbox"
-                                    checked={!!tf[it.key]}
-                                    onChange={(e) => setTf({ [it.key]: e.target.checked } as Partial<TerminalSettings>)}
-                                  />
-                                  <span>{lang === "ar" ? it.labelAr : it.label} <span className="muted">· {it.hint}</span></span>
-                                </label>
-                              ))}
-                            </div>
-                          );
-                        })()}
-                      </div>
+                      </>
+                      )}
                     </>
                   );
                 })()}
               </>
+            )}
+            {tab === "terminal" && (
+              <TerminalSettingsTab settings={settings} onChange={onChange} />
             )}
             {tab === "kanban" && (
               <>
@@ -1310,10 +1114,33 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <input type="checkbox" checked={settings.git.showTreeBadges} onChange={(e) => set("git", "showTreeBadges", e.target.checked)} />
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.gitBadgesHint")}</div>
+                <div className="form-section">
+                  <h4>{t("settings.gitIdentity")}</h4>
+                  <Field label={t("settings.gitAuthorName")}>
+                    <input value={settings.git.authorName} onChange={(e) => set("git", "authorName", e.target.value)} placeholder="Ada Lovelace" style={{ flex: 1 }} dir="ltr" maxLength={100} />
+                  </Field>
+                  <Field label={t("settings.gitAuthorEmail")}>
+                    <input value={settings.git.authorEmail} onChange={(e) => set("git", "authorEmail", e.target.value)} placeholder="ada@example.com" style={{ flex: 1 }} dir="ltr" inputMode="email" maxLength={254} />
+                  </Field>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.gitAuthorHint")}</div>
+                  <Field label={t("settings.gitDefaultBranch")}>
+                    <input value={settings.git.defaultBranch} onChange={(e) => set("git", "defaultBranch", e.target.value)} style={{ width: 140 }} dir="ltr" maxLength={100} />
+                  </Field>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.gitDefaultBranchHint")}</div>
+                </div>
+                <div className="form-section">
+                  <h4>{t("settings.gitSafety")}</h4>
+                  <Field label={t("settings.gitConfirm")}>
+                    <input type="checkbox" checked={settings.git.confirmDestructive} onChange={(e) => set("git", "confirmDestructive", e.target.checked)} />
+                  </Field>
+                  <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.gitConfirmHint")}</div>
+                </div>
               </>
             )}
             {tab === "statusbar" && (
               <>
+                <div className="form-section">
+                  <h4>{lang === "ar" ? "الساعة" : "Clock"}</h4>
                 <Field label={t("settings.sbDate")}>
                   <input type="checkbox" checked={settings.statusbar.showDate} onChange={(e) => set("statusbar", "showDate", e.target.checked)} />
                 </Field>
@@ -1329,12 +1156,16 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 <Field label={t("settings.sb24h")}>
                   <input type="checkbox" checked={settings.statusbar.use24Hour} onChange={(e) => set("statusbar", "use24Hour", e.target.checked)} />
                 </Field>
+                </div>
+                <div className="form-section">
+                  <h4>{lang === "ar" ? "الأدوات" : "Tools"}</h4>
                 <Field label={t("settings.sbTimer")}>
                   <input type="checkbox" checked={settings.statusbar.showTimer} onChange={(e) => set("statusbar", "showTimer", e.target.checked)} />
                 </Field>
                 <Field label={t("settings.sbStopwatch")}>
                   <input type="checkbox" checked={settings.statusbar.showStopwatch} onChange={(e) => set("statusbar", "showStopwatch", e.target.checked)} />
                 </Field>
+                </div>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.sbHint")}</div>
               </>
             )}
@@ -1346,6 +1177,8 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                     onChange({ ...settings, performance: { ...pf, ...patch } });
                   return (
                     <>
+                      <div className="form-section">
+                        <h4>{lang === "ar" ? "القياس" : "Sampling"}</h4>
                       <Field label={(t as any)("settings.perfEnabled")}>
                         <input type="checkbox" checked={pf.enabled} onChange={(e) => setPf({ enabled: e.target.checked })} />
                       </Field>
@@ -1370,6 +1203,9 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           style={{ width: 90 }}
                         />
                       </Field>
+                      </div>
+                      <div className="form-section">
+                        <h4>{lang === "ar" ? "المؤشرات" : "Indicators"}</h4>
                       <Field label={(t as any)("settings.perfStatusbar")}>
                         <input type="checkbox" checked={pf.showInStatusbar} onChange={(e) => setPf({ showInStatusbar: e.target.checked })} />
                       </Field>
@@ -1386,6 +1222,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                         <input type="checkbox" checked={pf.lowOverhead} onChange={(e) => setPf({ lowOverhead: e.target.checked })} />
                       </Field>
                       <div style={{ fontSize: 12, color: "var(--muted)" }}>{(t as any)("settings.perfLowHint")}</div>
+                      </div>
                     </>
                   );
                 })()}
@@ -1411,7 +1248,22 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       case "bottom-right": return 5;
                     }
                   };
-                  const designs: ToastDesign[] = ["glass", "solid", "outline"];
+                  const designs: ToastDesign[] = ["glass", "solid", "outline", "pill", "filled", "minimal", "neon", "soft", "rail", "banner", "center", "compact", "titled"];
+                  const designBlurb: Record<ToastDesign, string> = {
+                    glass: "○",
+                    solid: "■",
+                    outline: "□",
+                    pill: "⬯",
+                    filled: "⬣",
+                    minimal: "–",
+                    neon: "✦",
+                    soft: "◍",
+                    rail: "▍",
+                    banner: "▔",
+                    center: "◎",
+                    compact: "⋯",
+                    titled: "≡",
+                  };
                   return (
                     <>
                       <Field label={t("settings.notifPosition")}>
@@ -1451,28 +1303,51 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       </Field>
                       <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.notifDurationHint")}</div>
                       <Field label={t("settings.notifDesign")}>
-                        <span className="seg">
-                          {designs.map((d) => (
-                            <button key={d} className={notif.design === d ? "on" : ""} onClick={() => setNotif({ design: d })}>
-                              {t(`settings.notifDesign.${d}` as any)}
-                            </button>
-                          ))}
-                        </span>
+                        <span className="muted" style={{ fontSize: 12 }}>{t("settings.notifDesignHint")}</span>
                       </Field>
-                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.notifDesignHint")}</div>
+                      <div className="notif-design-grid" role="radiogroup" aria-label={t("settings.notifDesign")}>
+                        {designs.map((d) => {
+                          const active = notif.design === d;
+                          return (
+                            <button
+                              key={d}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              title={t(`settings.notifDesign.${d}` as any)}
+                              className={active ? `notif-design on nd-${d}` : `notif-design nd-${d}`}
+                              onClick={() => setNotif({ design: d })}
+                            >
+                              <span className={`nd-mock nd-mock-${d}`} aria-hidden="true">
+                                <i className="nd-ic" />
+                                <span className="nd-lines"><i /><i /></span>
+                              </span>
+                              <span>{designBlurb[d]} {t(`settings.notifDesign.${d}` as any)}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                       <div style={{ fontSize: 12, fontWeight: 700, marginTop: 10 }}>{t("settings.notifPreview")}</div>
                       <div className={`notif-demo toasts-${notif.design}`}>
                         <div className="toast-card toast-success">
                           <span className="toast-icon">✓</span>
-                          <span className="toast-body"><span className="toast-text">{t("toast.demoSuccess")}</span></span>
+                          <span className="toast-body"><span className="toast-title">{t("toast.success")}</span><span className="toast-text">{t("toast.demoSuccess")}</span></span>
+                          <span className="toast-bar" aria-hidden="true" />
+                        </div>
+                        <div className="toast-card toast-warning">
+                          <span className="toast-icon">!</span>
+                          <span className="toast-body"><span className="toast-title">{t("toast.warning")}</span><span className="toast-text">{t("toast.demoInfo")}</span></span>
+                          <span className="toast-bar" aria-hidden="true" />
                         </div>
                         <div className="toast-card toast-error">
                           <span className="toast-icon">✕</span>
-                          <span className="toast-body"><span className="toast-text">{t("toast.demoError")}</span></span>
+                          <span className="toast-body"><span className="toast-title">{t("toast.error")}</span><span className="toast-text">{t("toast.demoError")}</span></span>
+                          <span className="toast-bar" aria-hidden="true" />
                         </div>
                         <div className="toast-card toast-info">
                           <span className="toast-icon">i</span>
-                          <span className="toast-body"><span className="toast-text">{t("toast.demoInfo")}</span></span>
+                          <span className="toast-body"><span className="toast-title">{t("toast.info")}</span><span className="toast-text">{t("toast.demoInfo")}</span></span>
+                          <span className="toast-bar" aria-hidden="true" />
                         </div>
                       </div>
                       {onTestToast && (
