@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Editor from "@monaco-editor/react";
+import { attachTripleQuoteCompletion } from "./EditorPane";
 import { api, type KwDef, type ProjectConfig, type TreeNode, type VarDef } from "./api";
 import { suggestTemplate } from "./fileTemplates";
 import { DirPicker } from "./FileDialogs";
@@ -1898,6 +1899,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                   theme={theme ?? "vs-dark"}
                   value={pyCode}
                   onChange={(v) => { setPyCode(v ?? ""); setPyCodeTouched(true); }}
+                  onMount={(e) => attachTripleQuoteCompletion(e)}
                   options={{
                     minimap: { enabled: false },
                     fontSize: 13,

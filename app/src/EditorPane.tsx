@@ -7,6 +7,67 @@ import type { EditorSettings } from "./settings";
 
 export { languageForFile };
 
+const TRIPLE_QUOTE_LANGS = new Set(["python", "robotframework", "toml"]);
+
+// Triple-quote docstring completion: typing the 3rd `"` of an opening `""`
+// appends the closing `"""` and leaves the caret inside:
+//
+//     """|"""
+//
+// Implemented post-hoc (onDidChangeModelContent) instead of intercepting
+// keydown so it never races Monaco's built-in quote auto-closing — which
+// inserts the 3rd keystroke as a `""` pair — and never breaks typing: any
+// unexpected shape is ignored, and own edits are guarded so they can never
+// retrigger the handler (the appended quotes always sit next to a quote,
+// which the guards reject).
+export function attachTripleQuoteCompletion(editor: any) {
+  if (!editor || (editor as any).__easyrfTripleQuote) return;
+  (editor as any).__easyrfTripleQuote = true;
+  let ownEdit = false;
+  editor.onDidChangeModelContent((e: any) => {
+    if (ownEdit) return;
+    try {
+      const changes = e?.changes;
+      if (!Array.isArray(changes) || changes.length !== 1) return;
+      const ch = changes[0];
+      if (ch.text !== '"' && ch.text !== '""') return;
+      const r = ch.range;
+      if (!r || r.startLineNumber !== r.endLineNumber || r.startColumn !== r.endColumn) return;
+      const model = editor.getModel?.();
+      if (!model || !TRIPLE_QUOTE_LANGS.has(model.getLanguageId?.())) return;
+      const line: string = model.getLineContent(r.startLineNumber);
+      const col: number = r.startColumn; // 1-based insertion column
+      const before = line.slice(0, col - 1);
+      // Exactly two quotes before the insertion (a third would mean the
+      // user is closing an existing triple).
+      if (!/(^|[^"])""$/.test(before)) return;
+      ownEdit = true;
+      try {
+        if (ch.text === '"') {
+          // Built-in auto-close is off (or the quote was overtyped in):
+          // the inserted char sits at 0-idx col-1, so text after it starts
+          // at slice(col) — bail if it's already a quote.
+          if (line.slice(col).startsWith('"')) return;
+          editor.executeEdits("easyrf.triple-quote", [
+            { range: { startLineNumber: r.startLineNumber, startColumn: col + 1, endLineNumber: r.startLineNumber, endColumn: col + 1 }, text: '"""' },
+          ]);
+          editor.setPosition({ lineNumber: r.startLineNumber, column: col + 1 });
+        } else {
+          // Built-in auto-close inserted a pair occupying cols col..col+1;
+          // require the char after the pair not to be another quote.
+          if (line[col + 1] === '"') return;
+          editor.executeEdits("easyrf.triple-quote", [
+            { range: { startLineNumber: r.startLineNumber, startColumn: col, endLineNumber: r.startLineNumber, endColumn: col }, text: '""' },
+          ]);
+          editor.setPosition({ lineNumber: r.startLineNumber, column: col + 1 });
+        }
+      } finally {
+        ownEdit = false;
+      }
+    } catch { /* typing must never break */ }
+  });
+}
+
 type Props = {
   file: string;
   content: string;
@@ -184,7 +245,7 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
         defaultValue={content}
         value={content}
         beforeMount={defineRobot}
-        onMount={onMount}
+        onMount={(e, mon) => { onMount(e, mon); attachTripleQuoteCompletion(e); }}
         onChange={(v) => onChange(v ?? "")}
         loading={<div className="muted" style={{ padding: 16 }}>{t("editor.opening")}</div>}
         options={{
