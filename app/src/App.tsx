@@ -100,6 +100,7 @@ import { findSettingsAnchor, formatImportLine, getImportInsert, relativeImportPa
 import { joinRoot, stripRootPrefix } from "./paths";
 import { LIMITS } from "./limits";
 import { registerRobotProFeatures, attachProEditorHandlers, syncErrorLens, listTestsInFile, listSymbolsInFile, syncProMarkers, syncBookmarkGutter, pushLocalHistory, getLocalHistorySnapshot, syncConflictMarkers } from "./robotEditorPro";
+import { attachPanelDropTarget } from "./panelDrop";
 import { registerPowerActions, attachAlignLive } from "./robotEditorPower";
 import { registerDataActions } from "./robotEditorData";
 import { registerRound4Actions, attachRound4Handlers, cleanupPlusPure, getCallSignaturePure, syncLongLineDecorations } from "./robotEditorRound4";
@@ -6260,6 +6261,12 @@ export default function App() {
             } catch { /* ignore */ }
           });
         }
+      } catch { /* ignore */ }
+      // Panel → editor drops: landing indicator + smart indent (per editor,
+      // wrapper outlives per-file remounts so the editor resolves per event).
+      try {
+        const wrap = (e.getDomNode?.() as HTMLElement | null)?.closest?.(".editorwrap") as HTMLElement | null;
+        attachPanelDropTarget(wrap, () => editorsRef.current[paneId]);
       } catch { /* ignore */ }
     } catch { /* ignore */ }
   }

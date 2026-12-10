@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test:logic": "node scripts/pane-logic.test.mjs && node scripts/scaffold-logic.test.mjs && node scripts/complete-logic.test.mjs && node scripts/js-context.test.mjs && node scripts/editor-keys.test.mjs && node scripts/imports-logic.test.mjs && node scripts/settings-logic.test.mjs && node scripts/limits-logic.test.mjs && node scripts/toasts-logic.test.mjs && node scripts/paths-logic.test.mjs && node scripts/naming-logic.test.mjs && node scripts/quality-logic.test.mjs && node scripts/datafmt-logic.test.mjs && node scripts/testdata-vectors.test.mjs && node scripts/appicon-logic.test.mjs && node scripts/git-logic.test.mjs && node scripts/sighelp-logic.test.mjs",
+    "test:logic": "node scripts/pane-logic.test.mjs && node scripts/scaffold-logic.test.mjs && node scripts/complete-logic.test.mjs && node scripts/js-context.test.mjs && node scripts/editor-keys.test.mjs && node scripts/imports-logic.test.mjs && node scripts/settings-logic.test.mjs && node scripts/limits-logic.test.mjs && node scripts/toasts-logic.test.mjs && node scripts/paths-logic.test.mjs && node scripts/naming-logic.test.mjs && node scripts/quality-logic.test.mjs && node scripts/datafmt-logic.test.mjs && node scripts/testdata-vectors.test.mjs && node scripts/appicon-logic.test.mjs && node scripts/git-logic.test.mjs && node scripts/sighelp-logic.test.mjs && node scripts/paneldrop-logic.test.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },

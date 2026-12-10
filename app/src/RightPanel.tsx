@@ -3,6 +3,7 @@ import type { KwDef, VarDef } from "./api";
 import { useT } from "./i18n";
 import { FileText, Folder, Package, Wrench } from "lucide-react";
 import { resolveRooted } from "./paths";
+import { beginPanelDrag, consumePanelDrop, endPanelDrag } from "./panelDrop";
 
 type DirNode = { name: string; path: string; dirs: DirNode[]; files: FileNode[] };
 type Item = { label: string; sub?: string; line: number; args?: string[] };
@@ -61,8 +62,24 @@ function Row({ label, sub, line, kind, args, imported, selected, onSelect, onIns
   const insertText = dropText(kind, label, args);
   return (
     <div className={`kwrow${selected ? " picked" : ""}`} draggable
+      onDragStart={(e) => {
+        // Real payload so the editor drop lands exactly (plus a marker type
+        // so foreign drags keep native behavior). beginPanelDrag also mutes
+        // held keys until drop/dragend so typing can't leak into the buffer.
+        try {
+          e.dataTransfer.setData("text/plain", insertText);
+          e.dataTransfer.setData("application/x-easyrf-insert", insertText);
+          e.dataTransfer.effectAllowed = "copy";
+        } catch { /* ignore */ }
+        beginPanelDrag(insertText);
+      }}
       onClick={(e) => { e.stopPropagation(); onSelect(); }}
-      onDragEnd={() => onInsert(insertText)}
+      onDragEnd={() => {
+        // Editor already inserted at the drop cursor → skip the fallback.
+        // Otherwise append at end of file so the drop is never lost.
+        if (!consumePanelDrop(insertText)) onInsert(insertText);
+        endPanelDrag();
+      }}
       title={sub ? `${sub} (line ${line}) — ${t("tip.rowInsert")}` : `line ${line} — ${t("tip.rowInsert")}`}
       style={{ cursor: "pointer" }}>
       <span>{kind === "kw" ? <Wrench size={12} /> : <Package size={12} />}</span>
