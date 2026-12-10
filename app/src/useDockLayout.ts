@@ -110,9 +110,10 @@ export default function useDockLayout(opts: {
     }
   }
 
-  // Double-click a dock tab hides that panel (same as unchecking it in
+  // Hide a single panel via the dock menu (same as unchecking it in
   // Settings → Panels). A toast says how to bring it back; restorable via
   // palette (focusPanel unhides), Settings → Panels → Show all, or move.
+  // (Double-clicking a tab no longer does this — it collapses the dock.)
   function hidePanel(id: PanelId) {
     const curHidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
     if (curHidden.includes(id)) return;
@@ -172,7 +173,7 @@ export default function useDockLayout(opts: {
   }
 
   function toggleDock(zone: DockZone) {
-    setLayout({ ...layout, hidden: { ...layout.hidden, [zone]: !layout.hidden[zone] }, autoHide: { ...layout.autoHide } });
+    setLayout({ ...layout, hidden: { ...layout.hidden, [zone]: !layout.hidden[zone] } });
   }
 
   function setAutoHide(zone: DockZone, v: boolean) {
@@ -191,16 +192,6 @@ export default function useDockLayout(opts: {
 
   function dockHideTitle(zone: DockZone): string {
     return zone === "left" ? t("dock.hideLeft") : zone === "right" ? t("dock.hideRight") : t("dock.hideBottom");
-  }
-
-  function dockChev(zone: DockZone): string {
-    // Points outward (where the dock collapses to). Mirrored for RTL via .flip-rtl.
-    return zone === "left" ? "«" : zone === "right" ? "»" : "∨";
-  }
-
-  function dockExpandChev(zone: DockZone): string {
-    // Points inward (where the dock reappears from).
-    return zone === "left" ? "»" : zone === "right" ? "«" : "∧";
   }
 
   const sizeDrag = useRef<null | { zone: DockZone; base: DockLayout; parentLeft: number; parentRight: number; parentBottom: number; el: HTMLElement }>(null);
@@ -272,10 +263,13 @@ export default function useDockLayout(opts: {
           el.scrollIntoView({ block: "nearest", inline: "nearest" });
           // Fallback: rect-delta math is direction-agnostic (holds in LTR and
           // in RTL, where scrollLeft goes negative in Chromium/WKWebView).
-          const barRect = bar.getBoundingClientRect();
+          // Tabs live in the inner .docktab-scroll so the hide/show chevron
+          // stays pinned — measure and scroll that container, not the bar.
+          const view = (bar.querySelector(".docktab-scroll") as HTMLElement | null) ?? bar;
+          const barRect = view.getBoundingClientRect();
           const elRect = el.getBoundingClientRect();
-          if (elRect.left < barRect.left) bar.scrollLeft += elRect.left - barRect.left - 8;
-          else if (elRect.right > barRect.right) bar.scrollLeft += elRect.right - barRect.right + 8;
+          if (elRect.left < barRect.left) view.scrollLeft += elRect.left - barRect.left - 8;
+          else if (elRect.right > barRect.right) view.scrollLeft += elRect.right - barRect.right + 8;
         } catch { /* ignore */ }
       }
     };
@@ -291,28 +285,36 @@ export default function useDockLayout(opts: {
   }, [layout.zones, layout.active, hiddenPanels]);
 
   // Auto-hide: when enabled for a dock, a primary click/tap outside that dock
-  // collapses it. Right-clicks never trigger (so the dock menu stays usable),
+  // collapses the whole dock (all panels on that side together — never a
+  // single panel). Right-clicks never trigger (so the dock menu stays usable),
   // clicks inside menus/modals/palette never trigger, and the dock you're
   // interacting with stays open. Restore via rails, shortcuts or palette.
+  // Uses refs so the outside-click handler always sees the latest layout and
+  // settings (avoids stale-closure clobbering zones/active/sizes).
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const setLayoutRef = useRef(setLayout);
+  setLayoutRef.current = setLayout;
   useEffect(() => {
     const anyOn = (["left", "right", "bottom"] as DockZone[]).some((z) => layout.autoHide[z] && !layout.hidden[z]);
     if (!anyOn) return;
     const onDown = (e: PointerEvent) => {
+      const cur = layoutRef.current;
       if (e.button === 2) return;
       const t = e.target as HTMLElement | null;
       if (!t || !(t as HTMLElement).closest) return;
       if (t.closest(".dock-menu, .dock-menu-veil, .modal, .palette, .toast, .toasts")) return;
       const inside = t.closest("[data-dock]");
       const keep = inside?.getAttribute("data-dock") as DockZone | null;
-      const next = { ...layout.hidden };
+      const next = { ...cur.hidden };
       let changed = false;
       for (const z of ["left", "right", "bottom"] as DockZone[]) {
-        if (layout.autoHide[z] && !layout.hidden[z] && z !== keep) {
+        if (cur.autoHide[z] && !cur.hidden[z] && z !== keep) {
           next[z] = true;
           changed = true;
         }
       }
-      if (changed) setLayout({ ...layout, hidden: next });
+      if (changed) setLayoutRef.current({ ...cur, hidden: next });
     };
     document.addEventListener("pointerdown", onDown, true);
     return () => document.removeEventListener("pointerdown", onDown, true);
@@ -322,7 +324,7 @@ export default function useDockLayout(opts: {
   return {
     layout, hiddenPanels, visibleTabs, setLayout, panelZone,
     focusPanel, hidePanel, togglePanelHidden, movePanel, resetLayout,
-    toggleDock, setAutoHide, dockShowTitle, dockHideTitle, dockChev, dockExpandChev,
+    toggleDock, setAutoHide, dockShowTitle, dockHideTitle,
     onResizerDown, clampDockSize, activeOf, panelTitle,
     dockMenu, setDockMenu, anyMenu, setAnyMenu, panelFilter, setPanelFilter,
     openCats, setOpenCats, dragOverZone, setDragOverZone, draggingId, setDraggingId,

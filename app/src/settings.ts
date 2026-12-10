@@ -23,6 +23,38 @@ export function aiBackendFor(p: string): "openai" | "anthropic" | "ollama" | "cu
     ?? (p === "openai" || p === "anthropic" || p === "ollama" ? p : "custom");
 }
 
+export const AI_MAX_TOKENS_CHOICES = [256, 512, 1024, 2048, 4096, 8192];
+
+export type AiSettings = {
+  provider: AiProvider; model: string; endpoint: string;
+  /** 0 = precise, 2 = creative. Applied to every AI call. */
+  temperature: number;
+  /** Cap on the answer length. */
+  maxTokens: number;
+  /** Render answers token-by-token (falls back to blocking when unsupported). */
+  stream: boolean;
+  /** Extra instructions appended to the built-in system prompt. */
+  systemPrompt: string;
+};
+
+export function sanitizeAiSettings(raw: unknown): AiSettings {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const d = DEFAULT_SETTINGS.ai;
+  const provider = typeof r.provider === "string" && (AI_PRESETS as Record<string, unknown>)[r.provider]
+    ? (r.provider as AiProvider)
+    : d.provider;
+  const model = typeof r.model === "string" && r.model.trim() ? r.model.trim().slice(0, 200) : d.model;
+  const endpoint = typeof r.endpoint === "string" ? r.endpoint.trim().slice(0, 500) : d.endpoint;
+  const t = typeof r.temperature === "number" && Number.isFinite(r.temperature) ? r.temperature : d.temperature;
+  const temperature = Math.round(Math.min(2, Math.max(0, t)) * 100) / 100;
+  const maxTokens = typeof r.maxTokens === "number" && AI_MAX_TOKENS_CHOICES.includes(Math.round(r.maxTokens))
+    ? Math.round(r.maxTokens)
+    : d.maxTokens;
+  const stream = typeof r.stream === "boolean" ? r.stream : d.stream;
+  const systemPrompt = typeof r.systemPrompt === "string" ? r.systemPrompt.slice(0, 2000) : d.systemPrompt;
+  return { provider, model, endpoint, temperature, maxTokens, stream, systemPrompt };
+}
+
 export type Theme = "dark" | "light";
 /** UI theme id, e.g. "midnight" | "dracula" | ... | "daybreak". Legacy "dark"/"light" migrate. */
 export type AppThemeId = string;
@@ -899,7 +931,7 @@ export type Settings = {
   editor: EditorSettings;
   autosave: { enabled: boolean; delayMs: number };
   robot: { python: string; logLevel: string };
-  ai: { provider: AiProvider; model: string; endpoint: string };
+  ai: { provider: AiProvider; model: string; endpoint: string; temperature: number; maxTokens: number; stream: boolean; systemPrompt: string };
   git: { showTreeBadges: boolean };
   kanban: { hidden: string[] };
   panels: { hidden: PanelId[] };
@@ -918,7 +950,7 @@ export const DEFAULT_SETTINGS: Settings = {
   editor: { fontSize: 13, fontFamily: "", lineHeight: 20, cursorStyle: "line", cursorBlinking: "smooth", wordWrap: true, minimap: false, spellcheck: true, completion: true, completionArgs: true, autoImport: true, inlayHints: true, customWords: [], formatOnSave: false, trimTrailingWhitespace: true, mouseWheelZoom: true, renderWhitespace: "selection", rulers: [], glyphMargin: true, codeLens: true, errorLens: true, fontLigatures: true, stickyScroll: true, bracketColorization: true, indentGuides: true, tabSize: 4, insertSpaces: true, trimAutoWhitespace: true, smoothScrolling: true, lineNumbers: "on", inlineCompletions: true, colorPreview: true, autoCloseEnd: true, alignOnSave: false, semanticHighlight: true, vimMode: false, trustedWorkspace: true, formatter: "builtin", perLangTabSize: true, useEditorconfig: true, unicodeHighlight: true, blameLens: false, coverageLens: true, flakyLens: true, dryRunLint: true, dropPaste: true, keywordTiming: true, docPreview: true, tagLens: true, locatorLens: true, cellNavOnTab: true, hover: true, signatureHelp: true, documentSymbols: true, workspaceSymbols: true, folding: true, selectionRanges: true, codeHighlights: true, definition: true, references: true, documentLinks: true, callHierarchy: true, renameProvider: true, quickfixImports: true, quickfixArgs: true, quickfixNaming: true, quickfixStructure: true, quickfixCreateKeyword: true, quickfixRemoveUnused: true, quickfixMerge: true, quickfixSpelling: true, formatDocument: true, formatRange: true, formatOnType: true, formatOnPaste: true, autoIndent: true, autoClosingBrackets: true, autoClosingQuotes: true, autoSurround: true, tabCompletion: true, matchBrackets: true, occurrencesHighlight: true, lightbulb: true, contextMenu: true, copyWithSyntaxHighlighting: true, columnSelection: true, multiCursor: true, renderLineHighlight: true, cursorSmoothCaret: true, quickSuggestions: true, suggestOnTrigger: true, wordBasedSuggestions: true, suggestPreview: true, codeLensTests: true, codeLensKeywords: true, testGutter: true, scmGutter: true, currentBlockHighlight: true, todoHighlight: true, diagnostics: true, layerValidation: true, unusedVariables: true, breakpointGutter: true, bookmarkGutter: true, conflictMarkers: true, inlayVariables: true, inlayArgs: true, completionWorkspace: true, completionStdlib: true, completionBrowserApi: true, completionRobot: true, completionSnippets: true, completionJs: true, completionPaths: true, automaticLayout: true, largeFileOptimizations: true, scrollBeyondLastLine: false, renderLineHighlightOnlyWhenFocus: false, hideCursorInOverviewRuler: false, overviewRuler: true, scrollbarShadows: false, editorPadding: true, fixedOverflowWidgets: true, accessibilitySupport: true, detectIndentation: false, breadcrumbBar: true, lineOperations: true, commentToggle: true, alignLive: false, textTransforms: true, controlJump: true, foldingActions: true, problemNavigation: true, multiCursorPower: true, zoomControls: true, zenMode: true, autoCloseVariable: true, bookmarkNavigation: true, longLineHighlight: true, saveCleanupPlus: true, sortSections: true, typewriterMode: false, copyQualifiedName: true, skeletonSnippets: true, signatureStatus: true, selectBlock: true, autoFoldOnOpen: false, activeIndentHighlight: true, cursorSurroundLines: 0, navigateHistory: true, organizeImportsOnSave: false, findSeedWithSelection: true, findLoop: true, colorPreviewExtended: true, showControlChars: false, sortImports: true, minimapScale: 1, stickyMaxLines: 5, wordWrapColumn: 0, bracketPairGuides: true, sectionJump: true, multiCursorLineEnds: true, focusBlockDim: false, unicodeNormalizeOnSave: false, convertIndentation: true, autoClosingDelete: "auto", autoClosingOvertype: "auto", hoverDelay: 300, suggestSelection: "first", findAutoFindInSelection: "never", foldingShowControls: "always", inlayMaxLength: 48, dedupeLines: true, numberIncrement: true, testJump: true, lineEndingConvert: true, minimapSide: "right", minimapMaxColumn: 100, letterSpacing: 0, fontWeight: "normal", selectionHighlight: true, foldingHighlight: true, editorLinks: true, scrollbarSize: 12, reverseLines: true, collapseBlankLines: true, bookmarkToggle: true, characterCounter: true, minimapSlider: "mouseover", minimapRenderCharacters: false, wrappingIndent: "same", multiCursorPaste: "spread", emptySelectionClipboard: true, quickSuggestionsDelay: 10, colorDecorators: true, transposeCharacters: true, normalizeSmartQuotes: false, lineEndingNormalize: "off", clearBreakpoints: true, acceptSuggestionOnEnter: "on", acceptSuggestionOnCommit: true, snippetSuggestions: "inline", colorPickerActivation: "clickAndHover", overviewRulerLanes: 3, trimTrailingWhitespaceNow: true, stripBlankLines: true, surroundWithChar: true, copyDiagnostics: true, unicodeAllowedChars: "", minimapAutohide: "none", minimapSize: "proportional", editorDragAndDrop: true, scrollbarVisibility: "auto", wordSeparators: "`~!@#$%^&*()-=+[{]}\\|;:'\",.<>/?", cursorWidth: 0, alignTrailingComments: true, autoSelectWordForTransform: false, referenceJump: true, showCursorPosition: true, hoverSticky: true, definitionLinkOpensInPeek: false, lineDecorationsWidth: 10, selectLine: true, copyEnclosingBlock: true, convertIndentationOnSave: "off", sortNatural: false, gotoLineColumn: true, unfoldOnClickAfterEndOfLine: false, foldingStrategy: "auto", bracketPairsHorizontal: true, codeLensFontSize: 0, stickyScrollModel: "outlineModel", transposeWords: true, swapCase: true, jumpToLastEdit: true, showWordCount: false, sortTagsInLine: true },
   autosave: { enabled: true, delayMs: 1500 },
   robot: { python: "", logLevel: "INFO" },
-  ai: { provider: "ollama", model: "llama3.1", endpoint: "http://localhost:11434" },
+  ai: { provider: "ollama", model: "llama3.1", endpoint: "http://localhost:11434", temperature: 0.2, maxTokens: 1024, stream: true, systemPrompt: "" },
   git: { showTreeBadges: true },
   kanban: { hidden: [] as string[] },
   panels: { hidden: [] as PanelId[] },
@@ -1279,7 +1311,7 @@ export function loadSettings(): Settings {
       },
       autosave: { ...DEFAULT_SETTINGS.autosave, ...(p.autosave ?? {}) },
       robot: { ...DEFAULT_SETTINGS.robot, ...(p.robot ?? {}) },
-      ai: { ...DEFAULT_SETTINGS.ai, ...(p.ai ?? {}) },
+      ai: sanitizeAiSettings((p as any).ai),
       git: { ...DEFAULT_SETTINGS.git, ...((p as any).git ?? {}) },
       kanban: { hidden: Array.isArray((p as any).kanban?.hidden) ? (p as any).kanban.hidden.filter((x: unknown) => typeof x === "string") : [] },
       panels: {

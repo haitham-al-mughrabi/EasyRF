@@ -25,6 +25,20 @@ export type PreviewKind =
   | "makefile"
   | "diff"
   | "ignore"
+  | "codeowners"
+  | "brewfile"
+  | "yarnlock"
+  | "gemfile"
+  | "gemlock"
+  | "graphql"
+  | "proto"
+  | "gradle"
+  | "terraform"
+  | "manifest"
+  | "gomod"
+  | "htaccess"
+  | "podfile"
+  | "cmake"
   | "requirements"
   | "shell"
   | "dockerfile"
@@ -61,11 +75,36 @@ function specialBasename(path: string): PreviewKind | null {
   if (base === "pipfile") return "toml";
   if (base === "pipfile.lock") return "json";
   if (base === "poetry.lock") return "toml";
+  if (base === "cargo.lock") return "toml";
+  if (base === "deno.lock") return "json";
+  // Changelog-family files render well as Markdown (any extension or none).
+  if (/^(changelog|changes|history|news)([._-].*)?$/.test(base)) return "markdown";
   if (base === ".babelrc") return "json";
   // Config linters / tooling with INI shape but no (or misleading) extension.
   if (base === ".npmrc" || base === ".flake8" || base === ".bandit" || base === ".pylintrc" || base === ".coveragerc") return "ini";
   // Git ignore-style pattern files.
   if (base === ".gitignore" || base === ".gitattributes" || base === ".gitexclude") return "ignore";
+  // GitHub code ownership: `pattern @owner` lines get their own preview.
+  if (base === "codeowners") return "codeowners";
+  // Homebrew bundle files and yarn v1 lockfiles have line-oriented formats.
+  if (base === "brewfile") return "brewfile";
+  if (base === "yarn.lock") return "yarnlock";
+  // Ruby bundles: Gemfile DSL and its locker output.
+  if (base === "gemfile") return "gemfile";
+  if (base === "gemfile.lock") return "gemlock";
+  if (base === "podfile") return "podfile";
+  if (base === "cmakelists.txt") return "cmake";
+  // Go modules and Apache per-directory config.
+  if (base === "go.mod") return "gomod";
+  if (base === ".htaccess") return "htaccess";
+  // Python sdist manifest and misc INI-shaped config files.
+  if (base === "manifest.in") return "manifest";
+  if (base === "citation.cff") return "yaml";
+  if (base === ".pypirc") return "ini";
+  if (base === "robots.txt" || base === "security.txt") return "ini";
+  // Gradle builds (Groovy + Kotlin DSL) and plain key=value properties.
+  if (base === "build.gradle" || base === "settings.gradle" || base.endsWith(".gradle.kts")) return "gradle";
+  if (base === "gradle.properties") return "ini";
   return null;
 }
 
@@ -116,7 +155,26 @@ export function previewKindFor(path: string): PreviewKind {
     case ".json":
     case ".jsonc":
     case ".json5":
+    case ".geojson":
+    case ".topojson":
+    case ".har":
+    case ".webmanifest":
+    case ".ipynb":
+    case ".code-workspace":
+    case ".avsc":
+    case ".sublime-settings":
+    case ".sublime-keymap":
+    case ".sublime-commands":
+    case ".sublime-menu":
       return "json";
+    case ".graphql":
+    case ".gql":
+      return "graphql";
+    case ".proto":
+      return "proto";
+    case ".tf":
+    case ".hcl":
+      return "terraform";
     case ".jsonl":
     case ".ndjson":
     case ".jsonlines":
@@ -142,7 +200,18 @@ export function previewKindFor(path: string): PreviewKind {
     case ".ini":
     case ".cfg":
     case ".properties":
+    case ".service":
+    case ".socket":
+    case ".timer":
+    case ".target":
+    case ".mount":
+    case ".slice":
+    case ".scope":
+    case ".desktop":
+    case ".url":
       return "ini";
+    case ".cmake":
+      return "cmake";
     case ".log":
       return "log";
     case ".docx":
@@ -159,6 +228,7 @@ export function previewKindFor(path: string): PreviewKind {
       return "makefile";
     case ".diff":
     case ".patch":
+    case ".rej":
       return "diff";
     case ".sh":
     case ".bash":
@@ -208,6 +278,20 @@ const TOGGLE_KINDS: ReadonlySet<PreviewKind> = new Set([
   "diff",
   "requirements",
   "ignore",
+  "codeowners",
+  "brewfile",
+  "yarnlock",
+  "gemfile",
+  "gemlock",
+  "graphql",
+  "proto",
+  "gradle",
+  "terraform",
+  "manifest",
+  "gomod",
+  "htaccess",
+  "podfile",
+  "cmake",
   "shell",
   "dockerfile",
 ]);
@@ -221,7 +305,7 @@ export function hasPreviewToggle(path: string): boolean {
  *  offer Preview via the toggle, but open in the editable Code view. */
 export function defaultPreviewOn(path: string): boolean {
   const k = previewKindFor(path);
-  return k === "csv" || k === "tsv" || k === "markdown" || k === "toml" || k === "ini" || k === "log" || k === "compose" || k === "diff" || k === "requirements" || k === "ignore";
+  return k === "csv" || k === "tsv" || k === "markdown" || k === "toml" || k === "ini" || k === "log" || k === "compose" || k === "diff" || k === "requirements" || k === "ignore" || k === "codeowners" || k === "brewfile" || k === "yarnlock" || k === "gemfile" || k === "gemlock" || k === "manifest" || k === "gomod" || k === "htaccess" || k === "podfile" || k === "cmake";
 }
 
 /** `.txt`-family requirement lockfiles. */
@@ -232,10 +316,11 @@ function isRequirementsTxt(base: string, ext: string): boolean {
 }
 
 /** `.jsonc` / `.json5` files, plus well-known JSON-with-comments configs
- *  (TypeScript configs are JSONC by definition). */
+ *  (TypeScript configs and Sublime settings are JSONC by definition). */
 export function isJsoncPath(path: string): boolean {
   const base = path.replace(/\\/g, "/").split("/").pop()?.toLowerCase() ?? "";
   if (base.endsWith(".jsonc") || base.endsWith(".json5") || base === ".babelrc") return true;
+  if (base.endsWith(".code-workspace") || base.endsWith(".sublime-settings") || base.endsWith(".sublime-keymap") || base.endsWith(".sublime-commands") || base.endsWith(".sublime-menu")) return true;
   if (base === "tsconfig.json" || base === "jsconfig.json" || base === ".eslintrc.json") return true;
   return base.startsWith("tsconfig.") && base.endsWith(".json");
 }

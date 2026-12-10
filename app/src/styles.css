@@ -2500,6 +2500,21 @@ input[type="number"] { direction: ltr; }
    Ideal for the crowded bottom dock (20+ panels). */
 .docktabs.icononly { align-items: center; }
 .docktabs:not(.vertical) .docktab.icononly { padding: 7px 9px; border-radius: 8px; justify-content: center; }
+/* Scrollable tab list: tabs scroll inside this inner container while the
+   hide/show chevron stays pinned outside it. Without this, a crowded dock
+   (e.g. 20+ bottom panels) scrolls its own expand/collapse button out of
+   reach, making hide/show — and recovery from auto-hide — impossible. */
+.docktab-scroll {
+  display: flex; gap: 2px; align-items: flex-end;
+  flex: 1 1 auto; min-width: 0; min-height: 0;
+  overflow-x: auto; scrollbar-width: none;
+}
+.docktab-scroll::-webkit-scrollbar { display: none; }
+.docktabs.vertical > .docktab-scroll {
+  flex-direction: column; align-items: stretch; gap: 4px;
+  overflow-x: hidden; overflow-y: auto; width: 100%;
+}
+.docktabs.icononly > .docktab-scroll { align-items: center; }
 /* Vertical dock containers: icon strip + content side by side. */
 .explorer.dock-vertical, .side.dock-vertical { flex-direction: row; }
 .explorer.dock-vertical .dockbody, .side.dock-vertical .sidebody { flex: 1; min-width: 0; }
@@ -2514,6 +2529,7 @@ input[type="number"] { direction: ltr; }
 .dock-mini .docktabs.vertical { height: 100%; }
 .dock-mini-wrap-bottom { align-self: stretch; }
 .dock-mini-bottom { flex: 1; min-width: 0; }
+.dock-mini-bottom > .docktabs { flex: 1 1 auto; min-width: 0; }
 .dock-peek {
   position: absolute; z-index: 65;
   background: var(--panel); border: 1px solid var(--border-strong);
@@ -2536,14 +2552,6 @@ input[type="number"] { direction: ltr; }
 }
 .docktabbar.drop-hint { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: var(--radius); }
 .dock-menu-veil { position: fixed; inset: 0; z-index: 70; }
-.dock-rail-v { flex: none; width: 30px; display: flex; align-items: flex-start; justify-content: center; padding-top: 8px; background: var(--panel); border-inline-end: 1px solid var(--border); }
-.dock-rail-h { flex: none; height: 30px; display: flex; align-items: center; justify-content: center; background: var(--panel); border-top: 1px solid var(--border); }
-.dock-rail-btn {
-  background: transparent; border: 1px solid transparent; border-radius: var(--radius);
-  color: var(--faint); padding: 4px 8px; font-size: 12px; line-height: 1; cursor: pointer;
-  transition: color 0.15s, background 0.15s, border-color 0.15s;
-}
-.dock-rail-btn:hover { color: var(--text); background: var(--panel2); border-color: var(--border); }
 .flip-rtl { display: inline-block; }
 [dir="rtl"] .flip-rtl { transform: scaleX(-1); }
 .dock-collapse {
@@ -3076,20 +3084,51 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 }
 .notes-body .notes-grid { margin-bottom: 0; }
 
-/* ---------- AI panel: chat layout that fills the space ---------- */
+/* ---------- AI panel: compact header, action grid, card-in-card sections ---------- */
 .ai-panel { min-height: 0; }
-.ai-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
-.ai-actions button { min-height: 32px; font-size: 12.5px; justify-content: center; }
-.ai-chat-card { flex: 1 1 auto; min-height: 120px; overflow: hidden; display: flex; flex-direction: column; }
+.ai-panel .panel-card { display: flex; flex-direction: column; gap: 6px; }
+.ai-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ai-actions button { min-height: 30px; font-size: 12.5px; font-weight: 600; justify-content: center; padding: 4px 8px; }
+.ai-temp { display: inline-block; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 999px; padding: 0 6px; margin-inline-start: 6px; vertical-align: 1px; }
+.ai-more { align-self: flex-start; background: none; border: none; color: var(--accent); font-size: 12px; font-weight: 600; padding: 2px 0; }
+.ai-opts-toggle { display: flex; gap: 8px; align-items: center; margin: 0; }
+.ai-opts-toggle button { font-size: 12px; }
+.ai-opts-summary { font-size: 11px; }
+.ai-opts { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-soft); }
+.ai-opt-row { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+.ai-opt-row > span b { color: var(--text); font-variant-numeric: tabular-nums; }
+.ai-opt-row select { font-size: 12px; }
+.ai-stream-check { display: flex; gap: 6px; align-items: center; cursor: pointer; margin-inline-start: auto; }
+.ai-thinking { font-variant-numeric: tabular-nums; }
+/* Sections read as mini-cards inside the panel card: title row + quiet body. */
+.ai-fails { margin-top: 2px; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; gap: 6px; }
+.ai-fails-head { display: flex; gap: 6px; align-items: center; }
+.ai-fails-head > .muted { font-size: 12px; font-weight: 700; color: var(--text); }
+.ai-fails-head button { font-size: 11.5px; min-height: 26px; white-space: nowrap; }
+.ai-fails-head .primary { font-weight: 700; }
+.ai-fail-list { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow-y: auto; }
+.ai-fail-row { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border: 1px solid var(--border); border-inline-start: 3px solid var(--red); border-radius: 8px; background: var(--bg-soft); }
+.ai-fail-row.ok { border-inline-start-color: var(--green, var(--accent)); }
+.ai-fail-row b { font-size: 12px; }
+.ai-fail-row .muted { font-size: 10.5px; }
+.ai-fail-msg { font-size: 11.5px; line-height: 1.5; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-budget-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.ai-budget { flex: 1; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.ai-budget i { display: block; height: 100%; border-radius: 2px; transition: width 0.2s; }
+.ai-jump-latest { align-self: center; margin: 4px 0 2px; font-size: 11px; border-radius: 999px; box-shadow: var(--shadow, 0 2px 8px rgba(0,0,0,0.25)); }
+.ai-chat-card { flex: 1 1 auto; min-height: 120px; overflow: hidden; display: flex; flex-direction: column; position: relative; }
 .ai-chat-card > .ai-chat { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-inline-end: 2px; }
-.ai-msg { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 8px 10px; background: var(--bg-soft); }
+.ai-msg { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 8px 10px; background: var(--bg); }
 .ai-msg.ai-user { background: var(--accent-soft); border-color: var(--accent); align-self: flex-end; max-width: 95%; }
 .ai-msg.ai-error { border-color: var(--red); color: var(--red); }
 .ai-who { font-size: 10.5px; font-weight: 700; color: var(--faint); margin-bottom: 4px; }
 .ai-msg.ai-user .ai-who { color: var(--accent-deep); }
 .ai-text { font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ai-empty { display: flex; gap: 8px; align-items: flex-start; padding: 14px 6px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.ai-empty .ai-empty-ico { font-size: 16px; line-height: 1.4; }
+.ai-quick-switch select, .ai-quick-switch input { min-height: 28px; }
 .ai-composer { flex: none; }
-.ai-composer textarea { font-size: 13px; line-height: 1.5; }
+.ai-composer textarea { font-size: 13px; line-height: 1.5; border-radius: 10px; }
 .ai-history { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; max-height: 180px; overflow-y: auto; }
 .ai-history-row { display: flex; gap: 4px; align-items: center; }
 .ai-history-row.on .ai-history-open { border-color: var(--accent); background: var(--accent-soft); }
@@ -3304,6 +3343,9 @@ span.pv-diff-del { color: #f87171; }
 .pv-json-key.pv-clickable { cursor: pointer; }
 .pv-json-key.pv-clickable:hover { text-decoration: underline; }
 .pv-json-key.pv-clickable:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.pv-valcopy { cursor: pointer; }
+.pv-valcopy:hover { text-decoration: underline dotted; }
+.pv-valcopy:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .pv-json-null { color: var(--muted); font-style: italic; }
 details.pv-json-details > summary { cursor: pointer; }
 details.pv-json-details > summary::marker { color: var(--muted); }

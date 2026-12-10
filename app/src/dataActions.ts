@@ -8,7 +8,7 @@
 // null when the input is invalid or already in the target state (glue
 // treats null as "nothing to do" and toasts accordingly).
 
-import { parseCsv, parseDockerfile, parsePyVariables, parseComposeOverview, stripHashComment, parseIniOverview, iniToJson, tomlToJson, xmlToJson, parseRequirements } from "./datafmt";
+import { parseCsv, parseDockerfile, parsePyVariables, parseComposeOverview, stripHashComment, parseIniOverview, iniToJson, tomlToJson, xmlToJson, parseRequirements, githubSlug } from "./datafmt";
 
 // ---------------------------------------------------------------------------
 // Small shared helpers
@@ -106,7 +106,9 @@ export function csvSetDelimiter(text: string, delim: string): string | null {
  *  Header row (when headerRow) is kept on top; re-emitted with the source
  *  delimiter. Null when the column can't be resolved or there's nothing
  *  to sort. */
-export function csvSortByColumn(text: string, col: string, headerRow = true): string | null {
+/** Sort a CSV/TSV buffer by one column (name, 1-based number or A1 letters).
+ *  Null when the column is missing or the buffer is already in that order. */
+export function csvSortByColumn(text: string, col: string, headerRow = true, desc = false): string | null {
   try {
     const table = parseCsv(text);
     if (!table.rows.length) return null;
@@ -133,6 +135,7 @@ export function csvSortByColumn(text: string, col: string, headerRow = true): st
     const sorted = [...body].sort((a, b) =>
       (a[idx] ?? "").localeCompare(b[idx] ?? "", undefined, { numeric: true, sensitivity: "base" }),
     );
+    if (desc) sorted.reverse();
     if (sorted.every((r, i) => r === body[i])) return null;
     const rows = headerRow ? [header as string[], ...sorted] : sorted;
     return rows.map((r) => Array.from({ length: cols }, (_, j) => csvField(r[j] ?? "", table.delimiter)).join(table.delimiter)).join("\n");
@@ -377,16 +380,6 @@ export function yamlSortTopLevel(text: string): string | null {
 // Markdown
 // ---------------------------------------------------------------------------
 
-function githubSlug(text: string): string {
-  return text
-    .trim()
-    .toLowerCase()
-    .replace(/`([^`]*)`/g, "$1")
-    .replace(/[^\p{L}\p{N}\s-]/gu, "")
-    .trim()
-    .replace(/\s+/g, "-");
-}
-
 /** Headings (outside fenced code) -> `- [Title](#slug)` TOC, nested by level. */
 export function mdToc(text: string): string | null {
   try {
@@ -531,6 +524,14 @@ export function csvDedupeRows(text: string, headerRow = true): string | null {
   } catch { return null; }
 }
 
+/** String grid -> delimited text with minimal quoting. Null when empty. */
+export function csvRowsToText(rows: string[][], delim: string): string | null {
+  try {
+    if (!rows.length) return null;
+    return rows.map((r) => r.map((c) => csvField(c, delim)).join(delim)).join("\n");
+  } catch { return null; }
+}
+
 /** Markdown -> plain text: strip fences, markers, links and tables. */
 export function mdToText(text: string): string | null {
   try {
@@ -607,6 +608,32 @@ export function dockerfileRunScript(text: string, path: string): string | null {
     const runs = parseDockerfile(text, path).runs;
     if (!runs.length) return null;
     return `#!/bin/sh\nset -e\n\n${runs.map((r) => r.text).join("\n")}\n`;
+  } catch { return null; }
+}
+
+/** Dockerfile buffer -> dotenv `KEY=value` lines from `ENV` instructions.
+ *  Handles `ENV K=v K2="v 2"` pairs and the legacy `ENV KEY value` form.
+ *  Null when no convertible pairs exist. */
+export function dockerEnvToDotenv(text: string): string | null {
+  try {
+    const out: string[] = [];
+    for (const raw of text.split(/\r?\n/)) {
+      const t = raw.trim();
+      if (!/^ENV\s+/i.test(t)) continue;
+      const rest = t.replace(/^ENV\s+/i, "");
+      let any = false;
+      const re = /([A-Za-z_][\w.-]*)=("[^"]*"|'[^']*'|[^\s]+)/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(rest)) !== null) {
+        out.push(`${m[1]}=${m[2]}`);
+        any = true;
+      }
+      if (!any) {
+        const lm = /^([A-Za-z_][\w.-]*)\s+(.+)$/.exec(rest);
+        if (lm) out.push(`${lm[1]}=${lm[2].trim()}`);
+      }
+    }
+    return out.length ? out.join("\n") : null;
   } catch { return null; }
 }
 

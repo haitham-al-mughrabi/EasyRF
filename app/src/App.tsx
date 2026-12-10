@@ -131,7 +131,7 @@ import ImageViewer from "./ImageViewer";
 import { isImageFile } from "./imageUtils";
 import PdfViewer from "./PdfViewer";
 import { previewKindFor, hasPreviewToggle, defaultPreviewOn, isExcelPath, isPdfPath, isDocxPath, isJsoncPath } from "./filePreview";
-import { CsvPreview, JsonPreview, XlsxPreview, DocxPreview, MdPreview, XmlPreview, JsonlPreview, YamlPreview, TomlPreview, IniPreview, LogPreview, SvgPreview, PyVarsPreview, ComposePreview, MakefilePreview, DiffPreview, RequirementsPreview, IgnorePreview, ShellPreview, DockerPreview, UnsupportedPreview } from "./DataPreviews";
+import { CsvPreview, JsonPreview, XlsxPreview, DocxPreview, MdPreview, XmlPreview, JsonlPreview, YamlPreview, TomlPreview, IniPreview, LogPreview, SvgPreview, PyVarsPreview, ComposePreview, MakefilePreview, DiffPreview, RequirementsPreview, IgnorePreview, CodeownersPreview, BrewPreview, YarnPreview, GemPreview, GemLockPreview, GraphqlPreview, ProtoPreview, GradlePreview, ManifestPreview, GoModPreview, HtaccessPreview, TfPreview, PodPreview, CmakePreview, ShellPreview, DockerPreview, UnsupportedPreview } from "./DataPreviews";
 import FileDetailsDialog, { FileDetailsCard, type DetailRow } from "./FileDetails";
 import { I18nProvider, dirFor, makeT } from "./i18n";
 import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, ALL_PANELS, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
@@ -498,7 +498,7 @@ export default function App() {
   const {
     layout, hiddenPanels, visibleTabs, setLayout, panelZone,
     focusPanel, hidePanel, togglePanelHidden, movePanel, resetLayout,
-    toggleDock, setAutoHide, dockShowTitle, dockHideTitle, dockChev, dockExpandChev,
+    toggleDock, setAutoHide, dockShowTitle, dockHideTitle,
     onResizerDown, clampDockSize, activeOf, panelTitle,
     dockMenu, setDockMenu, anyMenu, setAnyMenu, panelFilter, setPanelFilter,
     openCats, setOpenCats, dragOverZone, setDragOverZone, draggingId, setDraggingId,
@@ -3011,6 +3011,7 @@ export default function App() {
         return [
           entry("easyrf.dataYamlSortKeys", "cmd.dataYamlSort"),
           entry("easyrf.dataYamlValidate", "cmd.dataYamlValidate"),
+          entry("easyrf.dataYamlToJson", "cmd.dataYamlJson"),
         ];
       case "toml":
         return [
@@ -3041,6 +3042,67 @@ export default function App() {
         ];
       case "ignore":
         return [entry("easyrf.dataIgnoreValidate", "cmd.dataIgnoreValidate")];
+      case "codeowners":
+        return [entry("easyrf.dataCodeownersValidate", "cmd.dataCodeownersValidate")];
+      case "brewfile":
+        return [
+          entry("easyrf.dataBrewValidate", "cmd.dataBrewValidate"),
+          entry("easyrf.dataBrewCopyNames", "cmd.dataBrewCopyNames"),
+        ];
+      case "yarnlock":
+        return [
+          entry("easyrf.dataYarnValidate", "cmd.dataYarnValidate"),
+          entry("easyrf.dataYarnCopyNames", "cmd.dataYarnCopyNames"),
+        ];
+      case "gemfile":
+        return [
+          entry("easyrf.dataGemValidate", "cmd.dataGemValidate"),
+          entry("easyrf.dataGemCopyNames", "cmd.dataGemCopyNames"),
+        ];
+      case "gemlock":
+        return [
+          entry("easyrf.dataGemLockValidate", "cmd.dataGemLockValidate"),
+          entry("easyrf.dataGemLockCopyNames", "cmd.dataGemLockCopyNames"),
+        ];
+      case "manifest":
+        return [entry("easyrf.dataManifestValidate", "cmd.dataManifestValidate")];
+      case "gomod":
+        return [
+          entry("easyrf.dataGoValidate", "cmd.dataGoValidate"),
+          entry("easyrf.dataGoCopyDeps", "cmd.dataGoCopyDeps"),
+        ];
+      case "htaccess":
+        return [entry("easyrf.dataHtaccessValidate", "cmd.dataHtaccessValidate")];
+      case "terraform":
+        return [
+          entry("easyrf.dataTfValidate", "cmd.dataTfValidate"),
+          entry("easyrf.dataTfCopyBlocks", "cmd.dataTfCopyBlocks"),
+        ];
+      case "podfile":
+        return [
+          entry("easyrf.dataPodValidate", "cmd.dataPodValidate"),
+          entry("easyrf.dataPodCopyNames", "cmd.dataPodCopyNames"),
+        ];
+      case "cmake":
+        return [
+          entry("easyrf.dataCmakeValidate", "cmd.dataCmakeValidate"),
+          entry("easyrf.dataCmakeCopyCmds", "cmd.dataCmakeCopyCmds"),
+        ];
+      case "graphql":
+        return [
+          entry("easyrf.dataGqlValidate", "cmd.dataGqlValidate"),
+          entry("easyrf.dataGqlCopyNames", "cmd.dataGqlCopyNames"),
+        ];
+      case "proto":
+        return [
+          entry("easyrf.dataProtoValidate", "cmd.dataProtoValidate"),
+          entry("easyrf.dataProtoCopyNames", "cmd.dataProtoCopyNames"),
+        ];
+      case "gradle":
+        return [
+          entry("easyrf.dataGradleValidate", "cmd.dataGradleValidate"),
+          entry("easyrf.dataGradleCopyDeps", "cmd.dataGradleCopyDeps"),
+        ];
       case "csv":
       case "tsv":
         return [
@@ -3076,6 +3138,7 @@ export default function App() {
           entry("easyrf.dataDockerLint", "cmd.dataDockerLint"),
           entry("easyrf.dataDockerCopySummary", "cmd.dataDockerCopySummary"),
           entry("easyrf.dataDockerCopyRuns", "cmd.dataDockerCopyRuns"),
+          entry("easyrf.dataDockerCopyEnv", "cmd.dataDockerCopyEnv"),
         ];
       case "makefile":
         return [
@@ -3086,6 +3149,12 @@ export default function App() {
           entry("easyrf.dataReqValidate", "cmd.dataReqValidate"),
           entry("easyrf.dataReqCopyNames", "cmd.dataReqCopyNames"),
           entry("easyrf.dataReqInstall", "cmd.dataReqInstall"),
+        ];
+      case "html":
+        return [
+          entry("easyrf.dataHtmlCopyLinks", "cmd.dataHtmlCopyLinks"),
+          entry("easyrf.dataHtmlCopyHeadings", "cmd.dataHtmlCopyHeadings"),
+          entry("easyrf.dataHtmlCopyImages", "cmd.dataHtmlCopyImages"),
         ];
       default:
         return [];
@@ -4391,8 +4460,7 @@ export default function App() {
     }
   }
 
-  async function onInsert(text: string, source?: string) {
-    if (!file) {
+  async function onInsert(text: string, source?: string) {    if (!file) {
       showToast(t("toast.dropNoFile"), "warning");
       return;
     }
@@ -4415,6 +4483,63 @@ export default function App() {
       // Fallback: still insert the keyword text so the drop is never lost.
       setContent(appendPlain(content));
       showToast(String(e), "error");
+    }
+  }
+
+  /** AI apply: replace the whole open buffer (user saves afterwards). */
+  function onReplaceFileContent(text: string) {
+    if (!file) {
+      showToast(t("toast.dropNoFile"), "warning");
+      return;
+    }
+    setContent(text);
+  }
+
+  /** AI apply: write a new project file and open it in the focused pane. */
+  async function onSaveNewAiFile(relPath: string, text: string) {
+    const clean = relPath.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!root || !clean) {
+      showToast(t("ai.needPath"), "warning");
+      return;
+    }
+    try {
+      const abs = joinRoot(root, clean);
+      await api.createFile(abs, null, text);
+      await openFileInPane(abs, focusedPane);
+    } catch (e: any) {
+      showToast(String(e?.message ?? e), "error");
+    }
+  }
+
+  /** AI bulk-apply: write any project file, refreshing the open pane when it shows that file. */
+  async function onWriteFileAbs(absPath: string, text: string) {
+    try {
+      await api.writeFile(absPath, text);
+      if (file === absPath) {
+        try {
+          const opened = await api.openFileFull(absPath, root || undefined);
+          applyFreshText(absPath, opened.content, true);
+          setDiagnostics(opened.diagnostics);
+        } catch { /* buffer already updated by write; ignore refresh errors */ }
+      }
+      await refreshTree();
+    } catch (e: any) {
+      showToast(String(e?.message ?? e), "error");
+    }
+  }
+
+  /** AI selection context: snapshot of the focused editor's current selection. */
+  function getSelectionSnapshot(): { text: string; file: string } | null {
+    try {
+      const ed = editorsRef.current[focusedPane];
+      const sel = ed?.getSelection?.();
+      const model = ed?.getModel?.();
+      if (!ed || !sel || !model || typeof model.getValueInRange !== "function") return null;
+      const text = String(model.getValueInRange(sel) ?? "").slice(0, 2000);
+      if (!text.trim()) return null;
+      return { text, file: paneOf(focusedPane).file || file };
+    } catch {
+      return null;
     }
   }
 
@@ -4613,7 +4738,7 @@ export default function App() {
     switch (id) {
       case "explorer": return renderExplorer();
       case "keywords": return <RightPanel projectRoot={root} index={index} importedSources={fileImports} onReload={() => refreshIndex()} onInsert={onInsert} onGoto={openAt} onUsages={showUsages} onRename={renameKeyword} onRenameVar={renameVariable} />;
-      case "ai": return <AiPanel settings={settings} root={root} currentFile={file} currentContent={content} diagnostics={diagnostics.map((d) => `L${d.line}: ${d.message}`)} sessionKey={aiKey} onSessionKey={setAiKey} onInsertCode={(code) => void onInsert(code)} />;
+      case "ai": return <AiPanel settings={settings} root={root} currentFile={file} currentContent={content} diagnostics={diagnostics.map((d) => `L${d.line}: ${d.message}`)} sessionKey={aiKey} onSessionKey={setAiKey} onInsertCode={(code) => void onInsert(code)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} index={index} refreshKey={runSeq} flakyMap={flakyMap} onReplaceFile={(code) => onReplaceFileContent(code)} onSaveNewFile={(rel, text) => void onSaveNewAiFile(rel, text)} onUpdateAi={(patch) => updateSettings({ ...settings, ai: { ...settings.ai, ...patch } })} onWriteFile={(abs, text) => void onWriteFileAbs(abs, text)} onGetSelection={() => getSelectionSnapshot()} />;
       case "results": return <Results root={root} refreshKey={runSeq} onRerun={(r) => rerunHistory(r)} onRerunFailed={(xml, r) => rerunFailed(xml, r)} onRerunTests={(tests, suites) => rerunTests(tests, suites)} onRerunSuite={rerunSuite} onViewFile={(p) => void openFile(p)} onOpenRun={() => openRun()} onError={(m) => showToast(m, "error")} />;
       case "search": return <SearchPanel root={root} onJump={openAt} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "notes": return <NotesPanel root={root} onJump={openAt} />;
@@ -4680,12 +4805,12 @@ export default function App() {
         openRun();
       }} />;
       case "debug": return <DebugPanel currentFile={file} onJump={openAt} />;
-      case "locators": return <LocatorsPanel root={root} onJump={openAt} onInsert={(text) => void onInsert(text)} />;
+      case "locators": return <LocatorsPanel root={root} onJump={openAt} onInsert={(text) => void onInsert(text)} settings={settings} sessionKey={aiKey} />;
       case "history": return <HistoryPanel root={root} onRerun={(r) => rerunHistory(r)} onView={(xml) => void openFile(xml)} />;
       case "coverage": return <CoveragePanel root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
       case "graph": return <GraphPanel root={root} index={index} onJump={openAt} onUsages={showUsages} />;
       case "env": return <EnvPanel root={root} onJump={openAt} />;
-      case "db": return <DbPanel onInsert={(text) => void onInsert(text)} />;
+      case "db": return <DbPanel onInsert={(text) => void onInsert(text)} settings={settings} sessionKey={aiKey} />;
       case "trace": return <TracePanel root={root} onJump={openAt} />;
       case "evidence": return <EvidencePanel root={root} onView={(p) => void openFile(p)} />;
       case "todos": return <TodosPanel root={root} onJump={openAt} />;
@@ -4799,17 +4924,18 @@ export default function App() {
     movePanel(id, zone);
   }
 
-  function renderDockTabs(zone: DockZone, opts?: { collapsed?: boolean; forceHorizontal?: boolean }) {
+  function renderDockTabs(zone: DockZone, opts?: { collapsed?: boolean; forceHorizontal?: boolean; forceVertical?: boolean; previewId?: PanelId; onHoverTab?: (id: PanelId) => void }) {
     const tabs = visibleTabs(zone);
-    const active = activeOf(zone) ?? tabs[0];
+    const active = opts?.previewId ?? activeOf(zone) ?? tabs[0];
     if (!tabs.length) return null;
     const collapsed = opts?.collapsed === true;
-    const vertical = !opts?.forceHorizontal && orientOf(zone) === "vertical";
+    const vertical = opts?.forceVertical ? true : opts?.forceHorizontal ? false : orientOf(zone) === "vertical";
     const iconOnly = vertical || iconsOnlyOf(zone) || collapsed;
-    // Hide = collapse to the icon bar; Show = expand back. Icon buttons for
-    // vertical docks, chevrons for the classic horizontal strips.
-    const HideIcon = vertical ? (zone === "left" ? PanelLeftClose : zone === "right" ? PanelRightClose : PanelBottomClose) : null;
-    const ShowIcon = vertical ? (zone === "left" ? PanelLeftOpen : zone === "right" ? PanelRightOpen : PanelBottomOpen) : null;
+    // Hide = collapse to the icon bar; Show = expand back. Same icon-button
+    // style on every dock so the control is easy to spot (a text chevron
+    // gets lost at the end of the crowded bottom strip).
+    const HideIcon = zone === "left" ? PanelLeftClose : zone === "right" ? PanelRightClose : PanelBottomClose;
+    const ShowIcon = zone === "left" ? PanelLeftOpen : zone === "right" ? PanelRightOpen : PanelBottomOpen;
     return (
       <div
         className={`docktabs docktabbar${vertical ? " vertical" : ""}${iconOnly && !vertical ? " icononly" : ""}${dragOverZone === zone ? " drop-hint" : ""}`}
@@ -4821,6 +4947,7 @@ export default function App() {
         onDragOver={(e) => onTabBarDragOver(e, zone)}
         onDrop={(e) => onTabBarDrop(e, zone)}
       >
+        <div className="docktab-scroll" role="presentation">
         {tabs.map((id) => {
           const Icon = PANEL_ICONS[id];
           const label = id === "problems" ? t("tabs.problems") : panelTitle(id);
@@ -4839,73 +4966,107 @@ export default function App() {
               onDragEnd={() => { setDragOverZone(null); setDraggingId(null); }}
               className={`docktab${id === active ? " active" : ""}${draggingId === id ? " dragging" : ""}${iconOnly ? " icononly" : ""}`}
               onClick={() => focusPanel(id)}
-              onDoubleClick={(e) => { e.stopPropagation(); hidePanel(id); }}
+              onMouseEnter={() => opts?.onHoverTab?.(id)}
+              onFocus={() => opts?.onHoverTab?.(id)}
+              onDoubleClick={(e) => { e.stopPropagation(); if (!collapsed) toggleDock(zone); }}
               title={`${label} — ${t("dock.dblHideHint")}`}
               aria-label={label}
               onContextMenu={(e) => { e.preventDefault(); openDockMenu(id, e.clientX, e.clientY); }}
             >{Icon ? <Icon size={iconOnly ? 17 : 14} strokeWidth={2} aria-hidden="true" className="docktab-ic" /> : null}{!iconOnly && <span className="docktab-label">{label}</span>}{id === "problems" && problemsCount > 0 && <span className="dock-count">{problemsCount}</span>}</button>
           );
         })}
-        <span style={{ flex: 1 }} />
+        </div>
         {collapsed ? (
           <button className="dock-collapse dock-show" title={dockShowTitle(zone)} onClick={() => toggleDock(zone)}>
-            {ShowIcon ? <ShowIcon size={15} aria-hidden="true" /> : <span className="flip-rtl">{dockExpandChev(zone)}</span>}
+            <ShowIcon size={15} aria-hidden="true" />
           </button>
         ) : (
           <button className="dock-collapse" title={dockHideTitle(zone)} onClick={() => toggleDock(zone)}>
-            {HideIcon ? <HideIcon size={15} aria-hidden="true" /> : <span className="flip-rtl">{dockChev(zone)}</span>}
+            <HideIcon size={15} aria-hidden="true" />
           </button>
         )}
       </div>
     );
   }
 
-  // Hover-peek zone: hovering a collapsed vertical dock's icon bar shows the
-  // active panel in a flyout (without changing the layout).
-  const [peekZone, setPeekZone] = useState<DockZone | null>(null);
-  // A peek only makes sense while its dock stays collapsed.
+  // Hover-peek: hovering a collapsed dock's icon bar previews the hovered
+  // panel in a flyout (without changing the layout). Tracks the hovered panel
+  // id per dock so every icon on the side previews its own panel — not just
+  // the active one. Clicking a tab still activates + expands the whole dock.
+  const [peek, setPeek] = useState<{ zone: DockZone; id: PanelId } | null>(null);
+  // A peek only makes sense while its dock stays collapsed and the panel is
+  // still visible on that side.
   useEffect(() => {
-    if (peekZone && !layout.hidden[peekZone]) setPeekZone(null);
-  }, [layout.hidden, peekZone]);
+    if (!peek) return;
+    if (!layout.hidden[peek.zone]) { setPeek(null); return; }
+    if (!layout.zones[peek.zone].includes(peek.id)) setPeek(null);
+  }, [layout.hidden, layout.zones, peek]);
   // Forgiving hover: closing waits a beat so diagonal moves from the icon bar
   // into the flyout (or back) don't kill it mid-travel. Re-entering cancels.
+  // Opening waits a beat too (hover intent), so accidental cursor crossings
+  // over a collapsed bar don't pop the flyout open.
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function peekEnter(zone: DockZone) {
+  const peekOpenTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const PEEK_OPEN_MS = 300;
+  function peekEnter(zone: DockZone, id?: PanelId) {
     if (peekTimer.current) { clearTimeout(peekTimer.current); peekTimer.current = null; }
-    setPeekZone(zone);
+    // Only collapsed docks peek — expanded docks already show their content.
+    if (!layout.hidden[zone]) return;
+    const fallback = id ?? activeOf(zone) ?? visibleTabs(zone)[0];
+    if (!fallback) return;
+    if (peek && peek.zone === zone && peek.id === fallback) return; // already showing
+    if (peekOpenTimer.current) clearTimeout(peekOpenTimer.current);
+    peekOpenTimer.current = setTimeout(() => {
+      peekOpenTimer.current = null;
+      setPeek({ zone, id: fallback });
+    }, PEEK_OPEN_MS);
   }
   function peekLeave(zone: DockZone) {
+    if (peekOpenTimer.current) { clearTimeout(peekOpenTimer.current); peekOpenTimer.current = null; }
     if (peekTimer.current) clearTimeout(peekTimer.current);
     peekTimer.current = setTimeout(() => {
       peekTimer.current = null;
-      setPeekZone((z) => (z === zone ? null : z));
+      setPeek((p) => (p && p.zone === zone ? null : p));
     }, 200);
   }
 
-  // Collapsed vertical dock: the icon activity bar stays visible (with a show
-  // button). Hovering it peeks the active panel; clicking a tab expands.
+  // Collapsed dock: the icon activity bar stays visible (with a show
+  // button). Hovering an icon peeks that panel; clicking a tab activates it
+  // and expands the whole side.
   function renderMiniDock(zone: DockZone) {
-    const active = activeOf(zone);
-    const peeking = peekZone === zone;
+    const tabs = visibleTabs(zone);
+    // Flyout only while actually hovering this dock. (Falling back to the
+    // active panel when peek is null would pin the flyout open permanently,
+    // showing as a blank extra column.)
+    const hovering = peek != null && peek.zone === zone;
+    const peekId = hovering && tabs.includes(peek.id) ? peek.id : null;
+    const peeking = peekId != null;
     const bottom = zone === "bottom";
+    const isSide = zone === "left" || zone === "right";
     const size = bottom ? layout.sizes.bottom : zone === "left" ? layout.sizes.left : layout.sizes.right;
     return (
       <div
         className={`dock-mini-wrap dock-mini-wrap-${zone}`}
         data-dock={zone}
-        data-orient="vertical"
-        onMouseEnter={() => peekEnter(zone)}
+        data-orient={bottom ? "horizontal" : "vertical"}
         onMouseLeave={() => peekLeave(zone)}
       >
         <div className={`dock-mini dock-mini-${zone}`}>
-          {renderDockTabs(zone, { collapsed: true, forceHorizontal: bottom })}
+          {renderDockTabs(zone, {
+            collapsed: true,
+            forceHorizontal: bottom,
+            forceVertical: isSide,
+            previewId: peekId ?? undefined,
+            onHoverTab: (id) => peekEnter(zone, id),
+          })}
         </div>
-        {peeking && active && (
+        {peeking && peekId && (
           <div
+            key={peekId}
             className={`dock-peek dock-peek-${zone}`}
             style={bottom ? { height: size } : { width: size }}
           >
-            {safePanel(active)}
+            {safePanel(peekId)}
           </div>
         )}
       </div>
@@ -6477,15 +6638,15 @@ export default function App() {
         case "jsonl":
           return <JsonlPreview text={slot.content} path={slot.file} onError={onError} />;
         case "xml":
-          return <XmlPreview text={slot.content} onEdit={onEdit} onError={onError} />;
+          return <XmlPreview text={slot.content} path={slot.file} onEdit={onEdit} onError={onError} />;
         case "yaml":
           return <YamlPreview text={slot.content} onEdit={onEdit} />;
         case "toml":
-          return <TomlPreview text={slot.content} onEdit={onEdit} onError={onError} />;
+          return <TomlPreview text={slot.content} path={slot.file} onEdit={onEdit} onError={onError} />;
         case "ini":
-          return <IniPreview text={slot.content} onEdit={onEdit} onError={onError} />;
+          return <IniPreview text={slot.content} path={slot.file} onEdit={onEdit} onError={onError} />;
         case "log":
-          return <LogPreview text={slot.content} onError={onError} />;
+          return <LogPreview text={slot.content} path={slot.file} onError={onError} />;
         case "svg":
           return <SvgPreview path={slot.file} />;
         case "python":
@@ -6500,8 +6661,36 @@ export default function App() {
           return <RequirementsPreview text={slot.content} onError={onError} />;
         case "ignore":
           return <IgnorePreview text={slot.content} />;
+        case "codeowners":
+          return <CodeownersPreview text={slot.content} />;
+        case "brewfile":
+          return <BrewPreview text={slot.content} onError={onError} />;
+        case "yarnlock":
+          return <YarnPreview text={slot.content} onError={onError} />;
+        case "gemfile":
+          return <GemPreview text={slot.content} onError={onError} />;
+        case "gemlock":
+          return <GemLockPreview text={slot.content} />;
+        case "manifest":
+          return <ManifestPreview text={slot.content} />;
+        case "gomod":
+          return <GoModPreview text={slot.content} />;
+        case "htaccess":
+          return <HtaccessPreview text={slot.content} />;
+        case "terraform":
+          return <TfPreview text={slot.content} />;
+        case "podfile":
+          return <PodPreview text={slot.content} />;
+        case "cmake":
+          return <CmakePreview text={slot.content} />;
+        case "graphql":
+          return <GraphqlPreview text={slot.content} />;
+        case "proto":
+          return <ProtoPreview text={slot.content} />;
+        case "gradle":
+          return <GradlePreview text={slot.content} />;
         case "shell":
-          return <ShellPreview text={slot.content} path={slot.file} onEdit={onEdit} onError={onError} />;
+          return <ShellPreview text={slot.content} path={slot.file} onEdit={onEdit} onError={onError} onOpen={(rel) => { if (root) void openFile(joinRoot(root, rel)); }} />;
         case "dockerfile":
           return <DockerPreview text={slot.content} path={slot.file} onError={onError} />;
         default:
@@ -6669,13 +6858,7 @@ export default function App() {
       ) : (
       <div className="workbench">
         {visibleTabs("left").length > 0 && (layout.hidden.left ? (
-          orientOf("left") === "vertical" ? renderMiniDock("left") : (
-            <div className="dock-rail-v" title={dockShowTitle("left")}>
-              <button className="dock-rail-btn" onClick={() => toggleDock("left")} title={dockShowTitle("left")}>
-                <span className="flip-rtl">{dockExpandChev("left")}</span>
-              </button>
-            </div>
-          )
+          renderMiniDock("left")
         ) : (
           <div
             className={`explorer dock-resizable${orientOf("left") === "vertical" ? " dock-vertical" : ""}`}
@@ -6779,13 +6962,7 @@ export default function App() {
             >{tabDragLabel()}</div>
           )}
           {visibleTabs("bottom").length > 0 && (layout.hidden.bottom ? (
-          orientOf("bottom") === "vertical" ? renderMiniDock("bottom") : (
-            <div className="dock-rail-h" title={dockShowTitle("bottom")}>
-              <button className="dock-rail-btn" onClick={() => toggleDock("bottom")} title={dockShowTitle("bottom")}>
-                <span>{dockExpandChev("bottom")}</span>
-              </button>
-            </div>
-          )
+          renderMiniDock("bottom")
           ) : (
           <div
             className={`bottom dock-resizable${orientOf("bottom") === "vertical" ? " dock-vertical" : ""}`}
@@ -6806,13 +6983,7 @@ export default function App() {
         </div>
 
         {visibleTabs("right").length > 0 && (layout.hidden.right ? (
-        orientOf("right") === "vertical" ? renderMiniDock("right") : (
-          <div className="dock-rail-v" title={dockShowTitle("right")}>
-            <button className="dock-rail-btn" onClick={() => toggleDock("right")} title={dockShowTitle("right")}>
-              <span className="flip-rtl">{dockExpandChev("right")}</span>
-            </button>
-          </div>
-        )
+        renderMiniDock("right")
         ) : (
         <div
           className={`side dock-resizable${orientOf("right") === "vertical" ? " dock-vertical dock-vertical-right" : ""}`}

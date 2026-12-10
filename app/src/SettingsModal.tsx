@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { DockZone, PanelId, Settings, TerminalSettings, ToastDesign, ToastKind, ToastPosition } from "./settings";
-import { DEFAULT_SETTINGS, AI_PRESETS, LAYOUT_PRESETS, sanitizeDockLayout, DEFAULT_TERMINAL_SETTINGS, sanitizeTerminalSettings } from "./settings";
+import { DEFAULT_SETTINGS, AI_PRESETS, AI_MAX_TOKENS_CHOICES, LAYOUT_PRESETS, sanitizeDockLayout, DEFAULT_TERMINAL_SETTINGS, sanitizeTerminalSettings, sanitizeAiSettings, sanitizeNotifications, sanitizePerformance } from "./settings";
+import { sanitizeShortcutMap } from "./shortcuts";
 import { PANEL_ICONS } from "./panelIcons";
 import { WIDGET_DEFS } from "./WidgetsPanel";
 
@@ -18,7 +19,6 @@ const PRAYER_METHODS = [
 ];
 import { useT } from "./i18n";
 import ShortcutsEditor from "./ShortcutsModal";
-import { sanitizeShortcutMap } from "./shortcuts";
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
@@ -87,6 +87,42 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   const [codeQuery, setCodeQuery] = useState("");
   const set = <K extends keyof Settings, F extends keyof Settings[K]>(section: K, field: F, value: Settings[K][F]) =>
     onChange({ ...settings, [section]: { ...settings[section], [field]: value } });
+  const importRef = useRef<HTMLInputElement | null>(null);
+
+  function exportSettings() {
+    const blob = new Blob([JSON.stringify(settings, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "easyrf-settings.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    onTestToast?.(t("settings.exported"), "success");
+  }
+
+  function importSettingsFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    void (async () => {
+      try {
+        const p = JSON.parse(await f.text());
+        if (!p || typeof p !== "object") throw new Error("bad file");
+        onChange({
+          ...DEFAULT_SETTINGS,
+          ...(p as Partial<Settings>),
+          ai: sanitizeAiSettings((p as any).ai),
+          terminal: sanitizeTerminalSettings((p as any).terminal),
+          notifications: sanitizeNotifications((p as any).notifications),
+          performance: sanitizePerformance((p as any).performance),
+          layout: sanitizeDockLayout((p as any).layout),
+          shortcuts: sanitizeShortcutMap((p as any).shortcuts),
+        });
+        onTestToast?.(t("settings.imported"), "success");
+      } catch {
+        onTestToast?.(t("settings.importFailed"), "error");
+      }
+    })();
+  }
 
   return (
     <div className="modal-back">
@@ -94,6 +130,9 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
         <h3 style={{ margin: "0 0 4px" }}>{t("settings.title")}</h3>
         <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8, display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ flex: 1 }}>{t("settings.sub")}</span>
+          <button title={t("settings.exportHint")} onClick={exportSettings}>⤓ {t("settings.export")}</button>
+          <button title={t("settings.importHint")} onClick={() => importRef.current?.click()}>⤒ {t("settings.import")}</button>
+          <input ref={importRef} type="file" accept="application/json,.json" style={{ display: "none" }} onChange={importSettingsFile} />
           <button title={t("settings.resetHint")} onClick={() => { if (confirm(t("settings.confirmReset"))) onChange(structuredClone(DEFAULT_SETTINGS)); }}>{t("settings.reset")}</button>
         </div>
         <div className="settings-layout">
@@ -390,6 +429,28 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 <Field label={t("settings.endpoint")}>
                   <input value={settings.ai.endpoint} onChange={(e) => set("ai", "endpoint", e.target.value)}
                     placeholder="http://localhost:11434" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+                </Field>
+                <Field label={`${t("settings.temperature")} (${settings.ai.temperature.toFixed(2)})`}>
+                  <input
+                    type="range" min={0} max={2} step={0.05} value={settings.ai.temperature}
+                    onChange={(e) => set("ai", "temperature", Number(e.target.value))}
+                    style={{ flex: 1 }} title={t("settings.temperatureHint")} />
+                </Field>
+                <Field label={t("settings.maxTokens")}>
+                  <select value={settings.ai.maxTokens} onChange={(e) => set("ai", "maxTokens", Number(e.target.value))} title={t("settings.maxTokensHint")}>
+                    {AI_MAX_TOKENS_CHOICES.map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </Field>
+                <Field label={t("settings.stream")}>
+                  <input type="checkbox" checked={settings.ai.stream} onChange={(e) => set("ai", "stream", e.target.checked)} title={t("settings.streamHint")} />
+                </Field>
+                <Field label={t("settings.systemPrompt")}>
+                  <textarea
+                    value={settings.ai.systemPrompt}
+                    onChange={(e) => set("ai", "systemPrompt", e.target.value.slice(0, 2000))}
+                    placeholder={t("settings.systemPromptPh")} rows={3}
+                    style={{ flex: 1, minWidth: 200, resize: "vertical" }}
+                    title={t("settings.systemPromptHint")} />
                 </Field>
               </>
             )}

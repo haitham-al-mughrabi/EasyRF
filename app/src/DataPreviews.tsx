@@ -9,6 +9,7 @@ import { useT } from "./i18n";
 import { unzipEntries } from "./zip";
 import {
   parseCsv,
+  csvColumnStats,
   parseXlsxSharedStrings,
   parseXlsxWorkbook,
   parseXlsxWorkbookRels,
@@ -21,15 +22,39 @@ import {
   renderMarkdown,
   colIndexToLetters,
   analyzeXml,
+  parseXmlOutline,
   xmlToJson,
   parseJsonLines,
   parseJsonc,
   classifyLogLine,
   parseRequirements,
   parseOpenApi,
+  parseGeoJson,
+  parsePackageScripts,
+  parseJsonSchemaOverview,
+  parseNotebook,
+  parseSvgOverview,
+  parseHarOverview,
+  testIgnorePath,
   parseIgnorePatterns,
+  parseCodeowners,
+  parseBrewfile,
+  parseYarnLock,
+  parseGemfile,
+  parseGemfileLock,
+  parseManifest,
+  parseGraphql,
+  parseProto,
+  parseGradle,
+  parseGoMod,
+  parseHtaccess,
+  parseTerraform,
+  parsePodfile,
+  parseCmake,
   parseDiffStat,
   parseYamlOverview,
+  splitYamlDocs,
+  yamlToJson,
   parseShellScript,
   parseDockerfile,
   lintDockerfile,
@@ -42,6 +67,7 @@ import {
   docxToMarkdown,
   parseMakefile,
   parseMdFrontmatter,
+  parseMdLinks,
   type DocxBlock,
   type XlsxCell,
 } from "./datafmt";
@@ -54,6 +80,7 @@ import {
   csvSetDelimiter,
   csvSortByColumn,
   csvDedupeRows,
+  csvRowsToText,
   jsonPretty,
   jsonMinify,
   jsonSortKeys,
@@ -73,6 +100,7 @@ import {
   shellEnsureShebang,
   dockerSummary,
   dockerfileRunScript,
+  dockerEnvToDotenv,
   composeSummary,
   composeImages,
   xlsxGridToCsv,
@@ -157,6 +185,89 @@ function useCopied(): [boolean, (text: string) => void] {
   return [copied, run];
 }
 
+/** Relative link/image targets (fragment/query stripped) missing on disk.
+ *  One batched `paths_exist` call per document+link-set; external links,
+ *  anchors and root-absolute site paths are skipped (the latter need the
+ *  project root, which previews don't resolve). Null while checking. */
+function useBrokenLocalLinks(docPath: string | undefined, links: { url: string }[]): Set<string> | null {
+  const [broken, setBroken] = useState<Set<string> | null>(null);
+  const key = useMemo(
+    () => links
+      .filter((l) => !/^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|#|data:)/.test(l.url))
+      .map((l) => l.url.split(/[#?]/)[0])
+      .filter(Boolean)
+      .join("\n"),
+    [links],
+  );
+  useEffect(() => {
+    setBroken(null);
+    if (!docPath || !key) return;
+    let dead = false;
+    const dir = docPath.replace(/\\/g, "/").split("/").slice(0, -1).join("/");
+    const urls = [...new Set(key.split("\n"))].filter((u) => !u.startsWith("/"));
+    if (!urls.length) return;
+    const cands: string[] = [];
+    const idx: number[][] = [];
+    urls.forEach((u) => {
+      const raw = dir ? `${dir}/${u}` : u;
+      const at: number[] = [cands.length];
+      cands.push(raw);
+      try {
+        const dec = decodeURIComponent(raw);
+        if (dec !== raw) {
+          at.push(cands.length);
+          cands.push(dec);
+        }
+      } catch { /* keep raw only */ }
+    });
+    void api.pathsExist(cands).then(
+      (res) => {
+        if (dead) return;
+        const bad = new Set<string>();
+        urls.forEach((u, i) => {
+          if (!idx[i].some((j) => res[j])) bad.add(u);
+        });
+        setBroken(bad);
+      },
+      () => { if (!dead) setBroken(new Set()) },
+    );
+    return () => { dead = true; };
+  }, [docPath, key]);
+  return broken;
+}
+
+/** Click-to-copy inline value with a transient ⧉ marker. */
+function ValCopy({ value, title }: { value: string; title: string }) {
+  const [ok, setOk] = useState(false);
+  const copy = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
+    try {
+      void navigator.clipboard?.writeText(value).then(
+        () => {
+          setOk(true);
+          setTimeout(() => setOk(false), 1200);
+        },
+        () => {},
+      );
+    } catch { /* clipboard unavailable */ }
+  };
+  return (
+    <span
+      className="pv-valcopy"
+      role="button"
+      tabIndex={0}
+      title={title}
+      onClick={copy}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          copy(e);
+        }
+      }}
+    >{ok ? "⧉ " : ""}{value}</span>
+  );
+}
+
 /** Write `content` next to `sourcePath` with a new extension. Returns dest path.
  *  Never clobbers: data.json exists -> data.2.json. */
 async function saveSibling(sourcePath: string, ext: string, content: string): Promise<string> {
@@ -185,7 +296,10 @@ export function CsvPreview({ text, path, onEdit, onError }: { text: string; path
   const [copiedMd, copyMd] = useCopied();
   const [copiedYaml, copyYaml] = useCopied();
   const [saved, setSaved] = useState("");
+  const [sort, setSort] = useState<{ idx: number; desc: boolean } | null>(null);
+  const [copiedCol, setCopiedCol] = useState<number | null>(null);
   const table = useMemo(() => parseCsv(text), [text]);
+  const stats = useMemo(() => csvColumnStats(table.rows, headerRow), [table, headerRow]);
   const body = useMemo(() => {
     const rows = headerRow && table.rows.length ? table.rows.slice(1) : table.rows;
     const q = filter.trim().toLowerCase();
@@ -196,6 +310,17 @@ export function CsvPreview({ text, path, onEdit, onError }: { text: string; path
   const header = headerRow && table.rows.length ? table.rows[0] : null;
   const cols = Math.max(header?.length ?? 0, ...body.map(({ r }) => r.length), 0);
   if (!table.rows.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const sortBy = (idx: number, label: string) => {
+    if (onEdit == null) return;
+    const desc = sort?.idx === idx ? !sort.desc : false;
+    const next = csvSortByColumn(text, label, headerRow, desc);
+    if (next == null) {
+      onError?.(t("preview.alreadySorted"));
+      return;
+    }
+    onEdit(next);
+    setSort({ idx, desc });
+  };
   const doSaveJson = () => {
     if (!path) return;
     const out = csvToJson(text, headerRow);
@@ -243,7 +368,7 @@ export function CsvPreview({ text, path, onEdit, onError }: { text: string; path
   };
   return (
     <TableShell
-      note={`${table.rows.length} × ${cols}${table.truncated ? ` · ${t("preview.truncated")}` : ""}${saved ? ` · ✓ ${saved}` : ""}`}
+      note={`${table.rows.length} × ${cols} · ${t("preview.delimIs", { d: table.delimiter === "\t" ? "⇥" : table.delimiter })}${table.truncated ? ` · ${t("preview.truncated")}` : ""}${saved ? ` · ✓ ${saved}` : ""}`}
       toggle={
         <>
           <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")}
@@ -296,16 +421,97 @@ export function CsvPreview({ text, path, onEdit, onError }: { text: string; path
           {path && <button title={t("preview.saveJsonHint")} onClick={doSaveJson}>{t("preview.saveJson")}</button>}
           {path && <button title={t("preview.saveMdHint")} onClick={doSaveMd}>{t("preview.saveMd")}</button>}
           {path && <button title={t("preview.saveYamlHint")} onClick={doSaveYaml}>{t("preview.saveYaml")}</button>}
+          {path && filter.trim() && (
+            <button
+              title={t("preview.saveFilteredHint")}
+              onClick={() => {
+                const grid = [...(headerRow && header ? [header] : []), ...body.map(({ r }) => r)];
+                const out = csvRowsToText(grid, table.delimiter);
+                if (out == null) {
+                  onError?.(t("preview.noVisible"));
+                  return;
+                }
+                void saveSibling(path, ".filtered.csv", out).then(
+                  (dest) => {
+                    setSaved(dest.split("/").pop() ?? dest);
+                    setTimeout(() => setSaved(""), 2500);
+                  },
+                  (e: unknown) => onError?.(e instanceof Error ? e.message : String(e)),
+                );
+              }}
+            >{t("preview.saveFiltered")}</button>
+          )}
         </>
       }
     >
+      {stats.length > 0 && (
+        <details style={{ marginBottom: 6 }}>
+          <summary style={{ cursor: "pointer" }}>
+            <span className="muted" style={{ fontSize: 12 }}>{t("preview.csvStats", { n: stats.length })}</span>
+          </summary>
+          <div className="pv-table-wrap" style={{ maxHeight: 160, marginTop: 4 }}>
+            <table className="pv-table">
+              <thead><tr><th>{t("preview.csvColName")}</th><th>{t("preview.csvColValues")}</th><th>Min</th><th>Max</th><th>{t("preview.csvUnique")}</th><th aria-label={t("preview.copy")} /></tr></thead>
+              <tbody>
+                {stats.map((s, j) => (
+                  <tr key={s.name}>
+                    <td dir="ltr"><code>{s.name}</code></td>
+                    <td dir="ltr">{s.total}{s.numeric ? ` (${t("preview.csvNumeric")})` : ""}</td>
+                    <td dir="ltr">{s.min ?? <span className="muted">—</span>}</td>
+                    <td dir="ltr">{s.max ?? <span className="muted">—</span>}</td>
+                    <td dir="ltr">{s.distinct}</td>
+                    <td>
+                      <button
+                        title={t("preview.copyColumnHint")}
+                        style={{ fontSize: 11 }}
+                        onClick={() => {
+                          const out = csvRowsToText(body.map(({ r }) => [r[j] ?? ""]), table.delimiter);
+                          if (out == null) {
+                            onError?.(t("preview.noVisible"));
+                            return;
+                          }
+                          try {
+                            void navigator.clipboard?.writeText(out).then(
+                              () => {
+                                setCopiedCol(j);
+                                setTimeout(() => setCopiedCol((c) => (c === j ? null : c)), 1200);
+                              },
+                              () => {},
+                            );
+                          } catch { /* clipboard unavailable */ }
+                        }}
+                      >{copiedCol === j ? t("preview.copied") : "⧉"}</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
       <table className="pv-table">
         <thead>
           <tr>
             <th className="pv-rownum" />
             {header
-              ? header.map((h, i) => <th key={i}>{h || `Column ${i + 1}`}</th>)
-              : Array.from({ length: cols }, (_, i) => <th key={i}>{colIndexToLetters(i)}</th>)}
+              ? header.map((h, i) => (
+                <th key={i} title={onEdit ? t("preview.sortColHint") : (h || `Column ${i + 1}`)}>
+                  {onEdit ? (
+                    <button className="pv-linklike" onClick={() => sortBy(i, h.trim() || String(i + 1))}>
+                      {h || `Column ${i + 1}`}{sort?.idx === i ? (sort.desc ? " ▼" : " ▲") : ""}
+                    </button>
+                  ) : (h || `Column ${i + 1}`)}
+                </th>
+              ))
+              : Array.from({ length: cols }, (_, i) => (
+                <th key={i} title={onEdit ? t("preview.sortColHint") : colIndexToLetters(i)}>
+                  {onEdit ? (
+                    <button className="pv-linklike" onClick={() => sortBy(i, colIndexToLetters(i))}>
+                      {colIndexToLetters(i)}{sort?.idx === i ? (sort.desc ? " ▼" : " ▲") : ""}
+                    </button>
+                  ) : colIndexToLetters(i)}
+                </th>
+              ))}
           </tr>
         </thead>
         <tbody>
@@ -323,7 +529,7 @@ export function CsvPreview({ text, path, onEdit, onError }: { text: string; path
 
 // --------------------------------------------------------------- JSON ----
 
-type JsonView = "tree" | "pretty" | "raw";
+type JsonView = "tree" | "table" | "pretty" | "raw";
 
 /** Collapsible JSON tree with a pruning text filter and a node budget so
  *  multi-MB documents stay interactive (deeper nodes render as "…"). */
@@ -331,7 +537,10 @@ function JsonTree({ value, query }: { value: unknown; query: string }) {
   const { t } = useT();
   const budget = { n: 0 };
   const CAP = 3000;
+  const [expandAll, setExpandAll] = useState<boolean | null>(null);
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
+  const [copiedVal, setCopiedVal] = useState<string | null>(null);
+  const [copiedSub, setCopiedSub] = useState<string | null>(null);
   const q = query.trim().toLowerCase();
   const matches = (v: unknown, key?: string): boolean => {
     if (!q) return true;
@@ -379,13 +588,36 @@ function JsonTree({ value, query }: { value: unknown; query: string }) {
     >{name}</span>
   );
   const scalar = (v: unknown): React.ReactNode => {
-    if (v === null) return <span className="pv-json-null">null</span>;
-    switch (typeof v) {
-      case "string": return <span className="pv-yaml-str">"{v}"</span>;
-      case "number": return <span className="pv-yaml-num">{String(v)}</span>;
-      case "boolean": return <span className="pv-yaml-bool">{String(v)}</span>;
-      default: return <span className="pv-json-null">{String(v)}</span>;
-    }
+    const raw = v === null ? "null" : typeof v === "string" ? v : String(v);
+    const label = v === null ? "null" : typeof v === "string" ? `"${v}"` : String(v);
+    const cls = v === null ? "pv-json-null" : typeof v === "string" ? "pv-yaml-str" : typeof v === "number" ? "pv-yaml-num" : typeof v === "boolean" ? "pv-yaml-bool" : "pv-json-null";
+    return (
+      <span
+        className={`${cls} pv-clickable`}
+        role="button"
+        tabIndex={0}
+        title={t("preview.copyValue")}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          try {
+            void navigator.clipboard?.writeText(raw).then(
+              () => {
+                setCopiedVal(raw.slice(0, 80));
+                setTimeout(() => setCopiedVal((c) => (c === raw.slice(0, 80) ? null : c)), 1500);
+              },
+              () => {},
+            );
+          } catch { /* clipboard unavailable */ }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            try { void navigator.clipboard?.writeText(raw); } catch { /* ignore */ }
+          }
+        }}
+      >{label}</span>
+    );
   };
   const render = (v: unknown, name: string | null, path: string | null, depth: number): React.ReactNode => {
     if (budget.n++ > CAP) return <span className="muted">…</span>;
@@ -408,9 +640,29 @@ function JsonTree({ value, query }: { value: unknown; query: string }) {
     if (empty || !shown.length) {
       return <span>{head}<span className="muted">{Array.isArray(v) ? "[]" : "{}"}</span></span>;
     }
+    const copySubtree = (e: React.SyntheticEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      try {
+        const s = JSON.stringify(v, null, 2) ?? "";
+        if (!s) return;
+        void navigator.clipboard?.writeText(s).then(
+          () => {
+            setCopiedSub(path ?? "$");
+            setTimeout(() => setCopiedSub((c) => (c === (path ?? "$") ? null : c)), 1500);
+          },
+          () => {},
+        );
+      } catch { /* clipboard unavailable */ }
+    };
     return (
-      <details open={depth < 2} className="pv-json-details">
-        <summary>{head}<span className="muted">{Array.isArray(v) ? `Array[${entries.length}]` : `Object{${entries.length}}`}</span></summary>
+      <details open={depth < (expandAll === null ? 2 : expandAll ? 99 : 1)} className="pv-json-details">
+        <summary>{head}<button
+          className="pv-linklike"
+          title={t("preview.copySubtree")}
+          onClick={copySubtree}
+          style={{ fontSize: 11 }}
+        >⧉</button><span className="muted">{Array.isArray(v) ? `Array[${entries.length}]` : `Object{${entries.length}}`}</span></summary>
         <ul className="pv-json-tree">
           {shown.map(([k, x]) => (
             <li key={k}>{render(x, Array.isArray(v) ? `[${k}]` : k, childPath(path, k, Array.isArray(v)), depth + 1)}</li>
@@ -428,6 +680,13 @@ function JsonTree({ value, query }: { value: unknown; query: string }) {
   return (
     <>
       {copiedPath && <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>⧉ {copiedPath}</div>}
+      {!copiedPath && copiedVal && <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>⧉ {copiedVal}</div>}
+      {!copiedPath && !copiedVal && copiedSub && <div className="muted" style={{ fontSize: 11, marginBottom: 4 }}>⧉ {copiedSub}</div>}
+      <div className="row" style={{ marginBottom: 4 }}>
+        <button className="pv-linklike" style={{ fontSize: 11 }} onClick={() => setExpandAll(true)}>{t("preview.expandAll")}</button>
+        <span className="muted">·</span>
+        <button className="pv-linklike" style={{ fontSize: 11 }} onClick={() => setExpandAll(false)}>{t("preview.collapseAll")}</button>
+      </div>
       <ul className="pv-json-tree" style={{ margin: 0 }}>
         {shown.map(([k, x]) => (
           <li key={k}>{render(x, Array.isArray(value) ? `[${k}]` : k, childPath("$", k, Array.isArray(value)), 1)}</li>
@@ -455,8 +714,39 @@ export function JsonPreview({ text, onEdit, tolerant }: { text: string; onEdit?:
     : parsed.value !== null && typeof parsed.value === "object" && text.length < 200000 ? "tree"
     : "pretty",
   );
+  const [wrap, setWrap] = useState(false);
   const [copiedApi, copyApi] = useCopied();
+  const [copiedShown, copyShown] = useCopied();
+  const [copiedGeo, copyGeo] = useCopied();
+  const [copiedPkg, copyPkg] = useCopied();
+  const [copiedSchema, copySchema] = useCopied();
+  const [copiedNb, copyNb] = useCopied();
+  const [copiedHar, copyHar] = useCopied();
   const openapi = useMemo(() => (parsed.ok ? parseOpenApi(parsed.value) : null), [parsed]);
+  const geo = useMemo(() => (parsed.ok ? parseGeoJson(parsed.value) : null), [parsed]);
+  const pkg = useMemo(() => (parsed.ok ? parsePackageScripts(parsed.value) : null), [parsed]);
+  const schema = useMemo(() => (parsed.ok ? parseJsonSchemaOverview(parsed.value) : null), [parsed]);
+  const nb = useMemo(() => (parsed.ok ? parseNotebook(parsed.value) : null), [parsed]);
+  const har = useMemo(() => (parsed.ok ? parseHarOverview(parsed.value) : null), [parsed]);
+  // Uniform object arrays also read well as a table (array-of-flat-objects,
+  // like the JSONL tabular view). Null when ragged or key-heavy.
+  const tabular = useMemo(() => {
+    if (!parsed.ok || !Array.isArray(parsed.value) || !parsed.value.length) return null;
+    const keys: string[] = [];
+    const seen = new Set<string>();
+    for (const v of parsed.value.slice(0, 500)) {
+      if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+      for (const k of Object.keys(v)) {
+        if (!seen.has(k)) {
+          seen.add(k);
+          keys.push(k);
+          if (keys.length > 50) return null;
+        }
+      }
+    }
+    return keys.length ? keys : null;
+  }, [parsed]);
+  const [copiedTable, copyTable] = useCopied();
   if (!parsed.ok) {
     return (
       <div className="results-missing" style={{ margin: 16 }}>
@@ -478,8 +768,35 @@ export function JsonPreview({ text, onEdit, tolerant }: { text: string; onEdit?:
   const q = filter.trim().toLowerCase();
   const shownText = view === "raw" ? text : pretty;
   const shownLines = q ? shownText.split("\n").filter((l) => l.toLowerCase().includes(q)) : null;
+  const tableRows: { v: Record<string, unknown>; i: number }[] = (() => {
+    if (!parsed.ok || !tabular || !Array.isArray(parsed.value)) return [];
+    const rows = (parsed.value as Record<string, unknown>[]).map((v, i) => ({ v, i }));
+    const qq = filter.trim().toLowerCase();
+    return (qq ? rows.filter(({ v }) => JSON.stringify(v).toLowerCase().includes(qq)) : rows).slice(0, 500);
+  })();
+  const doCopyTable = () => {
+    if (!tabular || !tableRows.length) return;
+    const cellText = (val: unknown): string => (val == null ? "" : typeof val === "object" ? JSON.stringify(val) : String(val));
+    const out = csvRowsToText([tabular, ...tableRows.map(({ v }) => tabular.map((k) => cellText(v[k])))], ",");
+    if (out != null) copyTable(out);
+  };
   const apiMd = openapi
     ? ["| Method | Path | Summary|", "|---|---|---|", ...openapi.endpoints.map((e) => `| ${e.method} | \`${e.path}\` | ${e.summary.replace(/\|/g, "\\|")} |`)].join("\n")
+    : null;
+  const geoMd = geo
+    ? ["| Name | Type |", "|---|---|", ...geo.geomTypes.map((gt) => `| ${geo.kind} | \`${gt}\` |`)].join("\n")
+    : null;
+  const pkgMd = pkg
+    ? ["| Script | Command |", "|---|---|", ...pkg.scripts.map((s) => `| \`${s.name}\` | \`${s.cmd.replace(/\|/g, "\\|").replace(/`/g, "")}\` |`)].join("\n")
+    : null;
+  const schemaMd = schema
+    ? ["| Property | Type | Description |", "|---|---|---|", ...schema.props.map((p) => `| \`${p.name}\` | ${p.type.replace(/\|/g, "\\|")} | ${p.desc.replace(/\|/g, "\\|")} |`)].join("\n")
+    : null;
+  const nbMd = nb
+    ? ["| Cell | Kind | Preview |", "|---|---|---|", ...nb.cells.map((c) => `| ${c.index} | ${c.kind} | ${c.preview.replace(/\|/g, "\\|")} |`)].join("\n")
+    : null;
+  const harMd = har
+    ? ["| Method | Status | Host | Path |", "|---|---|---|---|", ...har.entries.map((e) => `| ${e.method} | ${e.status < 0 ? "—" : e.status} | ${e.host.replace(/\|/g, "\\|")} | \`${e.path.replace(/\|/g, "\\|").replace(/`/g, "")}\` |`)].join("\n")
     : null;
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 6, padding: 8, overflow: "hidden" }}>
@@ -489,13 +806,19 @@ export function JsonPreview({ text, onEdit, tolerant }: { text: string; onEdit?:
         </span>
         <span style={{ flex: 1 }} />
         <span className="seg" role="group" aria-label={t("viewer.preview")}>
-          {(["tree", "pretty", "raw"] as JsonView[]).map((v) => (
+          {(["tree", ...(tabular ? ["table"] : []), "pretty", "raw"] as JsonView[]).map((v) => (
             <button key={v} className={view === v ? "on" : ""} onClick={() => setView(v)}>
-              {v === "tree" ? t("preview.tree") : v === "pretty" ? t("preview.pretty") : t("preview.raw")}
+              {v === "tree" ? t("preview.tree") : v === "table" ? t("preview.table") : v === "pretty" ? t("preview.pretty") : t("preview.raw")}
             </button>
           ))}
         </span>
         <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 130, fontSize: 12 }} />
+        {view !== "tree" && shownLines && (
+          <button
+            title={t("preview.copyMatchingHint")}
+            onClick={() => copyShown(shownLines.join("\n"))}
+          >{copiedShown ? t("preview.copied") : t("preview.copyMatching", { n: shownLines.length })}</button>
+        )}
         {editable && (
           <>
             <button title={t("preview.formatHint")} onClick={() => apply(jsonPretty)}>{t("preview.format")}</button>
@@ -504,6 +827,17 @@ export function JsonPreview({ text, onEdit, tolerant }: { text: string; onEdit?:
           </>
         )}
         <button onClick={() => copy(pretty)}>{copied ? t("preview.copied") : t("preview.copy")}</button>
+        {view !== "tree" && (
+          <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
+            <input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} /> {t("preview.wrap")}
+          </label>
+        )}
+        {view === "table" && tabular && tableRows.length > 0 && (
+          <button
+            title={t("preview.copyCsvHint")}
+            onClick={doCopyTable}
+          >{copiedTable ? t("preview.copied") : t("preview.copyCsv")}</button>
+        )}
       </div>
       {openapi && openapi.endpoints.length > 0 && (
         <details className="pv-api" open={openapi.endpoints.length <= 40}>
@@ -532,12 +866,158 @@ export function JsonPreview({ text, onEdit, tolerant }: { text: string; onEdit?:
           </div>
         </details>
       )}
+      {geo && (
+        <details className="pv-api" open>
+          <summary>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {t("preview.geoFeatures", { n: geo.features })} · {geo.kind}{geo.name ? ` · ${geo.name}` : ""}{geo.bbox ? ` · [${geo.bbox.map((v) => v.toFixed(4)).join(", ")}]` : ""}
+            </span>
+          </summary>
+          <div className="row" style={{ marginTop: 4 }}>
+            <span className="muted" style={{ fontSize: 12 }}>{geo.geomTypes.join(", ") || "—"}</span>
+            <span style={{ flex: 1 }} />
+            {geoMd && <button title={t("preview.copyMdHint")} onClick={() => copyGeo(geoMd)}>{copiedGeo ? t("preview.copied") : t("preview.copyMd")}</button>}
+          </div>
+        </details>
+      )}
+      {pkg && (
+        <details className="pv-api" open={pkg.scripts.length <= 40}>
+          <summary>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {t("preview.pkgScripts", { n: pkg.scripts.length })}{pkg.name ? ` · ${pkg.name}` : ""}{pkg.depCount || pkg.devDepCount ? ` · ${t("preview.pkgDeps", { n: pkg.depCount + pkg.devDepCount })}` : ""}
+            </span>
+          </summary>
+          <div className="row" style={{ marginTop: 4 }}>
+            <span style={{ flex: 1 }} />
+            {pkgMd && <button title={t("preview.copyMdHint")} onClick={() => copyPkg(pkgMd)}>{copiedPkg ? t("preview.copied") : t("preview.copyMd")}</button>}
+          </div>
+          <div className="pv-table-wrap" style={{ maxHeight: 220, marginTop: 4 }}>
+            <table className="pv-table">
+              <thead><tr><th>{t("preview.pkgScript")}</th><th>{t("preview.pkgCommand")}</th></tr></thead>
+              <tbody>
+                {pkg.scripts.slice(0, 200).map((s) => (
+                  <tr key={s.name}>
+                    <td dir="ltr"><code>npm run {s.name}</code></td>
+                    <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }} title={s.cmd}>{s.cmd}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+      {schema && schema.props.length > 0 && (
+        <details className="pv-api" open={schema.props.length <= 40}>
+          <summary>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {t("preview.schemaProps", { n: schema.props.length })}{schema.title ? ` · ${schema.title}` : ""}{schema.required ? ` · ${t("preview.schemaRequired", { n: schema.required })}` : ""}
+            </span>
+          </summary>
+          <div className="row" style={{ marginTop: 4 }}>
+            <span style={{ flex: 1 }} />
+            {schemaMd && <button title={t("preview.copyMdHint")} onClick={() => copySchema(schemaMd)}>{copiedSchema ? t("preview.copied") : t("preview.copyMd")}</button>}
+          </div>
+          <div className="pv-table-wrap" style={{ maxHeight: 220, marginTop: 4 }}>
+            <table className="pv-table">
+              <thead><tr><th>{t("preview.schemaProp")}</th><th>{t("preview.schemaType")}</th><th>{t("preview.apiSummary")}</th></tr></thead>
+              <tbody>
+                {schema.props.slice(0, 300).map((p) => (
+                  <tr key={p.name}>
+                    <td dir="ltr"><code>{p.name}</code></td>
+                    <td dir="ltr"><code>{p.type}</code></td>
+                    <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{p.desc || <span className="muted">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+      {nb && (
+        <details className="pv-api" open={nb.cells.length <= 40}>
+          <summary>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {t("preview.nbCells", { n: nb.total })}{nb.kernel ? ` · ${nb.kernel}` : ""}
+            </span>
+          </summary>
+          <div className="row" style={{ marginTop: 4 }}>
+            <span style={{ flex: 1 }} />
+            {nbMd && <button title={t("preview.copyMdHint")} onClick={() => copyNb(nbMd)}>{copiedNb ? t("preview.copied") : t("preview.copyMd")}</button>}
+          </div>
+          <div className="pv-table-wrap" style={{ maxHeight: 220, marginTop: 4 }}>
+            <table className="pv-table">
+              <thead><tr><th>#</th><th>{t("preview.nbKind")}</th><th>{t("preview.nbPreview")}</th><th>{t("preview.nbOutputs")}</th></tr></thead>
+              <tbody>
+                {nb.cells.slice(0, 300).map((c) => (
+                  <tr key={c.index}>
+                    <td className="pv-rownum">{c.index}</td>
+                    <td dir="ltr"><code>{c.kind}</code>{c.exec !== "—" && <span className="muted"> · {c.exec}</span>}</td>
+                    <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }} title={c.preview}>{c.preview || <span className="muted">—</span>}</td>
+                    <td dir="ltr">{c.outputs}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+      {har && (
+        <details className="pv-api" open={har.entries.length <= 40}>
+          <summary>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {t("preview.harRequests", { n: har.total })}{har.failed ? ` · ✗ ${t("preview.harFailed", { n: har.failed })}` : ""}
+            </span>
+          </summary>
+          <div className="row" style={{ marginTop: 4 }}>
+            <span style={{ flex: 1 }} />
+            {harMd && <button title={t("preview.copyMdHint")} onClick={() => copyHar(harMd)}>{copiedHar ? t("preview.copied") : t("preview.copyMd")}</button>}
+          </div>
+          <div className="pv-table-wrap" style={{ maxHeight: 220, marginTop: 4 }}>
+            <table className="pv-table">
+              <thead><tr><th>{t("preview.apiMethod")}</th><th>Status</th><th>Host</th><th>{t("preview.apiPath")}</th></tr></thead>
+              <tbody>
+                {har.entries.slice(0, 300).map((e, i) => (
+                  <tr key={i} className={e.status >= 400 ? "pv-row-bad" : undefined}>
+                    <td dir="ltr"><code>{e.method}</code></td>
+                    <td dir="ltr">{e.status < 0 ? <span className="muted">—</span> : <code>{e.status}</code>}</td>
+                    <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{e.host || <span className="muted">—</span>}</td>
+                    <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }} title={e.path}>{e.path}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
       {view === "tree" ? (
         <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
           <JsonTree value={parsed.value} query={filter} />
         </div>
+      ) : view === "table" && tabular && Array.isArray(parsed.value) ? (
+        <div className="pv-table-wrap" style={{ flex: 1, minHeight: 0 }}>
+          <table className="pv-table">
+            <thead>
+              <tr>
+                <th className="pv-rownum">#</th>
+                {tabular.map((k) => <th key={k}>{k}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {tableRows.map(({ v, i }) => (
+                <tr key={i}>
+                  <td className="pv-rownum">{i + 1}</td>
+                  {tabular.map((k) => {
+                    const val = v[k];
+                    const s = val == null ? "" : typeof val === "object" ? JSON.stringify(val) : String(val);
+                    return <td key={k} title={s}>{s.slice(0, 500)}</td>;
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : (
-        <pre className="log" style={{ flex: 1, overflow: "auto", margin: 0 }}>
+        <pre className="log" style={{ flex: 1, overflow: "auto", margin: 0, ...(wrap ? { whiteSpace: "pre-wrap", wordBreak: "break-word" } : null) }}>
           {(shownLines ?? shownText.split("\n")).join("\n")}{shownLines ? `\n… ${shownLines.length} matching lines` : ""}
         </pre>
       )}
@@ -627,13 +1107,24 @@ function XlsxGridView({ doc, sheetIdx, setSheetIdx, headerRow, setHeaderRow, pat
   const [copiedMd, copyMd] = useCopied();
   const [copiedCsv, copyCsv] = useCopied();
   const [copiedJson, copyJson] = useCopied();
+  const [copiedFiltered, copyFiltered] = useCopied();
   const sheet = doc.sheets[Math.min(sheetIdx, doc.sheets.length - 1)];
-  const { grid, totalRows, totalCols, truncated } = cellsToGrid(sheet.cells);
-  const rows = headerRow && grid.length ? grid.slice(1) : grid;
+  const { grid, totalRows, totalCols, truncated } = cellsToGrid(sheet.cells);  const rows = headerRow && grid.length ? grid.slice(1) : grid;
   const header = headerRow && grid.length ? grid[0] : null;
   const cols = Math.max(header?.length ?? 0, ...rows.map((r) => r.length), 0);
   const q = filter.trim().toLowerCase();
   const shown = (q ? rows.map((r, i) => ({ r, i })).filter(({ r }) => r.some((c) => c.toLowerCase().includes(q))) : rows.map((r, i) => ({ r, i })));
+  const tabCounts = useMemo(() => {
+    if (!q) return null;
+    return doc.sheets.map((s) => {
+      let n = 0;
+      for (const c of s.cells) {
+        if (n >= 5000) break;
+        if (c.text.toLowerCase().includes(q)) n++;
+      }
+      return n;
+    });
+  }, [doc, q]);
   const doExport = (kind: "csv" | "json" | "md") => {
     const out = kind === "json" ? xlsxGridToJson(grid, headerRow) : kind === "md" ? xlsxGridToMarkdown(grid, headerRow) : xlsxGridToCsv(grid);
     if (out == null) {
@@ -649,12 +1140,50 @@ function XlsxGridView({ doc, sheetIdx, setSheetIdx, headerRow, setHeaderRow, pat
       (e: unknown) => onError?.(e instanceof Error ? e.message : String(e)),
     );
   };
+  const doExportAll = () => {
+    const jobs = doc.sheets
+      .map((s) => {
+        let g: { grid: string[][]; totalRows: number };
+        try {
+          g = cellsToGrid(s.cells);
+        } catch {
+          return null;
+        }
+        if (!g.totalRows) return null;
+        const out = xlsxGridToCsv(g.grid);
+        return out == null ? null : { name: s.name, out };
+      })
+      .filter((j): j is { name: string; out: string } => j !== null);
+    if (!jobs.length) {
+      onError?.(t("preview.emptySheet"));
+      return;
+    }
+    void (async () => {
+      let n = 0;
+      for (const j of jobs) {
+        try {
+          await saveSibling(path, `.${sanitizeSheetName(j.name)}.csv`, j.out);
+          n++;
+        } catch (e: unknown) {
+          onError?.(e instanceof Error ? e.message : String(e));
+          return;
+        }
+      }
+      setSaved(t("preview.exportedSheets", { n }));
+      setTimeout(() => setSaved(""), 2500);
+    })();
+  };
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 6, padding: 8, overflow: "hidden" }}>
       <div className="row" style={{ flexWrap: "wrap" }}>
         {doc.sheets.map((s, i) => (
-          <button key={`${i}:${s.name}`} className={i === sheetIdx ? "active" : ""} onClick={() => setSheetIdx(i)} title={s.name}>
-            {s.name}
+          <button
+            key={`${i}:${s.name}`}
+            className={i === sheetIdx ? "active" : ""}
+            onClick={() => setSheetIdx(i)}
+            title={tabCounts ? `${s.name} · ${t("preview.xlsxMatches", { n: tabCounts[i] ?? 0 })}` : s.name}
+          >
+            {s.name}{tabCounts && (tabCounts[i] ?? 0) > 0 ? ` ·${tabCounts[i]}` : ""}
           </button>
         ))}
         <span style={{ flex: 1 }} />
@@ -666,6 +1195,23 @@ function XlsxGridView({ doc, sheetIdx, setSheetIdx, headerRow, setHeaderRow, pat
         <button title={t("preview.exportCsvHint")} onClick={() => doExport("csv")}>{t("preview.exportCsv")}</button>
         <button title={t("preview.exportJsonHint")} onClick={() => doExport("json")}>{t("preview.exportJson")}</button>
         <button title={t("preview.saveMdHint")} onClick={() => doExport("md")}>{t("preview.saveMd")}</button>
+        {doc.sheets.length > 1 && (
+          <button title={t("preview.exportAllHint")} onClick={doExportAll}>{t("preview.exportAll")}</button>
+        )}
+        {q && (
+          <button
+            title={t("preview.copyVisibleHint")}
+            onClick={() => {
+              if (!shown.length) {
+                onError?.(t("preview.noVisible"));
+                return;
+              }
+              const out = xlsxGridToCsv([...(headerRow && header ? [header] : []), ...shown.map(({ r }) => r)]);
+              if (out == null) onError?.(t("preview.noVisible"));
+              else copyFiltered(out);
+            }}
+          >{copiedFiltered ? t("preview.copied") : t("preview.copyVisible")}</button>
+        )}
         <button
           title={t("preview.sheetCsvHint")}
           onClick={() => {
@@ -753,6 +1299,15 @@ export function DocxPreview({ path, onError }: { path: string; onError?: (msg: s
     if (b.kind === "table") return b.rows.flat(2).map((c) => ("runs" in c ? c.runs.map((r) => r.text).join(" ") : ""));
     return [b.runs.map((r) => r.text).join(" ")];
   }).join(" ").split(/\s+/).filter(Boolean).length;
+  const outline = blocks
+    .map((b, i) => ({ b, i }))
+    .filter(({ b }) => b.kind !== "table" && b.heading > 0)
+    .map(({ b, i }) => ({
+      idx: i,
+      level: (b as { heading: number }).heading,
+      text: (b as { runs: { text: string }[] }).runs.map((r) => r.text).join(" ").trim().slice(0, 80),
+    }))
+    .filter((h) => h.text);
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <div className="row" style={{ padding: "6px 16px 0", flexWrap: "wrap" }}>
@@ -785,15 +1340,29 @@ export function DocxPreview({ path, onError }: { path: string; onError?: (msg: s
         >{t("preview.saveMd")}</button>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "6px 16px 12px" }}>
+        {outline.length > 1 && (
+          <div className="row" style={{ flexWrap: "wrap", gap: 4, marginBottom: 8 }}>
+            {outline.slice(0, 40).map((h) => (
+              <button
+                key={h.idx}
+                className="pv-chip"
+                title={t("preview.docJump")}
+                style={{ cursor: "pointer", font: "inherit", color: "inherit" }}
+                onClick={() => document.getElementById(`pv-doc-${h.idx}`)?.scrollIntoView()}
+              >{"▪".repeat(Math.min(h.level, 3))} {h.text}</button>
+            ))}
+            {outline.length > 40 && <span className="muted" style={{ fontSize: 12 }}>+{outline.length - 40}</span>}
+          </div>
+        )}
         <div className="pv-doc">
-          {blocks.map((b, i) => <DocxBlockView key={i} block={b} />)}
+          {blocks.map((b, i) => <DocxBlockView key={i} block={b} idx={i} />)}
         </div>
       </div>
     </div>
   );
 }
 
-function DocxBlockView({ block }: { block: DocxBlock }) {
+function DocxBlockView({ block, idx }: { block: DocxBlock; idx?: number }) {
   if (block.kind === "table") {
     return (
       <table className="pv-table" style={{ margin: "8px 0" }}>
@@ -813,7 +1382,10 @@ function DocxBlockView({ block }: { block: DocxBlock }) {
   }
   const Tag = (block.heading === 1 ? "h1" : block.heading === 2 ? "h2" : block.heading >= 3 ? "h3" : "p") as "h1" | "h2" | "h3" | "p";
   return (
-    <Tag style={block.numbered ? { marginInlineStart: 8 + block.indent * 20 } : undefined}>
+    <Tag
+      id={block.heading > 0 && idx !== undefined ? `pv-doc-${idx}` : undefined}
+      style={block.numbered ? { marginInlineStart: 8 + block.indent * 20, scrollMarginTop: 8 } : { scrollMarginTop: 8 }}
+    >
       {block.numbered && <span className="pv-bullet">• </span>}
       {block.runs.map((r, k) => (
         <span key={k} style={{
@@ -835,17 +1407,32 @@ export function MdPreview({ text, path, onEdit, onError }: { text: string; path?
   const [copiedToc, copyToc] = useCopied();
   const [copiedText, copyText] = useCopied();
   const [saved, setSaved] = useState("");
+  const [copiedLinks, copyLinks] = useCopied();
+  const [linkFilter, setLinkFilter] = useState("");
   const fm = useMemo(() => parseMdFrontmatter(text), [text]);
+  const links = useMemo(() => parseMdLinks(fm ? fm.rest : text), [text, fm]);
+  const linkQ = linkFilter.trim().toLowerCase();
+  const shownLinks = linkQ ? links.filter((l) => `${l.text} ${l.url}`.toLowerCase().includes(linkQ)) : links;
   const html = useMemo(() => renderMarkdown(fm ? fm.rest : text), [text, fm]);
+  const broken = useBrokenLocalLinks(path, links);
   const words = useMemo(() => {
     const plain = mdToText(text) ?? text;
     return plain.split(/\s+/).filter(Boolean).length;
   }, [text]);
   const minutes = Math.max(1, Math.round(words / 200));
+  const tasks = useMemo(() => {
+    let done = 0;
+    let total = 0;
+    for (const m of text.matchAll(/^\s*[-*+]\s+\[([ xX])\]/gm)) {
+      total++;
+      if (m[1].toLowerCase() === "x") done++;
+    }
+    return { done, total };
+  }, [text]);
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <div className="row" style={{ padding: "6px 16px 0", flexWrap: "wrap" }}>
-        <span className="muted" style={{ fontSize: 12 }}>{t("preview.words", { n: words })}{words >= 60 ? ` · ${t("preview.readMins", { n: minutes })}` : ""}</span>
+        <span className="muted" style={{ fontSize: 12 }}>{t("preview.words", { n: words })}{words >= 60 ? ` · ${t("preview.readMins", { n: minutes })}` : ""}{tasks.total ? ` · ☑ ${tasks.done}/${tasks.total}` : ""}</span>
         <span style={{ flex: 1 }} />
         {onEdit && (
           <button
@@ -904,6 +1491,45 @@ export function MdPreview({ text, path, onEdit, onError }: { text: string; path?
           </div>
         )}
         <div className="pv-doc pv-md" dangerouslySetInnerHTML={{ __html: html }} />
+        {links.length > 0 && (
+          <details style={{ marginTop: 10 }}>
+            <summary style={{ cursor: "pointer" }}>
+              <span className="muted" style={{ fontSize: 12 }}>{t("preview.mdLinks", { n: links.length })}{linkQ ? ` · ${shownLinks.length}` : ""}{broken && broken.size > 0 ? ` · ⚠ ${t("preview.mdBroken", { n: broken.size })}` : ""}</span>
+            </summary>
+            <div className="row" style={{ marginTop: 4 }}>
+              <input
+                value={linkFilter}
+                onChange={(e) => setLinkFilter(e.target.value)}
+                placeholder={t("preview.csvFilter")}
+                style={{ width: 160, fontSize: 12 }}
+              />
+              <span style={{ flex: 1 }} />
+              <button
+                title={t("preview.copyLinksHint")}
+                style={{ fontSize: 12 }}
+                onClick={() => copyLinks(shownLinks.map((l) => `${l.image ? "! " : ""}${l.text ? `${l.text} — ` : ""}${l.url}`).join("\n"))}
+              >{copiedLinks ? t("preview.copied") : t("preview.copyLinks")}</button>
+            </div>
+            <div className="pv-table-wrap" style={{ maxHeight: 200, marginTop: 4 }}>
+              <table className="pv-table">
+                <thead><tr><th className="pv-rownum">#</th><th>{t("preview.mdLinkText")}</th><th>URL</th></tr></thead>
+                <tbody>
+                  {shownLinks.slice(0, 300).map((l, i) => {
+                    const base = l.url.split(/[#?]/)[0];
+                    const missing = !/^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|#|data:)/.test(l.url) && !base.startsWith("/") && broken?.has(base);
+                    return (
+                      <tr key={`${l.line}:${i}`}>
+                        <td className="pv-rownum">{l.line}</td>
+                        <td dir="auto" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{l.image ? "🖼 " : ""}{l.text || <span className="muted">—</span>}</td>
+                        <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-all" }} title={missing ? t("preview.mdBrokenHint") : l.url}>{missing ? "⚠ " : ""}{l.url}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
       </div>
     </div>
   );
@@ -929,15 +1555,22 @@ function highlightXml(pretty: string): string {
   return h;
 }
 
-export function XmlPreview({ text, onEdit, onError }: { text: string; onEdit?: (next: string) => void; onError?: (msg: string) => void }) {
+export function XmlPreview({ text, path, onEdit, onError }: { text: string; path?: string; onEdit?: (next: string) => void; onError?: (msg: string) => void }) {
   const { t } = useT();
   const [raw, setRaw] = useState(false);
+  const [filter, setFilter] = useState("");
   const [copied, copy] = useCopied();
   const [copiedJson, copyJson] = useCopied();
   const [copiedYaml, copyYaml] = useCopied();
+  const [saved, setSaved] = useState("");
   const info = useMemo(() => analyzeXml(text), [text]);
+  const outline = useMemo(() => parseXmlOutline(text.slice(0, 2000000)), [text]);
   const shown = raw ? text : info.pretty;
-  const html = useMemo(() => highlightXml(shown), [shown]);
+  const fq = filter.trim().toLowerCase();
+  const lines = shown.split("\n");
+  const kept = fq ? lines.filter((l) => l.toLowerCase().includes(fq)) : lines;
+  const keptText = kept.join("\n");
+  const html = useMemo(() => highlightXml(keptText), [keptText]);
   if (!text.trim()) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
   if (!info.ok) {
     return (
@@ -954,11 +1587,12 @@ export function XmlPreview({ text, onEdit, onError }: { text: string; onEdit?: (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 6, padding: 8, overflow: "hidden" }}>
       <div className="row" style={{ flexWrap: "wrap" }}>
         <span className="muted" style={{ fontSize: 12 }}>
-          ✓ {t("preview.xmlValid")} · &lt;{info.root}&gt; · {t("preview.xmlElements", { n: info.elements })} · {t("preview.xmlAttrs", { n: info.attrs })}
+          ✓ {t("preview.xmlValid")} · &lt;{info.root}&gt; · {t("preview.xmlElements", { n: info.elements })} · {t("preview.xmlAttrs", { n: info.attrs })}{fq ? ` · ${kept.length}/${lines.length}` : ""}
         </span>
         <span style={{ flex: 1 }} />
         <button className={!raw ? "active" : ""} onClick={() => setRaw(false)}>{t("preview.pretty")}</button>
         <button className={raw ? "active" : ""} onClick={() => setRaw(true)}>{t("preview.raw")}</button>
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 130, fontSize: 12 }} />
         {onEdit && (
           <>
             <button title={t("preview.formatHint")} onClick={() => { if (info.pretty !== text) onEdit(info.pretty); }}>{t("preview.format")}</button>
@@ -988,7 +1622,61 @@ export function XmlPreview({ text, onEdit, onError }: { text: string; onEdit?: (
             else copyYaml(out);
           }}
         >{copiedYaml ? t("preview.copied") : t("preview.copyYaml")}</button>
+        {path && (
+          <button
+            title={t("preview.saveJsonHint")}
+            onClick={() => {
+              const out = xmlToJson(text);
+              if (out == null) {
+                onError?.(t("preview.xmlInvalid"));
+                return;
+              }
+              void saveSibling(path, ".json", out).then(
+                (dest) => {
+                  setSaved(dest.split("/").pop() ?? dest);
+                  setTimeout(() => setSaved(""), 2500);
+                },
+                (e: unknown) => onError?.(e instanceof Error ? e.message : String(e)),
+              );
+            }}
+          >{saved ? `✓ ${saved}` : t("preview.saveJson")}</button>
+        )}
       </div>
+      {outline && outline.tags.length > 0 && (
+        <details>
+          <summary style={{ cursor: "pointer" }}>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {t("preview.xmlTags", { n: outline.tags.length })} · {t("preview.xmlDepth", { n: outline.maxDepth })} · {outline.tags.slice(0, 4).map((tg) => `<${tg.name}>×${tg.count}`).join(" · ")}
+            </span>
+          </summary>
+          <div className="pv-table-wrap" style={{ maxHeight: 160, marginTop: 4 }}>
+            <table className="pv-table"><tbody>
+              {outline.tags.map((tg) => (
+                <tr key={tg.name}>
+                  <td dir="ltr"><code>&lt;{tg.name}&gt;</code></td>
+                  <td dir="ltr">×{tg.count}</td>
+                  <td dir="ltr" className="muted">depth {tg.depth}</td>
+                </tr>
+              ))}
+            </tbody></table>
+          </div>
+          {outline.attrs.length > 0 && (
+            <div style={{ marginTop: 6 }}>
+              <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>{t("preview.xmlAttrsList")}</div>
+              <div className="pv-table-wrap" style={{ maxHeight: 120 }}>
+                <table className="pv-table"><tbody>
+                  {outline.attrs.map((a) => (
+                    <tr key={a.name}>
+                      <td dir="ltr"><code>{a.name}</code></td>
+                      <td dir="ltr">×{a.count}</td>
+                    </tr>
+                  ))}
+                </tbody></table>
+              </div>
+            </div>
+          )}
+        </details>
+      )}
       <pre className="log pv-xml" style={{ flex: 1, overflow: "auto", margin: 0 }} dangerouslySetInnerHTML={{ __html: html }} />
     </div>
   );
@@ -1003,6 +1691,17 @@ export function JsonlPreview({ text, path, onError }: { text: string; path?: str
   const [copiedCsv, copyCsv] = useCopied();
   const [saved, setSaved] = useState("");
   const parsed = useMemo(() => parseJsonLines(text), [text]);
+  const colTypes = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const r of parsed.rows) {
+      if (!r.ok || !r.value || typeof r.value !== "object" || Array.isArray(r.value)) continue;
+      for (const [k, v] of Object.entries(r.value as Record<string, unknown>)) {
+        if (m[k]) continue;
+        m[k] = v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
+      }
+    }
+    return m;
+  }, [parsed]);
   const body = useMemo(() => {
     const q = filter.trim().toLowerCase();
     if (!q) return parsed.rows;
@@ -1050,6 +1749,20 @@ export function JsonlPreview({ text, path, onError }: { text: string; path?: str
       (e: unknown) => onError?.(e instanceof Error ? e.message : String(e)),
     );
   };
+  const doSaveFiltered = () => {
+    if (!path) return;
+    if (!body.length) {
+      onError?.(t("preview.noVisible"));
+      return;
+    }
+    void saveSibling(path, ".filtered.jsonl", body.map((r) => r.raw).join("\n")).then(
+      (dest) => {
+        setSaved(dest.split("/").pop() ?? dest);
+        setTimeout(() => setSaved(""), 2500);
+      },
+      (e: unknown) => onError?.(e instanceof Error ? e.message : String(e)),
+    );
+  };
   return (
     <TableShell
       note={`${t("preview.jsonlLines", { n: parsed.rows.length })} · ✓ ${parsed.valid}${parsed.invalid ? ` · ✗ ${parsed.invalid}` : ""}${parsed.truncated ? ` · ${t("preview.truncated")}` : ""}${saved ? ` · ✓ ${saved}` : ""}`}
@@ -1060,6 +1773,7 @@ export function JsonlPreview({ text, path, onError }: { text: string; path?: str
           <button title={t("preview.copyCsvHint")} onClick={doCopyCsv}>{copiedCsv ? t("preview.copied") : t("preview.copyCsv")}</button>
           {path && <button title={t("preview.saveJsonHint")} onClick={doSaveJson}>{t("preview.saveJson")}</button>}
           {path && <button title={t("preview.saveCsvHint")} onClick={doSaveCsv}>{t("preview.saveCsv")}</button>}
+          {path && filter.trim() && <button title={t("preview.saveFilteredHint")} onClick={doSaveFiltered}>{t("preview.saveFiltered")}</button>}
         </>
       }
     >
@@ -1068,7 +1782,7 @@ export function JsonlPreview({ text, path, onError }: { text: string; path?: str
           <thead>
             <tr>
               <th className="pv-rownum">#</th>
-              {parsed.keys.map((k) => <th key={k}>{k}</th>)}
+              {parsed.keys.map((k) => <th key={k} title={colTypes[k] ?? ""}>{k}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -1127,8 +1841,13 @@ function highlightYamlLine(raw: string): string {
 export function YamlPreview({ text, onEdit }: { text: string; onEdit?: (next: string) => void }) {
   const { t } = useT();
   const [copied, copy] = useCopied();
+  const [chipFilter, setChipFilter] = useState("");
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copiedDoc, setCopiedDoc] = useState<number | null>(null);
   const info = useMemo(() => parseYamlOverview(text), [text]);
   const html = useMemo(() => text.split(/\r?\n/).slice(0, 2000).map(highlightYamlLine).join("\n"), [text]);
+  const [copiedJson, copyJson] = useCopied();
+  const jsonOut = useMemo(() => yamlToJson(text), [text]);
   if (!text.trim()) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 6, padding: 8, overflow: "hidden" }}>
@@ -1147,6 +1866,12 @@ export function YamlPreview({ text, onEdit }: { text: string; onEdit?: (next: st
           >{t("preview.sortKeys")}</button>
         )}
         <button onClick={() => copy(text)}>{copied ? t("preview.copied") : t("preview.copy")}</button>
+        {jsonOut != null && (
+          <button
+            title={t("preview.copyJsonHint")}
+            onClick={() => copyJson(jsonOut)}
+          >{copiedJson ? t("preview.copied") : t("preview.copyJson")}</button>
+        )}
       </div>
       {info.warnings.length > 0 && (
         <div className="results-missing" style={{ margin: 0, padding: "8px 10px" }}>
@@ -1154,11 +1879,63 @@ export function YamlPreview({ text, onEdit }: { text: string; onEdit?: (next: st
         </div>
       )}
       {info.topKeys.length > 0 && (
-        <div className="row" style={{ flexWrap: "wrap", gap: 4 }}>
-          {info.topKeys.slice(0, 24).map((k) => (
-            <span key={`${k.key}:${k.line}`} className="pv-chip" title={`line ${k.line}`}>{k.key}</span>
+        <div className="row" style={{ flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+          {info.topKeys.length > 8 && (
+            <input
+              value={chipFilter}
+              onChange={(e) => setChipFilter(e.target.value)}
+              placeholder={t("preview.yamlKeyFilter")}
+              title={t("preview.yamlKeyFilter")}
+              style={{ width: 120, fontSize: 12 }}
+            />
+          )}
+          {(chipFilter.trim()
+            ? info.topKeys.filter((k) => k.key.toLowerCase().includes(chipFilter.trim().toLowerCase()))
+            : info.topKeys
+          ).slice(0, 24).map((k) => (
+            <button
+              key={`${k.key}:${k.line}`}
+              className="pv-chip"
+              title={`${t("preview.copyKey")}: line ${k.line}`}
+              style={{ cursor: "pointer", font: "inherit", color: "inherit" }}
+              onClick={() => {
+                try {
+                  void navigator.clipboard?.writeText(k.key).then(
+                    () => {
+                      setCopiedKey(k.key);
+                      setTimeout(() => setCopiedKey((c) => (c === k.key ? null : c)), 1200);
+                    },
+                    () => {},
+                  );
+                } catch { /* clipboard unavailable */ }
+              }}
+            >{copiedKey === k.key ? `✓ ${k.key}` : k.key}</button>
           ))}
-          {info.topKeys.length > 24 && <span className="muted" style={{ fontSize: 12 }}>+{info.topKeys.length - 24}</span>}
+          {info.topKeys.length > 24 && !chipFilter.trim() && <span className="muted" style={{ fontSize: 12 }}>+{info.topKeys.length - 24}</span>}
+        </div>
+      )}
+      {info.docs > 1 && (
+        <div className="row" style={{ flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+          <span className="muted" style={{ fontSize: 12 }}>{t("preview.yamlDocs", { n: info.docs })}:</span>
+          {splitYamlDocs(text).map((d, i) => (
+            <button
+              key={i}
+              className="pv-chip"
+              title={`${t("preview.copyDoc")}: lines ${d.line}–${d.line + d.text.split("\n").length - 1}`}
+              style={{ cursor: "pointer", font: "inherit", color: "inherit" }}
+              onClick={() => {
+                try {
+                  void navigator.clipboard?.writeText(d.text).then(
+                    () => {
+                      setCopiedDoc(i);
+                      setTimeout(() => setCopiedDoc((c) => (c === i ? null : c)), 1200);
+                    },
+                    () => {},
+                  );
+                } catch { /* clipboard unavailable */ }
+              }}
+            >{copiedDoc === i ? `✓ doc ${i + 1}` : `doc ${i + 1}`}</button>
+          ))}
         </div>
       )}
       <pre className="log pv-yaml" style={{ flex: 1, overflow: "auto", margin: 0 }} dangerouslySetInnerHTML={{ __html: html }} />
@@ -1172,6 +1949,7 @@ export function ComposePreview({ text, onError }: { text: string; onError?: (msg
   const { t } = useT();
   const [copiedSum, copySum] = useCopied();
   const [copiedImgs, copyImgs] = useCopied();
+  const [copiedPull, copyPull] = useCopied();
   const info = useMemo(() => parseComposeOverview(text), [text]);
   if (!text.trim()) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
   const summary = composeSummary(text);
@@ -1205,6 +1983,14 @@ export function ComposePreview({ text, onError }: { text: string; onError?: (msg
             else copyImgs(out);
           }}
         >{copiedImgs ? t("preview.copied") : t("preview.copyImages")}</button>
+        <button
+          title={t("preview.copyPullHint")}
+          onClick={() => {
+            const out = composeImages(text);
+            if (out == null) onError?.(t("preview.composeNoImages"));
+            else copyPull(out.split("\n").filter((l) => l.trim()).map((img) => `docker pull ${img.trim()}`).join("\n"));
+          }}
+        >{copiedPull ? t("preview.copied") : t("preview.copyPull")}</button>
       </div>
       {info.warnings.length > 0 && (
         <div className="results-missing" style={{ margin: 0, padding: "8px 10px" }}>
@@ -1239,12 +2025,38 @@ export function ComposePreview({ text, onError }: { text: string; onError?: (msg
 
 // --------------------------------------------------------------- Shell ----
 
-export function ShellPreview({ text, path, onEdit, onError }: { text: string; path: string; onEdit?: (next: string) => void; onError?: (msg: string) => void }) {
+export function ShellPreview({ text, path, onEdit, onError, onOpen }: { text: string; path: string; onEdit?: (next: string) => void; onError?: (msg: string) => void; onOpen?: (relPath: string) => void }) {
   const { t } = useT();
   const info = useMemo(() => parseShellScript(text), [text]);
   const [execState, setExecState] = useState("");
   const [copiedFns, copyFns] = useCopied();
+  const [copiedFn, setCopiedFn] = useState<string | null>(null);
   const base = path.replace(/\\/g, "/").split("/").pop() ?? path;
+  const fnBody = (idx: number): string | null => {
+    const f = info.functions[idx];
+    if (!f) return null;
+    const lines = text.split(/\r?\n/);
+    const nextStart = idx + 1 < info.functions.length ? info.functions[idx + 1].line - 1 : lines.length;
+    const slice = lines.slice(f.line - 1, Math.min(nextStart, f.line + 119));
+    while (slice.length && !slice[slice.length - 1].trim()) slice.pop();
+    return slice.length ? slice.join("\n") : null;
+  };
+  const copyFnBody = (idx: number) => {
+    const src = fnBody(idx);
+    if (src == null) {
+      onError?.(t("preview.shellFnEmpty"));
+      return;
+    }
+    try {
+      void navigator.clipboard?.writeText(src).then(
+        () => {
+          setCopiedFn(info.functions[idx].name);
+          setTimeout(() => setCopiedFn((c) => (c === info.functions[idx].name ? null : c)), 1500);
+        },
+        () => {},
+      );
+    } catch { /* clipboard unavailable */ }
+  };
   const shellWarns = useMemo(() => {
     const out: string[] = [];
     const strict = /^\s*set\s+-[a-z]*e/m.test(text) || /set\s+-[a-z]*u/m.test(text) || /set\s+-o\s+pipefail/m.test(text);
@@ -1309,10 +2121,17 @@ export function ShellPreview({ text, path, onEdit, onError }: { text: string; pa
           <div className="pv-table-wrap" style={{ maxHeight: 220 }}>
             <table className="pv-table">
               <tbody>
-                {info.functions.map((f) => (
+                {info.functions.map((f, fi) => (
                   <tr key={`${f.name}:${f.line}`}>
                     <td className="pv-rownum">{f.line}</td>
                     <td dir="ltr"><code>{f.name}()</code></td>
+                    <td>
+                      <button
+                        title={t("preview.copyFnBodyHint")}
+                        onClick={() => copyFnBody(fi)}
+                        style={{ fontSize: 11 }}
+                      >{copiedFn === f.name ? t("preview.copied") : t("preview.copyFnBody")}</button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1329,7 +2148,29 @@ export function ShellPreview({ text, path, onEdit, onError }: { text: string; pa
                 {info.sources.map((s) => (
                   <tr key={`${s.path}:${s.line}`}>
                     <td className="pv-rownum">{s.line}</td>
-                    <td dir="ltr">{s.path}</td>
+                    <td dir="ltr" title={onOpen ? `${t("preview.diffOpenFile")}: ${s.path}` : s.path}>
+                      {onOpen && !/^(~|\/|[A-Za-z]:|\$)/.test(s.path)
+                        ? <button className="pv-linklike" onClick={() => onOpen(s.path)} title={t("preview.diffOpenFile")}>{s.path}</button>
+                        : s.path}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {info.exports.length > 0 && (
+        <div>
+          <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>{t("preview.shellExports")}</div>
+          <div className="pv-table-wrap" style={{ maxHeight: 160 }}>
+            <table className="pv-table">
+              <tbody>
+                {info.exports.map((e) => (
+                  <tr key={`${e.name}:${e.line}`}>
+                    <td className="pv-rownum">{e.line}</td>
+                    <td dir="ltr"><code>export {e.name}</code></td>
+                    <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }} title={e.value}>{e.value || <span className="muted">—</span>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1345,7 +2186,7 @@ export function ShellPreview({ text, path, onEdit, onError }: { text: string; pa
           ))}
         </div>
       )}
-      {info.functions.length === 0 && info.sources.length === 0 && info.todos.length === 0 && (
+      {info.functions.length === 0 && info.sources.length === 0 && info.exports.length === 0 && info.todos.length === 0 && (
         <div className="muted" style={{ fontSize: 12 }}>{t("preview.shellPlain")}</div>
       )}
     </div>
@@ -1419,6 +2260,8 @@ function DockerPreviewBody({ text, path, onError }: { text: string; path: string
   const { t } = useT();
   const info = useMemo(() => parseDockerfile(text, path), [text, path]);
   const lint = useMemo(() => lintDockerfile(text, path), [text, path]);
+  const [copiedEnv, copyEnv] = useCopied();
+  const [copiedPorts, copyPorts] = useCopied();
   return (
     <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
       <DockerSummaryRow text={text} path={path} onError={onError} />
@@ -1446,17 +2289,39 @@ function DockerPreviewBody({ text, path, onError }: { text: string; path: string
           </div>
         </div>
       )}
-      {(info.exposes.length > 0 || info.workdirs.length > 0 || info.entrypoint || info.cmd) && (
+      {(info.exposes.length > 0 || info.workdirs.length > 0 || info.entrypoint || info.cmd || info.user || info.volumes.length > 0 || info.healthcheck) && (
         <div className="row" style={{ flexWrap: "wrap", gap: 6, fontSize: 12 }}>
           {info.exposes.length > 0 && <span className="pv-chip" dir="ltr">EXPOSE {info.exposes.join(", ")}</span>}
+          {info.exposes.length > 0 && (
+            <button
+              title={t("preview.copyPortsHint")}
+              style={{ fontSize: 12 }}
+              onClick={() => copyPorts(info.exposes.join("\n"))}
+            >{copiedPorts ? t("preview.copied") : t("preview.copyPorts")}</button>
+          )}
           {info.workdirs.map((w, i) => <span key={i} className="pv-chip" dir="ltr">WORKDIR {w}</span>)}
           {info.entrypoint && <span className="pv-chip" dir="ltr">ENTRYPOINT {info.entrypoint.slice(0, 80)}</span>}
           {info.cmd && <span className="pv-chip" dir="ltr">CMD {info.cmd.slice(0, 80)}</span>}
+          {info.user && <span className="pv-chip" dir="ltr">USER {info.user}</span>}
+          {info.volumes.map((v, i) => <span key={i} className="pv-chip" dir="ltr">VOLUME {v}</span>)}
+          {info.healthcheck && <span className="pv-chip" dir="ltr" title={info.healthcheck}>HEALTHCHECK {info.healthcheck.slice(0, 80)}</span>}
         </div>
       )}
       {info.envs.length > 0 && (
         <div>
-          <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>ENV / ARG ({info.envs.length})</div>
+          <div className="row" style={{ marginBottom: 4 }}>
+            <span className="muted" style={{ fontSize: 12 }}>ENV / ARG ({info.envs.length})</span>
+            <span style={{ flex: 1 }} />
+            <button
+              title={t("preview.copyEnvHint")}
+              onClick={() => {
+                const out = dockerEnvToDotenv(text);
+                if (out == null) onError?.(t("preview.dockerNoEnv"));
+                else copyEnv(out);
+              }}
+              style={{ fontSize: 12 }}
+            >{copiedEnv ? t("preview.copied") : t("preview.copyEnv")}</button>
+          </div>
           <div className="pv-table-wrap" style={{ maxHeight: 160 }}>
             <table className="pv-table"><tbody>
               {info.envs.slice(0, 100).map((e) => (
@@ -1496,12 +2361,22 @@ function DockerPreviewBody({ text, path, onError }: { text: string; path: string
 
 // --------------------------------------------------------------- TOML ----
 
-export function TomlPreview({ text, onEdit, onError }: { text: string; onEdit?: (next: string) => void; onError?: (msg: string) => void }) {
+export function TomlPreview({ text, path, onEdit, onError }: { text: string; path?: string; onEdit?: (next: string) => void; onError?: (msg: string) => void }) {
   const { t } = useT();
   const [copiedJson, copyJson] = useCopied();
   const [copiedYaml, copyYaml] = useCopied();
+  const [saved, setSaved] = useState("");
+  const [filter, setFilter] = useState("");
   const info = useMemo(() => parseTomlOverview(text), [text]);
   const keyCount = info.rootKeys.length + info.sections.reduce((a, s) => a + s.keys.length, 0);
+  const q = filter.trim().toLowerCase();
+  const rootKeys = q ? info.rootKeys.filter((p) => `${p.key} ${p.value}`.toLowerCase().includes(q)) : info.rootKeys;
+  const shownSections = (q
+    ? info.sections
+      .filter((s) => s.name.toLowerCase().includes(q) || s.keys.some((p) => `${p.key} ${p.value}`.toLowerCase().includes(q)))
+      .map((s) => (s.name.toLowerCase().includes(q) ? s : { ...s, keys: s.keys.filter((p) => `${p.key} ${p.value}`.toLowerCase().includes(q)) }))
+    : info.sections
+  ).slice(0, 200);
   if (!text.trim()) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
   if (!info.valid) {
     return (
@@ -1514,7 +2389,6 @@ export function TomlPreview({ text, onEdit, onError }: { text: string; onEdit?: 
       </div>
     );
   }
-  const shownSections = info.sections.slice(0, 200);
   return (
     <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="row" style={{ flexWrap: "wrap" }}>
@@ -1523,6 +2397,7 @@ export function TomlPreview({ text, onEdit, onError }: { text: string; onEdit?: 
           {info.sections.length > shownSections.length ? ` · ${t("preview.truncated")}` : ""}
         </span>
         <span style={{ flex: 1 }} />
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
         {onEdit && (
           <button
             title={t("preview.sortHint")}
@@ -1548,30 +2423,63 @@ export function TomlPreview({ text, onEdit, onError }: { text: string; onEdit?: 
             else copyYaml(out);
           }}
         >{copiedYaml ? t("preview.copied") : t("preview.copyYaml")}</button>
+        {path && (
+          <button
+            title={t("preview.saveJsonHint")}
+            onClick={() => {
+              const out = tomlToJson(text);
+              if (out == null) {
+                onError?.(t("preview.tomlInvalid"));
+                return;
+              }
+              void saveSibling(path, ".json", out).then(
+                (dest) => {
+                  setSaved(dest.split("/").pop() ?? dest);
+                  setTimeout(() => setSaved(""), 2500);
+                },
+                (e: unknown) => onError?.(e instanceof Error ? e.message : String(e)),
+              );
+            }}
+          >{saved ? `✓ ${saved}` : t("preview.saveJson")}</button>
+        )}
       </div>
       {info.warnings.length > 0 && (
         <div className="results-missing" style={{ margin: 0, padding: "8px 10px" }}>
           {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
         </div>
       )}
-      {info.rootKeys.length > 0 && (
+      {rootKeys.length > 0 && (
         <div className="pv-table-wrap" style={{ maxHeight: 220 }}>
           <table className="pv-table"><tbody>
-            {info.rootKeys.map((p) => (
-              <tr key={p.line}><td className="pv-rownum">{p.line}</td><td dir="ltr"><code>{p.key}</code></td><td dir="ltr">{p.value}</td></tr>
+            {rootKeys.map((p) => (
+              <tr key={p.line}><td className="pv-rownum">{p.line}</td><td dir="ltr"><code>{p.key}</code></td><td dir="ltr"><ValCopy value={p.value} title={t("preview.copyValue")} /></td></tr>
             ))}
           </tbody></table>
         </div>
       )}
+      {shownSections.length > 1 && (
+        <div className="row" style={{ flexWrap: "wrap", gap: 4 }}>
+          {shownSections.slice(0, 40).map((s) => (
+            <button
+              key={`${s.name}:${s.line}`}
+              className="pv-chip"
+              title={`line ${s.line}`}
+              style={{ cursor: "pointer", font: "inherit", color: "inherit" }}
+              onClick={() => document.getElementById(`pv-toml-${s.line}`)?.scrollIntoView()}
+            >{s.name}</button>
+          ))}
+          {shownSections.length > 40 && <span className="muted" style={{ fontSize: 12 }}>+{shownSections.length - 40}</span>}
+        </div>
+      )}
       {shownSections.map((s) => (
-        <div key={`${s.name}:${s.line}`}>
+        <div key={`${s.name}:${s.line}`} id={`pv-toml-${s.line}`} style={{ scrollMarginTop: 8 }}>
           <div className="muted" style={{ fontSize: 12, marginBottom: 4 }} dir="ltr">
             <code>{s.array ? "[[" : "["}{s.name}{s.array ? "]]" : "]"}</code>
           </div>
           <div className="pv-table-wrap" style={{ maxHeight: 220 }}>
             <table className="pv-table"><tbody>
               {s.keys.map((p) => (
-                <tr key={p.line}><td className="pv-rownum">{p.line}</td><td dir="ltr"><code>{p.key}</code></td><td dir="ltr">{p.value}</td></tr>
+                <tr key={p.line}><td className="pv-rownum">{p.line}</td><td dir="ltr"><code>{p.key}</code></td><td dir="ltr"><ValCopy value={p.value} title={t("preview.copyValue")} /></td></tr>
               ))}
             </tbody></table>
           </div>
@@ -1583,13 +2491,22 @@ export function TomlPreview({ text, onEdit, onError }: { text: string; onEdit?: 
 
 // ---------------------------------------------------------------- INI ----
 
-export function IniPreview({ text, onEdit, onError }: { text: string; onEdit?: (next: string) => void; onError?: (msg: string) => void }) {
+export function IniPreview({ text, path, onEdit, onError }: { text: string; path?: string; onEdit?: (next: string) => void; onError?: (msg: string) => void }) {
   const { t } = useT();
   const [copiedJson, copyJson] = useCopied();
   const [copiedToml, copyToml] = useCopied();
   const [copiedYaml, copyYaml] = useCopied();
+  const [saved, setSaved] = useState("");
+  const [filter, setFilter] = useState("");
   const info = useMemo(() => parseIniOverview(text), [text]);
   const keyCount = info.rootKeys.length + info.sections.reduce((a, s) => a + s.keys.length, 0);
+  const iq = filter.trim().toLowerCase();
+  const iniRootKeys = iq ? info.rootKeys.filter((p) => `${p.key} ${p.value}`.toLowerCase().includes(iq)) : info.rootKeys;
+  const iniSections = iq
+    ? info.sections
+      .filter((s) => s.name.toLowerCase().includes(iq) || s.keys.some((p) => `${p.key} ${p.value}`.toLowerCase().includes(iq)))
+      .map((s) => (s.name.toLowerCase().includes(iq) ? s : { ...s, keys: s.keys.filter((p) => `${p.key} ${p.value}`.toLowerCase().includes(iq)) }))
+    : info.sections;
   if (!text.trim()) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
   if (!keyCount) {
     return (
@@ -1606,6 +2523,7 @@ export function IniPreview({ text, onEdit, onError }: { text: string; onEdit?: (
           ✓ {t("preview.iniSections", { n: info.sections.length })} · {t("preview.iniKeys", { n: keyCount })}
         </span>
         <span style={{ flex: 1 }} />
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
         {onEdit && (
           <button
             title={t("preview.sortHint")}
@@ -1639,28 +2557,61 @@ export function IniPreview({ text, onEdit, onError }: { text: string; onEdit?: (
             else copyYaml(out);
           }}
         >{copiedYaml ? t("preview.copied") : t("preview.copyYaml")}</button>
+        {path && (
+          <button
+            title={t("preview.saveJsonHint")}
+            onClick={() => {
+              const out = iniToJson(text);
+              if (out == null) {
+                onError?.(t("preview.iniEmpty"));
+                return;
+              }
+              void saveSibling(path, ".json", out).then(
+                (dest) => {
+                  setSaved(dest.split("/").pop() ?? dest);
+                  setTimeout(() => setSaved(""), 2500);
+                },
+                (e: unknown) => onError?.(e instanceof Error ? e.message : String(e)),
+              );
+            }}
+          >{saved ? `✓ ${saved}` : t("preview.saveJson")}</button>
+        )}
       </div>
       {info.warnings.length > 0 && (
         <div className="results-missing" style={{ margin: 0, padding: "8px 10px" }}>
           {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
         </div>
       )}
-      {info.rootKeys.length > 0 && (
+      {iniRootKeys.length > 0 && (
         <div className="pv-table-wrap" style={{ maxHeight: 220 }}>
           <table className="pv-table"><tbody>
-            {info.rootKeys.map((p) => (
-              <tr key={p.line}><td className="pv-rownum">{p.line}</td><td dir="ltr"><code>{p.key}</code></td><td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{p.value}</td></tr>
+            {iniRootKeys.map((p) => (
+              <tr key={p.line}><td className="pv-rownum">{p.line}</td><td dir="ltr"><code>{p.key}</code></td><td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }}><ValCopy value={p.value} title={t("preview.copyValue")} /></td></tr>
             ))}
           </tbody></table>
         </div>
       )}
-      {info.sections.slice(0, 200).map((s) => (
-        <div key={`${s.name}:${s.line}`}>
+      {iniSections.length > 1 && (
+        <div className="row" style={{ flexWrap: "wrap", gap: 4 }}>
+          {iniSections.slice(0, 40).map((s) => (
+            <button
+              key={`${s.name}:${s.line}`}
+              className="pv-chip"
+              title={`line ${s.line}`}
+              style={{ cursor: "pointer", font: "inherit", color: "inherit" }}
+              onClick={() => document.getElementById(`pv-ini-${s.line}`)?.scrollIntoView()}
+            >{s.name}</button>
+          ))}
+          {iniSections.length > 40 && <span className="muted" style={{ fontSize: 12 }}>+{iniSections.length - 40}</span>}
+        </div>
+      )}
+      {iniSections.slice(0, 200).map((s) => (
+        <div key={`${s.name}:${s.line}`} id={`pv-ini-${s.line}`} style={{ scrollMarginTop: 8 }}>
           <div className="muted" style={{ fontSize: 12, marginBottom: 4 }} dir="ltr"><code>[{s.name}]</code></div>
           <div className="pv-table-wrap" style={{ maxHeight: 220 }}>
             <table className="pv-table"><tbody>
               {s.keys.map((p) => (
-                <tr key={p.line}><td className="pv-rownum">{p.line}</td><td dir="ltr"><code>{p.key}</code></td><td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{p.value}</td></tr>
+                <tr key={p.line}><td className="pv-rownum">{p.line}</td><td dir="ltr"><code>{p.key}</code></td><td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }}><ValCopy value={p.value} title={t("preview.copyValue")} /></td></tr>
               ))}
             </tbody></table>
           </div>
@@ -1676,14 +2627,16 @@ export function IniPreview({ text, onEdit, onError }: { text: string; onEdit?: (
 
 const LOG_CAP = 5000;
 
-export function LogPreview({ text, onError }: { text: string; onError?: (msg: string) => void }) {
+export function LogPreview({ text, path, onError }: { text: string; path?: string; onError?: (msg: string) => void }) {
   const { t } = useT();
   const [filter, setFilter] = useState("");
-  const [errorsOnly, setErrorsOnly] = useState(false);
+  const [sev, setSev] = useState<"all" | "err" | "warn" | "problems">("all");
   const [wrap, setWrap] = useState(false);
   const [copiedErr, copyErr] = useCopied();
   const [copiedProblems, copyProblems] = useCopied();
   const [copiedVisible, copyVisible] = useCopied();
+  const [saved, setSaved] = useState("");
+  const [errPos, setErrPos] = useState(-1);
   const rows = useMemo(() => text.split(/\r?\n/).map((line, i) => ({ n: i + 1, line, sev: classifyLogLine(line) })), [text]);
   const errors = useMemo(() => rows.filter((r) => r.sev === "err"), [rows]);
   const warns = useMemo(() => rows.filter((r) => r.sev === "warn"), [rows]);
@@ -1705,20 +2658,38 @@ export function LogPreview({ text, onError }: { text: string; onError?: (msg: st
   const body = (() => {
     const q = filter.trim();
     let out = q ? rows.filter((r) => matchesQuery(r.line, q)) : rows;
-    if (errorsOnly) out = out.filter((r) => r.sev === "err");
+    if (sev === "err") out = out.filter((r) => r.sev === "err");
+    else if (sev === "warn") out = out.filter((r) => r.sev === "warn");
+    else if (sev === "problems") out = out.filter((r) => r.sev === "err" || r.sev === "warn");
     return out;
   })();
   const truncated = body.length > LOG_CAP;
   const shown = truncated ? body.slice(-LOG_CAP) : body;
+  const shownErrs = useMemo(() => shown.filter((r) => r.sev === "err").map((r) => r.n), [shown]);
+  useEffect(() => { setErrPos(-1); }, [filter, sev, text]);
+  const jumpErr = (dir: 1 | -1) => {
+    if (!shownErrs.length) {
+      onError?.(t("preview.noErrors"));
+      return;
+    }
+    const next = (((errPos + dir) % shownErrs.length) + shownErrs.length) % shownErrs.length;
+    setErrPos(next);
+    requestAnimationFrame(() => {
+      document.getElementById(`pv-log-${shownErrs[next]}`)?.scrollIntoView({ block: "center" });
+    });
+  };
   return (
     <TableShell
       note={`${t("preview.logLines", { n: rows.length })} · ✗ ${errors.length}${warns.length ? ` · ⚠ ${warns.length}` : ""}${truncated ? ` · ${t("preview.truncated")}` : ""}`}
       toggle={
         <>
           <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} title={t("preview.regexHint")} style={{ width: 160, fontSize: 12 }} />
-          <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
-            <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} /> {t("preview.errorsOnly")}
-          </label>
+          <select value={sev} onChange={(e) => setSev(e.target.value as typeof sev)} title={t("preview.sevHint")} style={{ fontSize: 12 }}>
+            <option value="all">{t("preview.sevAll")}</option>
+            <option value="err">{t("preview.sevErrors")}</option>
+            <option value="warn">{t("preview.sevWarnings")}</option>
+            <option value="problems">{t("preview.sevProblems")}</option>
+          </select>
           <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
             <input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} /> {t("preview.wrap")}
           </label>
@@ -1752,13 +2723,41 @@ export function LogPreview({ text, onError }: { text: string; onError?: (msg: st
               copyVisible(shown.map((r) => r.line).join("\n"));
             }}
           >{copiedVisible ? t("preview.copied") : t("preview.copyVisible")}</button>
+          {path && (filter.trim() || sev !== "all") && (
+            <button
+              title={t("preview.saveFilteredHint")}
+              onClick={() => {
+                if (!shown.length) {
+                  onError?.(t("preview.noVisible"));
+                  return;
+                }
+                void saveSibling(path, ".filtered.log", shown.map((r) => r.line).join("\n")).then(
+                  (dest) => {
+                    setSaved(dest.split("/").pop() ?? dest);
+                    setTimeout(() => setSaved(""), 2500);
+                  },
+                  (e: unknown) => onError?.(e instanceof Error ? e.message : String(e)),
+                );
+              }}
+            >{saved ? `✓ ${saved}` : t("preview.saveFiltered")}</button>
+          )}
+          <button
+            title={t("preview.prevErrorHint")}
+            disabled={!shownErrs.length}
+            onClick={() => jumpErr(-1)}
+          >{t("preview.prevError")}</button>
+          <button
+            title={t("preview.nextErrorHint")}
+            disabled={!shownErrs.length}
+            onClick={() => jumpErr(1)}
+          >{t("preview.nextError")}{errPos >= 0 && shownErrs.length > 0 ? ` ${errPos + 1}/${shownErrs.length}` : ""}</button>
         </>
       }
     >
       <table className="pv-table pv-log">
         <tbody>
           {shown.map((r) => (
-            <tr key={r.n} className={r.sev ? `pv-log-${r.sev}` : undefined}>
+            <tr key={r.n} id={`pv-log-${r.n}`} className={r.sev ? `pv-log-${r.sev}` : undefined}>
               <td className="pv-rownum">{r.n}</td>
               <td dir="ltr" style={wrap ? { whiteSpace: "normal", wordBreak: "break-word" } : undefined} title={wrap ? undefined : r.line}>{r.line}</td>
             </tr>
@@ -1778,9 +2777,10 @@ export function PyVarsPreview({ text, onError }: { text: string; onError?: (msg:
   const [copiedRobot, copyRobot] = useCopied();
   const [copiedEnv, copyEnv] = useCopied();
   const info = useMemo(() => parsePyVariables(text), [text]);
-  const counts = `${t("preview.pyVars", { n: info.vars.length })} · ${t("preview.pyFuncs", { n: info.funcs.length })} · ${t("preview.pyClasses", { n: info.classes.length })}`;
+  const hasMain = useMemo(() => /^\s*if\s+__name__\s*==\s*["']__main__["']\s*:/m.test(text), [text]);
+  const counts = `${t("preview.pyVars", { n: info.vars.length })} · ${t("preview.pyFuncs", { n: info.funcs.length })} · ${t("preview.pyClasses", { n: info.classes.length })}${info.imports.length ? ` · ${t("preview.pyImports", { n: info.imports.length })}` : ""}${hasMain ? ` · ${t("preview.pyMain")}` : ""}`;
   if (!text.trim()) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
-  if (!info.vars.length && !info.funcs.length && !info.classes.length) {
+  if (!info.vars.length && !info.funcs.length && !info.classes.length && !info.imports.length) {
     return (
       <div className="results-missing" style={{ margin: 16 }}>
         <div><strong>{t("preview.pyNoVars")}</strong></div>
@@ -1799,6 +2799,9 @@ export function PyVarsPreview({ text, onError }: { text: string; onError?: (msg:
   const classes = q
     ? info.classes.filter((c) => c.name.toLowerCase().includes(q))
     : info.classes;
+  const imports = q
+    ? info.imports.filter((m) => m.name.toLowerCase().includes(q))
+    : info.imports;
   return (
     <TableShell
       note={`${counts}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
@@ -1836,6 +2839,21 @@ export function PyVarsPreview({ text, onError }: { text: string; onError?: (msg:
       {info.warnings.length > 0 && (
         <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
           {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      {info.imports.length > 0 && imports.length > 0 && (
+        <div style={{ marginBottom: 6 }}>
+          <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>{t("preview.pyImportsTitle")}</div>
+          <div className="pv-table-wrap" style={{ maxHeight: 160 }}>
+            <table className="pv-table"><tbody>
+              {imports.slice(0, 100).map((m) => (
+                <tr key={`${m.name}:${m.line}`}>
+                  <td className="pv-rownum">{m.line}</td>
+                  <td dir="ltr"><code>import {m.name}</code></td>
+                </tr>
+              ))}
+            </tbody></table>
+          </div>
         </div>
       )}
       <table className="pv-table">
@@ -1906,6 +2924,7 @@ function bytesToB64(bytes: Uint8Array): string {
 export function SvgPreview({ path }: { path: string }) {
   const { t } = useT();
   const [dark, setDark] = useState(false);
+  const [copiedSrc, copySrc] = useCopied();
   const { data, error, loading } = useBase64File(path);
   const url = useMemo(() => {
     if (!data) return "";
@@ -1937,17 +2956,58 @@ export function SvgPreview({ path }: { path: string }) {
       return null;
     }
   }, [data]);
+  const stats = useMemo(() => {
+    if (!data) return null;
+    try {
+      return parseSvgOverview(new TextDecoder().decode(data).slice(0, 2000000));
+    } catch {
+      return null;
+    }
+  }, [data]);
+  const fullText = useMemo(() => {
+    if (!data) return "";
+    try {
+      return new TextDecoder().decode(data);
+    } catch {
+      return "";
+    }
+  }, [data]);
   if (loading || (!url && !error)) return <LoadState loading error="" />;
   if (error || !url) return <LoadState loading={false} error={error || "decode failed"} />;
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <div className="row" style={{ padding: "6px 12px 0", flexWrap: "wrap" }}>
-        <span className="muted" style={{ fontSize: 12 }}>{dims ? t("preview.svgSize", { w: dims.split(" × ")[0] ?? "", h: dims.split(" × ")[1] ?? "" }) : path.split("/").pop() ?? path}</span>
+        <span className="muted" style={{ fontSize: 12 }}>{dims ? t("preview.svgSize", { w: dims.split(" × ")[0] ?? "", h: dims.split(" × ")[1] ?? "" }) : path.split("/").pop() ?? path}{stats ? ` · ${t("preview.svgElements", { n: stats.total })}` : ""}</span>
         <span style={{ flex: 1 }} />
+        {fullText && (
+          <button title={t("preview.copyMarkupHint")} onClick={() => copySrc(fullText)} style={{ fontSize: 12 }}>
+            {copiedSrc ? t("preview.copied") : t("preview.copyMarkup")}
+          </button>
+        )}
         <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
           <input type="checkbox" checked={dark} onChange={(e) => setDark(e.target.checked)} /> {dark ? t("preview.lightBg") : t("preview.darkBg")}
         </label>
       </div>
+      {stats && stats.tags.length > 0 && (
+        <details style={{ padding: "2px 12px 0" }}>
+          <summary style={{ cursor: "pointer" }}><span className="muted" style={{ fontSize: 12 }}>{stats.tags.slice(0, 5).map((tg) => `${tg.name}×${tg.count}`).join(" · ")}{stats.ids ? ` · ${t("preview.svgIds", { n: stats.ids })}` : ""}</span></summary>
+          <div className="pv-table-wrap" style={{ maxHeight: 140, marginTop: 4 }}>
+            <table className="pv-table"><tbody>
+              {stats.tags.map((tg) => (
+                <tr key={tg.name}>
+                  <td dir="ltr"><code>&lt;{tg.name}&gt;</code></td>
+                  <td dir="ltr">×{tg.count}</td>
+                </tr>
+              ))}
+            </tbody></table>
+          </div>
+          {stats.idNames.length > 0 && (
+            <div className="row" style={{ flexWrap: "wrap", gap: 4, marginTop: 6 }}>
+              {stats.idNames.map((id) => <span key={id} className="pv-chip" dir="ltr" title={`#${id}`}>#{id}</span>)}
+            </div>
+          )}
+        </details>
+      )}
       <div
         className="image-canvas fit"
         style={{
@@ -1973,6 +3033,7 @@ export function MakefilePreview({ text }: { text: string }) {
   const [filter, setFilter] = useState("");
   const [copiedTgts, copyTgts] = useCopied();
   const [copiedVars, copyVars] = useCopied();
+  const [copiedRecipe, setCopiedRecipe] = useState<string | null>(null);
   const info = useMemo(() => parseMakefile(text), [text]);
   if (!text.trim()) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
   if (!info.targets.length && !info.vars.length) {
@@ -2006,16 +3067,44 @@ export function MakefilePreview({ text }: { text: string }) {
           >{copiedVars ? t("preview.copied") : t("preview.copyVars")}</button>
         )}
       </div>
+      {info.phony.length > 0 && (
+        <div className="row" style={{ flexWrap: "wrap", gap: 4 }}>
+          <span className="muted" style={{ fontSize: 12 }}>{t("preview.makePhony")}:</span>
+          {info.phony.slice(0, 40).map((p) => <span key={p} className="pv-chip" dir="ltr">{p}</span>)}
+          {info.phony.length > 40 && <span className="muted" style={{ fontSize: 12 }}>+{info.phony.length - 40}</span>}
+        </div>
+      )}
       {tgts.length > 0 && (
         <div className="pv-table-wrap" style={{ maxHeight: 320 }}>
           <table className="pv-table">
-            <thead><tr><th className="pv-rownum">#</th><th>{t("preview.makeTarget")}</th><th>{t("preview.makeDeps")}</th></tr></thead>
+            <thead><tr><th className="pv-rownum">#</th><th>{t("preview.makeTarget")}</th><th>{t("preview.makeDeps")}</th><th>{t("preview.makeRecipe")}</th></tr></thead>
             <tbody>
               {tgts.map((x) => (
                 <tr key={`${x.name}:${x.line}`}>
                   <td className="pv-rownum">{x.line}</td>
                   <td dir="ltr"><code>{x.name}</code>{info.targets[0] === x && <span className="pv-chip" title={t("preview.makeDefaultHint")} style={{ marginInlineStart: 6 }}>{t("preview.makeDefault")}</span>}</td>
                   <td dir="ltr">{x.deps || <span className="muted">—</span>}</td>
+                  <td dir="ltr">
+                    {x.recipe.length > 0 ? (
+                      <button
+                        title={`${t("preview.copyRecipeHint")}: ${x.recipe[0]}`}
+                        style={{ fontSize: 11 }}
+                        onClick={() => {
+                          try {
+                            void navigator.clipboard?.writeText(x.recipe.join("\n")).then(
+                              () => {
+                                setCopiedRecipe(x.name);
+                                setTimeout(() => setCopiedRecipe((c) => (c === x.name ? null : c)), 1500);
+                              },
+                              () => {},
+                            );
+                          } catch { /* clipboard unavailable */ }
+                        }}
+                      >{copiedRecipe === x.name ? t("preview.copied") : `⧉ ${x.recipe.length}`}</button>
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -2061,12 +3150,45 @@ export function DiffPreview({ text, onError, onOpen }: { text: string; onError?:
   const [filter, setFilter] = useState("");
   const [copiedFiles, copyFiles] = useCopied();
   const [copiedAdded, copyAdded] = useCopied();
+  const [copiedDeleted, copyDeleted] = useCopied();
   const rows = useMemo(() => text.split(/\r?\n/).map((line, i) => ({ n: i + 1, line, sev: classifyDiffLine(line) })), [text]);
   const stat = useMemo(() => parseDiffStat(text), [text]);
+  const [fileSel, setFileSel] = useState("all");
+  // Nearest enclosing file per row (mirrors parseDiffStat header handling).
+  const fileOf = useMemo(() => {
+    const arr: (string | null)[] = new Array(rows.length).fill(null);
+    let cur: string | null = null;
+    let pendingOld: string | null = null;
+    rows.forEach((r, i) => {
+      const line = r.line;
+      const m = /^diff --git a\/(\S+)\s+b\/(\S+)/.exec(line);
+      if (m) {
+        cur = m[2];
+        pendingOld = null;
+      } else if (line.startsWith("Index: ")) {
+        cur = line.slice("Index: ".length).trim() || "unknown";
+        pendingOld = null;
+      } else if (line.startsWith("--- ")) {
+        const n = line.slice(4).trim().split(/[\t ]/)[0];
+        pendingOld = n === "/dev/null" ? null : n.replace(/^a\//, "");
+      } else if (line.startsWith("+++ ")) {
+        const n = line.slice(4).trim().split(/[\t ]/)[0];
+        if (n === "/dev/null") {
+          if (pendingOld) cur = pendingOld;
+        } else {
+          cur = n.replace(/^b\//, "");
+        }
+        pendingOld = null;
+      }
+      arr[i] = cur;
+    });
+    return arr;
+  }, [rows]);
   const nonEmpty = rows.filter((r) => r.line.trim() !== "");
   if (!text.trim() || !nonEmpty.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
   const q = filter.trim().toLowerCase();
-  const body = q ? rows.filter((r) => r.line.toLowerCase().includes(q)) : rows;
+  const inFile = (idx: number): boolean => fileSel === "all" || fileOf[idx] === fileSel;
+  const body = rows.filter((r, i) => inFile(i) && (!q || r.line.toLowerCase().includes(q)));
   const truncated = body.length > DIFF_CAP;
   const shown = truncated ? body.slice(0, DIFF_CAP) : body;
   return (
@@ -2075,6 +3197,14 @@ export function DiffPreview({ text, onError, onOpen }: { text: string; onError?:
       toggle={
         <>
           <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {stat.files.length > 1 && (
+            <select value={fileSel} onChange={(e) => setFileSel(e.target.value)} title={t("preview.diffFileHint")} style={{ fontSize: 12, maxWidth: 200 }}>
+              <option value="all">{t("preview.diffAllFiles")}</option>
+              {stat.files.map((f) => (
+                <option key={f.name} value={f.name}>{f.name}</option>
+              ))}
+            </select>
+          )}
           {stat.files.length > 0 && (
             <button
               title={t("preview.copyFilesHint")}
@@ -2094,6 +3224,16 @@ export function DiffPreview({ text, onError, onOpen }: { text: string; onError?:
                 else copyAdded(out);
               }}
             >{copiedAdded ? t("preview.copied") : t("preview.copyAdded")}</button>
+          )}
+          {stat.dels > 0 && (
+            <button
+              title={t("preview.copyDeletedHint")}
+              onClick={() => {
+                const out = rows.filter((r) => r.sev === "del").map((r) => r.line.replace(/^-/, "")).join("\n");
+                if (!out) onError?.(t("preview.noDeleted"));
+                else copyDeleted(out);
+              }}
+            >{copiedDeleted ? t("preview.copied") : t("preview.copyDeleted")}</button>
           )}
         </>
       }
@@ -2134,7 +3274,12 @@ export function IgnorePreview({ text }: { text: string }) {
   const { t } = useT();
   const [filter, setFilter] = useState("");
   const [copied, copy] = useCopied();
+  const [testPath, setTestPath] = useState("");
   const info = useMemo(() => parseIgnorePatterns(text), [text]);
+  const testRes = useMemo(
+    () => (testPath.trim() ? testIgnorePath(info.rules, testPath) : null),
+    [info, testPath],
+  );
   if (!info.rules.length && !info.warnings.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
   const q = filter.trim().toLowerCase();
   const body = q ? info.rules.filter((r) => r.text.toLowerCase().includes(q)) : info.rules;
@@ -2159,6 +3304,25 @@ export function IgnorePreview({ text }: { text: string }) {
           {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
         </div>
       )}
+      <div className="row" style={{ margin: "0 0 6px", flexWrap: "wrap", gap: 6 }}>
+        <input
+          value={testPath}
+          onChange={(e) => setTestPath(e.target.value)}
+          placeholder={t("preview.ignoreTestHint")}
+          title={t("preview.ignoreTestHint")}
+          style={{ width: 220, fontSize: 12 }}
+          dir="ltr"
+        />
+        {testRes && (
+          <span className="muted" style={{ fontSize: 12 }} dir="ltr">
+            {testRes.rule == null
+              ? t("preview.ignoreNoMatch")
+              : testRes.ignored
+                ? `✗ ${t("preview.ignoreIgnored", { n: testRes.rule.line })}: ${(testRes.rule.negated ? "!" : "") + testRes.rule.text}`
+                : `✓ ${t("preview.ignoreKept", { n: testRes.rule.line })}: !${testRes.rule.text}`}
+          </span>
+        )}
+      </div>
       <table className="pv-table">
         <tbody>
           {body.map((r) => (
@@ -2169,6 +3333,792 @@ export function IgnorePreview({ text }: { text: string }) {
                 <code>{r.text}</code>
                 {r.dirOnly && <span className="pv-chip" style={{ marginInlineStart: 6 }}>dir</span>}
               </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+// ----------------------------------------------------- codeowners ----
+
+export function CodeownersPreview({ text }: { text: string }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [copied, copy] = useCopied();
+  const [testPath, setTestPath] = useState("");
+  const info = useMemo(() => parseCodeowners(text), [text]);
+  const testRes = useMemo(
+    () => (testPath.trim() ? testIgnorePath(info.rules.map((r) => ({ line: r.line, text: r.pattern, negated: false, dirOnly: r.pattern.endsWith("/") })), testPath) : null),
+    [info, testPath],
+  );
+  if (!info.rules.length && !info.warnings.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const body = q
+    ? info.rules.filter((r) => `${r.pattern} ${r.owners.join(" ")}`.toLowerCase().includes(q))
+    : info.rules;
+  const owners = [...new Set(info.rules.flatMap((r) => r.owners))];
+  return (
+    <TableShell
+      note={`${t("preview.coRules", { n: info.rules.length })} · ${t("preview.coOwners", { n: owners.length })}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <>
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {owners.length > 0 && (
+            <button
+              title={t("preview.coCopyOwnersHint")}
+              onClick={() => copy(owners.join("\n"))}
+            >{copied ? t("preview.copied") : t("preview.coCopyOwners")}</button>
+          )}
+        </>
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      <div className="row" style={{ margin: "0 0 6px", flexWrap: "wrap", gap: 6 }}>
+        <input
+          value={testPath}
+          onChange={(e) => setTestPath(e.target.value)}
+          placeholder={t("preview.coTestHint")}
+          title={t("preview.coTestHint")}
+          style={{ width: 220, fontSize: 12 }}
+          dir="ltr"
+        />
+        {testRes && (
+          <span className="muted" style={{ fontSize: 12 }} dir="ltr">
+            {testRes.rule == null
+              ? t("preview.coNoOwner")
+              : `✓ ${info.rules.find((r) => r.line === testRes.rule!.line)?.owners.join(" ") ?? ""} · ${t("preview.coMatchLine", { n: testRes.rule.line })}`}
+          </span>
+        )}
+      </div>
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.coPattern")}</th>
+            <th>{t("preview.coOwners")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {body.map((r) => (
+            <tr key={r.line}>
+              <td className="pv-rownum">{r.line}</td>
+              <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }} title={r.pattern}><code>{r.pattern}</code></td>
+              <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{r.owners.join(" ")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+export function BrewPreview({ text, onError }: { text: string; onError?: (msg: string) => void }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [copied, copy] = useCopied();
+  const info = useMemo(() => parseBrewfile(text), [text]);
+  if (!info.entries.length && !info.warnings.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const body = q ? info.entries.filter((e) => `${e.type} ${e.name}`.toLowerCase().includes(q)) : info.entries;
+  return (
+    <TableShell
+      note={`${t("preview.brewPkgs", { n: info.entries.length })}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <>
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {info.entries.length > 0 && (
+            <button
+              title={t("preview.copyNamesHint")}
+              onClick={() => copy(info.entries.map((e) => e.name).join("\n"))}
+            >{copied ? t("preview.copied") : t("preview.copyNames")}</button>
+          )}
+        </>
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.brewType")}</th>
+            <th>{t("preview.brewName")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {body.map((e, i) => (
+            <tr key={`${e.type}:${e.name}:${e.line}:${i}`}>
+              <td className="pv-rownum">{e.line}</td>
+              <td dir="ltr"><code>{e.type}</code></td>
+              <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{e.name}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+export function YarnPreview({ text, onError }: { text: string; onError?: (msg: string) => void }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [copied, copy] = useCopied();
+  const info = useMemo(() => parseYarnLock(text), [text]);
+  if (!info.entries.length && !info.warnings.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const body = q ? info.entries.filter((e) => `${e.name} ${e.spec} ${e.version}`.toLowerCase().includes(q)) : info.entries;
+  return (
+    <TableShell
+      note={`${t("preview.yarnPkgs", { n: info.entries.length })}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <>
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {info.entries.length > 0 && (
+            <button
+              title={t("preview.copyNamesHint")}
+              onClick={() => copy([...new Set(info.entries.map((e) => e.name))].join("\n"))}
+            >{copied ? t("preview.copied") : t("preview.copyNames")}</button>
+          )}
+        </>
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.yarnName")}</th>
+            <th>{t("preview.yarnSpec")}</th>
+            <th>{t("preview.yarnVersion")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {body.slice(0, 2000).map((e, i) => (
+            <tr key={`${e.name}:${e.spec}:${e.line}:${i}`}>
+              <td className="pv-rownum">{e.line}</td>
+              <td dir="ltr"><code>{e.name}</code></td>
+              <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{e.spec || <span className="muted">—</span>}</td>
+              <td dir="ltr"><code>{e.version || <span className="muted">—</span>}</code></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+export function GemPreview({ text, onError }: { text: string; onError?: (msg: string) => void }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [copied, copy] = useCopied();
+  const info = useMemo(() => parseGemfile(text), [text]);
+  if (!info.entries.length && !info.sources.length && !info.warnings.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const body = q ? info.entries.filter((e) => `${e.name} ${e.spec} ${e.group}`.toLowerCase().includes(q)) : info.entries;
+  return (
+    <TableShell
+      note={`${t("preview.gemPkgs", { n: info.entries.length })}${info.ruby ? ` · ruby ${info.ruby}` : ""}${info.sources.length ? ` · ${info.sources.length} source${info.sources.length === 1 ? "" : "s"}` : ""}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <>
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {info.entries.length > 0 && (
+            <button
+              title={t("preview.copyNamesHint")}
+              onClick={() => copy([...new Set(info.entries.map((e) => e.name))].join("\n"))}
+            >{copied ? t("preview.copied") : t("preview.copyNames")}</button>
+          )}
+        </>
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      {info.sources.length > 0 && (
+        <div className="row" style={{ flexWrap: "wrap", gap: 4, marginBottom: 6 }}>
+          {info.sources.map((s) => <span key={s} className="pv-chip" dir="ltr">source {s}</span>)}
+        </div>
+      )}
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.gemName")}</th>
+            <th>{t("preview.gemSpec")}</th>
+            <th>{t("preview.gemGroup")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {body.slice(0, 2000).map((e, i) => (
+            <tr key={`${e.name}:${e.line}:${i}`}>
+              <td className="pv-rownum">{e.line}</td>
+              <td dir="ltr"><code>{e.name}</code></td>
+              <td dir="ltr">{e.spec || <span className="muted">—</span>}</td>
+              <td dir="ltr">{e.group || <span className="muted">—</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+export function GemLockPreview({ text }: { text: string }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [copied, copy] = useCopied();
+  const info = useMemo(() => parseGemfileLock(text), [text]);
+  if (!info.entries.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const body = q ? info.entries.filter((e) => `${e.name} ${e.version}`.toLowerCase().includes(q)) : info.entries;
+  const direct = info.entries.filter((e) => e.direct).length;
+  return (
+    <TableShell
+      note={`${t("preview.gemPkgs", { n: info.entries.length })}${direct ? ` · ${t("preview.gemDirect", { n: direct })}` : ""}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <>
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {info.entries.length > 0 && (
+            <button
+              title={t("preview.copyNamesHint")}
+              onClick={() => copy([...new Set(info.entries.map((e) => e.name))].join("\n"))}
+            >{copied ? t("preview.copied") : t("preview.copyNames")}</button>
+          )}
+        </>
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.gemName")}</th>
+            <th>{t("preview.gemVersion")}</th>
+            <th>{t("preview.gemDirect")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {body.slice(0, 2000).map((e, i) => (
+            <tr key={`${e.name}:${e.line}:${i}`}>
+              <td className="pv-rownum">{e.line}</td>
+              <td dir="ltr"><code>{e.name}</code>{e.direct && <span className="pv-chip" style={{ marginInlineStart: 6 }}>{t("preview.gemDirectShort")}</span>}</td>
+              <td dir="ltr"><code>{e.version}</code></td>
+              <td dir="ltr">{e.direct ? "✓" : <span className="muted">—</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+export function GraphqlPreview({ text }: { text: string }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [copied, copy] = useCopied();
+  const info = useMemo(() => parseGraphql(text), [text]);
+  if (!info.defs.length && !info.warnings.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const body = q ? info.defs.filter((d) => `${d.kind} ${d.name}`.toLowerCase().includes(q)) : info.defs;
+  return (
+    <TableShell
+      note={`${t("preview.gqlDefs", { n: info.defs.length })}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <>
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {info.defs.length > 0 && (
+            <button
+              title={t("preview.copyNamesHint")}
+              onClick={() => copy([...new Set(info.defs.map((d) => d.name))].join("\n"))}
+            >{copied ? t("preview.copied") : t("preview.copyNames")}</button>
+          )}
+        </>
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.defKind")}</th>
+            <th>{t("preview.defName")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {body.slice(0, 1000).map((d, i) => (
+            <tr key={`${d.kind}:${d.name}:${d.line}:${i}`}>
+              <td className="pv-rownum">{d.line}</td>
+              <td dir="ltr"><code>{d.kind}</code></td>
+              <td dir="ltr"><code>{d.name}</code></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+export function ProtoPreview({ text }: { text: string }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [copied, copy] = useCopied();
+  const info = useMemo(() => parseProto(text), [text]);
+  if (!info.defs.length && !info.imports.length && !info.warnings.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const body = q ? info.defs.filter((d) => `${d.kind} ${d.name}`.toLowerCase().includes(q)) : info.defs;
+  return (
+    <TableShell
+      note={`${t("preview.protoDefs", { n: info.defs.length })}${info.package ? ` · ${info.package}` : ""}${info.syntax ? ` · ${info.syntax}` : ""}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <>
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {info.defs.length > 0 && (
+            <button
+              title={t("preview.copyNamesHint")}
+              onClick={() => copy([...new Set(info.defs.filter((d) => d.kind !== "rpc").map((d) => d.name))].join("\n"))}
+            >{copied ? t("preview.copied") : t("preview.copyNames")}</button>
+          )}
+        </>
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      {info.imports.length > 0 && (
+        <div className="row" style={{ flexWrap: "wrap", gap: 4, marginBottom: 6 }}>
+          {info.imports.map((m) => <span key={m} className="pv-chip" dir="ltr">import {m}</span>)}
+        </div>
+      )}
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.defKind")}</th>
+            <th>{t("preview.defName")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {body.slice(0, 1000).map((d, i) => (
+            <tr key={`${d.kind}:${d.name}:${d.line}:${i}`}>
+              <td className="pv-rownum">{d.line}</td>
+              <td dir="ltr"><code>{d.kind}</code>{d.depth > 0 ? <span className="muted"> · L{d.depth + 1}</span> : null}</td>
+              <td dir="ltr" style={{ paddingInlineStart: 8 + d.depth * 12 }}><code>{d.name}</code></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+export function GradlePreview({ text }: { text: string }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [copiedPlugins, copyPlugins] = useCopied();
+  const [copiedDeps, copyDeps] = useCopied();
+  const info = useMemo(() => parseGradle(text), [text]);
+  if (!info.plugins.length && !info.deps.length && !info.warnings.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const plugins = q ? info.plugins.filter((p) => `${p.id} ${p.version}`.toLowerCase().includes(q)) : info.plugins;
+  const deps = q ? info.deps.filter((d) => `${d.config} ${d.notation}`.toLowerCase().includes(q)) : info.deps;
+  return (
+    <TableShell
+      note={`${t("preview.gradlePlugins", { n: info.plugins.length })} · ${t("preview.gradleDeps", { n: info.deps.length })}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <>
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {info.plugins.length > 0 && (
+            <button
+              title={t("preview.copyNamesHint")}
+              onClick={() => copyPlugins([...new Set(info.plugins.map((p) => p.id))].join("\n"))}
+            >{copiedPlugins ? t("preview.copied") : t("preview.copyPlugins")}</button>
+          )}
+          {info.deps.length > 0 && (
+            <button
+              title={t("preview.copyDepsHint")}
+              onClick={() => copyDeps([...new Set(info.deps.map((d) => d.notation))].join("\n"))}
+            >{copiedDeps ? t("preview.copied") : t("preview.copyDeps")}</button>
+          )}
+        </>
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      {plugins.length > 0 && (
+        <div style={{ marginBottom: 6 }}>
+          <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>{t("preview.gradlePluginsTitle")}</div>
+          <div className="pv-table-wrap" style={{ maxHeight: 200 }}>
+            <table className="pv-table"><tbody>
+              {plugins.slice(0, 500).map((p, i) => (
+                <tr key={`${p.id}:${p.line}:${i}`}>
+                  <td className="pv-rownum">{p.line}</td>
+                  <td dir="ltr"><code>{p.id}</code></td>
+                  <td dir="ltr">{p.version || <span className="muted">—</span>}</td>
+                </tr>
+              ))}
+            </tbody></table>
+          </div>
+        </div>
+      )}
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.gradleConfig")}</th>
+            <th>{t("preview.gradleNotation")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {deps.slice(0, 2000).map((d, i) => (
+            <tr key={`${d.config}:${d.notation}:${d.line}:${i}`}>
+              <td className="pv-rownum">{d.line}</td>
+              <td dir="ltr"><code>{d.config}</code></td>
+              <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-all" }}>{d.notation}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+export function ManifestPreview({ text }: { text: string }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [copied, copy] = useCopied();
+  const info = useMemo(() => parseManifest(text), [text]);
+  if (!info.entries.length && !info.warnings.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const body = q ? info.entries.filter((e) => `${e.cmd} ${e.args}`.toLowerCase().includes(q)) : info.entries;
+  return (
+    <TableShell
+      note={`${t("preview.manifestRules", { n: info.entries.length })}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <>
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {info.entries.length > 0 && (
+            <button
+              title={t("preview.copyPatternsHint")}
+              onClick={() => copy(info.entries.map((e) => `${e.cmd} ${e.args}`).join("\n"))}
+            >{copied ? t("preview.copied") : t("preview.copyPatterns")}</button>
+          )}
+        </>
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.manifestCmd")}</th>
+            <th>{t("preview.manifestArgs")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {body.map((e, i) => (
+            <tr key={`${e.cmd}:${e.line}:${i}`}>
+              <td className="pv-rownum">{e.line}</td>
+              <td dir="ltr"><code>{e.cmd}</code></td>
+              <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{e.args}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+export function GoModPreview({ text }: { text: string }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [copied, copy] = useCopied();
+  const info = useMemo(() => parseGoMod(text), [text]);
+  if (!info.module && !info.requires.length && !info.warnings.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const body = q ? info.requires.filter((r) => `${r.path} ${r.version}`.toLowerCase().includes(q)) : info.requires;
+  const direct = info.requires.filter((r) => !r.indirect).length;
+  return (
+    <TableShell
+      note={`${info.module ? `${info.module} · ` : ""}${info.go ? `go ${info.go} · ` : ""}${t("preview.goRequires", { n: info.requires.length })}${direct < info.requires.length ? ` · ${t("preview.goDirect", { n: direct })}` : ""}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <>
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {info.requires.length > 0 && (
+            <button
+              title={t("preview.copyNamesHint")}
+              onClick={() => copy([...new Set(info.requires.map((r) => r.path))].join("\n"))}
+            >{copied ? t("preview.copied") : t("preview.copyNames")}</button>
+          )}
+        </>
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      {info.directives.length > 0 && (
+        <div style={{ marginBottom: 6 }}>
+          <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>{t("preview.goDirectives")}</div>
+          <div className="pv-table-wrap" style={{ maxHeight: 140 }}>
+            <table className="pv-table"><tbody>
+              {info.directives.map((d) => (
+                <tr key={`${d.kind}:${d.line}`}>
+                  <td className="pv-rownum">{d.line}</td>
+                  <td dir="ltr"><code>{d.kind}</code></td>
+                  <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{d.text}</td>
+                </tr>
+              ))}
+            </tbody></table>
+          </div>
+        </div>
+      )}
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.goModule")}</th>
+            <th>{t("preview.goVersion")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {body.map((r, i) => (
+            <tr key={`${r.path}:${r.line}:${i}`}>
+              <td className="pv-rownum">{r.line}</td>
+              <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-all" }}><code>{r.path}</code>{r.indirect ? null : <span className="pv-chip" style={{ marginInlineStart: 6 }}>{t("preview.goDirectShort")}</span>}</td>
+              <td dir="ltr"><code>{r.version || <span className="muted">—</span>}</code></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+export function HtaccessPreview({ text }: { text: string }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const info = useMemo(() => parseHtaccess(text), [text]);
+  if (!info.entries.length && !info.warnings.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const body = q ? info.entries.filter((e) => `${e.section} ${e.directive} ${e.args}`.toLowerCase().includes(q)) : info.entries;
+  return (
+    <TableShell
+      note={`${t("preview.htDirectives", { n: info.entries.length })}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.htSection")}</th>
+            <th>{t("preview.htDirective")}</th>
+            <th>{t("preview.htArgs")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {body.map((e, i) => (
+            <tr key={`${e.directive}:${e.line}:${i}`}>
+              <td className="pv-rownum">{e.line}</td>
+              <td dir="ltr">{e.section ? <code>&lt;{e.section}&gt;</code> : <span className="muted">—</span>}</td>
+              <td dir="ltr"><code>{e.directive}</code></td>
+              <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-all" }}>{e.args || <span className="muted">—</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+export function TfPreview({ text }: { text: string }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [copied, copy] = useCopied();
+  const info = useMemo(() => parseTerraform(text), [text]);
+  if (!info.blocks.length && !info.warnings.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const body = q ? info.blocks.filter((b) => `${b.type} ${b.labels.join(" ")}`.toLowerCase().includes(q)) : info.blocks;
+  return (
+    <TableShell
+      note={`${t("preview.tfBlocks", { n: info.blocks.length })}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <>
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {info.blocks.length > 0 && (
+            <button
+              title={t("preview.copyBlocksHint")}
+              onClick={() => copy([...new Set(info.blocks.map((b) => `${b.type}${b.labels.length ? ` "${b.labels.join('" "')}"` : ""}`))].join("\n"))}
+            >{copied ? t("preview.copied") : t("preview.copyBlocks")}</button>
+          )}
+        </>
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.defKind")}</th>
+            <th>{t("preview.defName")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {body.slice(0, 2000).map((b, i) => (
+            <tr key={`${b.type}:${b.line}:${i}`}>
+              <td className="pv-rownum">{b.line}</td>
+              <td dir="ltr"><code>{b.type}</code></td>
+              <td dir="ltr">{b.labels.length ? b.labels.map((l) => <code key={l} style={{ marginInlineEnd: 6 }}>"{l}"</code>) : <span className="muted">—</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+export function PodPreview({ text }: { text: string }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [copied, copy] = useCopied();
+  const info = useMemo(() => parsePodfile(text), [text]);
+  if (!info.entries.length && !info.warnings.length && !info.sources.length && !info.platform) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const body = q ? info.entries.filter((e) => `${e.name} ${e.version} ${e.target}`.toLowerCase().includes(q)) : info.entries;
+  return (
+    <TableShell
+      note={`${t("preview.podPkgs", { n: info.entries.length })}${info.platform ? ` · ${info.platform}` : ""}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <>
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {info.entries.length > 0 && (
+            <button
+              title={t("preview.copyNamesHint")}
+              onClick={() => copy([...new Set(info.entries.map((e) => e.name))].join("\n"))}
+            >{copied ? t("preview.copied") : t("preview.copyNames")}</button>
+          )}
+        </>
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      {(info.sources.length > 0 || info.platform) && (
+        <div className="row" style={{ flexWrap: "wrap", gap: 4, marginBottom: 6 }}>
+          {info.sources.map((s) => <span key={s} className="pv-chip" dir="ltr">source {s}</span>)}
+          {info.platform && <span className="pv-chip" dir="ltr">platform {info.platform}</span>}
+        </div>
+      )}
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.podName")}</th>
+            <th>{t("preview.podVersion")}</th>
+            <th>{t("preview.podTarget")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {body.slice(0, 2000).map((e, i) => (
+            <tr key={`${e.name}:${e.line}:${i}`}>
+              <td className="pv-rownum">{e.line}</td>
+              <td dir="ltr"><code>{e.name}</code></td>
+              <td dir="ltr">{e.version || <span className="muted">—</span>}</td>
+              <td dir="ltr">{e.target || <span className="muted">—</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableShell>
+  );
+}
+
+export function CmakePreview({ text }: { text: string }) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [copied, copy] = useCopied();
+  const info = useMemo(() => parseCmake(text), [text]);
+  if (!info.entries.length && !info.warnings.length) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const q = filter.trim().toLowerCase();
+  const body = q ? info.entries.filter((e) => `${e.cmd} ${e.args}`.toLowerCase().includes(q)) : info.entries;
+  return (
+    <TableShell
+      note={`${t("preview.cmakeCmds", { n: info.entries.length })}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
+      toggle={
+        <>
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 160, fontSize: 12 }} />
+          {info.entries.length > 0 && (
+            <button
+              title={t("preview.copyNamesHint")}
+              onClick={() => copy([...new Set(info.entries.map((e) => e.cmd))].join("\n"))}
+            >{copied ? t("preview.copied") : t("preview.copyNames")}</button>
+          )}
+        </>
+      }
+    >
+      {info.warnings.length > 0 && (
+        <div className="results-missing" style={{ margin: "0 0 6px", padding: "8px 10px" }}>
+          {info.warnings.map((w) => <div key={w} className="src" dir="ltr">⚠ {w}</div>)}
+        </div>
+      )}
+      <table className="pv-table">
+        <thead>
+          <tr>
+            <th className="pv-rownum">#</th>
+            <th>{t("preview.cmakeCmd")}</th>
+            <th>{t("preview.cmakeArgs")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {body.slice(0, 2000).map((e, i) => (
+            <tr key={`${e.cmd}:${e.line}:${i}`}>
+              <td className="pv-rownum">{e.line}</td>
+              <td dir="ltr"><code>{e.cmd}</code></td>
+              <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{e.args || <span className="muted">—</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -2199,6 +4149,7 @@ export function RequirementsPreview({ text, onError }: { text: string; onError?:
     ? info.reqs.filter((r) => `${r.name} ${r.spec}`.toLowerCase().includes(q))
     : info.reqs;
   const pinned = info.reqs.filter((r) => /==/.test(r.spec)).length;
+  const hasMarkers = info.reqs.some((r) => r.marker);
   return (
     <TableShell
       note={`${t("preview.reqPkgs", { n: info.reqs.length })} · ${t("preview.reqPinned", { n: pinned })}${info.directives.length ? ` · ${t("preview.reqIncludes", { n: info.directives.length })}` : ""}${info.warnings.length ? ` · ⚠ ${info.warnings.length}` : ""}`}
@@ -2235,14 +4186,16 @@ export function RequirementsPreview({ text, onError }: { text: string; onError?:
             <th className="pv-rownum">#</th>
             <th>{t("preview.reqPackage")}</th>
             <th>{t("preview.reqSpec")}</th>
+            {hasMarkers && <th>{t("preview.reqMarker")}</th>}
           </tr>
         </thead>
         <tbody>
           {body.map((r) => (
             <tr key={`${r.name}:${r.line}`}>
               <td className="pv-rownum">{r.line}</td>
-              <td dir="ltr"><code>{r.name}</code></td>
+              <td dir="ltr"><code>{r.name}</code>{r.extras ? <span className="pv-chip" style={{ marginInlineStart: 6 }}>{r.extras}</span> : null}</td>
               <td dir="ltr">{r.spec || <span className="muted">—</span>}</td>
+              {hasMarkers && <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{r.marker || <span className="muted">—</span>}</td>}
             </tr>
           ))}
         </tbody>
@@ -2269,6 +4222,8 @@ export function RequirementsPreview({ text, onError }: { text: string; onError?:
 export function ImagePreview({ path, nonce }: { path: string; nonce: number }) {
   const { t } = useT();
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
+  const [fit, setFit] = useState(true);
+  const [openErr, setOpenErr] = useState("");
   const src = useMemo(() => {
     try {
       const base = convertFileSrc(path);
@@ -2285,15 +4240,22 @@ export function ImagePreview({ path, nonce }: { path: string; nonce: number }) {
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <div className="row" style={{ padding: "6px 12px 0", flexWrap: "wrap" }}>
         <span className="muted" style={{ fontSize: 12 }} dir="ltr">
-          {path.split("/").pop() ?? path}{dims ? ` · ${t("preview.imgSize", { w: dims.w, h: dims.h })}` : ""}
+          {path.split("/").pop() ?? path}{dims ? ` · ${t("preview.imgSize", { w: dims.w, h: dims.h })}` : ""}{openErr ? ` · ⚠ ${openErr}` : ""}
         </span>
+        <span style={{ flex: 1 }} />
+        <button title={t("preview.openExternal")} onClick={() => { void api.openPath(path).catch((e: unknown) => setOpenErr(String((e as Error)?.message ?? e))); }} style={{ fontSize: 12 }}>
+          {t("preview.openExternal")}
+        </button>
+        <button title={t("preview.imgZoomHint")} onClick={() => setFit((v) => !v)} style={{ fontSize: 12 }}>
+          {fit ? t("preview.imgActual") : t("preview.imgFit")}
+        </button>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: "auto", display: "flex", alignItems: "center", justifyContent: "center", padding: 12, background: "#fff" }}>
         <img
           key={`${path}:${nonce}`}
           src={src}
           alt={path}
-          style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+          style={fit ? { maxWidth: "100%", maxHeight: "100%", objectFit: "contain" } : undefined}
           onLoad={(e) => {
             const el = e.currentTarget;
             if (el.naturalWidth) setDims({ w: el.naturalWidth, h: el.naturalHeight });

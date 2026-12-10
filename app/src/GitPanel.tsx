@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type ChangedFile, type GraphCommit } from "./api";
 import { useT } from "./i18n";
-import { confirmNative } from "./dialog";
+import { confirmNative, copyFallback } from "./dialog";
 import { joinRoot } from "./paths";
 import { Bookmark, History, Sparkles, Tag, Undo2, X } from "lucide-react";
 
@@ -48,6 +48,8 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
   const [gtab, setGtab] = useState<"changes" | "history" | "branches" | "stash">("changes");
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [review, setReview] = useState("");
   const [err, setErr] = useState("");
   const [diff, setDiff] = useState<{ path: string; staged: boolean; text: string; title?: string } | null>(null);
   const [graph, setGraph] = useState<GraphCommit[] | null>(null);
@@ -221,6 +223,33 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
     }
   }
 
+  async function aiReview() {
+    if (reviewBusy) return;
+    setReviewBusy(true);
+    setErr("");
+    try {
+      const staged = api.gitDiff(root, undefined, true).catch(() => "");
+      const work = api.gitDiff(root, undefined, false).catch(() => "");
+      const [s, w] = await Promise.all([staged, work]);
+      const target = (s.trim() ? s : w).trim().slice(0, 6000);
+      if (!target) {
+        setErr(t("git.noChangesForAi"));
+        return;
+      }
+      const answer = await api.aiAsk(
+        ai.provider, ai.endpoint, ai.model, ai.key,
+        "You are a senior Robot Framework reviewer. Be blunt and specific.",
+        `Review this diff. Flag bugs, layering violations (Generic→Pages→Modules / Calls→Actions), fragile locators, missing [Documentation], and test smells. One bullet per issue with file:line. End with a one-line verdict (ship it / needs work).\n\n${target}`,
+        { temperature: 0.3 },
+      );
+      setReview(answer.trim());
+    } catch (e: any) {
+      setErr(String(e));
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
   async function aiMessage() {
     if (aiBusy) return;
     setAiBusy(true);
@@ -336,6 +365,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
           onKeyDown={(e) => { if (e.key === "Enter" && msg.trim()) run(() => api.gitCommit(root, composedMsg()).then(() => { setMsg(""); setCcScope(""); })); }} />
         <div className="git-commit-actions">
           <button onClick={aiMessage} disabled={aiBusy || busy} title={t("git.aiMessageHint")}>{aiBusy ? "…" : <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Sparkles size={12} /> {t("git.aiMessage")}</span>}</button>
+          <button onClick={aiReview} disabled={reviewBusy || busy} title={t("git.aiReviewHint" as any)}>{reviewBusy ? "…" : t("git.aiReview" as any)}</button>
           <button disabled={busy} title={t("git.amendHint")}
             onClick={() => {
               void confirmNative(t("git.confirmAmend")).then((ok) => {
@@ -350,6 +380,17 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
             {t("git.commit")}
           </button>
         </div>
+        {review && (
+          <div className="git-card" style={{ borderColor: "var(--accent)" }}>
+            <div className="row" style={{ alignItems: "center" }}>
+              <strong style={{ fontSize: 12 }}>{t("git.aiReviewTitle" as any)}</strong>
+              <span style={{ flex: 1 }} />
+              <button onClick={() => { try { void navigator.clipboard.writeText(review).catch(() => copyFallback(review)); } catch { copyFallback(review); } }} title={t("ai.copyAnswer" as any)}>⧉</button>
+              <button onClick={() => setReview("")} title={t("common.close")}>✕</button>
+            </div>
+            <div className="ai-text" dir="auto" style={{ whiteSpace: "pre-wrap", fontSize: 12 }}>{review}</div>
+          </div>
+        )}
       </div>
 
       <div className="git-card" style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>

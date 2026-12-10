@@ -3059,6 +3059,11 @@ async fn take_initial_root(
         .remove(window.label()))
 }
 
+// In-flight AI stream requests by stream id, so Stop kills exactly its own
+// curl without touching other windows' generations.
+#[derive(Debug, Default)]
+struct AiRunState(tokio::sync::Mutex<std::collections::HashMap<String, u32>>);
+
 // In-flight shell commands by client run id, so a terminal pane can stop
 // exactly its own command (Ctrl+C / Stop) without touching other panes.
 #[derive(Debug, Default)]
@@ -3099,12 +3104,36 @@ async fn kill_tree(pid: u32) -> Result<String, String> {
 
 /// Build the (url, headers, json body) for an AI chat call.
 /// Pure: unit-tested without network.
-fn ai_request_parts(provider: &str, endpoint: &str, model: &str, key: &str, system: &str, prompt: &str) -> Result<(String, Vec<String>, String), String> {
+///
+/// `temperature` is clamped to 0..=2 (default 0.2), `max_tokens` to 128..=8192
+/// (default 1024). `stream` switches OpenAI/Anthropic to SSE and Ollama to
+/// NDJSON streaming.
+fn ai_request_parts_full(
+    provider: &str,
+    endpoint: &str,
+    model: &str,
+    key: &str,
+    system: &str,
+    prompt: &str,
+    temperature: Option<f64>,
+    max_tokens: Option<u32>,
+    stream: bool,
+) -> Result<(String, Vec<String>, String), String> {
+    let temp = temperature.unwrap_or(0.2);
+    let temp = if temp.is_finite() { temp.clamp(0.0, 2.0) } else { 0.2 };
+    // Round to 2 decimals so the body stays stable for tests/caching.
+    let temp = (temp * 100.0).round() / 100.0;
+    let max_toks = max_tokens.unwrap_or(1024).clamp(128, 8192);
     let ep = endpoint.trim().trim_end_matches('/');
     match provider {
         "ollama" => {
             let url = if ep.is_empty() { "http://localhost:11434/api/generate".into() } else { format!("{ep}/api/generate") };
-            let body = serde_json::json!({ "model": model, "prompt": format!("{system}\n\n{prompt}"), "stream": false });
+            let body = serde_json::json!({
+                "model": model,
+                "prompt": format!("{system}\n\n{prompt}"),
+                "stream": stream,
+                "options": { "temperature": temp, "num_predict": max_toks },
+            });
             Ok((url, vec!["Content-Type: application/json".into()], body.to_string()))
         }
         "openai" | "custom" => {
@@ -3113,14 +3142,23 @@ fn ai_request_parts(provider: &str, endpoint: &str, model: &str, key: &str, syst
             }
             let base = if ep.is_empty() { "https://api.openai.com".into() } else { ep.to_string() };
             let url = format!("{base}/v1/chat/completions");
-            let body = serde_json::json!({
+            let mut body = serde_json::json!({
                 "model": model,
-                "temperature": 0.2,
+                "temperature": temp,
+                "max_tokens": max_toks,
+                "stream": stream,
                 "messages": [
                     { "role": "system", "content": system },
                     { "role": "user", "content": prompt },
                 ],
             });
+            // Ask OpenAI-compatible servers to append a usage chunk to the
+            // stream so cost tracking sees real token counts.
+            if stream {
+                if let Some(map) = body.as_object_mut() {
+                    map.insert("stream_options".into(), serde_json::json!({"include_usage": true}));
+                }
+            }
             Ok((url, vec!["Content-Type: application/json".into(), format!("Authorization: Bearer {}", key.trim())], body.to_string()))
         }
         "anthropic" => {
@@ -3130,7 +3168,9 @@ fn ai_request_parts(provider: &str, endpoint: &str, model: &str, key: &str, syst
             let url = if ep.is_empty() { "https://api.anthropic.com/v1/messages".into() } else { format!("{ep}/v1/messages") };
             let body = serde_json::json!({
                 "model": model,
-                "max_tokens": 1024,
+                "max_tokens": max_toks,
+                "temperature": temp,
+                "stream": stream,
                 "system": system,
                 "messages": [{ "role": "user", "content": prompt }],
             });
@@ -3144,8 +3184,65 @@ fn ai_request_parts(provider: &str, endpoint: &str, model: &str, key: &str, syst
     }
 }
 
-/// Extract the assistant text from a provider response. Pure: unit-tested.
+/// Legacy 6-arg builder kept for unit tests: defaults temp 0.2 / 1024 tokens.
+#[cfg_attr(not(test), allow(dead_code))]
+fn ai_request_parts(provider: &str, endpoint: &str, model: &str, key: &str, system: &str, prompt: &str) -> Result<(String, Vec<String>, String), String> {
+    ai_request_parts_full(provider, endpoint, model, key, system, prompt, None, None, false)
+}
+
+/// Extract the assistant text from a provider response. Kept for unit tests;
+/// production paths use `ai_extract_full` (text + usage) directly.
+#[cfg_attr(not(test), allow(dead_code))]
 fn ai_extract_response(provider: &str, raw: &str) -> Result<String, String> {
+    ai_extract_full(provider, raw).map(|(text, _, _)| text)
+}
+
+/// Token usage reported by a provider response. Zeros when unreported.
+fn ai_extract_usage(provider: &str, v: &serde_json::Value) -> (u32, u32) {
+    let num = |p: &str| v.pointer(p).and_then(|x| x.as_u64()).unwrap_or(0).min(u32::MAX as u64) as u32;
+    match provider {
+        "openai" | "custom" => (num("/usage/prompt_tokens"), num("/usage/completion_tokens")),
+        "anthropic" => {
+            let out = num("/usage/output_tokens");
+            let inp = v
+                .pointer("/message/usage/input_tokens")
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0)
+                .min(u32::MAX as u64) as u32;
+            (inp.max(num("/usage/input_tokens")), out)
+        }
+        "ollama" => (num("/prompt_eval_count"), num("/eval_count")),
+        _ => (0, 0),
+    }
+}
+
+/// Fold a streamed usage payload into the running (prompt, completion) totals.
+/// Takes the max of each so cumulative reports (Anthropic deltas, Ollama
+/// final line, OpenAI usage chunk) converge on the true totals.
+fn ai_accumulate_usage(provider: &str, line: &str, acc: &mut (u32, u32)) {
+    let t = line.trim();
+    if t.is_empty() {
+        return;
+    }
+    let data = if provider == "ollama" {
+        t
+    } else {
+        t.strip_prefix("data:").map(|s| s.trim()).unwrap_or(t)
+    };
+    if !(data.starts_with('{') && data.ends_with('}')) {
+        return;
+    }
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
+        let (p, c) = ai_extract_usage(provider, &v);
+        if p > 0 || c > 0 {
+            acc.0 = acc.0.max(p);
+            acc.1 = acc.1.max(c);
+        }
+    }
+}
+
+/// Full extraction: assistant text + reported token usage.
+fn ai_extract_full(provider: &str, raw: &str) -> Result<(String, u32, u32), String> {
     let v: serde_json::Value = serde_json::from_str(raw).map_err(|_| {
         let snippet: String = raw.chars().take(300).collect();
         format!("provider returned non-JSON: {snippet}")
@@ -3171,18 +3268,362 @@ fn ai_extract_response(provider: &str, raw: &str) -> Result<String, String> {
     }
     // Cap so a runaway answer can't blow up the UI.
     let clipped: String = text.chars().take(6000).collect();
-    Ok(if clipped.len() < text.len() { format!("{clipped}\n…(truncated)") } else { clipped })
+    let out = if clipped.len() < text.len() { format!("{clipped}\n…(truncated)") } else { clipped };
+    let (p, c) = ai_extract_usage(provider, &v);
+    Ok((out, p, c))
+}
+
+/// Extract a streamed text delta from one SSE/NDJSON line.
+/// Returns `Some("")` for keep-alives (caller skips empty), `None` when the
+/// line carries no text. Pure: unit-tested.
+fn ai_parse_stream_line(provider: &str, line: &str, pending_event: &str) -> Option<String> {
+    let t = line.trim();
+    if t.is_empty() {
+        return None;
+    }
+    match provider {
+        "ollama" => {
+            // NDJSON: {"response":"...","done":false}
+            let v: serde_json::Value = serde_json::from_str(t).ok()?;
+            if v.get("error").is_some() {
+                return None;
+            }
+            v.get("response").and_then(|r| r.as_str()).map(|s| s.to_string())
+        }
+        "openai" | "custom" => {
+            // SSE: `data: {...}` … `data: [DONE]`
+            let data = t.strip_prefix("data:").map(|s| s.trim()).unwrap_or(t);
+            if data == "[DONE]" {
+                return None;
+            }
+            if !(data.starts_with('{') && data.ends_with('}')) {
+                return None;
+            }
+            let v: serde_json::Value = serde_json::from_str(data).ok()?;
+            v.pointer("/choices/0/delta/content")
+                .and_then(|c| c.as_str())
+                .map(|s| s.to_string())
+                .or_else(|| {
+                    // Some OpenAI-compatible servers stream `message` instead of `delta`.
+                    v.pointer("/choices/0/message/content")
+                        .and_then(|c| c.as_str())
+                        .map(|s| s.to_string())
+                })
+        }
+        "anthropic" => {
+            // SSE: `event: content_block_delta` + `data: {"delta":{"text":"..."}}`
+            if t.starts_with("event:") {
+                return None;
+            }
+            let data = t.strip_prefix("data:").map(|s| s.trim()).unwrap_or(t);
+            if !(data.starts_with('{') && data.ends_with('}')) {
+                return None;
+            }
+            // Only text deltas carry answer content; ignore pings / stop events.
+            if !pending_event.is_empty()
+                && pending_event != "content_block_delta"
+                && pending_event != "message_delta"
+            {
+                // Still allow message_delta text (rare), but skip pure stop events.
+                if pending_event.contains("stop") || pending_event.contains("ping") {
+                    return None;
+                }
+            }
+            let v: serde_json::Value = serde_json::from_str(data).ok()?;
+            v.pointer("/delta/text")
+                .and_then(|x| x.as_str())
+                .map(|s| s.to_string())
+        }
+        _ => None,
+    }
+}
+
+#[derive(serde::Serialize)]
+struct AiAnswer {
+    text: String,
+    prompt_tokens: u32,
+    completion_tokens: u32,
 }
 
 #[tauri::command]
-async fn ai_ask(provider: String, endpoint: String, model: String, key: String, system: String, prompt: String) -> Result<String, String> {
+async fn ai_ask(
+    provider: String,
+    endpoint: String,
+    model: String,
+    key: String,
+    system: String,
+    prompt: String,
+    temperature: Option<f64>,
+    max_tokens: Option<u32>,
+    request_id: Option<String>,
+    state: tauri::State<'_, AiRunState>,
+) -> Result<AiAnswer, String> {
     if prompt.trim().is_empty() {
         return Err("prompt is empty".into());
     }
-    let (url, headers, body) = ai_request_parts(&provider, &endpoint, &model, &key, &system, &prompt)?;
+    let (url, headers, body) = ai_request_parts_full(&provider, &endpoint, &model, &key, &system, &prompt, temperature, max_tokens, false)?;
     // System curl: no new dependencies, no browser CORS issues (notably Anthropic).
     let mut cmd = tokio::process::Command::new("curl");
+    // If we time out waiting, dropping the future kills curl (no lingering requests).
+    cmd.kill_on_drop(true);
     cmd.arg("-sS").arg("-m").arg("120").arg("-X").arg("POST").arg(&url);
+    for h in &headers {
+        cmd.arg("-H").arg(h);
+    }
+    cmd.arg("--data-binary").arg("@-")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| format!("could not start curl (is it installed?): {e}"))?;
+    if let (Some(rid), Some(pid)) = (request_id.as_ref(), child.id()) {
+        state.0.lock().await.insert(rid.clone(), pid);
+    }
+    use tokio::io::AsyncWriteExt;
+    if let Some(mut stdin) = child.stdin.take() {
+        if let Err(e) = stdin.write_all(body.as_bytes()).await {
+            if let Some(rid) = request_id.as_ref() {
+                state.0.lock().await.remove(rid);
+            }
+            return Err(e.to_string());
+        }
+    }
+    let out = match tokio::time::timeout(std::time::Duration::from_secs(150), child.wait_with_output()).await {
+        Ok(Ok(o)) => o,
+        Ok(Err(e)) => {
+            if let Some(rid) = request_id.as_ref() {
+                state.0.lock().await.remove(rid);
+            }
+            return Err(e.to_string());
+        }
+        Err(_) => {
+            // Timed out: the future (and its curl child via kill_on_drop) is
+            // dropped here, so nothing lingers. Just untrack and report.
+            if let Some(rid) = request_id.as_ref() {
+                state.0.lock().await.remove(rid);
+            }
+            return Err("AI request timed out after 150s".to_string());
+        }
+    };
+    if let Some(rid) = request_id.as_ref() {
+        state.0.lock().await.remove(rid);
+    }
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let body_out = String::from_utf8_lossy(&out.stdout);
+        let detail = if !body_out.trim().is_empty() { body_out.to_string() } else { err.to_string() };
+        return Err(format!("request failed: {}", detail.chars().take(500).collect::<String>()));
+    }
+    let (text, prompt_tokens, completion_tokens) = ai_extract_full(&provider, &String::from_utf8_lossy(&out.stdout))?;
+    Ok(AiAnswer { text, prompt_tokens, completion_tokens })
+}
+
+/// Streaming variant of `ai_ask`: same args + `stream_id`, emits `ai-chunk`
+/// events (`{ stream_id, chunk }`) as deltas arrive, then a final
+/// `{ stream_id, done: true, full }`. The frontend filters by `stream_id`
+/// so stale generations are ignored after Stop / new question.
+/// Falls back cleanly: on any streaming-protocol failure the caller should
+/// retry the blocking `ai_ask` (old backend / odd proxy).
+#[tauri::command]
+async fn ai_ask_stream(
+    provider: String,
+    endpoint: String,
+    model: String,
+    key: String,
+    system: String,
+    prompt: String,
+    temperature: Option<f64>,
+    max_tokens: Option<u32>,
+    stream_id: String,
+    window: tauri::Window,
+    state: tauri::State<'_, AiRunState>,
+) -> Result<AiAnswer, String> {
+    use tauri::Emitter;
+    if prompt.trim().is_empty() {
+        return Err("prompt is empty".into());
+    }
+    let (url, headers, body) =
+        ai_request_parts_full(&provider, &endpoint, &model, &key, &system, &prompt, temperature, max_tokens, true)?;
+    // `-N` disables curl buffering so SSE/NDJSON deltas flush immediately.
+    // `kill_on_drop` reaps the child if the command is ever cancelled.
+    let mut cmd = tokio::process::Command::new("curl");
+    cmd.kill_on_drop(true);
+    cmd.arg("-sS")
+        .arg("-N")
+        .arg("-m")
+        .arg("150")
+        .arg("-X")
+        .arg("POST")
+        .arg(&url);
+    for h in &headers {
+        cmd.arg("-H").arg(h);
+    }
+    cmd.arg("--data-binary")
+        .arg("@-")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("could not start curl (is it installed?): {e}"))?;
+    if let Some(pid) = child.id() {
+        state.0.lock().await.insert(stream_id.clone(), pid);
+    }
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(body.as_bytes()).await.map_err(|e| e.to_string())?;
+        // Close stdin so curl sends the request immediately.
+        drop(stdin);
+    }
+    let mut full = String::new();
+    let mut pending_event = String::new();
+    let mut saw_chunk = false;
+    let mut usage = (0u32, 0u32);
+    if let Some(stdout) = child.stdout.take() {
+        let mut lines = tokio::io::BufReader::new(stdout).lines();
+        // Overall timeout: streaming answers must finish within ~170s.
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(170);
+        loop {
+            let next = tokio::time::timeout_at(deadline, lines.next_line()).await;
+            let line = match next {
+                Ok(Ok(Some(l))) => l,
+                Ok(Ok(None)) => break, // EOF
+                _ => break,            // timeout or read error
+            };
+            let t = line.trim();
+            if t.is_empty() {
+                continue;
+            }
+            if t.starts_with("event:") {
+                pending_event = t["event:".len()..].trim().to_string();
+                continue;
+            }
+            // Provider usage payloads ride along the stream (Ollama final
+            // line, OpenAI usage chunk, Anthropic message_start/delta).
+            ai_accumulate_usage(&provider, t, &mut usage);
+            // Surface provider errors carried inside the stream.
+            if t.contains("\"error\"") && t.contains("{") {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(
+                    t.strip_prefix("data:").map(|s| s.trim()).unwrap_or(t),
+                ) {
+                    if let Some(e) = v.get("error") {
+                        let msg = e
+                            .get("message")
+                            .and_then(|m| m.as_str())
+                            .map(|s| s.to_string())
+                            .or_else(|| e.as_str().map(|s| s.to_string()))
+                            .unwrap_or_else(|| "provider stream error".to_string());
+                        if full.is_empty() {
+                            let _ = child.kill().await;
+                            state.0.lock().await.remove(&stream_id);
+                            return Err(msg);
+                        }
+                        break;
+                    }
+                }
+            }
+            if let Some(delta) = ai_parse_stream_line(&provider, t, &pending_event) {
+                if delta.is_empty() {
+                    continue;
+                }
+                full.push_str(&delta);
+                // Cap so a runaway stream can't blow up the UI.
+                if full.len() > 12000 {
+                    full.truncate(12000);
+                    full.push_str("\n…(truncated)");
+                    let _ = window.emit(
+                        "ai-chunk",
+                        serde_json::json!({ "stream_id": stream_id, "chunk": "", "done": true, "full": full }),
+                    );
+                    break;
+                }
+                saw_chunk = true;
+                let _ = window.emit(
+                    "ai-chunk",
+                    serde_json::json!({ "stream_id": stream_id, "chunk": delta }),
+                );
+            }
+        }
+    }
+    let status_ok = child.wait().await.map(|s| s.success()).unwrap_or(false);
+    state.0.lock().await.remove(&stream_id);
+    if !saw_chunk {
+        // No deltas parsed (proxy stripped SSE? old Ollama?): fall back to
+        // the blocking call so the user still gets an answer.
+        if !status_ok {
+            return Err("streaming request failed (no data) — retry without streaming".into());
+        }
+        return Err("streaming gave no deltas — retry without streaming".into());
+    }
+    let clipped: String = full.chars().take(8000).collect();
+    let out = if clipped.len() < full.len() {
+        format!("{clipped}\n…(truncated)")
+    } else {
+        clipped
+    };
+    let _ = window.emit(
+        "ai-chunk",
+        serde_json::json!({ "stream_id": stream_id, "done": true, "full": out }),
+    );
+    Ok(AiAnswer { text: out, prompt_tokens: usage.0, completion_tokens: usage.1 })
+}
+
+/// Kill an in-flight `ai_ask_stream` curl by stream id. The frontend also
+/// ignores late chunks, so this is purely about freeing the request.
+#[tauri::command]
+async fn ai_stop(stream_id: String, state: tauri::State<'_, AiRunState>) -> Result<String, String> {
+    let pid = state.0.lock().await.remove(&stream_id);
+    match pid {
+        Some(p) => kill_tree(p).await,
+        None => Ok("nothing running".into()),
+    }
+}
+
+/// List locally installed models for local providers (Ollama `/api/tags`,
+/// LM Studio `/v1/models`). Cloud providers return an empty list — the model
+/// stays free text. Short timeout; never an error for the UI.
+#[tauri::command]
+async fn ai_models(provider: String, endpoint: String) -> Result<Vec<String>, String> {
+    let ep = endpoint.trim().trim_end_matches('/');
+    let url = match provider.as_str() {
+        "ollama" => if ep.is_empty() { "http://localhost:11434/api/tags".into() } else { format!("{ep}/api/tags") },
+        "lmstudio" => if ep.is_empty() { "http://localhost:1234/v1/models".into() } else { format!("{ep}/v1/models") },
+        _ => return Ok(vec![]),
+    };
+    let out = tokio::process::Command::new("curl")
+        .arg("-sS").arg("-m").arg("10").arg(url)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .output()
+        .await
+        .map_err(|e| format!("could not start curl: {e}"))?;
+    if !out.status.success() {
+        return Err("local server not reachable".into());
+    }
+    let v: serde_json::Value = serde_json::from_str(&String::from_utf8_lossy(&out.stdout))
+        .map_err(|_| "unexpected model list response".to_string())?;
+    let mut names: Vec<String> = match provider.as_str() {
+        "ollama" => v.get("models").and_then(|m| m.as_array()).map(|a| {
+            a.iter().filter_map(|m| m.get("name").and_then(|n| n.as_str()).map(|s| s.to_string())).collect()
+        }).unwrap_or_default(),
+        _ => v.get("data").and_then(|m| m.as_array()).map(|a| {
+            a.iter().filter_map(|m| m.get("id").and_then(|n| n.as_str()).map(|s| s.to_string())).collect()
+        }).unwrap_or_default(),
+    };
+    names.sort();
+    names.truncate(50);
+    Ok(names)
+}
+
+/// Minimal round-trip check: tiny prompt, short timeout. Returns a short
+/// confirmation with real token counts, or a clean provider error.
+#[tauri::command]
+async fn ai_test(provider: String, endpoint: String, model: String, key: String) -> Result<String, String> {
+    let (url, headers, body) = ai_request_parts_full(
+        &provider, &endpoint, &model, &key,
+        "Reply with exactly: ok", "ping", Some(0.0), Some(64), false,
+    )?;
+    let mut cmd = tokio::process::Command::new("curl");
+    cmd.arg("-sS").arg("-m").arg("30").arg("-X").arg("POST").arg(&url);
     for h in &headers {
         cmd.arg("-H").arg(h);
     }
@@ -3195,17 +3636,18 @@ async fn ai_ask(provider: String, endpoint: String, model: String, key: String, 
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(body.as_bytes()).await.map_err(|e| e.to_string())?;
     }
-    let out = tokio::time::timeout(std::time::Duration::from_secs(150), child.wait_with_output())
+    let out = tokio::time::timeout(std::time::Duration::from_secs(35), child.wait_with_output())
         .await
-        .map_err(|_| "AI request timed out after 150s".to_string())?
+        .map_err(|_| "connection test timed out after 35s".to_string())?
         .map_err(|e| e.to_string())?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         let body_out = String::from_utf8_lossy(&out.stdout);
         let detail = if !body_out.trim().is_empty() { body_out.to_string() } else { err.to_string() };
-        return Err(format!("request failed: {}", detail.chars().take(500).collect::<String>()));
+        return Err(format!("request failed: {}", detail.chars().take(300).collect::<String>()));
     }
-    ai_extract_response(&provider, &String::from_utf8_lossy(&out.stdout))
+    let (text, p, c) = ai_extract_full(&provider, &String::from_utf8_lossy(&out.stdout))?;
+    Ok(format!("{} ({}+{} tok)", text.chars().take(120).collect::<String>(), p, c))
 }
 
 #[tauri::command]
@@ -7199,6 +7641,7 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(RunState::default())
+        .manage(AiRunState::default())
         .manage(NewWindowState::default())
         .manage(ShellState::default())
         .manage(bridge::BridgeState::new())
@@ -7218,7 +7661,7 @@ fn main() {
             project_disk_usage, system_stats, process_snapshot,
             test_block, get_test_block, upsert_test_in_file, list_tests, list_suite_tests, list_robot_suites,
             upsert_locator_in_file, get_locator, remove_locator,
-            git_init, stop_run, rename_keyword, rename_variable, organize_imports, find_unused, ai_ask,
+            git_init, stop_run, rename_keyword, rename_variable, organize_imports, find_unused, ai_ask, ai_ask_stream, ai_stop, ai_test, ai_models,
             git_status, git_log, git_stage, git_unstage, git_commit, git_push, git_pull,
             open_new_window, take_initial_root,
             git_branches, git_checkout, git_diff, git_discard,
@@ -8640,6 +9083,92 @@ mod tests {
         let (_, _, _) = ai_request_parts("ollama", "http://h:11434", "llama3.1", "", "s", "p").unwrap();
         assert_eq!(ai_extract_response("ollama", r#"{"response":"yo"}"#).unwrap(), "yo");
         assert!(ai_request_parts("nope", "", "m", "", "s", "p").is_err());
+    }
+
+    #[test]
+    fn ai_full_parts_apply_temp_and_stream() {
+        let (_, _, body) = ai_request_parts_full("openai", "", "m", "k", "s", "p", Some(0.9), Some(512), false).unwrap();
+        assert!(body.contains("\"temperature\":0.9"), "got: {body}");
+        assert!(body.contains("\"max_tokens\":512"), "got: {body}");
+        assert!(body.contains("\"stream\":false"), "got: {body}");
+        // Clamping: temp > 2 folds to 2, tiny max_tokens floors to 128.
+        let (_, _, body) = ai_request_parts_full("openai", "", "m", "k", "s", "p", Some(9.0), Some(1), false).unwrap();
+        assert!(body.contains("\"temperature\":2.0"), "got: {body}");
+        assert!(body.contains("\"max_tokens\":128"), "got: {body}");
+        let (_, _, body) = ai_request_parts_full("anthropic", "", "m", "k", "s", "p", Some(0.5), Some(2048), true).unwrap();
+        assert!(body.contains("\"stream\":true"), "got: {body}");
+        assert!(body.contains("\"temperature\":0.5"), "got: {body}");
+        let (_, _, body) = ai_request_parts_full("ollama", "", "m", "", "s", "p", Some(0.7), Some(256), true).unwrap();
+        assert!(body.contains("\"stream\":true"), "got: {body}");
+        assert!(body.contains("\"temperature\":0.7"), "got: {body}");
+    }
+
+    #[test]
+    fn ai_stream_line_parsers_cover_providers() {        // OpenAI SSE delta.
+        let d = ai_parse_stream_line("openai", r#"data: {"choices":[{"delta":{"content":"hel"}}]}"#, "").unwrap();
+        assert_eq!(d, "hel");
+        assert!(ai_parse_stream_line("openai", "data: [DONE]", "").is_none());
+        // Ollama NDJSON.
+        let d = ai_parse_stream_line("ollama", r#"{"response":"hi ","done":false}"#, "").unwrap();
+        assert_eq!(d, "hi ");
+        // Anthropic text delta (with pending event).
+        let d = ai_parse_stream_line(
+            "anthropic",
+            r#"data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"yo"}}"#,
+            "content_block_delta",
+        )
+        .unwrap();
+        assert_eq!(d, "yo");
+        // Keep-alives / blanks carry nothing.
+        assert!(ai_parse_stream_line("openai", "", "").is_none());
+        assert!(ai_parse_stream_line("anthropic", "event: ping", "").is_none());
+    }
+
+    #[test]
+    fn ai_usage_counts_cover_providers() {
+        // Blocking responses.
+        let (_, p, c) = ai_extract_full("openai", r#"{"choices":[{"message":{"content":"hi"}}],"usage":{"prompt_tokens":12,"completion_tokens":5,"total_tokens":17}}"#).unwrap();
+        assert_eq!((p, c), (12, 5));
+        let (_, p, c) = ai_extract_full("anthropic", r#"{"content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":20,"output_tokens":7}}"#).unwrap();
+        assert_eq!((p, c), (20, 7));
+        let (_, p, c) = ai_extract_full("ollama", r#"{"response":"hi","prompt_eval_count":30,"eval_count":9}"#).unwrap();
+        assert_eq!((p, c), (30, 9));
+        // Missing usage → zeros, text still extracts.
+        let (t, p, c) = ai_extract_full("openai", r#"{"choices":[{"message":{"content":"hi"}}]}"#).unwrap();
+        assert_eq!(t, "hi");
+        assert_eq!((p, c), (0, 0));
+        // Streamed usage payloads accumulate to the max.
+        let mut acc = (0u32, 0u32);
+        ai_accumulate_usage("anthropic", r#"data: {"type":"message_start","message":{"usage":{"input_tokens":25,"output_tokens":0}}}"#, &mut acc);
+        ai_accumulate_usage("anthropic", r#"data: {"type":"message_delta","usage":{"output_tokens":11}}"#, &mut acc);
+        assert_eq!(acc, (25, 11));
+        let mut acc = (0u32, 0u32);
+        ai_accumulate_usage("openai", r#"data: {"choices":[],"usage":{"prompt_tokens":40,"completion_tokens":13}}"#, &mut acc);
+        assert_eq!(acc, (40, 13));
+        let mut acc = (0u32, 0u32);
+        ai_accumulate_usage("ollama", r#"{"response":"","done":true,"prompt_eval_count":50,"eval_count":14}"#, &mut acc);
+        assert_eq!(acc, (50, 14));
+        // Text deltas are not usage.
+        let mut acc = (0u32, 0u32);
+        ai_accumulate_usage("openai", r#"data: {"choices":[{"delta":{"content":"hel"}}]}"#, &mut acc);
+        assert_eq!(acc, (0, 0));
+    }
+
+    #[test]
+    fn ai_test_request_validation() {
+        // ai_test builds its body through the shared builder: unknown
+        // providers and missing keys fail before any network happens.
+        assert!(ai_request_parts_full("nope", "", "m", "k", "s", "p", None, None, false).is_err());
+        assert!(ai_request_parts_full("openai", "", "m", "", "s", "p", Some(0.0), Some(64), false).is_err());
+        let (_, _, body) = ai_request_parts_full("openai", "https://x.test", "m", "k", "s", "p", Some(0.0), Some(64), false).unwrap();
+        assert!(body.contains("max_tokens") && body.contains("\"stream\":false"), "got: {body}");
+    }
+
+    #[tokio::test]
+    async fn ai_models_empty_for_cloud() {
+        // Non-local providers short-circuit before any network.
+        assert!(ai_models("openai".into(), "".into()).await.unwrap().is_empty());
+        assert!(ai_models("anthropic".into(), "https://x.test".into()).await.unwrap().is_empty());
     }
 
     #[test]

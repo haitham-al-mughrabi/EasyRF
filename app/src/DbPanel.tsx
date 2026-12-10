@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 import { Database } from "lucide-react";
+import { api, type AiAnswer } from "./api";
+import type { Settings } from "./settings";
+import { useT } from "./i18n";
+import { aiBackendFor } from "./settings";
 
 type DbProfile = { name: string; kind: string; dsn: string };
 const LS_KEY = "easyrf.db.profiles.v1";
@@ -17,15 +21,57 @@ function loadProfiles(): DbProfile[] {
 // DB explorer: connection profiles (kept locally, never in the repo) plus
 // a query editor that emits a ready-to-paste DatabaseLibrary snippet.
 // Copy → paste into any *** Keywords *** block; no credentials on disk.
-export default function DbPanel({ onInsert }: {
+export default function DbPanel({ onInsert, settings, sessionKey }: {
   onInsert: (text: string) => void;
+  settings?: Settings;
+  sessionKey?: string;
 }) {
+  const { t } = useT();
   const [profiles, setProfiles] = useState<DbProfile[]>(loadProfiles);
   const [active, setActive] = useState("");
   const [query, setQuery] = useState("SELECT id, name FROM users LIMIT 10;");
   const [copied, setCopied] = useState(false);
   const [name, setName] = useState("");
   const [dsn, setDsn] = useState("");
+  const [aiDesc, setAiDesc] = useState("");
+  const [aiOut, setAiOut] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiErr, setAiErr] = useState("");
+
+  async function aiWriteQuery(explain: boolean) {
+    if (!settings || sessionKey === undefined || aiBusy) return;
+    const q = explain ? query.trim() : aiDesc.trim();
+    if (!q) {
+      setAiErr(t("dbAi.needInput" as any));
+      return;
+    }
+    setAiBusy(true);
+    setAiErr("");
+    try {
+      const dialect = profiles.find((p) => p.name === active)?.kind || "postgres";
+      const task = explain
+        ? `Explain what this SQL query does, briefly, one line per clause:\n${q.slice(0, 1500)}`
+        : `Write a single ${dialect} SELECT query for: ${q.slice(0, 500)}. Output only the SQL, no fences, no explanation.`;
+      const answer: AiAnswer = await api.aiAskDetailed(
+        aiBackendFor(settings.ai.provider), settings.ai.endpoint, settings.ai.model, sessionKey,
+        "You are a SQL expert for test automation. Be terse.",
+        task,
+        { temperature: explain ? 0.3 : 0.5, maxTokens: 512 },
+      );
+      const text = (answer.text ?? "").trim().replace(/^```\w*\n?|```$/g, "").trim();
+      if (explain) {
+        setAiErr("");
+        setAiOut(text.slice(0, 800));
+      } else if (text) {
+        setAiOut("");
+        setQuery(text.slice(0, 2000));
+      }
+    } catch (e: any) {
+      setAiErr(String(e?.message ?? e).slice(0, 300));
+    } finally {
+      setAiBusy(false);
+    }
+  }
 
   useEffect(() => {
     try { localStorage.setItem(LS_KEY, JSON.stringify(profiles)); } catch { /* ignore */ }
@@ -85,6 +131,28 @@ export default function DbPanel({ onInsert }: {
         <b style={{ fontSize: 12 }}>Query → Robot snippet</b>
         <textarea value={query} onChange={(e) => setQuery(e.target.value)} rows={4} dir="ltr"
           style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} spellCheck={false} />
+        {settings && sessionKey !== undefined && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
+            <div className="row">
+              <input
+                value={aiDesc}
+                onChange={(e) => setAiDesc(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && aiDesc.trim()) void aiWriteQuery(false); }}
+                placeholder={t("dbAi.descPh" as any)}
+                style={{ flex: 1, minWidth: 0 }}
+                dir="auto"
+              />
+              <button className="primary" onClick={() => void aiWriteQuery(false)} disabled={aiBusy || !aiDesc.trim()} title={t("dbAi.writeHint" as any)}>
+                {aiBusy ? "…" : t("dbAi.write" as any)}
+              </button>
+              <button onClick={() => void aiWriteQuery(true)} disabled={aiBusy || !query.trim()} title={t("dbAi.explainHint" as any)}>
+                {t("dbAi.explain" as any)}
+              </button>
+            </div>
+            {aiErr && <div style={{ fontSize: 11, color: "var(--red)" }} dir="auto">{aiErr}</div>}
+            {aiOut && <div className="ai-text" dir="auto" style={{ fontSize: 11, whiteSpace: "pre-wrap" }}>{aiOut}</div>}
+          </div>
+        )}
         <pre className="src" dir="ltr" style={{ whiteSpace: "pre-wrap", fontSize: 11 }}>{snippet()}</pre>
         <div className="muted" style={{ fontSize: 11 }}>Needs <span dir="ltr">DatabaseLibrary + driver</span> (e.g. <span dir="ltr">pip install robotframework-databaselibrary psycopg2-binary</span>).</div>
       </div>

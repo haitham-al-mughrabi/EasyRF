@@ -1,20 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type VarDef } from "./api";
+import type { Settings } from "./settings";
+import { useT } from "./i18n";
 import { joinRoot } from "./paths";
 import { Crosshair } from "lucide-react";
+import { generateViaEasyAI, type LocatorFormat } from "./browserBridge";
+import { copyFallback } from "./dialog";
 
 // Locators repository: every variable defined under POM/Locators (or any
 // *locator* file), with a strategy guess + basic health check. Insert into
 // the editor, jump to definition, or copy for Browser keywords.
-export default function LocatorsPanel({ root, onJump, onInsert }: {
+export default function LocatorsPanel({ root, onJump, onInsert, settings, sessionKey }: {
   root: string;
   onJump: (absPath: string, line: number) => void;
   onInsert: (text: string) => void;
+  settings?: Settings;
+  sessionKey?: string;
 }) {
+  const { t } = useT();
   const [vars, setVars] = useState<VarDef[]>([]);
   const [err, setErr] = useState("");
   const [filter, setFilter] = useState("");
   const [onlyBad, setOnlyBad] = useState(false);
+  const [showAi, setShowAi] = useState(false);
 
   useEffect(() => {
     if (!root) return;
@@ -64,6 +72,18 @@ export default function LocatorsPanel({ root, onJump, onInsert }: {
         <span style={{ flex: 1 }} />
         <button onClick={() => { if (root) api.indexWorkspace(root).then((idx) => setVars(idx.variables ?? [])).catch((e) => setErr(String(e))); }} title="Refresh">↻</button>
       </div>
+      {settings && sessionKey !== undefined && (
+        <div className="panel-card">
+          <div className="row" style={{ alignItems: "center" }}>
+            <strong style={{ fontSize: 12 }}>✨ {t("locAi.title" as any)}</strong>
+            <span style={{ flex: 1 }} />
+            <button onClick={() => setShowAi((s) => !s)} title={t("locAi.titleHint" as any)}>
+              {showAi ? t("ai.hideFails" as any) : t("ai.showFails" as any)}
+            </button>
+          </div>
+          {showAi && <AiLocatorBox settings={settings} sessionKey={sessionKey} onInsert={onInsert} />}
+        </div>
+      )}
       {!locs.length && <div className="muted">No locators match. Variables under <span dir="ltr">POM/Locators</span> appear here automatically.</div>}
       {locs.slice(0, 300).map((v, i) => (
         <div key={`${v.source}${v.name}${i}`} className="panel-card">
@@ -81,6 +101,147 @@ export default function LocatorsPanel({ root, onJump, onInsert }: {
           <div className="muted" dir="ltr" style={{ fontSize: 11 }}>{v.source}:{v.line}</div>
         </div>
       ))}
+    </div>
+  );
+}
+
+type BridgeTab = { tab_id?: number | null; url: string; title: string };
+type BridgeClient = { id: string; browser: string; tabs: BridgeTab[]; active_tab?: number | null };
+
+/** Describe-an-element → resilient locator, powered by the workspace AI settings. */
+function AiLocatorBox({ settings, sessionKey, onInsert }: {
+  settings: Settings; sessionKey: string; onInsert: (text: string) => void;
+}) {
+  const { t } = useT();
+  const [desc, setDesc] = useState("");
+  const [format, setFormat] = useState<LocatorFormat>("xpath");
+  const [scope, setScope] = useState("body");
+  const [clients, setClients] = useState<BridgeClient[]>([]);
+  const [clientId, setClientId] = useState("");
+  const [tabId, setTabId] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState("");
+  const [err, setErr] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [gen, setGen] = useState<{ locator: string; format: LocatorFormat; reason: string; matchCount: number } | null>(null);
+
+  async function refreshBridge() {
+    setErr("");
+    try {
+      const st = await api.bridgeStatus();
+      const list = (st?.clients ?? []) as BridgeClient[];
+      setClients(list);
+      if (!list.some((c) => c.id === clientId)) {
+        const first = list[0];
+        setClientId(first?.id ?? "");
+        const tabs = first?.tabs ?? [];
+        const active = tabs.find((x) => x.tab_id === (first as any)?.active_tab) ?? tabs[0];
+        setTabId(active?.tab_id ?? null);
+      }
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    }
+  }
+
+  useEffect(() => { void refreshBridge(); }, []);
+
+  const tabs = (clients.find((c) => c.id === clientId)?.tabs ?? []) as BridgeTab[];
+
+  async function generate() {
+    const d = desc.trim();
+    if (!d) { setErr(t("locAi.needDesc" as any)); return; }
+    if (!clientId || tabId == null) { setErr(t("locAi.needBridge" as any)); return; }
+    if (!settings || !sessionKey) { setErr(t("locAi.needBridge" as any)); return; }
+    setBusy(true);
+    setErr("");
+    setGen(null);
+    setStep("");
+    try {
+      const r = await generateViaEasyAI({
+        settings, sessionKey, clientId, tabId,
+        description: d, scope: scope.trim() || "body", eventType: null, format,
+        onStep: (m) => setStep(m),
+      });
+      setGen(r);
+      setStep("");
+    } catch (e: any) {
+      setErr(String(e?.message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function copy() {
+    if (!gen) return;
+    try {
+      void navigator.clipboard.writeText(gen.locator).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1200);
+      }).catch(() => { copyFallback(gen.locator); setCopied(true); setTimeout(() => setCopied(false), 1200); });
+    } catch {
+      copyFallback(gen.locator);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    }
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
+      <input
+        value={desc}
+        onChange={(e) => setDesc(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && !busy) void generate(); }}
+        placeholder={t("locAi.descPh" as any)}
+        style={{ width: "100%" }}
+        dir="auto"
+      />
+      <div className="row">
+        <select value={format} onChange={(e) => setFormat(e.target.value as LocatorFormat)} title="Locator format">
+          <option value="xpath">xpath</option>
+          <option value="css">css</option>
+        </select>
+        <input value={scope} onChange={(e) => setScope(e.target.value)} placeholder={t("locAi.scopePh" as any)} style={{ flex: 1, minWidth: 60 }} dir="ltr" />
+      </div>
+      <div className="row">
+        <select value={clientId} onChange={(e) => { setClientId(e.target.value); setTabId(null); }} style={{ flex: 1, minWidth: 0 }} title="Browser">
+          {!clients.length && <option value="">—</option>}
+          {clients.map((c) => <option key={c.id} value={c.id}>{c.browser || c.id.slice(0, 8)}</option>)}
+        </select>
+        <select
+          value={tabId ?? ""}
+          onChange={(e) => setTabId(e.target.value === "" ? null : Number(e.target.value))}
+          style={{ flex: 2, minWidth: 0 }}
+          title="Tab"
+        >
+          {!tabs.length && <option value="">{t("locAi.noTabs" as any)}</option>}
+          {tabs.map((x, i) => (
+            <option key={`${x.tab_id}-${i}`} value={x.tab_id ?? ""}>
+              {(x.title || x.url || `tab ${i + 1}`).slice(0, 40)}
+            </option>
+          ))}
+        </select>
+        <button onClick={() => void refreshBridge()} title="Refresh">↻</button>
+      </div>
+      <div className="row">
+        <button className="primary" onClick={() => void generate()} disabled={busy || !desc.trim()} title={t("locAi.generateHint" as any)}>
+          {busy ? "…" : t("locAi.generate" as any)}
+        </button>
+        <span style={{ flex: 1 }} />
+      </div>
+      {(step || err) && <div className="muted" style={{ fontSize: 11 }}>{err ? <span style={{ color: "var(--red)" }}>{err}</span> : step}</div>}
+      {gen && (
+        <div className="ai-fail-row" style={{ borderColor: "var(--accent)" }}>
+          <b dir="ltr" style={{ overflowWrap: "anywhere" }}>{gen.locator}</b>
+          <span className="muted">
+            {gen.matchCount === 1 ? t("locAi.unique" as any) : t("locAi.matches" as any, { n: gen.matchCount })}
+            {gen.reason ? ` · ${gen.reason.slice(0, 120)}` : ""}
+          </span>
+          <div className="row" style={{ marginTop: 4 }}>
+            <button onClick={() => onInsert(gen.locator)} title="Insert into editor">+ Insert</button>
+            <button onClick={copy} title="Copy">{copied ? t("locAi.copied" as any) : t("locAi.copy" as any)}</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

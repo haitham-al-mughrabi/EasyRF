@@ -56,6 +56,7 @@ export type ProcessInfo = {
 export type VarSet = { name: string; vars: string[] };
 export type ExecVar = { name: string; token: string; default: string; line: number };
 export type ExecSchema = { path: string; vars: ExecVar[] };
+export type AiAnswer = { text: string; prompt_tokens: number; completion_tokens: number };
 export type EnvPreset = {
   name: string;
   python: string;
@@ -158,8 +159,38 @@ export const api = {
     invoke<string>("run_tests_live", { projectRoot, suites, extraVars, logLevel, python, outputDir, tests, tagsInclude, tagsExclude, dryRun, parallel, runId }),
   searchReplace: (projectRoot: string, query: string, replacement: string, caseSensitive: boolean, wholeWord: boolean, dryRun: boolean) =>
     invoke<{ file: string; line: number; before: string; after: string }[]>("search_replace", { projectRoot, query, replacement, caseSensitive, wholeWord, dryRun }),
-  aiAsk: (provider: string, endpoint: string, model: string, key: string, system: string, prompt: string) =>
-    invoke<string>("ai_ask", { provider, endpoint, model, key, system, prompt }),
+  aiAsk: (provider: string, endpoint: string, model: string, key: string, system: string, prompt: string, opts?: { temperature?: number; maxTokens?: number; requestId?: string }) =>
+    invoke<AiAnswer>("ai_ask", {
+      provider, endpoint, model, key, system, prompt,
+      temperature: opts?.temperature ?? null,
+      maxTokens: opts?.maxTokens ?? null,
+      requestId: opts?.requestId ?? null,
+    }).then((r) => (typeof r === "string" ? r : r.text)),
+  aiAskDetailed: (provider: string, endpoint: string, model: string, key: string, system: string, prompt: string, opts?: { temperature?: number; maxTokens?: number; requestId?: string }) =>
+    invoke<AiAnswer>("ai_ask", {
+      provider, endpoint, model, key, system, prompt,
+      temperature: opts?.temperature ?? null,
+      maxTokens: opts?.maxTokens ?? null,
+      requestId: opts?.requestId ?? null,
+    }),
+  aiAskStream: (provider: string, endpoint: string, model: string, key: string, system: string, prompt: string, streamId: string, opts?: { temperature?: number; maxTokens?: number }) =>
+    invoke<AiAnswer>("ai_ask_stream", {
+      provider, endpoint, model, key, system, prompt,
+      streamId,
+      temperature: opts?.temperature ?? null,
+      maxTokens: opts?.maxTokens ?? null,
+    }).then((r) => (typeof r === "string" ? r : r.text)),
+  aiAskStreamDetailed: (provider: string, endpoint: string, model: string, key: string, system: string, prompt: string, streamId: string, opts?: { temperature?: number; maxTokens?: number }) =>
+    invoke<AiAnswer>("ai_ask_stream", {
+      provider, endpoint, model, key, system, prompt,
+      streamId,
+      temperature: opts?.temperature ?? null,
+      maxTokens: opts?.maxTokens ?? null,
+    }),
+  aiStop: (streamId: string) => invoke<string>("ai_stop", { streamId }),
+  aiModels: (provider: string, endpoint: string) => invoke<string[]>("ai_models", { provider, endpoint }),
+  aiTest: (provider: string, endpoint: string, model: string, key: string) =>
+    invoke<string>("ai_test", { provider, endpoint, model, key }),
   stopRun: () => invoke<string>("stop_run"),
   openNewWindow: (path?: string) => invoke<string>("open_new_window", { path: path ?? null }),
   takeInitialRoot: () => invoke<string | null>("take_initial_root"),

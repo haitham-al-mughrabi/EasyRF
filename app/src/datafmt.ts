@@ -81,6 +81,39 @@ export function parseCsv(text: string, maxRows = 2000, maxCols = 100): CsvTable 
   return { rows, delimiter: delim, truncated };
 }
 
+// ---------------------------------------------------------------------------
+// CSV column stats: per-column value counts, numeric min/max and distinct
+// counts. A column counts as numeric only when every non-empty cell parses
+// as a finite number.
+// ---------------------------------------------------------------------------
+
+export type CsvColStat = { name: string; total: number; numeric: number; min: number | null; max: number | null; distinct: number };
+
+/** Column stats for a parsed CSV table (header row optional). */
+export function csvColumnStats(rows: string[][], headerRow: boolean): CsvColStat[] {
+  try {
+    if (!rows.length) return [];
+    const header = headerRow ? rows[0] : null;
+    const body = headerRow ? rows.slice(1) : rows;
+    const cols = Math.max(header?.length ?? 0, ...body.map((r) => r.length), 0);
+    const out: CsvColStat[] = [];
+    for (let j = 0; j < cols && j < 100; j++) {
+      const cells = body.map((r) => r[j] ?? "").filter((c) => c.trim() !== "");
+      const nums = cells.map((c) => Number(c)).filter((v) => Number.isFinite(v));
+      const numeric = nums.length > 0 && nums.length === cells.length ? nums.length : 0;
+      out.push({
+        name: header?.[j] || `Column ${j + 1}`,
+        total: cells.length,
+        numeric,
+        min: numeric ? Math.min(...nums) : null,
+        max: numeric ? Math.max(...nums) : null,
+        distinct: new Set(cells).size,
+      });
+    }
+    return out;
+  } catch { return []; }
+}
+
 /** 0 -> A, 25 -> Z, 26 -> AA … */
 export function colIndexToLetters(i: number): string {
   let s = "";
@@ -158,6 +191,17 @@ export function isDateNumFmt(code: string | undefined, numFmtId: number | undefi
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/** GitHub-style heading slug (`# Hello, world!` -> `hello-world`). */
+export function githubSlug(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .trim()
+    .replace(/\s+/g, "-");
 }
 
 function sanitizeUrl(url: string): string | null {
@@ -322,6 +366,13 @@ function isDelimRow(line: string): string[] | null {
 /** Render one block-level chunk; returns [html, nextIndex]. */
 export function renderMarkdown(src: string): string {
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
+  const slugSeen = new Map<string, number>();
+  const slugFor = (title: string): string => {
+    const base = githubSlug(title) || "heading";
+    const n = slugSeen.get(base) ?? 0;
+    slugSeen.set(base, n + 1);
+    return n === 0 ? base : `${base}-${n}`;
+  };
   const out: string[] = [];
   let i = 0;
 
@@ -345,7 +396,7 @@ export function renderMarkdown(src: string): string {
     // ATX heading.
     const h = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
     if (h && h[2] !== "") {
-      out.push(`<h${h[1].length}>${renderInline(escapeHtml(h[2]))}</h${h[1].length}>`);
+      out.push(`<h${h[1].length} id="${slugFor(h[2])}">${renderInline(escapeHtml(h[2]))}</h${h[1].length}>`);
       i++;
       continue;
     }
@@ -897,6 +948,71 @@ export function analyzeXml(src: string): XmlInfo {
 }
 
 // ---------------------------------------------------------------------------
+// XML outlines: per-tag counts with first-seen depth + max nesting depth.
+// Best-effort walk (never fails): mismatched closers just unwind the stack.
+// ---------------------------------------------------------------------------
+
+export type XmlTagStat = { name: string; count: number; depth: number };
+export type XmlAttrStat = { name: string; count: number };
+export type XmlOutline = { tags: XmlTagStat[]; attrs: XmlAttrStat[]; total: number; maxDepth: number };
+
+/** XML source -> tag census for the preview header/details. */
+export function parseXmlOutline(src: string): XmlOutline | null {
+  try {
+    const cleaned = src
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "")
+      .replace(/<\?[\s\S]*?\?>/g, "")
+      .replace(/<![\s\S]*?>/g, "");
+    const counts = new Map<string, { count: number; depth: number }>();
+    const attrCounts = new Map<string, number>();
+    const stack: string[] = [];
+    let total = 0;
+    let maxDepth = 0;
+    let guard = 0;
+    const tagRe = /<(\/?)([A-Za-z_][\w:.-]*)([^>]*?)(\/?)>/g;
+    let m: RegExpExecArray | null;
+    while ((m = tagRe.exec(cleaned)) !== null) {
+      if (++guard > 100000) break;
+      const closing = m[1] === "/";
+      const name = m[2];
+      const rest = m[3] ?? "";
+      const selfClose = m[4] === "/" || /\/\s*$/.test(rest);
+      if (closing) {
+        const i = stack.lastIndexOf(name);
+        if (i >= 0) stack.length = i;
+        continue;
+      }
+      total++;
+      const depth = stack.length + 1;
+      if (depth > maxDepth) maxDepth = depth;
+      const prev = counts.get(name);
+      if (prev) prev.count++;
+      else if (counts.size < 300) counts.set(name, { count: 1, depth });
+      const attrRe = /([\w:.-]+)\s*=/g;
+      let am: RegExpExecArray | null;
+      while ((am = attrRe.exec(rest)) !== null) {
+        attrCounts.set(am[1], (attrCounts.get(am[1]) ?? 0) + 1);
+      }
+      if (!selfClose) {
+        stack.push(name);
+        if (stack.length > 500) stack.shift();
+      }
+    }
+    if (!total) return null;
+    const tags = [...counts.entries()]
+      .map(([name, v]) => ({ name, count: v.count, depth: v.depth }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 15);
+    const attrs = [...attrCounts.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+    return { tags, attrs, total, maxDepth };
+  } catch { return null; }
+}
+
+// ---------------------------------------------------------------------------
 // JSON Lines (one JSON value per line).
 // ---------------------------------------------------------------------------
 
@@ -930,6 +1046,191 @@ export function parseJsonLines(text: string, cap = 2000): { rows: JsonlRow[]; va
   }
   const keys = [...keyCounts.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 20);
   return { rows, valid, invalid, truncated, keys };
+}
+
+// ---------------------------------------------------------------------------
+// JSONL schema inference: per-field type union, example value, presence and
+// nullability across valid object rows. For data contracts and migrations.
+// ---------------------------------------------------------------------------
+
+export type JsonlProp = { name: string; types: string[]; example: string; present: number; total: number; nullable: boolean };
+export type JsonlSchema = { props: JsonlProp[]; total: number };
+
+/** JSONL source -> inferred field table (union of top-level keys). */
+export function parseJsonlSchema(text: string, cap = 2000): JsonlSchema {
+  const seen = new Map<string, { types: Set<string>; example: string; present: number; nulls: number }>();
+  let total = 0;
+  for (const raw of text.split(/\r?\n/)) {
+    if (!raw.trim()) continue;
+    let v: unknown;
+    try {
+      v = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+    total++;
+    if (total > cap) break;
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+      let e = seen.get(k);
+      if (!e) {
+        e = { types: new Set<string>(), example: "", present: 0, nulls: 0 };
+        seen.set(k, e);
+      }
+      e.present++;
+      const t = val === null ? "null" : Array.isArray(val) ? "array" : typeof val;
+      e.types.add(t);
+      if (val === null) {
+        e.nulls++;
+      } else if (!e.example) {
+        e.example = typeof val === "object" ? JSON.stringify(val).slice(0, 80) : String(val).slice(0, 80);
+      }
+    }
+  }
+  const props: JsonlProp[] = [...seen.entries()].map(([name, e]) => ({
+    name: name.slice(0, 80),
+    types: [...e.types].sort().slice(0, 4),
+    example: e.example,
+    present: e.present,
+    total,
+    nullable: e.nulls > 0,
+  }));
+  props.sort((a, b) => b.present - a.present || (a.name < b.name ? -1 : 1));
+  return { props: props.slice(0, 200), total };
+}
+
+/** Inferred schema -> draft-07-style JSON Schema document text. */
+export function jsonlSchemaToJson(text: string): string | null {
+  try {
+    const { props, total } = parseJsonlSchema(text);
+    if (!props.length) return null;
+    const properties: Record<string, unknown> = {};
+    const required: string[] = [];
+    for (const p of props) {
+      const ts = p.types.filter((t) => t !== "null");
+      let type: unknown = ts.length === 1 ? ts[0] : ts.length ? ts : "string";
+      if (p.nullable) type = [...new Set([...(Array.isArray(type) ? type : [type]), "null"])];
+      properties[p.name] = { type };
+      if (p.present === total && total > 0 && !p.nullable) required.push(p.name);
+    }
+    const doc: Record<string, unknown> = { $schema: "http://json-schema.org/draft-07/schema#", type: "object", properties };
+    if (required.length) doc.required = required;
+    return JSON.stringify(doc, null, 2);
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// CocoaPods Podfiles: `source`, `platform`, target nesting and `pod` lines.
+// Ruby conditionals other than `target … do` blocks are skipped silently.
+// ---------------------------------------------------------------------------
+
+export type PodEntry = { name: string; version: string; target: string; line: number };
+export type PodInfo = { entries: PodEntry[]; sources: string[]; platform: string; warnings: string[] };
+
+/** Podfile source -> pod entries with target context. */
+export function parsePodfile(text: string): PodInfo {
+  const entries: PodEntry[] = [];
+  const sources: string[] = [];
+  const warnings: string[] = [];
+  let platform = "";
+  const stack: string[] = [];
+  const cur = (): string => (stack.length ? stack[stack.length - 1] : "");
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    const t = raw.replace(/#.*$/, "").trim();
+    if (!t) return;
+    let m = /^source\s+['"]([^'"]+)['"]/.exec(t);
+    if (m) {
+      if (sources.length < 10 && !sources.includes(m[1])) sources.push(m[1].slice(0, 120));
+      return;
+    }
+    m = /^platform\s+:([A-Za-z0-9_]+)\s*,?\s*['"]?([^'",\s]*)['"]?/.exec(t);
+    if (m) {
+      platform = `${m[1]}${m[2] ? ` ${m[2]}` : ""}`.slice(0, 40);
+      return;
+    }
+    m = /^target\s+['"]([^'"]+)['"]\s+do\b/.exec(t);
+    if (m) {
+      stack.push(m[1].slice(0, 80));
+      if (stack.length > 10) stack.shift();
+      return;
+    }
+    if (/^end\b/.test(t)) {
+      stack.pop();
+      return;
+    }
+    m = /^pod\s+['"]([^'"]+)['"]\s*(?:,\s*['"]([^'"]*)["'])?/.exec(t);
+    if (m) {
+      entries.push({ name: m[1].slice(0, 120), version: (m[2] ?? "").slice(0, 40), target: cur(), line: n });
+      if (entries.length >= 2000) return;
+      return;
+    }
+    if (/^(pod|target|source|platform|project|workspace|install!|use_|inhibit_)\b/.test(t) && warnings.length < 8) {
+      warnings.push(`line ${n}: not a plain pod entry (skipped): ${t.slice(0, 60)}`);
+    }
+  });
+  return { entries: entries.slice(0, 2000), sources, platform, warnings: warnings.slice(0, 8) };
+}
+
+// ---------------------------------------------------------------------------
+// CMakeLists / *.cmake: `COMMAND(args…)` outline with paren-balance joining,
+// so multi-line calls stay whole. Not a full CMake parse — an outline.
+// ---------------------------------------------------------------------------
+
+export type CMakeEntry = { cmd: string; args: string; line: number };
+export type CMakeInfo = { entries: CMakeEntry[]; warnings: string[] };
+
+/** CMake source -> top-level command calls with line numbers. */
+export function parseCmake(text: string): CMakeInfo {
+  const entries: CMakeEntry[] = [];
+  const warnings: string[] = [];
+  let buf = "";
+  let start = 0;
+  let depth = 0;
+  let inStr: string | null = null;
+  const lines = text.split(/\r?\n/);
+  const flush = (): void => {
+    const t = buf.replace(/#.*$/, "").trim();
+    buf = "";
+    if (!t || entries.length >= 2000) return;
+    const m = /^([A-Za-z_][\w]*)\s*\(([\s\S]*)\)\s*$/.exec(t);
+    if (m) {
+      entries.push({ cmd: m[1].slice(0, 40), args: m[2].replace(/\s+/g, " ").trim().slice(0, 300), line: start });
+    } else if (warnings.length < 8) {
+      warnings.push(`line ${start}: not a command call (skipped)`);
+    }
+  };
+  lines.forEach((raw, i) => {
+    const n = i + 1;
+    if (!buf) start = n;
+    for (let k = 0; k < raw.length; k++) {
+      const c = raw[k];
+      if (inStr) {
+        buf += c;
+        if (c === "\\" && inStr === '"') {
+          buf += raw[k + 1] ?? "";
+          k++;
+        } else if (c === inStr) {
+          inStr = null;
+        }
+      } else if (c === '"' || c === "'") {
+        inStr = c;
+        buf += c;
+      } else if (c === "#") {
+        break;
+      } else {
+        if (c === "(") depth++;
+        if (c === ")") depth = Math.max(0, depth - 1);
+        buf += c;
+      }
+    }
+    if (!inStr && depth === 0 && buf.trim()) flush();
+    else if (raw.trim() === "" && !buf.trim()) buf = "";
+  });
+  if (buf.trim()) flush();
+  return { entries: entries.slice(0, 2000), warnings: warnings.slice(0, 8) };
 }
 
 // ---------------------------------------------------------------------------
@@ -971,6 +1272,25 @@ export function parseYamlOverview(text: string): YamlOverview {
   return { topKeys: topKeys.slice(0, 200), docs, lines: lines.length, warnings: warnings.slice(0, 8) };
 }
 
+export type YamlDoc = { text: string; line: number };
+
+/** Split a multi-document YAML stream on `---` separators (1-based start lines).
+ *  Same boundary rule as the top-level sorter: a separator only starts a new
+ *  document when the current one is non-empty. */
+export function splitYamlDocs(text: string): YamlDoc[] {
+  const docs: { lines: string[]; line: number }[] = [{ lines: [], line: 1 }];
+  text.split(/\r?\n/).forEach((l, i) => {
+    if (/^\s*---(\s+|$)/.test(l) && docs[docs.length - 1].lines.length > 0) {
+      docs.push({ lines: [], line: i + 1 });
+    }
+    docs[docs.length - 1].lines.push(l);
+  });
+  return docs
+    .map((d) => ({ text: d.lines.join("\n"), line: d.line }))
+    .filter((d) => d.text.replace(/^\s*---(\s+|$)/, "").trim() !== "")
+    .slice(0, 100);
+}
+
 // ---------------------------------------------------------------------------
 // Shell scripts (shebang, functions, sourced files, TODOs).
 // ---------------------------------------------------------------------------
@@ -980,6 +1300,7 @@ export type ShellInfo = {
   lines: number;
   functions: { name: string; line: number }[];
   sources: { path: string; line: number }[];
+  exports: { name: string; line: number; value: string }[];
   todos: { line: number; text: string }[];
 };
 
@@ -988,6 +1309,7 @@ export function parseShellScript(text: string): ShellInfo {
   const shebang = lines[0]?.startsWith("#!") ? lines[0].slice(2).trim() : "";
   const functions: ShellInfo["functions"] = [];
   const sources: ShellInfo["sources"] = [];
+  const exports: ShellInfo["exports"] = [];
   const todos: ShellInfo["todos"] = [];
   lines.forEach((raw, i) => {
     const n = i + 1;
@@ -996,9 +1318,11 @@ export function parseShellScript(text: string): ShellInfo {
     if (m) functions.push({ name: m[1], line: n });
     const s = /^(?:source|\.)\s+([^\s;#]+)/.exec(t);
     if (s) sources.push({ path: s[1], line: n });
+    const ex = /^export\s+([A-Za-z_]\w*)(?:\s*=\s*(.*))?$/.exec(t);
+    if (ex && exports.length < 100) exports.push({ name: ex[1], line: n, value: (ex[2] ?? "").trim().slice(0, 120) });
     if (/(TODO|FIXME|XXX|HACK|NOTE|BUG)/.test(raw)) todos.push({ line: n, text: raw.trim().slice(0, 160) });
   });
-  return { shebang, lines: lines.length, functions: functions.slice(0, 200), sources: sources.slice(0, 100), todos: todos.slice(0, 50) };
+  return { shebang, lines: lines.length, functions: functions.slice(0, 200), sources: sources.slice(0, 100), exports: exports.slice(0, 100), todos: todos.slice(0, 50) };
 }
 
 // ---------------------------------------------------------------------------
@@ -1015,6 +1339,9 @@ export type DockerInfo = {
   workdirs: string[];
   entrypoint: string;
   cmd: string;
+  user: string;
+  volumes: string[];
+  healthcheck: string;
   patterns: { line: number; text: string }[];
   isIgnoreFile: boolean;
 };
@@ -1045,16 +1372,19 @@ export function parseDockerfile(text: string, path: string): DockerInfo {
   const envs: DockerInfo["envs"] = [];
   const exposes: string[] = [];
   const workdirs: string[] = [];
+  const volumes: string[] = [];
   let entrypoint = "";
   let cmd = "";
+  let user = "";
+  let healthcheck = "";
   const patterns: DockerInfo["patterns"] = [];
-  if (isIgnoreFile) {
+    if (isIgnoreFile) {
     lines.forEach((raw, i) => {
       const t = raw.trim();
       if (!t || t.startsWith("#")) return;
       patterns.push({ line: i + 1, text: t.slice(0, 200) });
     });
-    return { stages, runs, copies, envs, exposes, workdirs, entrypoint, cmd, patterns, isIgnoreFile };
+    return { stages, runs, copies, envs, exposes, workdirs, entrypoint, cmd, user, volumes, healthcheck, patterns, isIgnoreFile };
   }
   for (const { text: line, line: n } of logical) {
     const t = line.trim();
@@ -1073,8 +1403,11 @@ export function parseDockerfile(text: string, path: string): DockerInfo {
     else if (instr === "WORKDIR") workdirs.push(arg);
     else if (instr === "ENTRYPOINT") entrypoint = arg;
     else if (instr === "CMD") cmd = arg;
+    else if (instr === "USER") user = arg.split(/\s+/)[0] ?? "";
+    else if (instr === "VOLUME") volumes.push(...arg.replace(/[\[\],"]/g, " ").split(/\s+/).filter(Boolean).slice(0, 20));
+    else if (instr === "HEALTHCHECK") healthcheck = arg.slice(0, 200);
   }
-  return { stages, runs, copies, envs, exposes, workdirs, entrypoint, cmd, patterns, isIgnoreFile };
+  return { stages, runs, copies, envs, exposes, workdirs, entrypoint, cmd, user, volumes, healthcheck, patterns, isIgnoreFile };
 }
 
 // ---------------------------------------------------------------------------
@@ -1604,7 +1937,7 @@ export function xmlToJson(text: string): string | null {
 // Python requirements files (PEP 508-ish lines, -r includes, -e editables).
 // ---------------------------------------------------------------------------
 
-export type ReqEntry = { name: string; line: number; spec: string };
+export type ReqEntry = { name: string; line: number; spec: string; marker: string; extras: string };
 export type ReqInfo = {
   reqs: ReqEntry[];
   directives: { line: number; text: string }[];
@@ -1655,7 +1988,7 @@ export function parseRequirements(text: string): ReqInfo {
         const name = egg ? egg[1] : em[1].replace(/^\.\//, "");
         if (!seen.has(name.toLowerCase())) {
           seen.add(name.toLowerCase());
-          reqs.push({ name, line: n, spec: "(editable)" });
+          reqs.push({ name, line: n, spec: "(editable)", marker: "", extras: "" });
         }
         return;
       }
@@ -1667,13 +2000,14 @@ export function parseRequirements(text: string): ReqInfo {
     if (dm) {
       const name = dm[1];
       let spec = `@ ${dm[2]}`;
-      if (dm[4]) spec = `${spec} ; ${dm[4].trim()}`;
+      const marker = (dm[4] ?? "").trim();
+      if (marker) spec = `${spec} ; ${marker}`;
       if (seen.has(name.toLowerCase())) {
         warnings.push(`line ${n}: duplicate requirement "${name}"`);
         return;
       }
       seen.add(name.toLowerCase());
-      reqs.push({ name, line: n, spec: spec.slice(0, 200) });
+      reqs.push({ name, line: n, spec: spec.slice(0, 200), marker: marker.slice(0, 200), extras: "" });
       return;
     }
     const m = /^([A-Za-z0-9_][A-Za-z0-9_.-]*)(\[[^\]]*\])?\s*((?:===|==|~=|!=|>=|<=|>|<)[^;]*?)?(?:\s*;\s*(.*))?$/.exec(t);
@@ -1682,14 +2016,16 @@ export function parseRequirements(text: string): ReqInfo {
       return;
     }
     const name = m[1];
+    const extras = (m[2] ?? "").slice(0, 60);
     let spec = `${m[2] ?? ""}${m[3] ?? ""}`.trim();
-    if (m[4]) spec = `${spec} ; ${m[4].trim()}`.trim();
+    const marker = (m[4] ?? "").trim();
+    if (marker) spec = `${spec} ; ${marker}`.trim();
     if (seen.has(name.toLowerCase())) {
       warnings.push(`line ${n}: duplicate requirement "${name}"`);
       return;
     }
     seen.add(name.toLowerCase());
-    reqs.push({ name, line: n, spec: spec.slice(0, 200) });
+    reqs.push({ name, line: n, spec: spec.slice(0, 200), marker: marker.slice(0, 200), extras });
   });
   return { reqs: reqs.slice(0, 2000), directives: directives.slice(0, 200), warnings: warnings.slice(0, 8) };
 }
@@ -1739,9 +2075,9 @@ export function docxToMarkdown(blocks: DocxBlock[]): string | null {
 // Makefiles: runnable targets + variable definitions (recipe lines ignored).
 // ---------------------------------------------------------------------------
 
-export type MakeTarget = { name: string; line: number; deps: string };
+export type MakeTarget = { name: string; line: number; deps: string; recipe: string[] };
 export type MakeVar = { name: string; line: number; value: string };
-export type MakeInfo = { targets: MakeTarget[]; vars: MakeVar[] };
+export type MakeInfo = { targets: MakeTarget[]; vars: MakeVar[]; phony: string[] };
 
 /** Column-0 `target: deps` rules and `NAME = value` definitions.
  *  Dot-directives (`.PHONY:`), pattern rules (`%.o:`) and recipes are
@@ -1749,6 +2085,8 @@ export type MakeInfo = { targets: MakeTarget[]; vars: MakeVar[] };
 export function parseMakefile(text: string): MakeInfo {
   const targets: MakeTarget[] = [];
   const vars: MakeVar[] = [];
+  const phony: string[] = [];
+  const phonySeen = new Set<string>();
   const seen = new Set<string>();
   const lines = text.split(/\r?\n/);
   // Join backslash continuations (deps spanning lines).
@@ -1770,6 +2108,12 @@ export function parseMakefile(text: string): MakeInfo {
     if (buf.trim() !== "") logical.push({ text: buf, line: start });
   }
   for (const { text: rawLine, line: n } of logical) {
+    // Tab-indented recipe lines belong to the most recent target.
+    if (/^\t/.test(rawLine)) {
+      const cur = targets[targets.length - 1];
+      if (cur && cur.recipe.length < 30) cur.recipe.push(rawLine.replace(/^\t/, "").slice(0, 200));
+      continue;
+    }
     const t = stripHashComment(rawLine).trim();
     if (!t) continue;
     // Recipe lines start with a tab; directives with a dot.
@@ -1781,20 +2125,31 @@ export function parseMakefile(text: string): MakeInfo {
       vars.push({ name: vm[1], line: n, value: vm[3].trim().slice(0, 200) });
       continue;
     }
+    // `.PHONY: a b` declares phony targets (shown as chips, never recipes).
+    const phm = /^\.PHONY\s*:(.*)$/.exec(t);
+    if (phm) {
+      for (const nm of phm[1].trim().split(/\s+/)) {
+        if (nm && !nm.startsWith(".") && !nm.includes("%") && !phonySeen.has(nm) && phony.length < 200) {
+          phonySeen.add(nm);
+          phony.push(nm);
+        }
+      }
+      continue;
+    }
     // Target rule: `name: deps` / `name:: deps` (but never `:=`).
     const tm = /^([A-Za-z0-9_][\w$%.-]*)\s*(::?)(?![=:])\s*([^;#]*)$/.exec(t);
     if (tm) {
       const name = tm[1].replace(/:+$/, "");
       if (!name || name.startsWith(".") || name.includes("%") || seen.has(name)) continue;
       seen.add(name);
-      targets.push({ name, line: n, deps: tm[3].trim().replace(/\s+/g, " ").slice(0, 200) });
+      targets.push({ name, line: n, deps: tm[3].trim().replace(/\s+/g, " ").slice(0, 200), recipe: [] });
       continue;
     }
     if (vm) {
       vars.push({ name: vm[1], line: n, value: vm[3].trim().slice(0, 200) });
     }
   }
-  return { targets: targets.slice(0, 500), vars: vars.slice(0, 500) };
+  return { targets: targets.slice(0, 500), vars: vars.slice(0, 500), phony };
 }
 
 // ---------------------------------------------------------------------------
@@ -1880,6 +2235,430 @@ export function parseOpenApi(value: unknown): OpenApiInfo | null {
 }
 
 // ---------------------------------------------------------------------------
+// GeoJSON summaries (FeatureCollection / Feature / bare geometry).
+// Pure coordinate walk with a budget so huge polygons stay interactive.
+// ---------------------------------------------------------------------------
+
+export type GeoJsonInfo = {
+  kind: string;
+  features: number;
+  geomTypes: string[];
+  bbox: [number, number, number, number] | null;
+  name: string;
+};
+
+/** JSON value -> GeoJSON summary when it carries GeoJSON geometry. */
+export function parseGeoJson(value: unknown): GeoJsonInfo | null {
+  try {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const doc = value as Record<string, unknown>;
+    const rootType = typeof doc.type === "string" ? doc.type : "";
+    const GEO = new Set([
+      "FeatureCollection", "Feature", "Point", "MultiPoint", "LineString",
+      "MultiLineString", "Polygon", "MultiPolygon", "GeometryCollection", "Topology",
+    ]);
+    if (!GEO.has(rootType)) return null;
+    const geomTypes = new Set<string>();
+    let features = 0;
+    let budget = 20000;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const eatPos = (pos: unknown): void => {
+      if (budget <= 0 || !Array.isArray(pos) || pos.length < 2) return;
+      const [x, y] = pos as unknown[];
+      if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      budget--;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    };
+    const eatCoords = (c: unknown): void => {
+      if (budget <= 0 || !Array.isArray(c)) return;
+      if (c.length >= 2 && typeof c[0] === "number" && typeof c[1] === "number") {
+        eatPos(c);
+        return;
+      }
+      for (const sub of c) {
+        if (budget <= 0) break;
+        eatCoords(sub);
+      }
+    };
+    const eatGeom = (g: unknown): void => {
+      if (!g || typeof g !== "object" || Array.isArray(g) || budget <= 0) return;
+      const o = g as Record<string, unknown>;
+      const t = typeof o.type === "string" ? o.type : "";
+      if (!t) return;
+      geomTypes.add(t);
+      if (t === "GeometryCollection" && Array.isArray(o.geometries)) {
+        for (const sub of o.geometries) {
+          if (budget <= 0) break;
+          eatGeom(sub);
+        }
+        return;
+      }
+      if ("coordinates" in o) eatCoords(o.coordinates);
+    };
+    const eatFeature = (f: unknown): void => {
+      if (!f || typeof f !== "object" || Array.isArray(f) || budget <= 0) return;
+      features++;
+      eatGeom((f as Record<string, unknown>).geometry);
+    };
+    if (rootType === "FeatureCollection") {
+      const list = Array.isArray(doc.features) ? doc.features : [];
+      for (const f of list.slice(0, 5000)) {
+        if (budget <= 0) break;
+        eatFeature(f);
+      }
+    } else if (rootType === "Feature") {
+      eatFeature(doc);
+    } else if (rootType === "Topology") {
+      // TopoJSON: named geometry objects + shared arcs; no coordinates to walk.
+      const objs = doc.objects;
+      if (objs && typeof objs === "object" && !Array.isArray(objs)) {
+        for (const [name, o] of Object.entries(objs as Record<string, unknown>).slice(0, 100)) {
+          features++;
+          if (o && typeof o === "object" && !Array.isArray(o)) {
+            const t = (o as Record<string, unknown>).type;
+            if (typeof t === "string") geomTypes.add(t);
+          }
+          void name;
+        }
+      }
+      const arcs = Array.isArray(doc.arcs) ? doc.arcs : [];
+      geomTypes.add(`Topology (${arcs.length} arcs)`);
+    } else {
+      eatGeom(doc);
+    }
+    const name = typeof doc.name === "string" ? doc.name.slice(0, 80) : "";
+    return {
+      kind: rootType,
+      features,
+      geomTypes: [...geomTypes].slice(0, 12),
+      bbox: minX === Infinity ? null : [minX, minY, maxX, maxY],
+      name,
+    };
+  } catch { return null; }
+}
+
+// ---------------------------------------------------------------------------
+// package.json summaries: scripts table + dependency counts.
+// Any JSON object with a string-valued `scripts` record qualifies.
+// ---------------------------------------------------------------------------
+
+export type PackageScript = { name: string; cmd: string };
+export type PackageInfo = {
+  name: string;
+  scripts: PackageScript[];
+  depCount: number;
+  devDepCount: number;
+};
+
+/** JSON value -> package.json summary when it has a `scripts` map. */
+export function parsePackageScripts(value: unknown): PackageInfo | null {
+  try {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const doc = value as Record<string, unknown>;
+    const scripts = doc.scripts;
+    if (!scripts || typeof scripts !== "object" || Array.isArray(scripts)) return null;
+    const entries = Object.entries(scripts as Record<string, unknown>);
+    if (!entries.length) return null;
+    const out: PackageScript[] = [];
+    for (const [name, cmd] of entries) {
+      if (typeof cmd !== "string") continue;
+      out.push({ name: name.slice(0, 80), cmd: cmd.slice(0, 300) });
+      if (out.length >= 200) break;
+    }
+    if (!out.length) return null;
+    const countDeps = (v: unknown): number =>
+      v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v as Record<string, unknown>).length : 0;
+    return {
+      name: typeof doc.name === "string" ? doc.name.slice(0, 80) : "",
+      scripts: out,
+      depCount: countDeps(doc.dependencies),
+      devDepCount: countDeps(doc.devDependencies),
+    };
+  } catch { return null; }
+}
+
+// ---------------------------------------------------------------------------
+// JSON Schema summaries: property name/type/description table.
+// Qualifies via `$schema: *json-schema*`, or an object schema with
+// a `properties` map.
+// ---------------------------------------------------------------------------
+
+export type SchemaProp = { name: string; type: string; desc: string };
+export type SchemaInfo = { title: string; props: SchemaProp[]; required: number };
+
+/** JSON value -> JSON Schema summary when it looks like a schema doc. */
+export function parseJsonSchemaOverview(value: unknown): SchemaInfo | null {
+  try {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const doc = value as Record<string, unknown>;
+    const schemaRef = typeof doc.$schema === "string" ? doc.$schema : "";
+    const props = doc.properties;
+    const hasProps = !!props && typeof props === "object" && !Array.isArray(props);
+    const isSchema = /json-schema/i.test(schemaRef) || (doc.type === "object" && hasProps) || (hasProps && (doc.type === undefined || typeof doc.type === "string"));
+    if (!isSchema || !hasProps) return null;
+    const entries = Object.entries(props as Record<string, unknown>);
+    if (!entries.length) return null;
+    const required = new Set(Array.isArray(doc.required) ? (doc.required as unknown[]).filter((r): r is string => typeof r === "string") : []);
+    const out: SchemaProp[] = [];
+    for (const [name, def] of entries) {
+      const d = (def && typeof def === "object" && !Array.isArray(def) ? def as Record<string, unknown> : {});
+      const t = typeof d.type === "string" ? d.type : Array.isArray(d.type) ? (d.type as unknown[]).map(String).join("|") : "";
+      const desc = typeof d.description === "string" ? d.description : typeof d.title === "string" ? d.title : "";
+      out.push({ name: name.slice(0, 80) + (required.has(name) ? " *" : ""), type: String(t).slice(0, 60) || "—", desc: desc.slice(0, 160) });
+      if (out.length >= 300) break;
+    }
+    const title = typeof doc.title === "string" ? doc.title.slice(0, 80) : "";
+    return { title, props: out, required: required.size };
+  } catch { return null; }
+}
+
+// ---------------------------------------------------------------------------
+// Markdown link outline: inline `[text](url)`, `![alt](src)` and
+// autolinks `<https://…>`. Reference-style links are out of scope.
+// ---------------------------------------------------------------------------
+
+export type MdLink = { text: string; url: string; line: number; image: boolean };
+
+/** Markdown source -> link/image list with line numbers. */
+export function parseMdLinks(text: string): MdLink[] {
+  const out: ({ link: MdLink; at: number } | null)[] = [];
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    if (out.length >= 300) return;
+    const taken: [number, number][] = [];
+    const imgRe = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+    let m: RegExpExecArray | null;
+    while ((m = imgRe.exec(raw)) !== null) {
+      taken.push([m.index, m.index + m[0].length]);
+      if (m[2]) out.push({ link: { text: m[1].slice(0, 80), url: m[2].slice(0, 300), line: n, image: true }, at: n * 100000 + m.index });
+      if (out.length >= 300) return;
+    }
+    const linkRe = /\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+    while ((m = linkRe.exec(raw)) !== null) {
+      if (taken.some(([a, b]) => m!.index >= a && m!.index < b)) continue;
+      if (m[2]) out.push({ link: { text: m[1].slice(0, 80), url: m[2].slice(0, 300), line: n, image: false }, at: n * 100000 + m.index });
+      if (out.length >= 300) return;
+    }
+    const autoRe = /<(https?:\/\/[^<>\s]+)>/g;
+    while ((m = autoRe.exec(raw)) !== null) {
+      out.push({ link: { text: m[1].slice(0, 80), url: m[1].slice(0, 300), line: n, image: false }, at: n * 100000 + m.index });
+      if (out.length >= 300) return;
+    }
+  });
+  return out
+    .filter((e): e is { link: MdLink; at: number } => e !== null)
+    .sort((a, b) => a.at - b.at)
+    .slice(0, 300)
+    .map((e) => e.link);
+}
+
+// ---------------------------------------------------------------------------
+// Jupyter notebook summaries (nbformat JSON): kernel, cell kinds,
+// execution counts and output types. First source lines preview cells.
+// ---------------------------------------------------------------------------
+
+export type NbCell = { index: number; kind: string; exec: string; preview: string; outputs: string };
+export type NbInfo = { kernel: string; cells: NbCell[]; total: number };
+
+/** JSON value -> notebook summary when it has nbformat + a cells array. */
+export function parseNotebook(value: unknown): NbInfo | null {
+  try {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const doc = value as Record<string, unknown>;
+    if (typeof doc.nbformat !== "number" || !Array.isArray(doc.cells)) return null;
+    const cells = doc.cells as unknown[];
+    if (!cells.length) return null;
+    const meta = (doc.metadata && typeof doc.metadata === "object" && !Array.isArray(doc.metadata)
+      ? doc.metadata as Record<string, unknown> : {});
+    const ks = (meta.kernelspec && typeof meta.kernelspec === "object" && !Array.isArray(meta.kernelspec)
+      ? meta.kernelspec as Record<string, unknown> : {});
+    const langInfo = (meta.language_info && typeof meta.language_info === "object" && !Array.isArray(meta.language_info)
+      ? meta.language_info as Record<string, unknown> : {});
+    const kernel = (typeof ks.display_name === "string" && ks.display_name)
+      || (typeof langInfo.name === "string" && langInfo.name)
+      || "";
+    const out: NbCell[] = [];
+    cells.slice(0, 500).forEach((c, i) => {
+      if (!c || typeof c !== "object" || Array.isArray(c)) return;
+      const cell = c as Record<string, unknown>;
+      const kind = typeof cell.cell_type === "string" ? cell.cell_type : "unknown";
+      const src = Array.isArray(cell.source)
+        ? (cell.source as unknown[]).map(String).join("")
+        : typeof cell.source === "string" ? cell.source : "";
+      const preview = src.split(/\r?\n/).map((l) => l.trim()).find((l) => l) ?? "";
+      const exec = typeof cell.execution_count === "number" ? `In [${cell.execution_count}]` : "—";
+      const outs = Array.isArray(cell.outputs) ? (cell.outputs as unknown[]) : [];
+      const kinds: string[] = [];
+      for (const o of outs.slice(0, 8)) {
+        if (o && typeof o === "object" && !Array.isArray(o)) {
+          const t = (o as Record<string, unknown>).output_type;
+          if (typeof t === "string") kinds.push(t);
+        }
+      }
+      const outputs = outs.length ? `${outs.length} (${[...new Set(kinds)].join(", ") || "?"})` : "—";
+      out.push({ index: i + 1, kind: kind.slice(0, 20), exec, preview: preview.slice(0, 120), outputs });
+    });
+    if (!out.length) return null;
+    return { kernel: kernel.slice(0, 60), cells: out, total: cells.length };
+  } catch { return null; }
+}
+
+// ---------------------------------------------------------------------------
+// HAR (HTTP Archive) summaries: request count, methods, failed statuses,
+// top hosts. Qualifies on a `log.entries` array.
+// ---------------------------------------------------------------------------
+
+export type HarEntry = { method: string; status: number; host: string; path: string };
+export type HarInfo = { entries: HarEntry[]; total: number; failed: number };
+
+function harHostPath(url: string): { host: string; path: string } {
+  try {
+    const u = new URL(url);
+    return { host: u.host.slice(0, 80), path: (u.pathname + u.search).slice(0, 120) || "/" };
+  } catch {
+    // Relative or malformed URL: no scheme/host — the whole thing is a path.
+    const m = /^(?:[a-zA-Z][\w+.-]*:\/\/)?([^/?#]*)([^?#]*)/.exec(url);
+    if (!m) return { host: "", path: url.slice(0, 120) || "/" };
+    return { host: (m[1] ?? "").slice(0, 80), path: (m[2] || "/").slice(0, 120) };
+  }
+}
+
+/** JSON value -> HAR summary when it has `log.entries`. */
+export function parseHarOverview(value: unknown): HarInfo | null {
+  try {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const doc = value as Record<string, unknown>;
+    const log = doc.log;
+    if (!log || typeof log !== "object" || Array.isArray(log)) return null;
+    const list = (log as Record<string, unknown>).entries;
+    if (!Array.isArray(list) || !list.length) return null;
+    const out: HarEntry[] = [];
+    let failed = 0;
+    for (const e of list.slice(0, 2000)) {
+      if (!e || typeof e !== "object" || Array.isArray(e)) continue;
+      const rec = e as Record<string, unknown>;
+      const req = (rec.request && typeof rec.request === "object" && !Array.isArray(rec.request)
+        ? rec.request as Record<string, unknown> : {});
+      const res = (rec.response && typeof rec.response === "object" && !Array.isArray(rec.response)
+        ? rec.response as Record<string, unknown> : {});
+      const method = typeof req.method === "string" ? req.method.toUpperCase().slice(0, 10) : "—";
+      const status = typeof res.status === "number" ? res.status : -1;
+      const url = typeof req.url === "string" ? req.url : "";
+      if (!url && method === "—" && status === -1) continue;
+      if (status >= 400) failed++;
+      const { host, path } = harHostPath(url);
+      out.push({ method, status, host, path });
+    }
+    if (!out.length) return null;
+    return { entries: out, total: list.length, failed };
+  } catch { return null; }
+}
+
+// ---------------------------------------------------------------------------
+// HTML overviews (title, headings, links, images, script/style counts).
+// Regex-based line scan: good enough for an outline, never a validator.
+// ---------------------------------------------------------------------------
+
+export type HtmlHeading = { level: number; text: string; line: number };
+export type HtmlLink = { href: string; text: string; line: number };
+export type HtmlOverview = {
+  title: string;
+  headings: HtmlHeading[];
+  links: HtmlLink[];
+  images: string[];
+  scripts: number;
+  styles: number;
+};
+
+function stripHtmlTags(s: string): string {
+  return s.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').trim();
+}
+
+/** HTML source -> outline of title, headings, links and media refs. */
+export function parseHtmlOverview(text: string): HtmlOverview {
+  const title = (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(text)?.[1] ?? "").trim().slice(0, 120);
+  const headings: HtmlHeading[] = [];
+  const links: HtmlLink[] = [];
+  const images: string[] = [];
+  let scripts = 0;
+  let styles = 0;
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    if (headings.length < 200) {
+      const hm = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
+      let m: RegExpExecArray | null;
+      while ((m = hm.exec(raw)) !== null) {
+        const txt = stripHtmlTags(m[2]).slice(0, 120);
+        if (txt) headings.push({ level: Number(m[1]), text: txt, line: n });
+        if (headings.length >= 200) break;
+      }
+    }
+    if (links.length < 300) {
+      const lm = /<a\b[^>]*href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a>/gi;
+      let m: RegExpExecArray | null;
+      while ((m = lm.exec(raw)) !== null) {
+        const href = (m[1] ?? m[2] ?? m[3] ?? "").slice(0, 200);
+        if (!href) continue;
+        links.push({ href, text: stripHtmlTags(m[4]).slice(0, 80), line: n });
+        if (links.length >= 300) break;
+      }
+    }
+    if (images.length < 200) {
+      const im = /<img\b[^>]*src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+      let m: RegExpExecArray | null;
+      while ((m = im.exec(raw)) !== null) {
+        const src = (m[1] ?? m[2] ?? m[3] ?? "").slice(0, 200);
+        if (src) images.push(src);
+        if (images.length >= 200) break;
+      }
+    }
+    if (/<script\b/i.test(raw)) scripts++;
+    if (/<(?:link\b[^>]*stylesheet|style\b)/i.test(raw)) styles++;
+  });
+  return { title, headings, links, images, scripts, styles };
+}
+
+// ---------------------------------------------------------------------------
+// SVG overviews: element counts by tag name + id attribute count.
+// ---------------------------------------------------------------------------
+
+export type SvgOverview = { total: number; ids: number; idNames: string[]; tags: { name: string; count: number }[] };
+
+/** SVG source -> element census for the preview header/details. */
+export function parseSvgOverview(text: string): SvgOverview | null {
+  try {
+    if (!/<svg\b/i.test(text)) return null;
+    const counts = new Map<string, number>();
+    let total = 0;
+    const tm = /<([A-Za-z][\w-]*)\b/g;
+    let m: RegExpExecArray | null;
+    while ((m = tm.exec(text)) !== null) {
+      total++;
+      counts.set(m[1], (counts.get(m[1]) ?? 0) + 1);
+      if (total > 50000) break;
+    }
+    if (!total) return null;
+    const idNames: string[] = [];
+    const idRe = /\bid\s*=\s*"([^"]*)"|\bid\s*=\s*'([^']*)'/g;
+    let im: RegExpExecArray | null;
+    while ((im = idRe.exec(text)) !== null) {
+      const v = (im[1] ?? im[2] ?? "").slice(0, 60);
+      if (v && idNames.length < 20 && !idNames.includes(v)) idNames.push(v);
+      if (idNames.length >= 20) break;
+    }
+    const ids = (text.match(/\bid\s*=\s*("[^"]*"|'[^']*')/g) ?? []).length;
+    const tags = [...counts.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 12);
+    return { total, ids, idNames, tags };
+  } catch { return null; }
+}
+
+// ---------------------------------------------------------------------------
 // Ignore-style pattern files (.gitignore / .gitattributes / .gitexclude).
 // One rule per line; `#` starts a comment; `!` negates; trailing `/`
 // matches directories only. Blank lines and comments are skipped.
@@ -1919,15 +2698,981 @@ export function parseIgnorePatterns(text: string): IgnoreInfo {
   });
   return { rules: rules.slice(0, 2000), warnings: warnings.slice(0, 8) };
 }
+
+// ---------------------------------------------------------------------------
+// Gitignore path testing: does a repo-relative path match these rules?
+// Last matching rule wins; `!` rules re-include. `*`/`?` never cross `/`,
+// `**` does. A pattern with no `/` matches a basename at any depth;
+// otherwise it anchors to the repo root. `dir/` also matches everything
+// beneath the directory.
+// ---------------------------------------------------------------------------
+
+/** Glob body (no leading/trailing slashes) -> anchored RegExp source. */
+function ignoreGlobToRegExp(glob: string): string {
+  let re = "";
+  let i = 0;
+  while (i < glob.length) {
+    const c = glob[i];
+    if (c === "*") {
+      if (glob[i + 1] === "*") {
+        if (glob[i + 2] === "/") {
+          re += "(?:.*/)?";
+          i += 3;
+        } else {
+          re += ".*";
+          i += 2;
+        }
+      } else {
+        re += "[^/]*";
+        i++;
+      }
+    } else if (c === "?") {
+      re += "[^/]";
+      i++;
+    } else if (c === "[") {
+      const j = glob.indexOf("]", i + 1);
+      if (j === -1) {
+        re += "\\[";
+        i++;
+      } else {
+        re += glob.slice(i, j + 1);
+        i = j + 1;
+      }
+    } else {
+      re += /[.+^${}()|\\]/.test(c) ? `\\${c}` : c;
+      i++;
+    }
+  }
+  return re;
+}
+
+/** Single ignore rule vs a repo-relative path (posix separators). */
+export function matchIgnoreRule(rule: IgnoreRule, rawPath: string): boolean {
+  try {
+    const path = rawPath.replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "").replace(/\/+$/, "");
+    if (!path) return false;
+    let pat = rule.text;
+    if (rule.dirOnly) pat = pat.replace(/\/+$/, "");
+    // A leading slash (or any inner slash) anchors the pattern to the root.
+    const anchored = pat.startsWith("/") || pat.replace(/^\/+/, "").includes("/");
+    pat = pat.replace(/^\/+/, "");
+    if (!pat) return false;
+    const body = ignoreGlobToRegExp(pat);
+    if (anchored) {
+      const re = new RegExp(`^${body}${rule.dirOnly ? "(?:/.*)?$" : "$"}`);
+      return re.test(path);
+    }
+    // Unanchored: match any single segment (file or an ancestor directory,
+    // whose contents are then ignored too).
+    const re = new RegExp(`^${body}$`);
+    return path.split("/").some((seg) => re.test(seg));
+  } catch { return false; }
+}
+
+export type IgnoreTestResult = { ignored: boolean; rule: IgnoreRule | null };
+
+/** Last matching rule wins; a matching `!` rule re-includes the path. */
+export function testIgnorePath(rules: IgnoreRule[], rawPath: string): IgnoreTestResult {
+  const path = rawPath.trim().replace(/\\/g, "/");
+  if (!path) return { ignored: false, rule: null };
+  let hit: IgnoreRule | null = null;
+  for (const r of rules) {
+    if (matchIgnoreRule(r, path)) hit = r;
+  }
+  if (!hit) return { ignored: false, rule: null };
+  return { ignored: !hit.negated, rule: hit };
+}
+
+// ---------------------------------------------------------------------------
+// CODEOWNERS files: `pattern @owner [@owner …]` per line. Same comment and
+// blank-line rules as ignore files, but owners ride along with the pattern
+// (a dedicated preview keeps the ignore tester honest).
+// ---------------------------------------------------------------------------
+
+export type CodeownerRule = { line: number; pattern: string; owners: string[] };
+export type CodeownersInfo = { rules: CodeownerRule[]; warnings: string[] };
+
+/** Parse CODEOWNERS pattern/owner lines with duplicate detection. */
+export function parseCodeowners(text: string): CodeownersInfo {
+  const rules: CodeownerRule[] = [];
+  const warnings: string[] = [];
+  const seen = new Map<string, number>();
+  const okOwner = (o: string): boolean => /^@\S+$/.test(o) || /^\S+@\S+$/.test(o);
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    const t = raw.trim();
+    if (!t || t.startsWith("#")) return;
+    // Optional `[Section]` headers group the rules that follow.
+    if (/^\[.*\]$/.test(t)) return;
+    const parts = t.split(/\s+/);
+    const pattern = (parts[0] ?? "").slice(0, 200);
+    const owners = parts.slice(1, 11).map((o) => o.slice(0, 80));
+    if (!pattern || !owners.length) {
+      warnings.push(`line ${n}: pattern with no owners (or owners with no pattern)`);
+      return;
+    }
+    for (const o of owners) {
+      if (!okOwner(o)) {
+        warnings.push(`line ${n}: "${o.slice(0, 30)}" is not a @user, @org/team or email`);
+        break;
+      }
+    }
+    const prev = seen.get(pattern);
+    if (prev !== undefined) warnings.push(`line ${n}: duplicate of line ${prev}: ${pattern.slice(0, 60)}`);
+    else seen.set(pattern, n);
+    rules.push({ line: n, pattern, owners });
+  });
+  return { rules: rules.slice(0, 2000), warnings: warnings.slice(0, 8) };
+}
+
+// ---------------------------------------------------------------------------
+// Homebrew Brewfiles: `tap`, `brew`, `cask`, `mas` and `vscode` stanzas.
+// Ruby conditionals sometimes wrap entries — those lines are skipped, only
+// malformed directives warn.
+// ---------------------------------------------------------------------------
+
+export type BrewEntry = { type: string; name: string; line: number };
+export type BrewInfo = { entries: BrewEntry[]; warnings: string[] };
+
+/** Brewfile source -> package entries with line numbers. */
+export function parseBrewfile(text: string): BrewInfo {
+  const entries: BrewEntry[] = [];
+  const warnings: string[] = [];
+  const seen = new Set<string>();
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    const t = raw.trim().replace(/#.*$/, "").trim();
+    if (!t) return;
+    const m = /^(tap|brew|cask|mas|vscode)\s+"([^"]+)"\s*(?:,.*)?$/.exec(t);
+    if (!m) {
+      if (/^(tap|brew|cask|mas|vscode)\b/.test(t) && warnings.length < 8) {
+        warnings.push(`line ${n}: malformed entry (expected \`directive "name"\`)`);
+      }
+      return;
+    }
+    const key = `${m[1]}:${m[2]}`;
+    if (seen.has(key)) {
+      if (warnings.length < 8) warnings.push(`line ${n}: duplicate of an earlier entry: ${m[2].slice(0, 60)}`);
+    } else {
+      seen.add(key);
+    }
+    entries.push({ type: m[1], name: m[2].slice(0, 120), line: n });
+    if (entries.length >= 2000) return;
+  });
+  return { entries: entries.slice(0, 2000), warnings: warnings.slice(0, 8) };
+}
+
+// ---------------------------------------------------------------------------
+// Yarn v1 lockfiles: `"name@spec[, ...]":` blocks with a `version` entry.
+// ---------------------------------------------------------------------------
+
+export type YarnEntry = { name: string; spec: string; version: string; line: number };
+export type YarnInfo = { entries: YarnEntry[]; warnings: string[] };
+
+/** yarn.lock source -> one row per requested spec with the locked version. */
+export function parseYarnLock(text: string): YarnInfo {
+  const entries: YarnEntry[] = [];
+  const warnings: string[] = [];
+  const lines = text.split(/\r?\n/);
+  let keys: { key: string; line: number }[] = [];
+  let version = "";
+  const flush = () => {
+    if (!keys.length) {
+      version = "";
+      return;
+    }
+    if (!version && warnings.length < 8) {
+      warnings.push(`line ${keys[0].line}: block has no version entry`);
+    }
+    for (const { key, line } of keys.slice(0, 50)) {
+      const at = key.startsWith("@") ? key.lastIndexOf("@") : key.indexOf("@");
+      const name = (at > 0 ? key.slice(0, at) : key).slice(0, 120);
+      const spec = (at > 0 ? key.slice(at + 1) : "").replace(/^["']|["']$/g, "").slice(0, 120);
+      if (name) entries.push({ name, spec, version: version.slice(0, 40), line });
+      if (entries.length >= 5000) break;
+    }
+    keys = [];
+    version = "";
+  };
+  lines.forEach((raw, i) => {
+    const n = i + 1;
+    const t = raw.trim();
+    if (!t || t.startsWith("#")) return;
+    if (!/^\s/.test(raw) && t.endsWith(":")) {
+      flush();
+      const body = t.slice(0, -1);
+      for (const part of body.split(/\s*,\s*/)) {
+        const k = part.trim().replace(/^"|"$/g, "");
+        if (k) keys.push({ key: k, line: n });
+      }
+      return;
+    }
+    const vm = /^version\s+"([^"]+)"/.exec(t);
+    if (vm && keys.length && !version) version = vm[1];
+  });
+  flush();
+  return { entries: entries.slice(0, 5000), warnings: warnings.slice(0, 8) };
+}
+
+// ---------------------------------------------------------------------------
+// Gemfiles: `source`, `ruby` and `gem "name"[, "req"][, group: …]` stanzas,
+// including `group … do` blocks. Other Ruby is skipped silently.
+// ---------------------------------------------------------------------------
+
+export type GemEntry = { name: string; spec: string; group: string; line: number };
+export type GemInfo = { entries: GemEntry[]; sources: string[]; ruby: string; warnings: string[] };
+
+/** Gemfile source -> gem entries with requested versions and groups. */
+export function parseGemfile(text: string): GemInfo {
+  const entries: GemEntry[] = [];
+  const sources: string[] = [];
+  const warnings: string[] = [];
+  let ruby = "";
+  let group: string[] = [];
+  const depth: string[][] = [];
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    const t = raw.trim().replace(/#.*$/, "").trim();
+    if (!t) return;
+    let m = /^source\s+["']([^"']+)["']/.exec(t);
+    if (m) {
+      if (sources.length < 10 && !sources.includes(m[1])) sources.push(m[1].slice(0, 120));
+      return;
+    }
+    m = /^ruby\s+["']([^"']+)["']/.exec(t);
+    if (m) {
+      ruby = m[1].slice(0, 40);
+      return;
+    }
+    m = /^group\s+(.+?)\s+do\s*$/.exec(t);
+    if (m) {
+      depth.push(group);
+      group = m[1].split(/\s*,\s*/).map((g) => g.replace(/^:/, "").trim()).filter(Boolean).slice(0, 5);
+      return;
+    }
+    if (/^end\b/.test(t)) {
+      group = depth.pop() ?? [];
+      return;
+    }
+    m = /^gem\s+["']([^"']+)["']\s*(?:,\s*["']([^"']*)["'])?/.exec(t);
+    if (m) {
+      const extra = t.match(/,\s*(?:group\s*:|groups\s*:)\s*(\[[^\]]*\]|:\w+)/);
+      let groups = group.join(", ");
+      if (extra) {
+        const listed = extra[1].replace(/[\[\]]/g, "").split(/\s*,\s*/).map((g) => g.replace(/^:/, "").trim()).filter(Boolean);
+        if (listed.length) groups = listed.join(", ");
+      }
+      entries.push({ name: m[1].slice(0, 120), spec: (m[2] ?? "").slice(0, 60), group: groups.slice(0, 60), line: n });
+      if (entries.length >= 2000) return;
+      return;
+    }
+    if (/^(gem|source|ruby|group|git_source|gemspec|path|platforms|platform|install_if)\b/.test(t) && warnings.length < 8) {
+      warnings.push(`line ${n}: not a plain gem entry (conditionals/options skipped)`);
+    }
+  });
+  return { entries: entries.slice(0, 2000), sources, ruby, warnings: warnings.slice(0, 8) };
+}
+
+// ---------------------------------------------------------------------------
+// Gemfile.lock files: `GEM / specs:` pin lists plus the `DEPENDENCIES` set.
+// ---------------------------------------------------------------------------
+
+export type GemLockEntry = { name: string; version: string; direct: boolean; line: number };
+export type GemLockInfo = { entries: GemLockEntry[]; warnings: string[] };
+
+/** Gemfile.lock source -> locked gem versions (direct deps flagged). */
+export function parseGemfileLock(text: string): GemLockInfo {
+  const entries: GemLockEntry[] = [];
+  const warnings: string[] = [];
+  const direct = new Set<string>();
+  let inSpecs = false;
+  let inDeps = false;
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    const t = raw.trimEnd();
+    if (!t.trim() || t.trim().startsWith("#")) return;
+    if (!/^\s/.test(raw)) {
+      inSpecs = false;
+      inDeps = false;
+      if (/^DEPENDENCIES\s*$/.test(t.trim())) inDeps = true;
+      return;
+    }
+    if (/^  specs:\s*$/.test(t)) {
+      inSpecs = true;
+      return;
+    }
+    if (/^  [a-z_]+:\s*$/.test(t)) {
+      inSpecs = false;
+      return;
+    }
+    if (inDeps) {
+      const dm = /^\s+([A-Za-z0-9_.-]+)/.exec(t);
+      if (dm) direct.add(dm[1]);
+      return;
+    }
+    if (inSpecs) {
+      const sm = /^    +([A-Za-z0-9_.-]+) \(([^)]+)\)\s*$/.exec(t);
+      if (sm) {
+        entries.push({ name: sm[1].slice(0, 120), version: sm[2].replace(/^=\s*/, "").slice(0, 40), direct: false, line: n });
+        if (entries.length >= 5000) return;
+      }
+    }
+  });
+  return { entries: entries.slice(0, 5000), warnings: warnings.slice(0, 8) };
+}
+
+// ---------------------------------------------------------------------------
+// YAML -> JSON for a conservative block-style subset: mappings, sequences,
+// plain/single/double-quoted scalars, `#` comments, one document. Anything
+// outside the subset (anchors, tags, flow styles, block scalars, tabs,
+// multi-doc, nested sequences-in-sequences) bails out with null — the
+// converter never guesses, so it can never silently corrupt data.
+// ---------------------------------------------------------------------------
+
+type YamlLine = { indent: number; text: string };
+
+/** Quote-aware `#` comment strip: `#` opens a comment outside quotes when it
+ *  starts the line or follows whitespace. Result is right-trimmed; stripping
+ *  can never corrupt (worst case a quoted trailing-space scalar bails out). */
+function stripYamlComment(line: string): string {
+  let q: string | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) {
+      if (c === "\\" && q === '"') {
+        i++;
+      } else if (c === q) {
+        q = null;
+      }
+    } else if (c === '"' || c === "'") {
+      q = c;
+    } else if (c === "#" && (i === 0 || line[i - 1] === " " || line[i - 1] === "\t")) {
+      return line.slice(0, i).replace(/\s+$/, "");
+    }
+  }
+  return line.replace(/\s+$/, "");
+}
+
+type YamlScalar = { ok: true; value: unknown } | { ok: false };
+
+/** One scalar token -> JSON value. quoted, null/bool/number literals, or a
+ *  plain string free of flow indicators. Anything else is a bail-out. */
+function parseYamlScalar(raw: string): YamlScalar {
+  const fail: YamlScalar = { ok: false };
+  const t = raw.trim();
+  if (!t) return fail;
+  // Quoted strings.
+  if (t.length >= 2 && ((t[0] === '"' && t[t.length - 1] === '"') || (t[0] === "'" && t[t.length - 1] === "'"))) {
+    const inner = t.slice(1, -1);
+    if (t[0] === "'") {
+      if (/(^|[^'])'(?!')/.test(` ${inner} `)) return fail;
+      return { ok: true, value: inner.replace(/''/g, "'") };
+    }
+    let out = "";
+    for (let i = 0; i < inner.length; i++) {
+      const c = inner[i];
+      if (c === '"') return fail;
+      if (c !== "\\") {
+        out += c;
+        continue;
+      }
+      const e = inner[++i];
+      const simple: Record<string, string> = { "0": "\0", a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r", e: "\x1b", '"': '"', "\\": "\\", "/": "/", " ": " ", N: " ", _: " ", L: "\u2028", P: "\u2029" };
+      if (e === undefined) return fail;
+      if (e in simple) {
+        out += simple[e];
+      } else if (e === "x" || e === "u" || e === "U") {
+        const len = e === "x" ? 2 : e === "u" ? 4 : 8;
+        const hex = inner.slice(i + 1, i + 1 + len);
+        if (!new RegExp(`^[0-9a-fA-F]{${len}}$`).test(hex)) return fail;
+        out += String.fromCodePoint(parseInt(hex, 16));
+        i += len;
+      } else {
+        return fail;
+      }
+    }
+    return { ok: true, value: out };
+  }
+  // Null singletons.
+  if (/^(null|Null|NULL|~)$/.test(t)) return { ok: true, value: null };
+  // Booleans (YAML 1.1 words, except bare y/n which surprise people).
+  if (/^(true|True|TRUE)$/.test(t)) return { ok: true, value: true };
+  if (/^(false|False|FALSE)$/.test(t)) return { ok: true, value: false };
+  if (/^(yes|Yes|YES|on|On|ON)$/.test(t)) return { ok: true, value: true };
+  if (/^(no|No|NO|off|Off|OFF)$/.test(t)) return { ok: true, value: false };
+  // Numbers (underscores allowed; unsafe integers stay strings).
+  const num = t.replace(/_/g, "");
+  if (/^[+-]?[0-9]+$/.test(num)) {
+    const v = Number(num);
+    return Number.isSafeInteger(v) ? { ok: true, value: v } : { ok: true, value: t };
+  }
+  if (/^0x[0-9a-fA-F]+$/.test(num) || /^0o[0-7]+$/.test(num) || /^0[0-7]+$/.test(num)) {
+    const v = parseInt(num.replace(/^0o/, "0o"), num.startsWith("0x") || num.startsWith("0X") ? 16 : 8);
+    return Number.isSafeInteger(v) ? { ok: true, value: v } : { ok: true, value: t };
+  }
+  if (/^[+-]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][+-]?[0-9]+)?$/.test(num) && /[.eE]/.test(num)) {
+    return { ok: true, value: Number(num) };
+  }
+  if (/^[+-]?\.(inf|Inf|INF)$/.test(num) || /^\.(nan|NaN|NAN)$/.test(num)) return { ok: true, value: null };
+  // Indicators and flow syntax have no place in a block scalar.
+  if (/^[\-\?:,\[\]{}&*!|>'"%@`#]/.test(t)) return fail;
+  if (/[{}\[\]]/.test(t) || /\t/.test(t)) return fail;
+  // A `: ` inside means this was never a scalar (split point missed).
+  let qq: string | null = null;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (qq) {
+      if (c === qq) qq = null;
+    } else if (c === '"' || c === "'") {
+      qq = c;
+    } else if (c === ":" && (i + 1 >= t.length || t[i + 1] === " " || t[i + 1] === "\t")) {
+      return fail;
+    }
+  }
+  return { ok: true, value: t };
+}
+
+/** Split `key: value` on the first unquoted colon followed by space/EOL. */
+function splitYamlPair(text: string): { key: string; value: string } | null {
+  let q: string | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === "\\" && q === '"') {
+        i++;
+      } else if (c === q) {
+        q = null;
+      }
+    } else if (c === '"' || c === "'") {
+      q = c;
+    } else if (c === ":" && (i + 1 >= text.length || text[i + 1] === " " || text[i + 1] === "\t")) {
+      return { key: text.slice(0, i), value: text.slice(i + 1).trim() };
+    }
+  }
+  return null;
+}
+
+/** Mapping keys must be plain/quoted scalars (never `<<`, never null). */
+function parseYamlKey(raw: string): string | null {
+  if (raw.trim() === "<<") return null;
+  const s = parseYamlScalar(raw);
+  if (!s.ok) return null;
+  const v = (s as { ok: true; value: unknown }).value;
+  if (v === null || typeof v === "object") return null;
+  return String(v);
+}
+
+/** Recursive block parser over pre-stripped lines. Null = bail out. */
+function yamlParseBlock(lines: YamlLine[], i: number, indent: number, depth: number): { value: unknown; next: number } | null {
+  if (depth > 100 || i >= lines.length) return null;
+  const t = lines[i].text;
+  const dash = t === "-" || t.startsWith("- ");
+  if (dash) {
+    const items: unknown[] = [];
+    let j = i;
+    while (j < lines.length && lines[j].indent === indent && (lines[j].text === "-" || lines[j].text.startsWith("- "))) {
+      const rest = lines[j].text === "-" ? "" : lines[j].text.slice(2).trimStart().replace(/\t/g, " ");
+      if (!rest) {
+        if (j + 1 < lines.length && lines[j + 1].indent > indent) {
+          const child = yamlParseBlock(lines, j + 1, lines[j + 1].indent, depth + 1);
+          if (!child) return null;
+          items.push(child.value);
+          j = child.next;
+          continue;
+        }
+        items.push(null);
+        j++;
+        continue;
+      }
+      if (rest.startsWith("- ") || rest === "-") return null;
+      const pr = splitYamlPair(rest);
+      if (!pr) {
+        const sv = parseYamlScalar(rest);
+        if (!sv.ok) return null;
+        items.push((sv as { ok: true; value: unknown }).value);
+        j++;
+        continue;
+      }
+      const key = parseYamlKey(pr.key);
+      if (key == null) return null;
+      const obj: Record<string, unknown> = {};
+      if (pr.value === "") {
+        if (j + 1 < lines.length && lines[j + 1].indent > indent) {
+          const child = yamlParseBlock(lines, j + 1, lines[j + 1].indent, depth + 1);
+          if (!child) return null;
+          obj[key] = child.value;
+          j = child.next;
+        } else {
+          obj[key] = null;
+          j++;
+        }
+      } else {
+        const sv = parseYamlScalar(pr.value);
+        if (!sv.ok) return null;
+        obj[key] = (sv as { ok: true; value: unknown }).value;
+        j++;
+        while (j < lines.length && lines[j].indent > indent) {
+          const ct = lines[j].text;
+          if (ct === "-" || ct.startsWith("- ")) return null;
+          const cpr = splitYamlPair(ct);
+          if (!cpr) return null;
+          const ck = parseYamlKey(cpr.key);
+          if (ck == null) return null;
+          if (cpr.value === "") {
+            if (j + 1 < lines.length && lines[j + 1].indent > lines[j].indent) {
+              const child = yamlParseBlock(lines, j + 1, lines[j + 1].indent, depth + 1);
+              if (!child) return null;
+              obj[ck] = child.value;
+              j = child.next;
+            } else {
+              obj[ck] = null;
+              j++;
+            }
+          } else {
+            const csv = parseYamlScalar(cpr.value);
+            if (!csv.ok) return null;
+            obj[ck] = (csv as { ok: true; value: unknown }).value;
+            j++;
+          }
+        }
+      }
+      items.push(obj);
+    }
+    return { value: items, next: j };
+  }
+  const obj: Record<string, unknown> = {};
+  let j = i;
+  while (j < lines.length && lines[j].indent === indent && !(lines[j].text === "-" || lines[j].text.startsWith("- "))) {
+    const pr = splitYamlPair(lines[j].text);
+    if (!pr) return null;
+    const key = parseYamlKey(pr.key);
+    if (key == null) return null;
+    if (pr.value === "") {
+      if (j + 1 < lines.length && lines[j + 1].indent > indent) {
+        const child = yamlParseBlock(lines, j + 1, lines[j + 1].indent, depth + 1);
+        if (!child) return null;
+        obj[key] = child.value;
+        j = child.next;
+      } else {
+        obj[key] = null;
+        j++;
+      }
+    } else {
+      const sv = parseYamlScalar(pr.value);
+      if (!sv.ok) return null;
+      obj[key] = (sv as { ok: true; value: unknown }).value;
+      j++;
+    }
+  }
+  return { value: obj, next: j };
+}
+
+/** Whole-document YAML (conservative subset) -> pretty JSON. Null when the
+ *  input uses anything outside the subset or fails to parse. */
+export function yamlToJson(text: string): string | null {
+  try {
+    const lines: YamlLine[] = [];
+    let seenDocStart = false;
+    let hasContent = false;
+    for (const raw of text.split(/\r?\n/)) {
+      const lead = /^\s*/.exec(raw)?.[0] ?? "";
+      if (lead.includes("\t")) return null;
+      const stripped = stripYamlComment(raw);
+      if (!stripped.trim()) continue;
+      if (/^---(?:\s|$)/.test(stripped)) {
+        // A `---` after content starts a second document: bail (no partial).
+        if (stripped.slice(3).trim() || seenDocStart || hasContent) return null;
+        seenDocStart = true;
+        continue;
+      }
+      if (/^\.\.\.(\s|$)/.test(stripped) || /^%/.test(stripped)) return null;
+      lines.push({ indent: stripped.length - stripped.trimStart().length, text: stripped.trimStart() });
+      hasContent = true;
+    }
+    if (!lines.length) return null;
+    const root = yamlParseBlock(lines, 0, lines[0].indent, 0);
+    if (!root || root.next !== lines.length) return null;
+    return JSON.stringify(root.value, null, 2);
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Terraform HCL: top-level `type "label" ["label2"] {` blocks with brace
+// depth tracking (strings stripped for counting). Also serves `.hcl` files.
+// ---------------------------------------------------------------------------
+
+export type TfBlock = { type: string; labels: string[]; line: number; depth: number };
+export type TfInfo = { blocks: TfBlock[]; warnings: string[] };
+
+/** `.tf` / `.hcl` source -> top-level block outline with line numbers. */
+export function parseTerraform(text: string): TfInfo {
+  const blocks: TfBlock[] = [];
+  const warnings: string[] = [];
+  let depth = 0;
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    const stripped = raw.replace(/#.*$/, "").replace(/\/\/.*$/, "");
+    const t = stripped.trim();
+    if (!t) return;
+    const noStr = t.replace(/"([^"\\]|\\.)*"/g, '""');
+    const opens = (noStr.match(/\{/g) ?? []).length;
+    const closes = (noStr.match(/\}/g) ?? []).length;
+    if (depth === 0) {
+      const m = /^([A-Za-z_][\w-]*)\s*((?:"[^"]*"\s*)*)\{\s*(?:#.*)?$/.exec(t);
+      if (m) {
+        const labels = [...m[2].matchAll(/"([^"]*)"/g)].map((x) => x[1].slice(0, 120)).slice(0, 4);
+        if (blocks.length < 2000) blocks.push({ type: m[1].slice(0, 40), labels, line: n, depth: 0 });
+      } else if (opens > closes && warnings.length < 8) {
+        warnings.push(`line ${n}: not a top-level block: ${t.slice(0, 60)}`);
+      } else if (closes > opens && warnings.length < 8) {
+        warnings.push(`line ${n}: unexpected closing brace`);
+      }
+    }
+    depth = Math.max(0, depth + opens - closes);
+  });
+  if (depth !== 0 && warnings.length < 8) warnings.push("unbalanced braces in file");
+  return { blocks, warnings: warnings.slice(0, 8) };
+}
+
+// ---------------------------------------------------------------------------
+// Go modules: `module`, `go`/`toolchain` versions, `require` blocks
+// (single-line and parenthesized), plus `replace`/`exclude`/`retract`
+// directives kept verbatim for reference.
+// ---------------------------------------------------------------------------
+
+export type GoRequire = { path: string; version: string; indirect: boolean; line: number };
+export type GoDirective = { kind: string; text: string; line: number };
+export type GoInfo = { module: string; go: string; requires: GoRequire[]; directives: GoDirective[]; warnings: string[] };
+
+/** go.mod source -> module path, toolchain and required modules. */
+export function parseGoMod(text: string): GoInfo {
+  const requires: GoRequire[] = [];
+  const directives: GoDirective[] = [];
+  const warnings: string[] = [];
+  let module = "";
+  let go = "";
+  let inRequire = false;
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    const t = raw.replace(/\/\/.*$/, "").trim();
+    if (!t) return;
+    let m = /^module\s+(\S+)\s*$/.exec(t);
+    if (m) {
+      module = m[1].slice(0, 200);
+      return;
+    }
+    m = /^(?:go|toolchain)\s+(\S+)\s*$/.exec(t);
+    if (m) {
+      go = m[1].slice(0, 20);
+      return;
+    }
+    if (/^require\s*\(\s*$/.test(t)) {
+      inRequire = true;
+      return;
+    }
+    if (inRequire && /^\s*\)\s*$/.test(raw)) {
+      inRequire = false;
+      return;
+    }
+    m = /^require\s+(\S+)\s+(\S+)(.*)$/.exec(t);
+    if (m && !inRequire) {
+      requires.push({ path: m[1].slice(0, 200), version: m[2].slice(0, 40), indirect: /\/\/\s*indirect\b/.test(raw), line: n });
+      return;
+    }
+    if (inRequire) {
+      m = /^([^\s]+)\s+([^\s]+)(.*)$/.exec(t);
+      if (m) {
+        requires.push({ path: m[1].slice(0, 200), version: m[2].slice(0, 40), indirect: /\/\/\s*indirect\b/.test(raw), line: n });
+        if (requires.length >= 5000) return;
+        return;
+      }
+    }
+    m = /^(replace|exclude|retract)\b(.*)$/.exec(t);
+    if (m) {
+      if (directives.length < 200) directives.push({ kind: m[1], text: t.slice(0, 200), line: n });
+      return;
+    }
+    if (warnings.length < 8) warnings.push(`line ${n}: not a module, require or replace directive: ${t.slice(0, 60)}`);
+  });
+  return { module, go, requires: requires.slice(0, 5000), directives, warnings: warnings.slice(0, 8) };
+}
+
+// ---------------------------------------------------------------------------
+// Apache .htaccess files: `Directive args` lines inside optional `<Block>`
+// sections. Section tracking is one level deep, which covers real configs.
+// ---------------------------------------------------------------------------
+
+export type HtEntry = { section: string; directive: string; args: string; line: number };
+export type HtInfo = { entries: HtEntry[]; warnings: string[] };
+
+/** .htaccess source -> section/directive/args rows with balance warnings. */
+export function parseHtaccess(text: string): HtInfo {
+  const entries: HtEntry[] = [];
+  const warnings: string[] = [];
+  const stack: { name: string; line: number }[] = [];
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    const t = raw.trim();
+    if (!t || t.startsWith("#")) return;
+    let m = /^<([A-Za-z][\w]*)\s*([^>]*)>\s*$/.exec(t);
+    if (m && !m[1].startsWith("/")) {
+      stack.push({ name: `${m[1]}${m[2] ? ` ${m[2].trim()}` : ""}`.slice(0, 120), line: n });
+      if (stack.length > 10) stack.shift();
+      return;
+    }
+    m = /^<\/([A-Za-z][\w]*)\s*>\s*$/.exec(t);
+    if (m) {
+      const top = stack.pop();
+      if (!top) {
+        if (warnings.length < 8) warnings.push(`line ${n}: closing </${m[1]}> without an opener`);
+      } else if (top.name.split(/\s/)[0]?.toLowerCase() !== m[1].toLowerCase() && warnings.length < 8) {
+        warnings.push(`line ${n}: </${m[1]}> closes <${top.name}> from line ${top.line}`);
+      }
+      return;
+    }
+    m = /^([A-Za-z][\w-]*)\s*(.*)$/.exec(t);
+    if (m) {
+      entries.push({ section: stack.length ? stack[stack.length - 1].name : "", directive: m[1], args: m[2].trim().slice(0, 300), line: n });
+      if (entries.length >= 2000) return;
+    }
+  });
+  if (stack.length && warnings.length < 8) {
+    warnings.push(`unclosed <${stack[stack.length - 1].name}> from line ${stack[stack.length - 1].line}`);
+  }
+  return { entries: entries.slice(0, 2000), warnings: warnings.slice(0, 8) };
+}
+
+// ---------------------------------------------------------------------------
+// MANIFEST.in files: distutils sdist include rules (`include`, `graft`,
+// `prune`, `recursive-include`, …). One directive per line, `#` comments.
+// ---------------------------------------------------------------------------
+
+export type ManifestEntry = { cmd: string; args: string; line: number };
+export type ManifestInfo = { entries: ManifestEntry[]; warnings: string[] };
+
+const MANIFEST_CMDS = new Set([
+  "include", "exclude", "recursive-include", "recursive-exclude",
+  "global-include", "global-exclude", "graft", "prune",
+]);
+
+/** MANIFEST.in source -> include-rule list with line numbers. */
+export function parseManifest(text: string): ManifestInfo {
+  const entries: ManifestEntry[] = [];
+  const warnings: string[] = [];
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    const t = raw.replace(/#.*$/, "").trim();
+    if (!t) return;
+    const m = /^([a-z-]+)\s+(.+)$/.exec(t);
+    if (!m || !MANIFEST_CMDS.has(m[1])) {
+      if (warnings.length < 8) warnings.push(`line ${n}: not a MANIFEST.in directive (skipped)`);
+      return;
+    }
+    entries.push({ cmd: m[1], args: m[2].trim().slice(0, 300), line: n });
+    if (entries.length >= 2000) return;
+  });
+  return { entries: entries.slice(0, 2000), warnings: warnings.slice(0, 8) };
+}
+
+// ---------------------------------------------------------------------------
+// GraphQL documents: operations (`query`/`mutation`/`subscription`,
+// named or anonymous, plus `fragment … on …`) and type-system definitions.
+// `"""` description blocks are skipped so their prose never parses.
+// ---------------------------------------------------------------------------
+
+export type GraphqlDef = { kind: string; name: string; line: number };
+export type GraphqlInfo = { defs: GraphqlDef[]; warnings: string[] };
+
+/** GraphQL source -> operations and type definitions with line numbers. */
+export function parseGraphql(text: string): GraphqlInfo {
+  const defs: GraphqlDef[] = [];
+  const warnings: string[] = [];
+  let inDoc = false;
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    const quotes = (raw.match(/"""/g) ?? []).length;
+    if (inDoc) {
+      if (quotes % 2 === 1) inDoc = false;
+      return;
+    }
+    if (quotes % 2 === 1) {
+      inDoc = true;
+      return;
+    }
+    const t = raw.replace(/#.*$/, "").trim();
+    if (!t) return;
+    let m = /^(query|mutation|subscription)\s+([A-Za-z_][\w]*)\b/.exec(t);
+    if (m) {
+      defs.push({ kind: m[1], name: m[2].slice(0, 80), line: n });
+      return;
+    }
+    m = /^(query|mutation|subscription)(?=\s*(\(|{|$|@))/.exec(t);
+    if (m) {
+      defs.push({ kind: m[1], name: "(anonymous)", line: n });
+      return;
+    }
+    m = /^fragment\s+([A-Za-z_][\w]*)\s+on\b/.exec(t);
+    if (m) {
+      defs.push({ kind: "fragment", name: m[1].slice(0, 80), line: n });
+      return;
+    }
+    m = /^(type|interface|union|enum|input|scalar)\s+([A-Za-z_][\w]*)\b/.exec(t);
+    if (m) {
+      defs.push({ kind: m[1], name: m[2].slice(0, 80), line: n });
+      return;
+    }
+    m = /^directive\s+@([A-Za-z_][\w]*)\b/.exec(t);
+    if (m) {
+      defs.push({ kind: "directive", name: `@${m[1].slice(0, 80)}`, line: n });
+      return;
+    }
+    m = /^extend\s+(.+?)\s*(\{|$|@)/.exec(t);
+    if (m) {
+      defs.push({ kind: "extend", name: m[1].slice(0, 80), line: n });
+      return;
+    }
+    m = /^schema\b/.exec(t);
+    if (m) {
+      defs.push({ kind: "schema", name: "(schema)", line: n });
+      return;
+    }
+    if (/^[A-Za-z_][\w]*(\([^)]*\))?\s*(\{|@|=[^=])/.test(t) && warnings.length < 8 && defs.length === 0) {
+      warnings.push(`line ${n}: outside any operation or type block`);
+    }
+  });
+  return { defs: defs.slice(0, 1000), warnings: warnings.slice(0, 8) };
+}
+
+// ---------------------------------------------------------------------------
+// Protocol Buffers: `package`, imports, `message`/`enum` (nested tracked by
+// depth), `service` blocks and their `rpc` methods.
+// ---------------------------------------------------------------------------
+
+export type ProtoDef = { kind: string; name: string; line: number; depth: number };
+export type ProtoInfo = { package: string; syntax: string; imports: string[]; defs: ProtoDef[]; warnings: string[] };
+
+/** `.proto` source -> package, imports and definition outline. */
+export function parseProto(text: string): ProtoInfo {
+  const defs: ProtoDef[] = [];
+  const imports: string[] = [];
+  const warnings: string[] = [];
+  let pkg = "";
+  let syntax = "";
+  let depth = 0;
+  const stripLine = (raw: string): string => {
+    let out = "";
+    let inStr = false;
+    for (let k = 0; k < raw.length; k++) {
+      const c = raw[k];
+      if (inStr) {
+        out += c;
+        if (c === "\\") {
+          out += raw[k + 1] ?? "";
+          k++;
+        } else if (c === '"') {
+          inStr = false;
+        }
+      } else if (c === '"') {
+        out += c;
+        inStr = true;
+      } else if (c === "/" && raw[k + 1] === "/") {
+        break;
+      } else {
+        out += c;
+      }
+    }
+    return out;
+  };
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    const t = stripLine(raw).trim();
+    if (!t) return;
+    let m = /^syntax\s*=\s*"([^"]+)"\s*;/.exec(t);
+    if (m) {
+      syntax = m[1].slice(0, 20);
+      return;
+    }
+    m = /^package\s+([A-Za-z_][\w.]*)\s*;/.exec(t);
+    if (m) {
+      pkg = m[1].slice(0, 120);
+      return;
+    }
+    m = /^import\s+"([^"]+)"\s*;/.exec(t);
+    if (m) {
+      if (imports.length < 50) imports.push(m[1].slice(0, 120));
+      return;
+    }
+    m = /^(message|enum|service)\s+([A-Za-z_][\w]*)/.exec(t);
+    if (m) {
+      defs.push({ kind: m[1], name: m[2].slice(0, 80), line: n, depth });
+      if (defs.length >= 1000) return;
+    } else {
+      m = /^\s*rpc\s+([A-Za-z_][\w]*)\b/.exec(t);
+      if (m && defs.length < 1000) defs.push({ kind: "rpc", name: m[1].slice(0, 80), line: n, depth });
+    }
+    const opens = (t.replace(/"([^"\\]|\\.)*"/g, '""').match(/\{/g) ?? []).length;
+    const closes = (t.replace(/"([^"\\]|\\.)*"/g, '""').match(/\}/g) ?? []).length;
+    depth = Math.max(0, depth + opens - closes);
+  });
+  if (!pkg && !defs.length && warnings.length === 0 && !syntax && text.trim()) {
+    warnings.push("no package, message, enum or service declarations found");
+  }
+  return { package: pkg, syntax, imports, defs: defs.slice(0, 1000), warnings: warnings.slice(0, 8) };
+}
+
+// ---------------------------------------------------------------------------
+// Gradle builds (Groovy and Kotlin DSL): `plugins {}` ids with versions and
+// `dependencies {}` notations, tracked through one level of block nesting.
+// ---------------------------------------------------------------------------
+
+export type GradlePlugin = { id: string; version: string; line: number };
+export type GradleDep = { config: string; notation: string; line: number };
+export type GradleInfo = { plugins: GradlePlugin[]; deps: GradleDep[]; warnings: string[] };
+
+/** `build.gradle[.kts]` / `settings.gradle[.kts]` -> plugins and dependencies. */
+export function parseGradle(text: string): GradleInfo {
+  const plugins: GradlePlugin[] = [];
+  const deps: GradleDep[] = [];
+  const warnings: string[] = [];
+  let depth = 0;
+  const stack: { name: string; depth: number }[] = [];
+  const ctx = (): string => (stack.length ? stack[stack.length - 1].name : "");
+  text.split(/\r?\n/).forEach((raw, i) => {
+    const n = i + 1;
+    const t = raw.replace(/\/\/.*$/, "").trim();
+    if (!t) return;
+    const opens = (t.match(/\{/g) ?? []).length;
+    const closes = (t.match(/\}/g) ?? []).length;
+    const blk = /^([A-Za-z_][\w.]*)\s*(?:\([^)]*\))?\s*\{\s*$/.exec(t);
+    if (blk && opens > 0) stack.push({ name: blk[1].split(".").pop() ?? blk[1], depth: depth + opens });
+    const c = ctx();
+    if (c === "plugins") {
+      const pm = /^id\s*\(\s*["']([^"']+)["']\s*\)\s*(?:version\s+["']([^"']+)["'])?/.exec(t)
+        ?? /^id\s+["']([^"']+)["']\s*(?:version\s+["']([^"']+)["'])?/.exec(t);
+      if (pm && plugins.length < 500) plugins.push({ id: pm[1].slice(0, 120), version: (pm[2] ?? "").slice(0, 40), line: n });
+    } else if (c === "dependencies") {
+      const dm = /^([A-Za-z_][\w]*)\s*\(\s*["']([^"']+)["']/.exec(t)
+        ?? /^([A-Za-z_][\w]*)\s+["']([^"']+)["']/.exec(t);
+      if (dm && deps.length < 2000) deps.push({ config: dm[1].slice(0, 40), notation: dm[2].slice(0, 200), line: n });
+    }
+    depth = Math.max(0, depth + opens - closes);
+    while (stack.length && stack[stack.length - 1].depth > depth) stack.pop();
+  });
+  return { plugins, deps, warnings: warnings.slice(0, 8) };
+}
 // ---------------------------------------------------------------------------
 
 export type PyVar = { name: string; line: number; value: string; vtype: string };
 export type PyDef = { name: string; line: number };
+export type PyImport = { name: string; line: number };
 export type PyVarsInfo = {
   vars: PyVar[];
   doc: string;
   funcs: PyDef[];
   classes: PyDef[];
+  imports: PyImport[];
   warnings: string[];
 };
 
@@ -2065,6 +3810,7 @@ export function parsePyVariables(text: string): PyVarsInfo {
   let doc = "";
   const funcs: PyDef[] = [];
   const classes: PyDef[] = [];
+  const imports: PyImport[] = [];
   let docDone = false;
   const lines = text.split(/\r?\n/);
   // Join bracket-balanced / triple-quoted / backslash continuations so
@@ -2142,6 +3888,31 @@ export function parsePyVariables(text: string): PyVarsInfo {
       classes.push({ name: cm[1], line: n });
       continue;
     }
+    // Module imports: `import a, b as c` and `from x import (...)`.
+    // The whole logical block is the statement, so joins are already flat.
+    const stmt = block.split("\n").map((l) => l.trim()).join(" ").replace(/\s+/g, " ");
+    const im = /^import\s+(.+)$/.exec(stmt);
+    if (im) {
+      for (const part of im[1].split(",")) {
+        const mod = part.trim().split(/\s+as\s+/)[0]?.trim() ?? "";
+        if (/^[A-Za-z_][\w.]*$/.test(mod)) imports.push({ name: mod, line: n });
+        if (imports.length >= 100) break;
+      }
+      continue;
+    }
+    const fm = /^from\s+([.\w]+)\s+import\s+(.+)$/.exec(stmt);
+    if (fm && fm[1] && fm[2]) {
+      if (/[\w]/.test(fm[1])) {
+        if (imports.length < 100) imports.push({ name: fm[1].slice(0, 80), line: n });
+      } else {
+        // Bare relative (`from . import sib`): record the sibling names.
+        for (const part of fm[2].replace(/[()]/g, " ").split(",")) {
+          const nm = part.trim().split(/\s+as\s+/)[0]?.trim() ?? "";
+          if (/^[A-Za-z_]\w*$/.test(nm) && imports.length < 100) imports.push({ name: `.${nm}`.slice(0, 80), line: n });
+        }
+      }
+      continue;
+    }
     if (t.startsWith("@") || compoundRe.test(t)) continue;
     const eq = findAssignEq(block);
     if (eq === -1) continue;
@@ -2177,7 +3948,7 @@ export function parsePyVariables(text: string): PyVarsInfo {
       }
     }
   }
-  return { vars: vars.slice(0, 2000), doc, funcs: funcs.slice(0, 500), classes: classes.slice(0, 500), warnings: warnings.slice(0, 8) };
+  return { vars: vars.slice(0, 2000), doc, funcs: funcs.slice(0, 500), classes: classes.slice(0, 500), imports: imports.slice(0, 100), warnings: warnings.slice(0, 8) };
 }
 
 // JSONC (JSON with line/block comments + trailing commas, e.g. tsconfig).
