@@ -499,6 +499,7 @@ export default function App() {
     layout, hiddenPanels, visibleTabs, setLayout, panelZone,
     focusPanel, hidePanel, togglePanelHidden, movePanel, resetLayout,
     toggleDock, setAutoHide, dockShowTitle, dockHideTitle,
+    scheduleAutoCollapse, cancelAutoCollapse,
     onResizerDown, clampDockSize, activeOf, panelTitle,
     dockMenu, setDockMenu, anyMenu, setAnyMenu, panelFilter, setPanelFilter,
     openCats, setOpenCats, dragOverZone, setDragOverZone, draggingId, setDraggingId,
@@ -6868,6 +6869,8 @@ export default function App() {
             onDragOver={(e) => onDockDragOver(e, "left")}
             onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
             onDrop={(e) => onDockDrop(e, "left")}
+            onMouseEnter={() => cancelAutoCollapse("left")}
+            onMouseLeave={() => scheduleAutoCollapse("left")}
           >
             {renderDockTabs("left")}
             <div className="dockbody">{activeOf("left") ? safePanel(activeOf("left")!) : null}</div>
@@ -6972,6 +6975,8 @@ export default function App() {
             onDragOver={(e) => onDockDragOver(e, "bottom")}
             onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
             onDrop={(e) => onDockDrop(e, "bottom")}
+            onMouseEnter={() => cancelAutoCollapse("bottom")}
+            onMouseLeave={() => scheduleAutoCollapse("bottom")}
           >
             <div className="dock-resizer-h" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "bottom")} />
             {renderDockTabs("bottom")}
@@ -6993,6 +6998,8 @@ export default function App() {
           onDragOver={(e) => onDockDragOver(e, "right")}
           onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
           onDrop={(e) => onDockDrop(e, "right")}
+          onMouseEnter={() => cancelAutoCollapse("right")}
+          onMouseLeave={() => scheduleAutoCollapse("right")}
         >
           {orientOf("right") === "vertical" ? (
             <>

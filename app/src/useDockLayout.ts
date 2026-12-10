@@ -179,11 +179,51 @@ export default function useDockLayout(opts: {
   function setAutoHide(zone: DockZone, v: boolean) {
     // Turning auto-hide off restores a dock it collapsed — otherwise `hidden`
     // stays stuck and the dock keeps behaving as if auto-hide were still on.
+    if (!v) cancelAutoCollapse(zone);
     setLayout(sanitizeDockLayout({
       ...layout,
       autoHide: { ...layout.autoHide, [zone]: v },
       hidden: { ...layout.hidden, [zone]: v ? layout.hidden[zone] : false },
     }));
+  }
+
+  // Mouse-away auto-collapse: an expanded dock with auto-hide ON collapses
+  // once the pointer rests outside it (grace delay, cancelled on re-enter).
+  // Skipped while interacting: open menus, panel drags, dock resizing.
+  // Uses refs so the delayed check sees the latest state at fire time.
+  const dockMenuRef = useRef(dockMenu);
+  dockMenuRef.current = dockMenu;
+  const anyMenuRef = useRef(anyMenu);
+  anyMenuRef.current = anyMenu;
+  const draggingRef = useRef(draggingId);
+  draggingRef.current = draggingId;
+  const autoCollapseTimers = useRef<Partial<Record<DockZone, ReturnType<typeof setTimeout>>>>({});
+  const AUTO_COLLAPSE_MS = 800;
+  function cancelAutoCollapse(zone?: DockZone) {
+    if (zone) {
+      const t = autoCollapseTimers.current[zone];
+      if (t) { clearTimeout(t); delete autoCollapseTimers.current[zone]; }
+      return;
+    }
+    for (const z of ["left", "right", "bottom"] as DockZone[]) cancelAutoCollapse(z);
+  }
+  function scheduleAutoCollapse(zone: DockZone) {
+    cancelAutoCollapse(zone);
+    if (!layout.autoHide[zone] || layout.hidden[zone]) return;
+    autoCollapseTimers.current[zone] = setTimeout(() => {
+      delete autoCollapseTimers.current[zone];
+      const cur = layoutRef.current;
+      if (!cur.autoHide[zone] || cur.hidden[zone]) return;
+      if (sizeDrag.current) return;
+      if (draggingRef.current) return;
+      if (anyMenuRef.current) return;
+      const m = dockMenuRef.current;
+      if (m) {
+        const mz = (["left", "right", "bottom"] as DockZone[]).find((z) => cur.zones[z].includes(m.id)) ?? "bottom";
+        if (mz === zone) return;
+      }
+      setLayoutRef.current({ ...cur, hidden: { ...cur.hidden, [zone]: true } });
+    }, AUTO_COLLAPSE_MS);
   }
 
   function dockShowTitle(zone: DockZone): string {
@@ -325,6 +365,7 @@ export default function useDockLayout(opts: {
     layout, hiddenPanels, visibleTabs, setLayout, panelZone,
     focusPanel, hidePanel, togglePanelHidden, movePanel, resetLayout,
     toggleDock, setAutoHide, dockShowTitle, dockHideTitle,
+    scheduleAutoCollapse, cancelAutoCollapse,
     onResizerDown, clampDockSize, activeOf, panelTitle,
     dockMenu, setDockMenu, anyMenu, setAnyMenu, panelFilter, setPanelFilter,
     openCats, setOpenCats, dragOverZone, setDragOverZone, draggingId, setDraggingId,
