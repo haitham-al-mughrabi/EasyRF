@@ -221,6 +221,72 @@ export function scanControl(content: string): { pairs: ControlPair[]; mids: (Con
 
 const VAR_RE = /[$@&%]\{[^{}]*\}/g;
 
+/** Normalize a keyword argument for matching (`${timeout}=5s` / `timeout` / `time_out` → `timeout`). */
+export function normSigArgName(s: string): string {
+  return String(s ?? "")
+    .split("=")[0]
+    .trim()
+    .replace(/^[$@&%]\{/, "")
+    .replace(/\}$/, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[_\s]+/g, "");
+}
+
+/** Pure signature-help resolution (unit-tested): given a keyword's declared
+ * args and the content cells typed after it, report which parameter the
+ * caret is filling and which slots are already filled by `name=` args.
+ * `trailingSep` means the caret started a fresh (empty) cell. */
+export function resolveSignatureActive(
+  args: string[],
+  contentCells: string[],
+  trailingSep: boolean,
+): { activeParameter: number; filled: number[] } {
+  const argKeys = args.map(normSigArgName);
+  const filled = new Set<number>();
+  for (const c of contentCells) {
+    const eq = c.indexOf("=");
+    if (eq > 0) {
+      const key = normSigArgName(c.slice(0, eq));
+      if (key) {
+        const idx = argKeys.findIndex((a) => a === key);
+        if (idx >= 0) filled.add(idx);
+      }
+    }
+  }
+  const unfilledInOrder = argKeys.map((_, i) => i).filter((i) => !filled.has(i));
+  const cur = trailingSep ? "" : (contentCells[contentCells.length - 1] ?? "");
+  let activeParameter = 0;
+  if (!trailingSep && cur) {
+    const eq = cur.indexOf("=");
+    if (eq >= 0) {
+      // Typing (or done with) a named arg: jump straight to it.
+      const key = normSigArgName(cur.slice(0, eq));
+      let idx = key ? argKeys.findIndex((a) => a === key) : -1;
+      if (idx < 0 && key) idx = argKeys.findIndex((a, i) => !filled.has(i) && a.startsWith(key));
+      activeParameter = idx >= 0 ? idx : 0;
+    } else {
+      // Bare word: prefix-match an unfilled arg, else positional.
+      const key = normSigArgName(cur);
+      let idx = key ? argKeys.findIndex((a, i) => !filled.has(i) && a.startsWith(key)) : -1;
+      if (idx < 0) {
+        const positionalBefore = contentCells.slice(0, -1).filter((c) => c.indexOf("=") < 0).length;
+        idx = unfilledInOrder.length ? unfilledInOrder[Math.min(positionalBefore, unfilledInOrder.length - 1)] : 0;
+      }
+      activeParameter = Math.max(0, idx);
+    }
+  } else {
+    // Fresh cell: first unfilled slot (positional order); if everything is
+    // filled, stay on the last slot instead of wrapping to the first.
+    const positionalDone = contentCells.filter((c) => c.indexOf("=") < 0).length;
+    activeParameter = unfilledInOrder.length
+      ? unfilledInOrder[Math.min(positionalDone, unfilledInOrder.length - 1)]
+      : Math.max(0, args.length - 1);
+  }
+  activeParameter = Math.max(0, Math.min(activeParameter, Math.max(0, args.length - 1)));
+  return { activeParameter, filled: [...filled].sort((a, b) => a - b) };
+}
+
 function findKeyword(
   name: string,
   index: { keywords: { name: string; args: string[]; doc?: string; source: string; docType?: string; line: number }[] } | null
@@ -591,6 +657,9 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
   try {
     mon.languages.registerSignatureHelpProvider("robotframework", {
       signatureHelpTriggerCharacters: [" ", "\t"],
+      // Re-resolve while the name/value is being typed so the highlighted
+      // parameter tracks the caret (`alert_ti…`, `timeout=`, `${…}`).
+      signatureHelpRetriggerCharacters: [" ", "\t", "=", "$", "{", "_"],
       provideSignatureHelp: (model: any, position: any) => {
         try {
           if (!edSetting(ctx, "signatureHelp")) return null;
@@ -610,20 +679,23 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
           if (!kwName || kwName.startsWith("[") || kwName.startsWith("#") || kwName.startsWith("***")) return null;
           const found = findKeyword(kwName, index);
           if (!found) return null;
-          // Active arg = completed arg cells after the keyword; a trailing
-          // separator means the cursor started a fresh (empty) cell.
+          const hasArgs = (found.args?.length ?? 0) > 0;
           const afterKw = cells.slice(kwIdx + 1);
-          const completedArgs = afterKw.filter((c) => c !== "").length;
+          // Trailing separator means the cursor started a fresh (empty) cell.
           const trailingSep = /(?: {2,}|\t|\|\s*)\s*$/.test(before) || / $/.test(before);
-          const activeParameter = found.args.length
-            ? Math.max(0, Math.min(trailingSep ? completedArgs : completedArgs - 1, Math.max(0, found.args.length - 1)))
-            : 0;
-          const label = found.args.length ? `${kwName}    ${found.args.join("    ")}` : kwName;
+          const contentCells = afterKw.filter((c) => c !== "");
+          const { activeParameter: resolvedActive, filled: filledList } = hasArgs
+            ? resolveSignatureActive(found.args, contentCells, trailingSep)
+            : { activeParameter: 0, filled: [] as number[] };
+          const filled = new Set(filledList);
+          const activeParameter = Math.max(0, Math.min(resolvedActive, Math.max(0, (found.args?.length ?? 1) - 1)));
+          const paramLabels = hasArgs ? found.args.map((a, i) => (filled.has(i) ? `${a} ✓` : a)) : [];
+          const label = hasArgs ? [kwName, ...paramLabels].join("    ") : kwName;
           return {
             value: {
-              signatures: [{ label, documentation: found.doc, parameters: found.args.map((a) => ({ label: a })) }],
+              signatures: [{ label, documentation: found.doc, parameters: paramLabels.map((l) => ({ label: l })) }],
               activeSignature: 0,
-              activeParameter: found.args.length ? activeParameter : 0,
+              activeParameter: hasArgs ? activeParameter : 0,
             },
             dispose: () => {},
           };
@@ -794,6 +866,7 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
               }
               const kw = cells[ki] ? kwByName.get(cells[ki].text.toLowerCase()) : undefined;
               if (kw && kw.args?.length) {
+                const knownArgKeys = new Set(kw.args.map(normSigArgName));
                 let ai = 0;
                 for (let ci = ki + 1; ci < cells.length && ai < kw.args.length; ci++) {
                   if (!cells[ci].text || cells[ci].text.startsWith("#")) break;
@@ -801,6 +874,13 @@ export function registerRobotEditorFeatures(mon: any, lookupRef: RobotLookupRef,
                   const posKey = `${ln}:${cells[ci].endCol}`;
                   if (seenPos.has(posKey)) { ai++; continue; }
                   seenPos.add(posKey);
+                  // Named-arg call (`timeout=${x}`): the name is already
+                  // visible, so echoing it as an inlay only adds noise.
+                  const eqAt = cells[ci].text.indexOf("=");
+                  if (eqAt > 0 && knownArgKeys.has(normSigArgName(cells[ci].text.slice(0, eqAt)))) {
+                    ai++;
+                    continue;
+                  }
                   hints.push({
                     position: { lineNumber: ln, column: cells[ci].endCol },
                     label: ` ${kw.args[ai]}`,
