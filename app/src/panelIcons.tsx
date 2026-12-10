@@ -8,6 +8,7 @@ import {
   Bot,
   Bug,
   ChartColumn,
+  Code2,
   Copy,
   Crosshair,
   Database,
@@ -77,6 +78,7 @@ export const PANEL_ICONS: Record<PanelId, LucideIcon> = {
   trace: Link2,
   evidence: ImageIcon,
   todos: ListTodo,
+  codeeditor: Code2,
 };
 
 export function panelIconFor(id: PanelId): LucideIcon {

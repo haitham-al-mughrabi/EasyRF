@@ -28,6 +28,7 @@ import LoadingScreen from "./LoadingScreen";
 import KeywordBuilder from "./KeywordBuilder";
 import TestBuilder from "./TestBuilder";
 import LocatorBuilder from "./LocatorBuilder";
+import CodeEditorPanel from "./CodeEditorPanel";
 import StatsPanel from "./StatsPanel";
 import TagsPanel from "./TagsPanel";
 import ImportsPanel from "./ImportsPanel";
@@ -143,6 +144,7 @@ import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProje
 import { loadSession, saveSession, clearSession, type SessionState } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
 import { loadBridgePort } from "./browserBridge";
+import { refreshAppIcon } from "./appIcon";
 import type { LucideIcon } from "lucide-react";
 
 // Panels-menu categories: 36 panels grouped so the menu stays short.
@@ -150,7 +152,7 @@ import type { LucideIcon } from "lucide-react";
 const PANEL_CATS: { key: "project" | "run" | "write" | "organize" | "assist"; Icon: LucideIcon; ids: PanelId[] }[] = [
   { key: "project", Icon: Folder, ids: ["explorer", "outline", "suites", "search", "git"] },
   { key: "run", Icon: Play, ids: ["results", "history", "terminal", "problems", "stats", "coverage", "profiles", "performance", "debug", "evidence"] },
-  { key: "write", Icon: Pencil, ids: ["keywords", "locators", "graph", "snippets", "vars", "imports", "docs", "libs", "dupes", "health"] },
+  { key: "write", Icon: Pencil, ids: ["keywords", "locators", "graph", "snippets", "vars", "imports", "docs", "libs", "dupes", "health", "codeeditor"] },
   { key: "organize", Icon: KanbanSquare, ids: ["kanban", "notes", "tags", "trace", "todos", "bookmarks"] },
   { key: "assist", Icon: Sparkles, ids: ["ai", "widgets", "datagen", "env", "db"] },
 ];
@@ -234,6 +236,8 @@ export default function App() {
     }
     document.documentElement.dir = dir;
     document.documentElement.lang = lang;
+    // App icon follows the theme accent (favicon, brand images, Tauri window icon).
+    try { void refreshAppIcon(); } catch { /* ignore */ }
   }, [appThemeId, themeMode, editorMonacoId, accentId, customKey, dir, lang, iconPack, termThemeId, termDesignId, termFontSize]);
 
   function updateSettings(s: Settings) {
@@ -3489,7 +3493,8 @@ export default function App() {
         askPrompt(t("cmd.gitCommit"), "", (v) => {
           const msg = v.trim();
           if (!msg) return;
-          void api.gitCommit(root, msg).then((m) => { showToast(String(m || "Committed"), "success"); void refreshTree(); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
+          const g = settingsRef.current.git;
+          void api.gitCommit(root, msg, g.authorName || undefined, g.authorEmail || undefined).then((m) => { showToast(String(m || "Committed"), "success"); void refreshTree(); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
         });
       } },
       { id: "git-amend", title: t("cmd.gitAmend"), hint: "git", run: () => {
@@ -4776,7 +4781,7 @@ export default function App() {
       case "notes": return <NotesPanel root={root} onJump={openAt} />;
       case "kanban": return <KanbanPanel root={root} hidden={settings.kanban.hidden} onHiddenChange={(hidden) => updateSettings({ ...settings, kanban: { hidden } })} />;
       case "terminal": return <Terminal root={root} aiKey={aiKey} appearance={{ terminalTheme: termThemeId, terminalDesign: termDesignId, terminalFontSize: termFontSize }} onAppearanceChange={(patch) => updateSettings({ ...settings, appearance: { ...settings.appearance, ...(patch.terminalTheme !== undefined ? { terminalTheme: patch.terminalTheme } : {}), ...(patch.terminalDesign !== undefined ? { terminalDesign: patch.terminalDesign } : {}), ...(patch.terminalFontSize !== undefined ? { terminalFontSize: patch.terminalFontSize } : {}) } })} terminal={settings.terminal} onTerminalChange={(patch) => updateSettings({ ...settings, terminal: { ...settings.terminal, ...patch } })} onOpenFile={(p, line) => void openAt(p, line ?? 1)} onFixAll={() => actionsRef.current?.fixMissingImports?.()} onOpenBuilder={(k) => { if (k === "kw") openBuilder(); else openTestBuilder(); }} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
-      case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async (opts?: { worktree?: boolean }) => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, opts?.worktree === true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
+      case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} git={settings.git} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async (opts?: { worktree?: boolean }) => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, opts?.worktree === true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
       case "stats": return <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
       case "problems": return renderProblems();
       case "tags": return <TagsPanel root={root} onJump={openAt} filterSignal={tagFilter} onRunTags={(tags) => {
@@ -4846,6 +4851,7 @@ export default function App() {
       case "trace": return <TracePanel root={root} onJump={openAt} />;
       case "evidence": return <EvidencePanel root={root} onView={(p) => void openFile(p)} />;
       case "todos": return <TodosPanel root={root} onJump={openAt} />;
+      case "codeeditor": return <CodeEditorPanel editor={settings.editor} onEditorChange={(patch) => updateSettings({ ...settings, editor: { ...settings.editor, ...patch } })} />;
     }
   }
 

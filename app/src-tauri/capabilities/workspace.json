@@ -3,5 +3,5 @@
   "identifier": "workspace-windows",
   "description": "Same plugin permissions for secondary workspace windows (workspace-*)",
   "windows": ["workspace-*"],
-  "permissions": ["core:default", "dialog:default"]
+  "permissions": ["core:default", "dialog:default", "core:window:allow-set-icon"]
 }

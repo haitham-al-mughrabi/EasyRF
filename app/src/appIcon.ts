@@ -1,0 +1,252 @@
+// Dynamic app icon: the EasyRF mark re-tinted with the effective theme accent.
+//
+// Surfaces covered:
+// - Browser tab favicon (`<link rel="icon">` SVG + PNG, `apple-touch-icon`).
+// - `theme-color` meta so browser chrome matches the accent.
+// - In-app brand images (`/app-icon.png`, `/favicon.png`, boot splash) rewritten
+//   to the tinted mark so the app itself follows the theme.
+// - Tauri desktop window icon via `Window.setIcon(Image.new(rgba))`
+//   (Windows/Linux taskbar + Alt-Tab; macOS dock keeps the bundled .icns,
+//   which can only change at build time — the window + in-app icons still follow).
+//
+// The extension toolbar icon lives in `extension/background.js` (same SVG mark,
+// rasterized with OffscreenCanvas + `chrome.action.setIcon` on every theme push).
+
+const FALLBACK_DARK = "#6b9bff";
+const FALLBACK_LIGHT = "#2f6df6";
+
+/** True for `#rrggbb` (case-insensitive, surrounding whitespace allowed). */
+export function isIconHex(v: unknown): v is string {
+  return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v.trim());
+}
+
+function clampByte(n: number): number {
+  return Math.max(0, Math.min(255, Math.round(n)));
+}
+
+export function hexToRgb(hex: string): [number, number, number] {
+  const h = hex.trim().replace("#", "");
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+
+function toHex(n: number): string {
+  return clampByte(n).toString(16).padStart(2, "0");
+}
+
+/** Darken a hex color by `amount` (0–1). Pure — covered by appicon-logic.test.mjs. */
+export function darkenIconHex(hex: string, amount = 0.28): string {
+  if (!isIconHex(hex)) return FALLBACK_DARK;
+  const [r, g, b] = hexToRgb(hex);
+  return `#${toHex(r * (1 - amount))}${toHex(g * (1 - amount))}${toHex(b * (1 - amount))}`.toLowerCase();
+}
+
+export function normalizeIconHex(v: unknown, fallback = FALLBACK_DARK): string {
+  return isIconHex(v) ? (v as string).trim().toLowerCase() : fallback;
+}
+
+/**
+ * Canonical EasyRF mark as SVG: rounded-square accent gradient + white
+ * crosshair (mirrors the Locator Bridge logo). Tinted by `accent`.
+ * Pure — covered by appicon-logic.test.mjs.
+ */
+export function appIconSvg(accentRaw: string, deepRaw?: string): string {
+  const accent = normalizeIconHex(accentRaw);
+  const deep = normalizeIconHex(deepRaw ?? darkenIconHex(accent));
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+    `<stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${deep}"/>` +
+    `</linearGradient></defs>` +
+    `<rect x="4" y="4" width="120" height="120" rx="28" fill="url(#g)"/>` +
+    `<rect x="4" y="4" width="120" height="120" rx="28" fill="#ffffff" opacity="0.08"/>` +
+    `<g stroke="#ffffff" stroke-width="9" fill="none" stroke-linecap="round">` +
+    `<circle cx="64" cy="64" r="24"/>` +
+    `<path d="M64 10v20M64 98v20M10 64h20M98 64h20"/>` +
+    `</g><circle cx="64" cy="64" r="7" fill="#ffffff"/>` +
+    `</svg>`
+  );
+}
+
+export function appIconSvgUrl(accent: string, deep?: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(appIconSvg(accent, deep))}`;
+}
+
+/** Effective accent hex: explicit override wins, else the live `--accent` var. */
+export function readEffectiveAccent(explicit?: string): string {
+  if (isIconHex(explicit)) return (explicit as string).trim().toLowerCase();
+  try {
+    const v = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+    if (isIconHex(v)) return v.toLowerCase();
+  } catch {
+    /* ignore — fall through */
+  }
+  try {
+    return document.documentElement.dataset.mode === "light" ? FALLBACK_LIGHT : FALLBACK_DARK;
+  } catch {
+    return FALLBACK_DARK;
+  }
+}
+
+function readMode(): "dark" | "light" {
+  try {
+    return document.documentElement.dataset.mode === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
+
+/** Ensure (or update) a `<link rel=...>` icon element. */
+function setLink(rel: string, href: string, type?: string): void {
+  try {
+    let el = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+    if (!el) {
+      el = document.createElement("link");
+      el.rel = rel;
+      document.head.appendChild(el);
+    }
+    if (type) el.type = type;
+    if (el.href !== href) el.href = href;
+  } catch {
+    /* ignore */
+  }
+}
+
+function setThemeColor(hex: string): void {
+  try {
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.name = "theme-color";
+      document.head.appendChild(meta);
+    }
+    meta.content = hex;
+  } catch {
+    /* ignore */
+  }
+}
+
+function rasterizeSvg(svg: string, size: number): Promise<{ rgba: Uint8Array; pngUrl: string } | null> {
+  return new Promise((resolve) => {
+    try {
+      const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve(null);
+            return;
+          }
+          ctx.clearRect(0, 0, size, size);
+          ctx.drawImage(img, 0, 0, size, size);
+          const data = ctx.getImageData(0, 0, size, size);
+          resolve({ rgba: new Uint8Array(data.data), pngUrl: canvas.toDataURL("image/png") });
+        } catch {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = url;
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+let lastKey = "";
+let inflight: Promise<void> | null = null;
+
+/**
+ * Re-tint every app-icon surface for `accent` (favicon, theme-color,
+ * brand `<img>`s, Tauri window icon). Safe to call on every theme change —
+ * identical accents are skipped and concurrent calls collapse.
+ */
+export function applyAppIconForTheme(accentRaw?: string, modeRaw?: "dark" | "light"): Promise<void> {
+  if (inflight) return inflight;
+  inflight = (async () => {
+    try {
+      const accent = normalizeIconHex(accentRaw ?? readEffectiveAccent(), readMode() === "light" ? FALLBACK_LIGHT : FALLBACK_DARK);
+      const mode: "dark" | "light" = modeRaw ?? readMode();
+      const key = `${accent}|${mode}`;
+      if (key === lastKey) return;
+      lastKey = key;
+      const deep = darkenIconHex(accent);
+      const svg = appIconSvg(accent, deep);
+
+      // Instant vector favicon (scales to every size) + browser chrome color.
+      try {
+        setLink("icon", appIconSvgUrl(accent, deep), "image/svg+xml");
+        setThemeColor(accent);
+      } catch {
+        /* ignore */
+      }
+
+      // Rasterize once: PNG favicon fallback + brand images + Tauri window icon.
+      const raster = await rasterizeSvg(svg, 128);
+      if (raster) {
+        try {
+          setLink("icon", raster.pngUrl, "image/png");
+          const apple = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+          if (apple) apple.href = raster.pngUrl;
+        } catch {
+          /* ignore */
+        }
+        try {
+          const imgs = document.querySelectorAll<HTMLImageElement>(
+            'img[src="/app-icon.png"], img[src="/favicon.png"], #boot img, img.brand-icon',
+          );
+          imgs.forEach((img) => {
+            try {
+              if (!img.dataset.origSrc) img.dataset.origSrc = img.getAttribute("src") ?? "";
+              if (img.src !== raster.pngUrl) img.src = raster.pngUrl;
+            } catch {
+              /* ignore */
+            }
+          });
+        } catch {
+          /* ignore */
+        }
+        // Desktop window icon (Windows/Linux taskbar + switcher). Best-effort:
+        // missing permission / non-Tauri runtimes resolve to a silent no-op.
+        try {
+          const isTauri =
+            typeof window !== "undefined" &&
+            !!(window as unknown as { __TAURI__?: unknown }).__TAURI__;
+          if (isTauri) {
+            const [{ Image }, { getCurrentWindow }] = await Promise.all([
+              import("@tauri-apps/api/image"),
+              import("@tauri-apps/api/window"),
+            ]);
+            const image = await Image.new(raster.rgba, 128, 128);
+            try {
+              await getCurrentWindow().setIcon(image);
+            } finally {
+              try {
+                await (image as unknown as { close?: () => Promise<void> }).close?.();
+              } catch {
+                /* ignore */
+              }
+            }
+          }
+        } catch {
+          /* ignore — e.g. capability `core:window:allow-set-icon` not granted */
+        }
+      }
+    } finally {
+      inflight = null;
+    }
+  })();
+  return inflight;
+}
+
+/** Read the live theme accent/mode from the DOM and re-tint the app icon. */
+export function refreshAppIcon(): Promise<void> {
+  try {
+    return applyAppIconForTheme(readEffectiveAccent(), readMode());
+  } catch {
+    return Promise.resolve();
+  }
+}

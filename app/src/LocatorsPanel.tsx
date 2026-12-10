@@ -78,7 +78,7 @@ export default function LocatorsPanel({ root, onJump, onInsert, settings, sessio
             <strong style={{ fontSize: 12 }}>✨ {t("locAi.title" as any)}</strong>
             <span style={{ flex: 1 }} />
             <button onClick={() => setShowAi((s) => !s)} title={t("locAi.titleHint" as any)}>
-              {showAi ? t("ai.hideFails" as any) : t("ai.showFails" as any)}
+              {showAi ? t("ai.hide" as any) : t("ai.show" as any)}
             </button>
           </div>
           {showAi && <AiLocatorBox settings={settings} sessionKey={sessionKey} onInsert={onInsert} />}
@@ -86,7 +86,7 @@ export default function LocatorsPanel({ root, onJump, onInsert, settings, sessio
       )}
       {!locs.length && <div className="muted">No locators match. Variables under <span dir="ltr">POM/Locators</span> appear here automatically.</div>}
       {locs.slice(0, 300).map((v, i) => (
-        <div key={`${v.source}${v.name}${i}`} className="panel-card">
+        <div key={`${v.source}${v.name}${i}`} className={`panel-card${v.problem ? " loc-card-fragile" : ""}`}>
           <div className="row" style={{ alignItems: "center" }}>
             <b dir="auto" style={{ fontSize: 12, overflowWrap: "anywhere" }}>{v.name}</b>
             <span className="pill" title="Guessed strategy">{v.strategy}</span>
@@ -230,7 +230,7 @@ function AiLocatorBox({ settings, sessionKey, onInsert }: {
       </div>
       {(step || err) && <div className="muted" style={{ fontSize: 11 }}>{err ? <span style={{ color: "var(--red)" }}>{err}</span> : step}</div>}
       {gen && (
-        <div className="ai-fail-row" style={{ borderColor: "var(--accent)" }}>
+        <div className={`ai-fail-row${gen.matchCount === 1 ? " ok" : ""}`}>
           <b dir="ltr" style={{ overflowWrap: "anywhere" }}>{gen.locator}</b>
           <span className="muted">
             {gen.matchCount === 1 ? t("locAi.unique" as any) : t("locAi.matches" as any, { n: gen.matchCount })}

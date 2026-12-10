@@ -106,6 +106,7 @@ export default function useDockLayout(opts: {
       case "trace": return (t as any)("tabs.trace") ?? "Traceability";
       case "evidence": return (t as any)("tabs.evidence") ?? "Evidence";
       case "todos": return (t as any)("tabs.todos") ?? "TODOs";
+      case "codeeditor": return (t as any)("tabs.codeeditor") ?? "Code editor";
       default: return id;
     }
   }

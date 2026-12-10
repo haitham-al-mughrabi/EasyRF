@@ -132,7 +132,11 @@ export default function DbPanel({ onInsert, settings, sessionKey }: {
         <textarea value={query} onChange={(e) => setQuery(e.target.value)} rows={4} dir="ltr"
           style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} spellCheck={false} />
         {settings && sessionKey !== undefined && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
+          <div className="ai-fails" style={{ marginTop: 8 }}>
+            <div className="ai-fails-head">
+              <span className="muted" style={{ fontSize: 12, fontWeight: 700, color: "var(--text)" }}>✨ {t("dbAi.title" as any)}</span>
+              <span style={{ flex: 1 }} />
+            </div>
             <div className="row">
               <input
                 value={aiDesc}

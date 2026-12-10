@@ -5,7 +5,7 @@
  * via tabId, while the app sees one client per browser with a tab list.
  */
 const DEFAULT_PORT = 64231;
-const EXT_VERSION = "1.7.1";
+const EXT_VERSION = "1.7.2";
 let ws = null;
 let port = DEFAULT_PORT;
 let reconnectTimer = null;
@@ -354,12 +354,77 @@ async function applyThemePush(theme) {
   try {
     await chrome.storage.local.set({ easyrfTheme: theme || null });
   } catch {}
+  // Toolbar icon follows the theme accent (same mark as the desktop app).
+  try { await applyExtensionIcon(theme && theme.vars && theme.vars["--accent"]); } catch {}
   try {
     const all = await chrome.tabs.query({});
     for (const t of all) {
       if (t.id == null) continue;
       chrome.tabs.sendMessage(t.id, { action: "theme", payload: theme || null }).catch(() => {});
     }
+  } catch {}
+}
+
+/* ---- Dynamic toolbar icon: canonical EasyRF mark tinted with the theme accent ----
+ * Same vector as the desktop app (app/src/appIcon.ts): rounded-square accent
+ * gradient + white crosshair. Rasterized per size via OffscreenCanvas and
+ * applied with action.setIcon. All failures fall back to the manifest icons. */
+function isIconHex(s) {
+  return typeof s === "string" && /^#[0-9a-fA-F]{6}$/.test(s.trim());
+}
+function darkenIconHex(hex, amount) {
+  try {
+    const h = hex.trim().replace("#", "");
+    const d = (c) => Math.max(0, Math.min(255, Math.round(c * (1 - (amount ?? 0.28))))).toString(16).padStart(2, "0");
+    return ("#" + d(parseInt(h.slice(0, 2), 16)) + d(parseInt(h.slice(2, 4), 16)) + d(parseInt(h.slice(4, 6), 16))).toLowerCase();
+  } catch { return "#4a6cf7"; }
+}
+function extensionIconSvg(accent, deep) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+    `<stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${deep}"/></linearGradient></defs>` +
+    `<rect x="4" y="4" width="120" height="120" rx="28" fill="url(#g)"/>` +
+    `<g stroke="#ffffff" stroke-width="9" fill="none" stroke-linecap="round">` +
+    `<circle cx="64" cy="64" r="24"/><path d="M64 10v20M64 98v20M10 64h20M98 64h20"/>` +
+    `</g><circle cx="64" cy="64" r="7" fill="#ffffff"/></svg>`;
+}
+let lastExtensionIconAccent = "";
+async function rasterizeExtensionSvg(svg, size) {
+  try {
+    const blob = new Blob([svg], { type: "image/svg+xml" });
+    const bitmap = await createImageBitmap(blob);
+    const canvas = new OffscreenCanvas(size, size);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(bitmap, 0, 0, size, size);
+    try { bitmap.close(); } catch {}
+    return ctx.getImageData(0, 0, size, size);
+  } catch { return null; }
+}
+async function applyExtensionIcon(accentRaw) {
+  const accent = isIconHex(accentRaw) ? accentRaw.trim().toLowerCase() : "#6b9bff";
+  if (accent === lastExtensionIconAccent) return;
+  lastExtensionIconAccent = accent;
+  try {
+    const deep = darkenIconHex(accent, 0.28);
+    const svg = extensionIconSvg(accent, deep);
+    const imageData = {};
+    for (const size of [16, 32, 48, 128]) {
+      const d = await rasterizeExtensionSvg(svg, size);
+      if (d) imageData[size] = d;
+    }
+    if (!Object.keys(imageData).length) return;
+    const action = (chrome.action || chrome.browserAction);
+    if (action && action.setIcon) await action.setIcon({ imageData });
+  } catch { /* manifest icons stay */ }
+}
+/** Restore the last-known accent icon on worker start (before the app connects). */
+async function restoreExtensionIcon() {
+  try {
+    const s = await chrome.storage.local.get({ easyrfTheme: null });
+    const accent = s && s.easyrfTheme && s.easyrfTheme.vars && s.easyrfTheme.vars["--accent"];
+    if (isIconHex(accent)) { lastExtensionIconAccent = ""; await applyExtensionIcon(accent); }
   } catch {}
 }
 /** Bring a tab to the front (used by the popup and by the app's tab picker). */
@@ -422,6 +487,13 @@ chrome.storage.onChanged.addListener((changes, area) => {
     connectingSince = 0;
     void logEvent("port-change", `now trying :${changes.easyrfPort.newValue}`);
     void connect();
+  }
+  // Theme edited elsewhere (popup live-edit, second browser…): re-tint the icon.
+  if (area === "local" && changes.easyrfTheme) {
+    try {
+      const v = changes.easyrfTheme.newValue;
+      void applyExtensionIcon(v && v.vars && v.vars["--accent"]);
+    } catch {}
   }
 });
 
@@ -554,10 +626,11 @@ chrome.alarms.onAlarm.addListener((a) => {
   }
 });
 
-chrome.runtime.onStartup.addListener(() => { armTick(); void logEvent("startup", "worker started"); void connect(); });
-chrome.runtime.onInstalled.addListener(() => { armTick(); void logEvent("installed", EXT_VERSION); void connect(); });
+chrome.runtime.onStartup.addListener(() => { armTick(); void logEvent("startup", "worker started"); void restoreExtensionIcon(); void connect(); });
+chrome.runtime.onInstalled.addListener(() => { armTick(); void logEvent("installed", EXT_VERSION); void restoreExtensionIcon(); void connect(); });
 armTick();
 void logEvent("startup", "worker started");
+void restoreExtensionIcon();
 void connect();
 // Watchdog: unblock everything if a handshake stalls in CONNECTING
 // (blackholed network would otherwise wedge all reconnect paths, since

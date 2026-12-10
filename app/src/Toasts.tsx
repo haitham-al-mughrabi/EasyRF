@@ -15,6 +15,16 @@ const ICONS: Record<ToastKind, typeof Info> = {
   info: Info,
 };
 
+const KIND_LABEL: Record<ToastKind, string> = {
+  success: "Success",
+  error: "Error",
+  warning: "Warning",
+  info: "Notice",
+};
+
+/** Designs that always show a bold title row (kind label when no custom title). */
+const TITLED_DESIGNS: ReadonlySet<ToastDesign> = new Set(["titled", "center"]);
+
 export default function Toasts({ toasts, position, design, onDismiss }: {
   toasts: ToastItem[];
   position: ToastPosition;
@@ -32,6 +42,11 @@ export default function Toasts({ toasts, position, design, onDismiss }: {
               <Icon size={17} strokeWidth={2.1} />
             </span>
             <span className="toast-body">
+              {t.title ? (
+                <span className="toast-title">{t.title}</span>
+              ) : TITLED_DESIGNS.has(design) ? (
+                <span className="toast-title">{KIND_LABEL[t.kind] ?? t.kind}</span>
+              ) : null}
               <span className="toast-text">{t.message}</span>
             </span>
             <button

@@ -77,7 +77,8 @@ export type PanelId =
   | "results" | "search" | "notes" | "kanban" | "terminal" | "git" | "stats" | "problems"
   | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health" | "libs" | "widgets" | "datagen" | "performance"
   | "outline" | "suites" | "debug" | "locators"
-  | "history" | "coverage" | "graph" | "env" | "db" | "trace" | "evidence" | "todos";
+  | "history" | "coverage" | "graph" | "env" | "db" | "trace" | "evidence" | "todos"
+  | "codeeditor";
 
 export type DockLayout = {
   zones: Record<DockZone, PanelId[]>;
@@ -98,12 +99,13 @@ export const ALL_PANELS: PanelId[] = [
   "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance",
   "outline", "suites", "debug", "locators",
   "history", "coverage", "graph", "env", "db", "trace", "evidence", "todos",
+  "codeeditor",
 ];
 
 export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   zones: {
     left: ["explorer", "outline", "suites"],
-    right: ["keywords", "ai", "debug", "locators", "graph"],
+    right: ["keywords", "ai", "debug", "locators", "graph", "codeeditor"],
     bottom: ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance", "history", "coverage", "env", "db", "trace", "evidence", "todos"],
   },
   active: { left: "explorer", right: "keywords", bottom: "results" },

@@ -917,6 +917,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       case "trace": return (t as any)("tabs.trace") ?? id;
                       case "evidence": return (t as any)("tabs.evidence") ?? id;
                       case "todos": return (t as any)("tabs.todos") ?? id;
+                      case "codeeditor": return (t as any)("tabs.codeeditor") ?? id;
                       default: return id;
                     }
                   };
