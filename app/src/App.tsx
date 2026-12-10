@@ -1542,10 +1542,12 @@ export default function App() {
 
   const [openMenu, setOpenMenu] = useState<null | { kind: "project" | "create" | "execute"; x: number; y: number }>(null);
   const [menuSub, setMenuSub] = useState<null | "open" | "new">(null);
+  const [menuSubAnchor, setMenuSubAnchor] = useState<null | { top: number; left: number; right: number }>(null);
 
   function closeMenus() {
     setOpenMenu(null);
     setMenuSub(null);
+    setMenuSubAnchor(null);
   }
   const [newDlg, setNewDlg] = useState<{ kind: NewFileKind; dir: string } | null>(null);
   const [genSizedDlg, setGenSizedDlg] = useState<{ dir: string } | null>(null);
@@ -1564,6 +1566,35 @@ export default function App() {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setOpenMenu({ kind, x: Math.min(r.left, window.innerWidth - 270), y: r.bottom + 6 });
     setMenuSub(null);
+    setMenuSubAnchor(null);
+  }
+
+  function openMenuSub(which: "open" | "new", el?: Element | null) {
+    setMenuSub(which);
+    if (el) {
+      const r = el.getBoundingClientRect();
+      setMenuSubAnchor({ top: r.top, left: r.left, right: r.right });
+    }
+  }
+  function clearMenuSub() {
+    setMenuSub(null);
+    setMenuSubAnchor(null);
+  }
+  // Floating submenu geometry (fixed sibling — never clipped by the parent
+  // menu's scroll container, which needs overflow-x: hidden). Prefers the
+  // inline-end side (left in RTL), flips when space is tight, and overlaps
+  // the parent menu by a few px so hover can travel across without a gap.
+  function menuSubPos(): { x: number; y: number } | null {
+    if (!menuSubAnchor || typeof window === "undefined") return null;
+    const SUB_W = 260;
+    const fitsLeft = menuSubAnchor.left - SUB_W - 8 >= 8;
+    const fitsRight = menuSubAnchor.right + SUB_W + 8 <= window.innerWidth;
+    const useLeft = dir === "rtl" ? fitsLeft || !fitsRight : !fitsRight && fitsLeft;
+    const x = useLeft
+      ? Math.max(8, menuSubAnchor.left - SUB_W + 6)
+      : Math.min(menuSubAnchor.right - 6, window.innerWidth - SUB_W - 8);
+    const y = Math.max(8, Math.min(menuSubAnchor.top - 4, window.innerHeight - 340));
+    return { x, y };
   }
 
   async function openRoot(path: string, restore?: SessionState | null) {
@@ -7243,51 +7274,19 @@ export default function App() {
       {openMenu && (
         <div>
           <div className="dock-menu-veil" onClick={closeMenus} onContextMenu={(e) => { e.preventDefault(); closeMenus(); }} />
-          <div onMouseLeave={() => setMenuSub(null)}>
+          <div onMouseLeave={clearMenuSub}>
           <MenuShell className="dock-menu"
             style={{ position: "fixed", left: openMenu.x, top: openMenu.y, minWidth: 250, zIndex: 80 }}
           >
             {openMenu.kind === "project" && (
               <>
                 <div className="dock-menu-head">{t("topbar.project")}</div>
-                <div style={{ position: "relative" }}>
-                  <button onMouseEnter={() => setMenuSub("open")} onClick={() => setMenuSub(menuSub === "open" ? null : "open")}>
+                <button onMouseEnter={(e) => openMenuSub("open", e.currentTarget)} onFocus={(e) => openMenuSub("open", e.currentTarget)} onClick={(e) => (menuSub === "open" ? clearMenuSub() : openMenuSub("open", e.currentTarget))} aria-haspopup="true" aria-expanded={menuSub === "open"}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Folder size={14} /> {t("topbar.open")}</span><span style={{ flex: 1 }} /><span className="flip-rtl">▸</span>
-                  </button>
-                  {menuSub === "open" && (
-                    <MenuShell className="dock-menu" style={{ position: "absolute", insetInlineStart: "100%", top: -4, minWidth: 260, zIndex: 85 }}>
-                      <button onClick={() => { closeMenus(); openFilePicker(); }}><FileText size={14} /> {t("menu.openFile")}</button>
-                      <button onClick={() => { closeMenus(); openFolderPicker(); }}><Folder size={14} /> {t("menu.openFolder")}</button>
-                      <button onClick={() => { closeMenus(); browseOpen(); }}><Box size={14} /> {t("menu.openProject")}</button>
-                      <button onClick={() => { closeMenus(); browseOpenNew(); }}><AppWindow size={14} /> {t("menu.openProjectNew")}</button>
-                      <button onClick={() => { closeMenus(); void api.openNewWindow().catch((e: unknown) => showToast(String(e), "error")); }}><AppWindow size={14} /> {t("menu.newWindow")}</button>
-                      {recents.length > 0 && (
-                        <>
-                          <div className="dock-menu-head">{t("welcome.recent")}</div>
-                          {recents.slice(0, 5).map((r) => (
-                            <button key={r.path} title={r.path} onClick={() => { closeMenus(); openRoot(r.path); }}><History size={14} /> {r.name}</button>
-                          ))}
-                        </>
-                      )}
-                    </MenuShell>
-                  )}
-                </div>
-                <div style={{ position: "relative" }}>
-                  <button onMouseEnter={() => setMenuSub("new")} onClick={() => setMenuSub(menuSub === "new" ? null : "new")}>
+                </button>
+                <button onMouseEnter={(e) => openMenuSub("new", e.currentTarget)} onFocus={(e) => openMenuSub("new", e.currentTarget)} onClick={(e) => (menuSub === "new" ? clearMenuSub() : openMenuSub("new", e.currentTarget))} aria-haspopup="true" aria-expanded={menuSub === "new"}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><Sparkles size={14} /> {t("topbar.new")}</span><span style={{ flex: 1 }} /><span className="flip-rtl">▸</span>
-                  </button>
-                  {menuSub === "new" && (
-                    <MenuShell className="dock-menu" style={{ position: "absolute", insetInlineStart: "100%", top: -4, minWidth: 260, zIndex: 85 }}>
-                      <button onClick={() => { closeMenus(); openNewDialog("resource"); }}><Puzzle size={14} /> {t("menu.newResource")}</button>
-                      <button onClick={() => { closeMenus(); openNewDialog("robot"); }}><FlaskConical size={14} /> {t("menu.newRobot")}</button>
-                      <button onClick={() => { closeMenus(); openNewDialog("pylib"); }}><FileCode size={14} /> {t("menu.newPyLib")}</button>
-                      <button onClick={() => { closeMenus(); openNewDialog("variables"); }}><Variable size={14} /> {t("menu.newVariables")}</button>
-                      <button onClick={() => { closeMenus(); openNewDialog("folder"); }}><Folder size={14} /> {t("menu.newFolder")}</button>
-                      <div className="dock-menu-head">{t("menu.fromTemplate")}</div>
-                      <button onClick={() => { closeMenus(); openWizard(); }}><Sparkles size={14} /> {t("cmd.new")}</button>
-                    </MenuShell>
-                  )}
-                </div>
+                </button>
               </>
             )}
             {openMenu.kind === "create" && (
@@ -7308,6 +7307,37 @@ export default function App() {
               </>
             )}
           </MenuShell>
+          {openMenu.kind === "project" && menuSub && (() => { const p = menuSubPos(); return p ? (
+            <MenuShell className="dock-menu" style={{ position: "fixed", left: p.x, top: p.y, minWidth: 260, zIndex: 85 }}>
+              {menuSub === "open" ? (
+                <>
+                  <button onClick={() => { closeMenus(); openFilePicker(); }}><FileText size={14} /> {t("menu.openFile")}</button>
+                  <button onClick={() => { closeMenus(); openFolderPicker(); }}><Folder size={14} /> {t("menu.openFolder")}</button>
+                  <button onClick={() => { closeMenus(); browseOpen(); }}><Box size={14} /> {t("menu.openProject")}</button>
+                  <button onClick={() => { closeMenus(); browseOpenNew(); }}><AppWindow size={14} /> {t("menu.openProjectNew")}</button>
+                  <button onClick={() => { closeMenus(); void api.openNewWindow().catch((e: unknown) => showToast(String(e), "error")); }}><AppWindow size={14} /> {t("menu.newWindow")}</button>
+                  {recents.length > 0 && (
+                    <>
+                      <div className="dock-menu-head">{t("welcome.recent")}</div>
+                      {recents.slice(0, 5).map((r) => (
+                        <button key={r.path} title={r.path} onClick={() => { closeMenus(); openRoot(r.path); }}><History size={14} /> {r.name}</button>
+                      ))}
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <button onClick={() => { closeMenus(); openNewDialog("resource"); }}><Puzzle size={14} /> {t("menu.newResource")}</button>
+                  <button onClick={() => { closeMenus(); openNewDialog("robot"); }}><FlaskConical size={14} /> {t("menu.newRobot")}</button>
+                  <button onClick={() => { closeMenus(); openNewDialog("pylib"); }}><FileCode size={14} /> {t("menu.newPyLib")}</button>
+                  <button onClick={() => { closeMenus(); openNewDialog("variables"); }}><Variable size={14} /> {t("menu.newVariables")}</button>
+                  <button onClick={() => { closeMenus(); openNewDialog("folder"); }}><Folder size={14} /> {t("menu.newFolder")}</button>
+                  <div className="dock-menu-head">{t("menu.fromTemplate")}</div>
+                  <button onClick={() => { closeMenus(); openWizard(); }}><Sparkles size={14} /> {t("cmd.new")}</button>
+                </>
+              )}
+            </MenuShell>
+          ) : null; })()}
           </div>
         </div>
       )}
