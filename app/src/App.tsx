@@ -142,7 +142,7 @@ import { useToasts } from "./useToasts";
 import { normalizeAppThemeId, themeModeOf, resolveMonacoThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, APP_THEMES, normalizeAccent, accentOverrideVars, isCustomThemeId, buildCustomVars, buildCustomMonaco, sanitizeCustomColors, normalizeTerminalTheme, normalizeTerminalDesign, terminalThemeVars, TERMINAL_THEME_AUTO, normalizeTerminalFontSize } from "./themes";
 import { ICON_PACKS, normalizeIconPack } from "./icons";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
-import { loadSession, saveSession, clearSession, type SessionState } from "./settings";
+import { loadSession, saveSession, clearSession, isSessionSkippedArtifact, type SessionState } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
 import { loadBridgePort } from "./browserBridge";
 import { refreshAppIcon } from "./appIcon";
@@ -1639,8 +1639,12 @@ export default function App() {
         };
         walk(treeData);
         type RestoredPane = { id: string; tabs: string[]; file: string; parentId?: string };
+        // Skip regenerable run artifacts (output.xml / log.html / report.html /
+        // .easyrf-runs.jsonl): they exist on disk because each run rewrites
+        // them, so restoring them just resurrects junk tabs every launch.
+        const keepTab = (x: string) => !!x && present.has(x) && !isSessionSkippedArtifact(x);
         const cleanTabs = (tabs: unknown) => [...new Set(
-          (Array.isArray(tabs) ? tabs : []).filter((x): x is string => typeof x === "string" && !!x && present.has(x)),
+          (Array.isArray(tabs) ? tabs : []).filter((x): x is string => typeof x === "string" && keepTab(x)),
         )].slice(0, 100);
         let restored: RestoredPane[] = [];
         if (Array.isArray((wantRestore as any).panes)) {
@@ -1649,7 +1653,8 @@ export default function App() {
             const id = typeof (q as any).id === "string" && (q as any).id ? String((q as any).id).slice(0, 40) : "";
             if (!id || restored.some((r) => r.id === id)) continue;
             const tabs = cleanTabs((q as any).tabs);
-            const file = typeof (q as any).file === "string" && present.has((q as any).file) ? (q as any).file : "";
+            const rawFile = typeof (q as any).file === "string" ? (q as any).file : "";
+            const file = rawFile && present.has(rawFile) && !isSessionSkippedArtifact(rawFile) ? rawFile : "";
             const parentId = typeof (q as any).parentId === "string" && (q as any).parentId ? String((q as any).parentId) : undefined;
             if (!tabs.length && !file && restored.length) continue;
             restored.push(parentId ? { id, tabs, file, parentId } : { id, tabs, file });
@@ -1660,8 +1665,10 @@ export default function App() {
           // Legacy two-pane sessions (pre N-pane).
           const keptMain = cleanTabs((wantRestore as any).mainTabs);
           const keptSplit = cleanTabs((wantRestore as any).splitTabs);
-          const mainFile = typeof (wantRestore as any).mainFile === "string" && present.has((wantRestore as any).mainFile) ? (wantRestore as any).mainFile : "";
-          const splitFile = typeof (wantRestore as any).splitFile === "string" && present.has((wantRestore as any).splitFile) ? (wantRestore as any).splitFile : "";
+          const rawMain = typeof (wantRestore as any).mainFile === "string" ? (wantRestore as any).mainFile : "";
+          const rawSplit = typeof (wantRestore as any).splitFile === "string" ? (wantRestore as any).splitFile : "";
+          const mainFile = rawMain && present.has(rawMain) && !isSessionSkippedArtifact(rawMain) ? rawMain : "";
+          const splitFile = rawSplit && present.has(rawSplit) && !isSessionSkippedArtifact(rawSplit) ? rawSplit : "";
           const mainTabs = mainFile && !keptMain.includes(mainFile) ? [...keptMain, mainFile] : keptMain;
           const splitTabs = splitFile && !keptSplit.includes(splitFile) ? [...keptSplit, splitFile] : keptSplit;
           if (mainTabs.length || mainFile) restored.push({ id: "main", tabs: mainTabs, file: (mainFile || mainTabs[mainTabs.length - 1]) ?? "" });
@@ -2427,8 +2434,11 @@ export default function App() {
       return;
     }
     const cached = contentCache.current.get(path);
-    // Serve stale-instantly, then confirm with one batched IPC.
-    if (cached !== undefined && isFocused(paneId)) {
+    // Serve stale-instantly, then confirm with one batched IPC. A cached ""
+    // is never served: like a clean empty cross-pane buffer, it can only be
+    // a not-yet-loaded (or clobbered) slot, and serving it would flash — or
+    // stick — a blank editor. Empty files just take the disk path (tiny).
+    if (cached !== undefined && cached !== "" && isFocused(paneId)) {
       setSlot(path, cached, cached);
       try {
         const opened = await api.openFileFull(path, root || undefined);

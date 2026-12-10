@@ -222,7 +222,8 @@ export type ToastPosition =
 export type ToastDesign =
   | "glass" | "solid" | "outline"
   | "pill" | "filled" | "minimal" | "neon" | "soft"
-  | "rail" | "banner" | "center" | "compact" | "titled";
+  | "rail" | "banner" | "center" | "compact" | "titled"
+  | "panel" | "mono" | "underline" | "striped" | "ghost";
 /** Toast notification preferences (this machine). */
 export type NotificationSettings = {
   position: ToastPosition;
@@ -1021,7 +1022,7 @@ export const DEFAULT_SETTINGS: Settings = {
 const TOAST_POSITIONS: ToastPosition[] = [
   "top-left", "top-right", "bottom-left", "bottom-right", "top-center", "bottom-center",
 ];
-const TOAST_DESIGNS: ToastDesign[] = ["glass", "solid", "outline", "pill", "filled", "minimal", "neon", "soft", "rail", "banner", "center", "compact", "titled"];
+const TOAST_DESIGNS: ToastDesign[] = ["glass", "solid", "outline", "pill", "filled", "minimal", "neon", "soft", "rail", "banner", "center", "compact", "titled", "panel", "mono", "underline", "striped", "ghost"];
 
 export function sanitizeNotifications(raw: unknown): NotificationSettings {
   const r = (raw ?? {}) as Partial<NotificationSettings>;
@@ -1443,6 +1444,20 @@ import { sanitizeTree, treeFromFlat } from "./splitLayout";
 
 // ---- Last open project / workspace session (survives reload) ----
 export type PaneSnapshot = { id: string; tabs: string[]; file: string; parentId?: string };
+
+/** Regenerable run artifacts: reopening them on every launch just
+ *  resurrects junk tabs (they exist on disk because each run rewrites them).
+ *  Users can still open them manually any time; session restore skips them. */
+const SESSION_SKIP_BASENAMES = new Set(["output.xml", "log.html", "report.html", ".easyrf-runs.jsonl"]);
+
+export function isSessionSkippedArtifact(path: string): boolean {
+  try {
+    const base = String(path ?? "").replace(/\\/g, "/").split("/").pop() ?? "";
+    return SESSION_SKIP_BASENAMES.has(base.toLowerCase());
+  } catch {
+    return false;
+  }
+}
 
 export type SessionState = {
   root: string;
