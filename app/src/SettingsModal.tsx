@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { DockZone, PanelId, Settings, ToastDesign, ToastKind, ToastPosition } from "./settings";
-import { DEFAULT_SETTINGS, AI_PRESETS, AI_MAX_TOKENS_CHOICES, LAYOUT_PRESETS, sanitizeDockLayout, sanitizeTerminalSettings, sanitizeAiSettings, sanitizeNotifications, sanitizePerformance } from "./settings";
+import { DEFAULT_SETTINGS, AI_PRESETS, AI_MAX_TOKENS_CHOICES, LAYOUT_PRESETS, sanitizeDockLayout, sanitizeTerminalSettings, sanitizeAiSettings, sanitizeNotifications, sanitizePerformance, sanitizeFolderView } from "./settings";
 import { sanitizeShortcutMap } from "./shortcuts";
 import { PANEL_ICONS } from "./panelIcons";
 import { WIDGET_DEFS } from "./WidgetsPanel";
@@ -23,23 +23,24 @@ import type { LucideIcon } from "lucide-react";
 import {
   Activity,
   Bell,
-  Bot,
-  Code2,
-  GitBranch,
-  KanbanSquare,
+  Blocks,
+  Braces,
+  ClipboardList,
+  Cpu,
+  Folder,
+  GitCommitHorizontal,
   Languages,
   LayoutDashboard,
-  LayoutGrid,
   Palette,
+  PanelBottom,
   PanelLeft,
   PanelTop,
   Pencil,
   Keyboard,
   Save,
-  Gauge,
   Sparkles,
   Pin,
-  SquareTerminal,
+  Terminal,
 } from "lucide-react";
 import { CODE_EDITOR_GROUPS } from "./codeEditorConfig";
 import { CodeEditorPreview } from "./codeEditorPreview";
@@ -62,20 +63,21 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   const { t, lang } = useT();
   const TABS: { id: string; label: string; Icon: LucideIcon }[] = [
     { id: "editor", label: t("settings.tab.editor"), Icon: Pencil },
-    { id: "codeEditor", label: lang === "ar" ? "محرر الأكواد" : "Code editor", Icon: Code2 },
+    { id: "codeEditor", label: lang === "ar" ? "محرر الأكواد" : "Code editor", Icon: Braces },
     { id: "shortcuts", label: t("settings.tab.shortcuts"), Icon: Keyboard },
     { id: "autosave", label: t("settings.tab.autosave"), Icon: Save },
-    { id: "robot", label: t("settings.tab.robot"), Icon: Bot },
+    { id: "robot", label: t("settings.tab.robot"), Icon: Cpu },
     { id: "ai", label: t("settings.tab.ai"), Icon: Sparkles },
-    { id: "git", label: t("settings.tab.git"), Icon: GitBranch },
-    { id: "kanban", label: t("settings.tab.kanban"), Icon: KanbanSquare },
-    { id: "widgets", label: t("settings.tab.widgets"), Icon: LayoutGrid },
+    { id: "git", label: t("settings.tab.git"), Icon: GitCommitHorizontal },
+    { id: "kanban", label: t("settings.tab.kanban"), Icon: ClipboardList },
+    { id: "widgets", label: t("settings.tab.widgets"), Icon: Blocks },
+    { id: "folder", label: lang === "ar" ? "عرض المجلد" : "Folder view", Icon: Folder },
     { id: "panels", label: t("settings.tab.panels"), Icon: LayoutDashboard },
-    { id: "statusbar", label: t("settings.tab.statusbar"), Icon: Gauge },
+    { id: "statusbar", label: t("settings.tab.statusbar"), Icon: PanelBottom },
     { id: "performance", label: (t as any)("settings.tab.performance") ?? "Performance", Icon: Activity },
     { id: "notifications", label: t("settings.tab.notifications"), Icon: Bell },
     { id: "appearance", label: t("settings.tab.appearance"), Icon: Palette },
-    { id: "terminal", label: t("settings.tab.terminal"), Icon: SquareTerminal },
+    { id: "terminal", label: t("settings.tab.terminal"), Icon: Terminal },
     { id: "language", label: t("settings.tab.language"), Icon: Languages },
   ];
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(
@@ -116,6 +118,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
           terminal: sanitizeTerminalSettings((p as any).terminal),
           notifications: sanitizeNotifications((p as any).notifications),
           performance: sanitizePerformance((p as any).performance),
+          folderView: sanitizeFolderView((p as any).folderView),
           layout: sanitizeDockLayout((p as any).layout),
           shortcuts: sanitizeShortcutMap((p as any).shortcuts),
         });
@@ -1170,6 +1173,56 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.sbHint")}</div>
               </>
             )}
+            {tab === "folder" && (
+              <>
+                {(() => {
+                  const fv = settings.folderView ?? DEFAULT_SETTINGS.folderView;
+                  const setFv = (patch: Partial<typeof fv>) =>
+                    onChange({ ...settings, folderView: { ...fv, ...patch } });
+                  const row = (key: "showPaths" | "showCounts" | "showSubfolders" | "hoverPreview" | "multiSelect" | "allowGrid" | "sorting" | "quickCreate" | "showHidden" | "systemOpen" | "details", en: string, arTx: string, hintEn?: string, hintAr?: string) => (
+                    <>
+                      <Field label={lang === "ar" ? arTx : en}>
+                        <input type="checkbox" checked={!!fv[key]} onChange={(e) => setFv({ [key]: e.target.checked } as Partial<typeof fv>)} />
+                      </Field>
+                      {(hintEn || hintAr) && <div style={{ fontSize: 12, color: "var(--muted)" }}>{lang === "ar" ? hintAr : hintEn}</div>}
+                    </>
+                  );
+                  return (
+                    <>
+                      <div className="form-section">
+                        <h4>{lang === "ar" ? "العرض" : "View"}</h4>
+                        <Field label={lang === "ar" ? "مفعّل" : "Enabled"}>
+                          <input type="checkbox" checked={fv.enabled !== false} onChange={(e) => setFv({ enabled: e.target.checked })} />
+                        </Field>
+                        <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                          {lang === "ar" ? "النقر المزدوج على مجلد في الشجرة يفتح عرض الإدارة." : "Double-clicking a folder in the tree opens the manager view."}
+                        </div>
+                        <Field label={lang === "ar" ? "التخطيط الافتراضي" : "Default layout"}>
+                          <span className="seg" role="group">
+                            <button className={fv.defaultView !== "grid" ? "on" : ""} onClick={() => setFv({ defaultView: "list" })}>☰ {lang === "ar" ? "قائمة" : "List"}</button>
+                            <button className={fv.defaultView === "grid" ? "on" : ""} onClick={() => setFv({ defaultView: "grid" })}>▦ {lang === "ar" ? "شبكي" : "Grid"}</button>
+                          </span>
+                        </Field>
+                        {row("showPaths", "Path column", "عمود المسار", "Root-relative path in every row.", "المسار النسبي للجذر في كل صف.")}
+                        {row("showCounts", "Counts", "العدادات", "Badges, totals and “N items” labels.", "الشارات والمجاميع وتسميات «N عناصر».")}
+                        {row("showSubfolders", "Subfolder chips", "رقائق المجلدات", "Clickable subfolders under each folder row.", "مجلدات فرعية قابلة للنقر تحت كل صف مجلد.")}
+                        {row("sorting", "Sort control", "التحكم بالترتيب", "Name / size / date sorting.", "الترتيب بالاسم / الحجم / التاريخ.")}
+                        {row("allowGrid", "Grid layout", "العرض الشبكي", "Allow switching between list and grid.", "السماح بالتبديل بين القائمة والشبكة.")}
+                        {row("hoverPreview", "Hover previews", "معاينات التحويم", "Fast cards after 200ms. Off = native tooltips.", "بطاقات سريعةة بعد 200ms. إيقاف = تلميحات النظام.")}
+                      </div>
+                      <div className="form-section">
+                        <h4>{lang === "ar" ? "الإجراءات" : "Actions"}</h4>
+                        {row("multiSelect", "Multi-select", "تحديد متعدد", "Checkboxes + bulk delete bar.", "خانات اختيار + شريط حذف جماعي.")}
+                        {row("quickCreate", "Quick create", "إنشاء سريع", "New file / folder buttons.", "أزرار ملف / مجلد جديد.")}
+                        {row("systemOpen", "Open with system app", "فتح بتطبيق النظام", "Row action that opens files externally.", "إجراء صف يفتح الملفات خارجيًا.")}
+                        {row("details", "Details action", "إجراء التفاصيل", "Row action that opens the file details dialog.", "إجراء صف يفتح حوار تفاصيل الملف.")}
+                        {row("showHidden", "Show dotfiles", "إظهار الملفات المخفية", "List files starting with a dot.", "إدراج الملفات التي تبدأ بنقطة.")}
+                      </div>
+                    </>
+                  );
+                })()}
+              </>
+            )}
             {tab === "performance" && (
               <>
                 {(() => {
@@ -1249,7 +1302,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       case "bottom-right": return 5;
                     }
                   };
-                  const designs: ToastDesign[] = ["glass", "solid", "outline", "pill", "filled", "minimal", "neon", "soft", "rail", "banner", "center", "compact", "titled"];
+                  const designs: ToastDesign[] = ["glass", "solid", "outline", "pill", "filled", "minimal", "neon", "soft", "rail", "banner", "center", "compact", "titled", "panel", "mono", "underline", "striped", "ghost"];
                   const designBlurb: Record<ToastDesign, string> = {
                     glass: "○",
                     solid: "■",
@@ -1264,6 +1317,11 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                     center: "◎",
                     compact: "⋯",
                     titled: "≡",
+                    panel: "▤",
+                    mono: ">_",
+                    underline: "▁",
+                    striped: "///",
+                    ghost: "┄",
                   };
                   return (
                     <>

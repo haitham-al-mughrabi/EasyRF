@@ -258,6 +258,39 @@ export type PerformanceSettings = {
   lowOverhead: boolean;
 };
 
+export type FolderViewSettings = {
+  /** Master switch: double-clicking a folder opens the manager view. */
+  enabled: boolean;
+  /** Root-relative path column in each row. */
+  showPaths: boolean;
+  /** Item counts (badges, totals, "N items" labels). */
+  showCounts: boolean;
+  /** Clickable subfolder chips under each folder row. */
+  showSubfolders: boolean;
+  /** Fast hover preview cards (200ms). Off = native tooltips. */
+  hoverPreview: boolean;
+  /** Row checkboxes + bulk delete bar. */
+  multiSelect: boolean;
+  /** Allow switching to the grid layout. */
+  allowGrid: boolean;
+  /** Sort control (name/size/date). Off = server order. */
+  sorting: boolean;
+  /** New file / new folder buttons (header, rows, empty state). */
+  quickCreate: boolean;
+  /** Show dotfiles (.*). Off hides them from the listing. */
+  showHidden: boolean;
+  /** "Open with system app" row action. */
+  systemOpen: boolean;
+  /** "Details" row action (opens the file details dialog). */
+  details: boolean;
+  /** Preferred layout. */
+  defaultView: "list" | "grid";
+  /** Preferred sort key. */
+  sortKey: "name" | "size" | "modified";
+  /** Preferred sort direction. */
+  sortDesc: boolean;
+};
+
 import type { ShortcutMap } from "./shortcuts";
 import { DEFAULT_SHORTCUTS, sanitizeShortcutMap } from "./shortcuts";
 
@@ -985,6 +1018,7 @@ export type Settings = {
   statusbar: StatusBarSettings;
   notifications: NotificationSettings;
   performance: PerformanceSettings;
+  folderView: FolderViewSettings;
   layout: DockLayout;
   shortcuts: ShortcutMap;
   /** Settings schema revision (drives one-time migrations in loadSettings). */
@@ -1014,6 +1048,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   notifications: { position: "bottom-right", durationMs: 4000, design: "glass" },
   performance: { enabled: true, autoRefresh: true, refreshMs: 2000, historyLen: 60, showInStatusbar: true, includeProjectSize: true, includeProcesses: true, lowOverhead: false },
+  folderView: { enabled: true, showPaths: true, showCounts: true, showSubfolders: true, hoverPreview: true, multiSelect: true, allowGrid: true, sorting: true, quickCreate: true, showHidden: true, systemOpen: true, details: true, defaultView: "list", sortKey: "name", sortDesc: false },
   layout: DEFAULT_DOCK_LAYOUT,
   shortcuts: DEFAULT_SHORTCUTS,
   schemaRev: 1,
@@ -1052,6 +1087,31 @@ export function sanitizePerformance(raw: unknown): PerformanceSettings {
     includeProjectSize: bool((r as any).includeProjectSize, DEFAULT_SETTINGS.performance.includeProjectSize),
     includeProcesses: bool((r as any).includeProcesses, DEFAULT_SETTINGS.performance.includeProcesses),
     lowOverhead: bool((r as any).lowOverhead, DEFAULT_SETTINGS.performance.lowOverhead),
+  };
+}
+
+export function sanitizeFolderView(raw: unknown): FolderViewSettings {
+  const r = (raw ?? {}) as Partial<FolderViewSettings>;
+  const d = DEFAULT_SETTINGS.folderView;
+  const bool = (v: unknown, fb: boolean) => (typeof v === "boolean" ? v : fb);
+  const view = (r as any).defaultView === "grid" ? "grid" : "list";
+  const sortKey = (r as any).sortKey === "size" || (r as any).sortKey === "modified" ? (r as any).sortKey : "name";
+  return {
+    enabled: bool((r as any).enabled, d.enabled),
+    showPaths: bool((r as any).showPaths, d.showPaths),
+    showCounts: bool((r as any).showCounts, d.showCounts),
+    showSubfolders: bool((r as any).showSubfolders, d.showSubfolders),
+    hoverPreview: bool((r as any).hoverPreview, d.hoverPreview),
+    multiSelect: bool((r as any).multiSelect, d.multiSelect),
+    allowGrid: bool((r as any).allowGrid, d.allowGrid),
+    sorting: bool((r as any).sorting, d.sorting),
+    quickCreate: bool((r as any).quickCreate, d.quickCreate),
+    showHidden: bool((r as any).showHidden, d.showHidden),
+    systemOpen: bool((r as any).systemOpen, d.systemOpen),
+    details: bool((r as any).details, d.details),
+    defaultView: view,
+    sortKey,
+    sortDesc: bool((r as any).sortDesc, d.sortDesc),
   };
 }
 
@@ -1384,6 +1444,7 @@ export function loadSettings(): Settings {
       statusbar: { ...DEFAULT_SETTINGS.statusbar, ...((p as any).statusbar ?? {}) },
       notifications: sanitizeNotifications((p as any).notifications),
       performance: sanitizePerformance((p as any).performance),
+      folderView: sanitizeFolderView((p as any).folderView),
       layout: sanitizeDockLayout((p as any).layout),
       shortcuts: sanitizeShortcutMap((p as any).shortcuts),
       schemaRev: 1,

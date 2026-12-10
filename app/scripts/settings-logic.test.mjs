@@ -94,7 +94,7 @@ eq(dock.zones.left.includes("explorer"), true, "dock keeps explorer");
 eq(dock.zones.left.includes("bogus"), false, "dock drops bogus panel");
 eq(sanitizeNotifications({ position: "mars", durationMs: 1, design: "hologram" }).position, "bottom-right", "bad toast position falls back");
 eq(sanitizeNotifications({ position: "top-left", durationMs: 4000, design: "hologram" }).design, "glass", "bad toast design falls back");
-for (const d of ["glass", "solid", "outline", "pill", "filled", "minimal", "neon", "soft", "rail", "banner", "center", "compact", "titled"]) {
+for (const d of ["glass", "solid", "outline", "pill", "filled", "minimal", "neon", "soft", "rail", "banner", "center", "compact", "titled", "panel", "mono", "underline", "striped", "ghost"]) {
   eq(sanitizeNotifications({ position: "top-left", durationMs: 4000, design: d }).design, d, `keeps toast design ${d}`);
 }
 

@@ -284,6 +284,90 @@ fn sys_secs(t: std::io::Result<std::time::SystemTime>) -> Option<i64> {
         .map(|d| d.as_secs() as i64)
 }
 
+/// One entry of a flat directory listing (see `list_dir`).
+#[derive(Serialize)]
+struct DirListEntry {
+    name: String,
+    path: String,
+    is_dir: bool,
+    /// File size in bytes (0 for directories).
+    size: u64,
+    /// Seconds since the Unix epoch (None when the platform won't say).
+    modified: Option<i64>,
+    /// Direct child count for directories (0 for files).
+    child_count: usize,
+    /// Up to 6 direct subdirectory names (sorted), for directories.
+    subfolders: Vec<String>,
+}
+
+/// Flat one-level directory listing for the folder manager view: dirs
+/// first, then files, each group sorted case-insensitively by name.
+/// Dotfiles are included (they are real project files); `.DS_Store`
+/// noise is skipped.
+#[tauri::command]
+fn list_dir(path: String) -> Result<Vec<DirListEntry>, String> {
+    let dir = PathBuf::from(&path);
+    if !dir.is_dir() {
+        return Err(format!("not a directory: {path}"));
+    }
+    let mut out = Vec::new();
+    let rd = std::fs::read_dir(&dir).map_err(|e| e.to_string())?;
+    for e in rd {
+        let e = e.map_err(|e| e.to_string())?;
+        let p = e.path();
+        let name = p
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        if name == ".DS_Store" {
+            continue;
+        }
+        let m = std::fs::symlink_metadata(&p).ok();
+        let is_dir = p.is_dir();
+        // One shallow peek per directory so rows can show "N items" plus
+        // the first subfolders without follow-up IPC. Capped and failure-
+        // tolerant: huge/unreadable dirs just report less.
+        let (child_count, subfolders) = if is_dir {
+            match std::fs::read_dir(&p) {
+                Ok(rd) => {
+                    let mut names: Vec<String> = Vec::new();
+                    let mut count = 0usize;
+                    for e in rd.flatten() {
+                        let nm = e.file_name().to_string_lossy().to_string();
+                        if nm == ".DS_Store" {
+                            continue;
+                        }
+                        count += 1;
+                        if names.len() < 6 && e.path().is_dir() {
+                            names.push(nm);
+                        }
+                    }
+                    names.sort_by_key(|n| n.to_lowercase());
+                    (count, names)
+                }
+                Err(_) => (0, Vec::new()),
+            }
+        } else {
+            (0, Vec::new())
+        };
+        out.push(DirListEntry {
+            path: p.to_string_lossy().to_string(),
+            name,
+            is_dir,
+            size: if is_dir { 0 } else { m.as_ref().map(|m| m.len()).unwrap_or(0) },
+            modified: m.as_ref().and_then(|m| sys_secs(m.modified())),
+            child_count,
+            subfolders,
+        });
+    }
+    out.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    Ok(out)
+}
+
 /// Filesystem metadata for the details viewer: works for text and binary
 /// files alike (unlike the text readers, which refuse non-UTF8 content).
 #[tauri::command]
@@ -7636,17 +7720,90 @@ fn execution_schema(project_root: String) -> Result<ExecSchema, String> {
     Ok(ExecSchema { path: rel, vars })
 }
 
+/// Custom macOS app menu: an "About EasyRF" entry that notifies the
+/// frontend (which shows the designed About dialog) plus the standard
+/// Edit/Window entries. Other platforms keep the default (no menu bar).
+#[cfg(target_os = "macos")]
+fn macos_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+    Menu::with_items(
+        app,
+        &[
+            &Submenu::with_items(
+                app,
+                "EasyRF",
+                true,
+                &[
+                    &MenuItem::with_id(app, "about", "About EasyRF", true, None::<&str>)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::services(app, None::<&str>)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::hide(app, None::<&str>)?,
+                    &PredefinedMenuItem::hide_others(app, None::<&str>)?,
+                    &PredefinedMenuItem::show_all(app, None::<&str>)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::quit(app, None::<&str>)?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
+                "Edit",
+                true,
+                &[
+                    &PredefinedMenuItem::undo(app, None::<&str>)?,
+                    &PredefinedMenuItem::redo(app, None::<&str>)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::cut(app, None::<&str>)?,
+                    &PredefinedMenuItem::copy(app, None::<&str>)?,
+                    &PredefinedMenuItem::paste(app, None::<&str>)?,
+                    &PredefinedMenuItem::select_all(app, None::<&str>)?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
+                "Window",
+                true,
+                &[
+                    &PredefinedMenuItem::minimize(app, None)?,
+                    &PredefinedMenuItem::maximize(app, None)?,
+                    &PredefinedMenuItem::fullscreen(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::bring_all_to_front(app, None)?,
+                    &PredefinedMenuItem::close_window(app, None)?,
+                ],
+            )?,
+        ],
+    )
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            // macOS: replace the default app menu so "About EasyRF" opens
+            // our designed in-app About dialog (via the `open-about`
+            // event) instead of the bare system panel.
+            #[cfg(target_os = "macos")]
+            {
+                let menu = macos_menu(app.handle())?;
+                app.set_menu(menu)?;
+                let handle = app.handle().clone();
+                app.on_menu_event(move |_, event| {
+                    if event.id().as_ref() == "about" {
+                        let _ = tauri::Emitter::emit(&handle, "open-about", ());
+                    }
+                });
+            }
+            Ok(())
+        })
         .manage(RunState::default())
         .manage(AiRunState::default())
         .manage(NewWindowState::default())
         .manage(ShellState::default())
         .manage(bridge::BridgeState::new())
         .invoke_handler(tauri::generate_handler![
-            list_tree, read_file, paths_exist, open_file_full, write_file, parse_file, validate_layer,
+            list_tree, list_dir, read_file, paths_exist, open_file_full, write_file, parse_file, validate_layer,
             validate_project,
             resolve_import, prepare_insert, scaffold_new_project,
             keyword_template, detect_python, run_tests, run_tests_live, index_workspace,

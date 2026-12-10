@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { joinRoot } from "./paths";
 import { Image as ImageIcon } from "lucide-react";
+import PanelEmpty from "./PanelEmpty";
 
 const IMG_RE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
 
@@ -52,7 +53,7 @@ export default function EvidencePanel({ root, onView }: {
         <span style={{ flex: 1 }} />
         <button onClick={() => void load()} title="Refresh">↻</button>
       </div>
-      {!shown.length && <div className="muted">No evidence files yet — run a suite with screenshots enabled.</div>}
+      {!shown.length && <PanelEmpty id="evidence" title="No evidence files yet — run a suite with screenshots enabled." />}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 8 }}>
         {shown.map((rel) => (
           <div key={rel} className="panel-card" style={{ padding: 6 }}>

@@ -23,7 +23,7 @@ const KIND_LABEL: Record<ToastKind, string> = {
 };
 
 /** Designs that always show a bold title row (kind label when no custom title). */
-const TITLED_DESIGNS: ReadonlySet<ToastDesign> = new Set(["titled", "center"]);
+const TITLED_DESIGNS: ReadonlySet<ToastDesign> = new Set(["titled", "center", "panel"]);
 
 export default function Toasts({ toasts, position, design, onDismiss }: {
   toasts: ToastItem[];

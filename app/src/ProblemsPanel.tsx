@@ -1,5 +1,6 @@
 import { AlertTriangle, FileText } from "lucide-react";
 import { useT } from "./i18n";
+import PanelEmpty from "./PanelEmpty";
 import type { Diag } from "./api";
 
 export type RobocopDiag = Diag & { severity?: string; rule?: string };
@@ -94,7 +95,7 @@ export default function ProblemsPanel({ diagnostics, rfDiags, projectDiags, robo
           </div>
         )
       )}
-      {!diagnostics.length && !rfDiags.length && !projectDiags && !robocopDiags && <div className="muted">{t("bottom.problems.none")}</div>}
+      {!diagnostics.length && !rfDiags.length && !projectDiags && !robocopDiags && <PanelEmpty id="problems" tone="ok" title={t("bottom.problems.none")} />}
       </div>
     </div>
   );

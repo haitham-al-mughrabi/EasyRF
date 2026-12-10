@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type SuiteTests } from "./api";
 import { useT } from "./i18n";
+import PanelEmpty from "./PanelEmpty";
 import { joinRoot } from "./paths";
 import { FlaskConical, Play } from "lucide-react";
 
@@ -86,7 +87,7 @@ export default function SuitesPanel({ root, onJump, onRun }: {
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={s}>{s}</span>
             </label>
           ))}
-          {!shownSuites.length && <div className="muted">No suites match.</div>}
+          {!shownSuites.length && <PanelEmpty id="suites" title="No suites match." />}
         </div>
         <div className="panel-card">
           <b style={{ fontSize: 12 }}>Tests{tests.length ? ` (${flatTests.length})` : ""}</b>

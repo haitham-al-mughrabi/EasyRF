@@ -22,6 +22,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "copyright": "© 2026 Haitham Al Mughrabi. All rights reserved.",
+    "shortDescription": "Robot Framework workspace",
+    "longDescription": "EasyRF — Robot Framework workspace by Haitham Al Mughrabi. Contact: haitham.m.almughrabi@gmail.com. © 2026 All rights reserved."
   }
 }

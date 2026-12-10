@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import PanelEmpty from "./PanelEmpty";
 import { copyFallback } from "./dialog";
 
 type LibSpec = { name: string; version: string; doc: string; keywords: { name: string; args: string[]; doc: string }[] };
@@ -88,7 +89,7 @@ export default function LibsPanel({ root, python, onInsert }: {
           <b dir="ltr">{spec.name}</b>{spec.version && <span className="pill" dir="ltr" style={{ marginInlineStart: 6 }}>v{spec.version}</span>} — {spec.doc.slice(0, 300)}{spec.doc.length > 300 ? "…" : ""}
         </div>
       )}
-      {!spec && !err && <div className="muted">{t("libs.empty")}</div>}
+      {!spec && !err && <PanelEmpty id="libs" title={t("libs.empty")} />}
       {spec && !shown.length && <div className="muted">{t("libs.noMatch")}</div>}
       {shown.map((k) => (
         <div key={k.name} className="card" style={{ marginBottom: 6 }}>

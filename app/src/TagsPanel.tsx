@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import PanelEmpty from "./PanelEmpty";
 import { copyFallback } from "./dialog";
 import { joinRoot } from "./paths";
 
@@ -78,7 +79,7 @@ export default function TagsPanel({ root, onJump, onRunTags, onRunTagsExclude, f
         <button onClick={() => { if (root) { setTags([]); setErr(""); api.projectTags(root).then(setTags).catch((e) => setErr(String(e))); } }}
           title={t("common.refresh")}>{t("common.refresh")}</button>
       </div>
-      {!shown.length && <div className="muted">{t("tags.empty")}</div>}
+      {!shown.length && <PanelEmpty id="tags" title={t("tags.empty")} />}
       {shown.map((x) => (
         <div key={x.tag} className="panel-card">
           <div className="row" style={{ alignItems: "center" }}>

@@ -5,6 +5,22 @@ Template source of truth: `/Users/TKM-h.almughrabi-c/Downloads/musaned_trainings
 
 Main library: **Browser** (not Selenium).
 
+## Author & contact
+
+**Haitham Al Mughrabi** — <haitham.m.almughrabi@gmail.com>
+
+© 2026 Haitham Al Mughrabi. All rights reserved.
+
+## Legal
+
+- License: see [`LICENSE`](./LICENSE) (Proprietary — All Rights Reserved).
+- Privacy: see [`PRIVACY.md`](./PRIVACY.md).
+- Terms: see [`TERMS.md`](./TERMS.md).
+- Trademark: see [`TRADEMARK.md`](./TRADEMARK.md).
+- In-app: open **About EasyRF** (top-bar ⓘ button, welcome-screen footer,
+  or ⌘K → "About EasyRF…") for the author, license, privacy, terms,
+  trademark, and third-party credits — works offline in English and Arabic.
+
 ## Layout
 
 - `templates/new_project/` — new-project skeleton. Mirrors musaned:

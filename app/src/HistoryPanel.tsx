@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type RunRecord } from "./api";
 import { History, RotateCw } from "lucide-react";
+import PanelEmpty from "./PanelEmpty";
 
 function fmtDur(s: number) {
   if (!s || s < 0) return "—";
@@ -60,7 +61,7 @@ export default function HistoryPanel({ root, onRerun, onView }: {
           <button style={{ marginInlineStart: 8 }} onClick={() => setPick([])}>clear</button>
         </div>
       )}
-      {!shown.length && <div className="muted">No recorded runs yet — run a suite and it lands here.</div>}
+      {!shown.length && <PanelEmpty id="history" title="No recorded runs yet — run a suite and it lands here." />}
       {shown.slice(0, 100).map((r, i) => {
         const ok = r.failed === 0 && r.code === 0;
         return (

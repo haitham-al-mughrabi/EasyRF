@@ -102,8 +102,23 @@ export type FileInfo = {
   created: number | null;
 };
 
+export type DirEntry = {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  /** File size in bytes (0 for directories). */
+  size: number;
+  /** Seconds since the Unix epoch (null when the platform won't say). */
+  modified: number | null;
+  /** Direct child count for directories (0 for files). */
+  child_count: number;
+  /** Up to 6 direct subdirectory names, for directories. */
+  subfolders: string[];
+};
+
 export const api = {
   listTree: (root: string) => invoke<TreeNode>("list_tree", { root }),
+  listDir: (path: string) => invoke<DirEntry[]>("list_dir", { path }),
   readFile: (path: string) => invoke<string>("read_file", { path }),
   readFileBase64: (path: string) => invoke<string>("read_file_base64", { path }),
   fileInfo: (path: string) => invoke<FileInfo>("file_info", { path }),

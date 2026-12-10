@@ -1,8 +1,12 @@
+import { useState } from "react";
 import type { RecentProject } from "./settings";
 import { useT } from "./i18n";
 import { formatDateTime } from "./format";
-import { Folder, FolderPlus, FlaskConical, Play, Puzzle, Sparkles, X } from "lucide-react";
+import {
+  ArrowRight, Clock3, Folder, FolderOpen, FolderPlus, Sparkles, Trash2, X,
+} from "lucide-react";
 import { TEMPLATE_ORDER, TEMPLATE_ICONS, TEMPLATE_TITLE_KEYS, TEMPLATE_DESC_KEYS, type TemplateId } from "./ProjectWizard";
+import LegalPage, { LEGAL_DOCS, legalDocBlurb, legalDocIcon, type LegalDocId } from "./LegalPage";
 
 export default function Welcome({ recents, onOpen, onBrowse, onBrowseNew, onNew, onRemove, onClear }: {
   recents: RecentProject[];
@@ -12,92 +16,168 @@ export default function Welcome({ recents, onOpen, onBrowse, onBrowseNew, onNew,
   onNew: (template?: TemplateId) => void;
   onRemove: (path: string) => void;
   onClear: () => void;
+  onAbout?: () => void;
 }) {
   const { t, lang, numerals, calendar } = useT();
   const prefs = { lang, numerals, calendar };
-  return (
-    <div className="welcome">
-      <div className="welcome-bg" aria-hidden="true" />
-      <div className="welcome-grid">
-        <div className="welcome-left">
-          <div className="brand big"><img className="brand-icon big" src="/app-icon.png" alt="EasyRF" />Easy<span>RF</span></div>
-          <div className="welcome-title">{t("welcome.title")}<br />{t("welcome.title2")}</div>
-          <div className="tagline">
-            {t("welcome.tagline")}
-          </div>
-          <div className="layer-strip">
-            <span className="lbl">{t("welcome.layersTitle")}</span>
-            <code className="term" dir="ltr">Generic → Pages → Modules</code>
-            <code className="term" dir="ltr">Calls → Actions</code>
-          </div>
-          <div className="welcome-cta">
-            <button className="primary big-btn btn-ic" onClick={() => onNew()}><Sparkles size={15} />{t("welcome.new")}</button>
-            <button className="big-btn btn-ic" onClick={onBrowse}><Folder size={15} />{t("welcome.open")}</button>
-            <button className="big-btn btn-ic" onClick={onBrowseNew} title={t("welcome.openNewHint")}><FolderPlus size={15} />{t("welcome.openNew")}</button>
-          </div>
-          <div className="welcome-chips">
-            <span className="pill ok">{t("welcome.chip1")}</span>
-            <span className="pill">{t("welcome.chip2")}</span>
-            <span className="pill">{t("welcome.chip3")}</span>
-          </div>
-          <div className="feat-grid">
-            <div className="feat-card"><span className="feat-ic">⌘K</span><div><b>{t("welcome.c1t")}</b><span>{t("welcome.c1d")}</span></div></div>
-            <div className="feat-card"><span className="feat-ic"><Puzzle size={19} /></span><div><b>{t("welcome.c2t")}</b><span>{t("welcome.c2d")}</span></div></div>
-            <div className="feat-card"><span className="feat-ic"><FlaskConical size={19} /></span><div><b>{t("welcome.c3t")}</b><span>{t("welcome.c3d")}</span></div></div>
-            <div className="feat-card"><span className="feat-ic"><Play size={19} /></span><div><b>{t("welcome.c4t")}</b><span>{t("welcome.c4d")}</span></div></div>
-          </div>
-          <div className="shortcuts">
-            <span><kbd>⌘K</kbd> {t("welcome.shortcuts.commands")}</span>
-            <span><kbd>⌘S</kbd> {t("welcome.shortcuts.save")}</span>
-            <span><kbd>{t("welcome.shortcuts.dragKey")}</kbd> {t("welcome.shortcuts.drag")}</span>
-            <span><kbd>ctrl/cmd+click</kbd> {t("welcome.shortcuts.jump")}</span>
-          </div>
-        </div>
+  const ar = lang === "ar";
+  const [doc, setDoc] = useState<LegalDocId | null>(null);
 
-        <div className="welcome-right">
-          <div className="welcome-card">
-            <div className="row" style={{ justifyContent: "space-between" }}>
-              <strong>{t("welcome.recent")}</strong>
-              {recents.length > 0 && <button onClick={onClear} title={t("tip.clearList")}>{t("common.clear")}</button>}
+  if (doc) {
+    return <LegalPage doc={doc} onNavigate={setDoc} onBack={() => setDoc(null)} />;
+  }
+
+  return (
+    <div className="welcome welcome-v4">
+      <div className="welcome-bg" aria-hidden="true">
+        <span className="orb orb-a" />
+        <span className="orb orb-b" />
+      </div>
+
+      <div className="welcome-page">
+        {/* ── Hero ─────────────────────────────── */}
+        <section className="hero">
+          <div className="hero-main">
+            <div className="hero-badge">
+              <span className="hero-dot" />
+              {ar ? "أتمتة واجهات Browser-first بهيكلية POM منضبطة" : "Browser-first UI automation · Layer-guarded POM"}
             </div>
+            <h1 className="welcome-title">
+              <span className="title-line">{t("welcome.title")}</span>
+              <span className="title-line grad">{t("welcome.title2")}</span>
+            </h1>
+            <p className="hero-sub">{t("welcome.tagline")}</p>
+            <div className="welcome-cta">
+              <button className="cta-primary" onClick={() => onNew()}>
+                <Sparkles size={16} aria-hidden />
+                <span>{t("welcome.new")}</span>
+              </button>
+              <button className="cta-secondary" onClick={onBrowse}>
+                <Folder size={16} aria-hidden />
+                <span>{t("welcome.open")}</span>
+              </button>
+              <button className="cta-ghost" onClick={onBrowseNew} title={t("welcome.openNewHint")}>
+                <FolderPlus size={16} aria-hidden />
+                <span>{t("welcome.openNew")}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Product visual */}
+          <div className="hero-visual" aria-hidden="true">
+            <div className="code-card">
+              <div className="code-head">
+                <span className="traffic"><i /><i /><i /></span>
+                <span className="code-tab" dir="ltr">Smoke.robot</span>
+                <span className="code-run"><span className="pill-dot" />{ar ? "ناجح" : "passed"}</span>
+              </div>
+              <div className="code-body" dir="ltr">
+                <div className="cl"><span className="ln">1</span><span className="tk-sec">*** Test Cases ***</span></div>
+                <div className="cl"><span className="ln">2</span><span className="tk-test">Login Smoke</span></div>
+                <div className="cl"><span className="ln">3</span><span className="tk-kw">Open Storefront</span><span className="tk-arg">{"${URL}"}</span></div>
+                <div className="cl"><span className="ln">4</span><span className="tk-kw">Login As</span><span className="tk-arg">{"${USER}"}</span><span className="tk-arg">{"${PASS}"}</span></div>
+                <div className="cl"><span className="ln">5</span><span className="tk-kw">Verify Dashboard</span><span className="tk-str">visible</span></div>
+              </div>
+              <div className="code-foot">
+                <span className="code-check">✓</span>
+                <span dir="ltr">12 passed · 3.2s</span>
+                <span className="code-src" dir="ltr">output.xml → Results</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── Recent + Templates ─────────────── */}
+        <div className="home-cols">
+        {/* ── Recent ───────────────────────────── */}
+        <section className="welcome-card recent-card" aria-label={ar ? "المشاريع الأخيرة" : "Recent projects"}>
+          <div className="card-head">
+            <div className="card-title">
+              <strong>{t("welcome.recent")}</strong>
+              {recents.length > 0 && <span className="count-badge">{recents.length}</span>}
+            </div>
+            {recents.length > 0 && (
+              <button className="link-btn danger" onClick={onClear} title={t("tip.clearList")}>
+                <Trash2 size={13} aria-hidden /> {t("common.clear")}
+              </button>
+            )}
+          </div>
+          {recents.length === 0 ? (
+            <div className="empty-state">
+              <span className="empty-ic" aria-hidden="true"><FolderOpen size={22} /></span>
+              <p>{t("welcome.recent.empty")}</p>
+              <button className="cta-secondary sm" onClick={() => onNew()}>
+                <Sparkles size={14} aria-hidden /> {t("welcome.new")}
+              </button>
+            </div>
+          ) : (
             <div className="welcome-scroll">
-              {!recents.length && <div className="muted">{t("welcome.recent.empty")}</div>}
               {recents.map((r) => (
-                <div key={r.path} className="recent-row" onClick={() => onOpen(r.path)} title={r.path}>
-                  <div style={{ minWidth: 0 }}>
-                    <div className="recent-name"><Folder size={13} /> {r.name}</div>
-                    <div className="src">{r.path} · {formatDateTime(new Date(r.openedAt), prefs)}</div>
+                <div key={r.path} className="recent-row" onClick={() => onOpen(r.path)} title={r.path} role="button" tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === "Enter") onOpen(r.path); }}>
+                  <span className="recent-ic" aria-hidden="true"><Folder size={15} /></span>
+                  <div className="recent-tx">
+                    <div className="recent-name">{r.name}</div>
+                    <div className="recent-meta">
+                      <span className="recent-path" dir="ltr">{r.path}</span>
+                      <span className="recent-dot" aria-hidden="true">·</span>
+                      <span className="recent-date"><Clock3 size={11} aria-hidden /> {formatDateTime(new Date(r.openedAt), prefs)}</span>
+                    </div>
                   </div>
-                  <button onClick={(e) => { e.stopPropagation(); onRemove(r.path); }} title={t("welcome.recent.remove")}><X size={13} /></button>
+                  <button className="recent-x" onClick={(e) => { e.stopPropagation(); onRemove(r.path); }} title={t("welcome.recent.remove")} aria-label={t("welcome.recent.remove")}>
+                    <X size={13} />
+                  </button>
                 </div>
               ))}
             </div>
-          </div>
+          )}
+        </section>
 
-          <div className="welcome-card">
-            <strong>{t("welcome.templates")}</strong>
-            <div className="muted" style={{ margin: "2px 0 8px" }}>{t("welcome.templatesSub")}</div>
-            <div className="tpl-pick-grid">
-              {TEMPLATE_ORDER.map((id) => {
-                const TplIcon = TEMPLATE_ICONS[id];
-                return (
+        {/* ── Templates ────────────────────────── */}
+        <section className="welcome-card templates-card" aria-label={ar ? "القوالب" : "Templates"}>
+          <div className="card-head">
+            <div className="card-title"><strong>{t("welcome.templates")}</strong></div>
+            <span className="count-badge">{TEMPLATE_ORDER.length}</span>
+          </div>
+          <p className="card-sub muted">{t("welcome.templatesSub")}</p>
+          <div className="tpl-pick-grid">
+            {TEMPLATE_ORDER.map((id) => {
+              const TplIcon = TEMPLATE_ICONS[id];
+              return (
                 <button key={id} className="tpl-pick-card" onClick={() => onNew(id)} title={t(TEMPLATE_DESC_KEYS[id])}>
                   <span className="tpl-pick-ic" aria-hidden="true"><TplIcon size={17} /></span>
                   <span className="tpl-pick-tx">
                     <b>{t(TEMPLATE_TITLE_KEYS[id])}</b>
                     <span className="muted">{t(TEMPLATE_DESC_KEYS[id])}</span>
                   </span>
-                  <span className="tpl-pick-go" aria-hidden="true">→</span>
+                  <span className="tpl-pick-go" aria-hidden="true"><ArrowRight size={15} /></span>
                 </button>
-                );
-              })}
-            </div>
+              );
+            })}
           </div>
+        </section>
         </div>
-      </div>
-      <div className="welcome-foot">
-        <span>{t("welcome.footer")}</span>
-        <span>{t("welcome.footer.keys")}</span>
+
+        {/* ── Legal ────────────────────────────── */}
+        <section className="welcome-card legal-strip" aria-label={ar ? "موارد قانونية" : "Legal and resources"}>
+          <div className="legal-strip-head">
+            <strong>{ar ? "القانونية والموارد" : "Legal & resources"}</strong>
+          </div>
+          <div className="legal-strip-links">
+            {LEGAL_DOCS.map((d) => (
+              <button key={d.id} className="legal-strip-link" onClick={() => setDoc(d.id)} title={legalDocBlurb(d.id, ar)}>
+                <span aria-hidden="true">{legalDocIcon(d.id, 14)}</span>
+                {ar ? d.ar : d.en}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* ── Footer ───────────────────────────── */}
+        <footer className="welcome-foot">
+          <span className="muted">© 2026 Haitham Al Mughrabi · {ar ? "جميع الحقوق محفوظة" : "All rights reserved"}</span>
+          <span className="foot-keys">{t("welcome.footer.keys")}</span>
+        </footer>
       </div>
     </div>
   );

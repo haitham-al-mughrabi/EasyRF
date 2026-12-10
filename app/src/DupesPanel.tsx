@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import PanelEmpty from "./PanelEmpty";
 import { FlaskConical, Wrench } from "lucide-react";
 import { copyFallback } from "./dialog";
 import { joinRoot } from "./paths";
@@ -56,7 +57,7 @@ export default function DupesPanel({ root, onJump }: {
         }} title={t("common.refresh")}>{t("common.refresh")}</button>
       </div>
       {!dupes.length && <div className="muted">{t("dupes.clean")}</div>}
-      {dupes.length > 0 && !shown.length && <div className="muted">{t("dupes.empty")}</div>}
+      {dupes.length > 0 && !shown.length && <PanelEmpty id="dupes" title={t("dupes.empty")} />}
       {shown.map((g) => (
         <div key={`${g.kind}${g.name}`} className="panel-card">
           <div className="row" style={{ alignItems: "center" }}>

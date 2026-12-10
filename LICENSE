@@ -1,0 +1,48 @@
+EasyRF End-User License (Proprietary — All Rights Reserved)
+Version 1.0 — Effective 2026
+Copyright (c) 2026 Haitham Al Mughrabi <haitham.m.almughrabi@gmail.com>. All rights reserved.
+
+1. Ownership. EasyRF, including its source code, binaries, icons,
+   documentation, templates, and the "EasyRF" name and logo, is the
+   exclusive property of Haitham Al Mughrabi. No ownership is transferred
+   by this license.
+
+2. License grant. The copyright holder grants you a non-exclusive,
+   non-transferable, revocable license to install and use EasyRF for
+   your own testing and automation work on any number of your devices.
+
+3. Restrictions. You may not, without prior written permission from
+   Haitham Al Mughrabi (haitham.m.almughrabi@gmail.com):
+   (a) sell, sublicense, rent, lease, or redistribute EasyRF or any
+       substantial part of it;
+   (b) remove or alter copyright, trademark, or "All rights reserved"
+       notices;
+   (c) misrepresent authorship or pass EasyRF off as your own product;
+   (d) use the EasyRF name, logo, or branding on a competing or
+       derivative product (see TRADEMARK.md).
+
+4. Templates and output. Project templates scaffolded by EasyRF and
+   test artifacts you create with it are yours. This license covers
+   the EasyRF application itself, not the tests you write.
+
+5. Third-party components. EasyRF builds on open-source software
+   (Tauri, React, Robot Framework, and others). Their licenses apply
+   to those components only and are listed under About → Credits.
+
+6. No warranty. EasyRF is provided "AS IS", without warranty of any
+   kind, express or implied, including merchantability, fitness for a
+   particular purpose, and non-infringement. You run tests at your own
+   risk; always review commands before executing them against real systems.
+
+7. Limitation of liability. To the maximum extent permitted by law,
+   Haitham Al Mughrabi is not liable for any indirect, incidental,
+   special, consequential, or punitive damages, or any loss of data,
+   profits, or business, arising from the use of EasyRF.
+
+8. Termination. This license terminates automatically if you breach
+   it. Upon termination you must stop using and delete copies of EasyRF.
+
+9. Contact. For licensing, permission, or business inquiries:
+   Haitham Al Mughrabi <haitham.m.almughrabi@gmail.com>.
+
+All rights reserved.

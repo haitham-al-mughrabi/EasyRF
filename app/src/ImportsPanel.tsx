@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import PanelEmpty from "./PanelEmpty";
 import { CircleDot, FileText, Package, type LucideIcon } from "lucide-react";
 import { confirmNative, copyFallback } from "./dialog";
 import { joinRoot } from "./paths";
@@ -99,7 +100,7 @@ export default function ImportsPanel({ root, onJump, onChanged }: {
           {busy || t("imports.brokenHint", { n: broken })}
         </div>
       )}
-      {!shown.length && <div className="muted">{t("imports.empty")}</div>}
+      {!shown.length && <PanelEmpty id="imports" title={t("imports.empty")} />}
       {shown.map((g) => (
         <div key={g.file} className="panel-card">
           <div className="row" style={{ alignItems: "center" }}>

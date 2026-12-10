@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { joinRoot } from "./paths";
 import { ListTodo } from "lucide-react";
+import PanelEmpty from "./PanelEmpty";
 
 type Todo = { file: string; line: number; kind: string; text: string };
 
@@ -60,7 +61,7 @@ export default function TodosPanel({ root, onJump }: {
         <button onClick={exportMd} disabled={!shown.length} title="Download as markdown">MD</button>
         <button onClick={() => void load()} title="Refresh">↻</button>
       </div>
-      {!shown.length && <div className="muted">No TODOs match — clean tree. </div>}
+      {!shown.length && <PanelEmpty id="todos" tone="ok" title="No TODOs match — clean tree." />}
       {shown.slice(0, 400).map((x, i) => (
         <div key={`${x.file}${x.line}${i}`} className="git-row" style={{ alignItems: "center" }}>
           <span className="pill" style={{ flex: "none" }}>{x.kind}</span>

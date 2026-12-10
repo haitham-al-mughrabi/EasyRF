@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "./api";
 import { useT } from "./i18n";
+import PanelEmpty from "./PanelEmpty";
 import { confirmNative } from "./dialog";
 import { stripRootPrefix } from "./paths";
 
@@ -118,7 +119,8 @@ export default function SearchPanel({ root, onJump, onChanged }: {
       </div>
       {mode === "find" && (
         <div className="panel-card" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-          <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 6, flex: "none" }}>{hits.length ? `${hits.length} ${t("search.hits")}` : t("search.enterHint")}</div>
+          <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 6, flex: "none" }}>{hits.length ? `${hits.length} ${t("search.hits")}` : null}</div>
+          {!hits.length && <PanelEmpty id="search" title={t("search.enterHint")} />}
           <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
           {hits.map((h, i) => (
             <div key={`${h.file}${h.line}${i}`} className="kwrow" onClick={() => onJump(h.file, h.line)} title={`${h.file}:${h.line}`}>

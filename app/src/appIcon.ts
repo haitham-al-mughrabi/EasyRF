@@ -56,13 +56,15 @@ export function appIconSvg(accentRaw: string, deepRaw?: string): string {
     `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">` +
     `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
     `<stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${deep}"/>` +
+    `</linearGradient><linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>` +
     `</linearGradient></defs>` +
-    `<rect x="4" y="4" width="120" height="120" rx="28" fill="url(#g)"/>` +
-    `<rect x="4" y="4" width="120" height="120" rx="28" fill="#ffffff" opacity="0.08"/>` +
-    `<g stroke="#ffffff" stroke-width="9" fill="none" stroke-linecap="round">` +
+    `<rect x="4" y="4" width="120" height="120" rx="30" fill="url(#g)"/>` +
+    `<rect x="4" y="4" width="120" height="120" rx="30" fill="url(#gloss)"/>` +
+    `<g stroke="#ffffff" stroke-width="10" fill="none" stroke-linecap="round">` +
     `<circle cx="64" cy="64" r="24"/>` +
     `<path d="M64 10v20M64 98v20M10 64h20M98 64h20"/>` +
-    `</g><circle cx="64" cy="64" r="7" fill="#ffffff"/>` +
+    `</g><circle cx="64" cy="64" r="7.5" fill="#ffffff"/>` +
     `</svg>`
   );
 }
@@ -159,6 +161,68 @@ function rasterizeSvg(svg: string, size: number): Promise<{ rgba: Uint8Array; pn
 let lastKey = "";
 let inflight: Promise<void> | null = null;
 
+/** Best brand-image URL so far (SVG instantly, PNG after raster). Newly
+ *  mounted `<img>`s (e.g. the LoadingScreen brand mark) are painted with
+ *  this by the observer below — no flash of the old static PNG. */
+let currentBrandUrl = "";
+let brandObserverStarted = false;
+
+const BRAND_IMG_SELECTOR = 'img[src="/app-icon.png"], img[src="/favicon.png"], #boot img, img.brand-icon';
+
+/** Rewrite a single brand `<img>` to `url` (skips ones already showing it). */
+function paintOne(img: HTMLImageElement, url: string): void {
+  try {
+    if (!img.dataset.origSrc) img.dataset.origSrc = img.getAttribute("src") ?? "";
+    if (img.src !== url) img.src = url;
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Rewrite every brand `<img>` to `url` (skips ones already showing it). */
+function paintBrandImages(url: string): void {
+  if (!url) return;
+  try {
+    const imgs = document.querySelectorAll<HTMLImageElement>(BRAND_IMG_SELECTOR);
+    imgs.forEach((img) => paintOne(img, url));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Watch for brand `<img>`s mounted later (LoadingScreen, dialogs…) and
+ *  paint them with the current tinted mark before they can flash the old PNG. */
+function ensureBrandObserver(): void {
+  if (brandObserverStarted) return;
+  brandObserverStarted = true;
+  try {
+    const paintNode = (node: Node) => {
+      try {
+        const el = node as Element;
+        if (!el || typeof el.matches !== "function") return;
+        if (el.tagName === "IMG" && el.matches(BRAND_IMG_SELECTOR) && currentBrandUrl) {
+          paintOne(el as unknown as HTMLImageElement, currentBrandUrl);
+        }
+        const imgs = el.querySelectorAll<HTMLImageElement>(BRAND_IMG_SELECTOR);
+        imgs.forEach((img) => {
+          if (currentBrandUrl) paintOne(img, currentBrandUrl);
+        });
+      } catch {
+        /* ignore */
+      }
+    };
+    const obs = new MutationObserver((mutations) => {
+      if (!currentBrandUrl) return;
+      for (const m of mutations) {
+        m.addedNodes.forEach(paintNode);
+      }
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+  } catch {
+    /* ignore */
+  }
+}
+
 /**
  * Re-tint every app-icon surface for `accent` (favicon, theme-color,
  * brand `<img>`s, Tauri window icon). Safe to call on every theme change —
@@ -171,15 +235,28 @@ export function applyAppIconForTheme(accentRaw?: string, modeRaw?: "dark" | "lig
       const accent = normalizeIconHex(accentRaw ?? readEffectiveAccent(), readMode() === "light" ? FALLBACK_LIGHT : FALLBACK_DARK);
       const mode: "dark" | "light" = modeRaw ?? readMode();
       const key = `${accent}|${mode}`;
-      if (key === lastKey) return;
-      lastKey = key;
       const deep = darkenIconHex(accent);
       const svg = appIconSvg(accent, deep);
+      const svgUrl = appIconSvgUrl(accent, deep);
 
-      // Instant vector favicon (scales to every size) + browser chrome color.
+      // The observer + sync paint run on EVERY call (not just theme changes):
+      // LoadingScreen and dialogs mount fresh `<img src="/app-icon.png">`
+      // nodes that would otherwise flash the old static PNG.
+      ensureBrandObserver();
+
+      if (key === lastKey) {
+        if (currentBrandUrl) paintBrandImages(currentBrandUrl);
+        return;
+      }
+      lastKey = key;
+
+      // Instant vector favicon (scales to every size) + browser chrome color
+      // + brand images (SVG first — raster PNG upgrades them below).
       try {
-        setLink("icon", appIconSvgUrl(accent, deep), "image/svg+xml");
+        setLink("icon", svgUrl, "image/svg+xml");
         setThemeColor(accent);
+        currentBrandUrl = svgUrl;
+        paintBrandImages(svgUrl);
       } catch {
         /* ignore */
       }
@@ -187,6 +264,7 @@ export function applyAppIconForTheme(accentRaw?: string, modeRaw?: "dark" | "lig
       // Rasterize once: PNG favicon fallback + brand images + Tauri window icon.
       const raster = await rasterizeSvg(svg, 128);
       if (raster) {
+        currentBrandUrl = raster.pngUrl;
         try {
           setLink("icon", raster.pngUrl, "image/png");
           const apple = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
@@ -194,21 +272,7 @@ export function applyAppIconForTheme(accentRaw?: string, modeRaw?: "dark" | "lig
         } catch {
           /* ignore */
         }
-        try {
-          const imgs = document.querySelectorAll<HTMLImageElement>(
-            'img[src="/app-icon.png"], img[src="/favicon.png"], #boot img, img.brand-icon',
-          );
-          imgs.forEach((img) => {
-            try {
-              if (!img.dataset.origSrc) img.dataset.origSrc = img.getAttribute("src") ?? "";
-              if (img.src !== raster.pngUrl) img.src = raster.pngUrl;
-            } catch {
-              /* ignore */
-            }
-          });
-        } catch {
-          /* ignore */
-        }
+        paintBrandImages(raster.pngUrl);
         // Desktop window icon (Windows/Linux taskbar + switcher). Best-effort:
         // missing permission / non-Tauri runtimes resolve to a silent no-op.
         try {

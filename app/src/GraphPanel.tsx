@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type KwDef } from "./api";
 import { joinRoot } from "./paths";
 import { Network } from "lucide-react";
+import PanelEmpty from "./PanelEmpty";
 
 // Layer taxonomy mirrors the backend classifier 1:1
 // (crates/easyrf-core/src/layers.rs :: classify): lowercase the path,
@@ -120,7 +121,7 @@ export default function GraphPanel({ root, index, onJump, onUsages }: {
       </div>
       {!current ? (
         <>
-          {!shown.length && <div className="muted">No keywords match{!kws.length ? " — open a project to index keywords" : ""}.</div>}
+          {!shown.length && <PanelEmpty id="graph" title={`No keywords match${!kws.length ? " — open a project to index keywords" : ""}.`} />}
           {shown.map((k) => (
             <div key={`${k.source}${k.name}`} className="git-row" style={{ alignItems: "center" }}>
               <LayerPill layer={layerOf(k.source)} />

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useT } from "./i18n";
+import PanelEmpty from "./PanelEmpty";
 import { Puzzle } from "lucide-react";
 import { confirmNative, copyFallback } from "./dialog";
 
@@ -602,7 +603,7 @@ export default function SnippetsPanel({ onInsert }: { onInsert: (text: string, s
           <input value={genericFilter} onChange={(e) => setGenericFilter(e.target.value)}
             placeholder={t("snippets.genericFilterPh")} style={{ flex: 1, minWidth: 140 }} />
         </div>
-        {!shownGeneric.length && <div className="muted" style={{ marginTop: 6 }}>{t("snippets.empty")}</div>}
+        {!shownGeneric.length && <PanelEmpty id="snippets" title={t("snippets.empty")} />}
         <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 8, maxHeight: 260, overflow: "auto" }}>
           {shownGeneric.map((g) => {
             const line = `${g.name}    ${g.args.join("    ")}`;
@@ -623,7 +624,7 @@ export default function SnippetsPanel({ onInsert }: { onInsert: (text: string, s
           })}
         </div>
       </details>
-      {!shown.length && <div className="muted">{t("snippets.empty")}</div>}
+      {!shown.length && <PanelEmpty id="snippets" title={t("snippets.empty")} />}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 10 }}>
         {shown.map((s) => (
           <div key={s.id} className="panel-card">

@@ -2,6 +2,8 @@
   "name": "easyrf-app",
   "private": true,
   "version": "0.1.0",
+  "author": "Haitham Al Mughrabi <haitham.m.almughrabi@gmail.com>",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "scripts": {
     "dev": "vite",

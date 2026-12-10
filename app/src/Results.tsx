@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import { useT } from "./i18n";
+import PanelEmpty from "./PanelEmpty";
 import { copyFallback } from "./dialog";
 import { formatDateTime } from "./format";
 import { normalizeFailure, clusterFailures, buildTimeline } from "./qualityLogic";
@@ -448,7 +449,7 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
             <RotateCw size={13} />
           </button>
         </div>
-        {!runs.length && !busy && <div className="muted">{t("results.empty")}</div>}
+        {!runs.length && !busy && <PanelEmpty id="results" title={t("results.empty")} />}
         {busy && !runs.length && <div className="muted">{t("results.loading")}</div>}
         {runs.length > 1 && (
           <div className="trend" title={t("results.trend")}>

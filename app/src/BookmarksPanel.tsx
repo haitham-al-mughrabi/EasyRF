@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "./i18n";
+import PanelEmpty from "./PanelEmpty";
 import { confirmNative } from "./dialog";
 import { formatDateTime } from "./format";
 import { stripRootPrefix } from "./paths";
@@ -168,7 +169,7 @@ export default function BookmarksPanel({ root, currentFile, onJump }: {
       </div>
       {!currentFile && <div className="muted" style={{ marginBottom: 6 }}>{t("bookmarks.noFile")}</div>}
       <div className="panel-card bookmarks-list">
-      {!shown.length && <div className="muted">{t("bookmarks.empty")}</div>}
+      {!shown.length && <PanelEmpty id="bookmarks" title={t("bookmarks.empty")} />}
       {shown.map((b) => (
         <div key={b.id} className="git-row">
           <span style={{ color: "var(--yellow)" }} title={t("bookmarks.pin")}>★</span>

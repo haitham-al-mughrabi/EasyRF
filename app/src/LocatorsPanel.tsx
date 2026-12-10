@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type VarDef } from "./api";
 import type { Settings } from "./settings";
 import { useT } from "./i18n";
+import PanelEmpty from "./PanelEmpty";
 import { joinRoot } from "./paths";
 import { Crosshair } from "lucide-react";
 import { generateViaEasyAI, type LocatorFormat } from "./browserBridge";
@@ -84,7 +85,7 @@ export default function LocatorsPanel({ root, onJump, onInsert, settings, sessio
           {showAi && <AiLocatorBox settings={settings} sessionKey={sessionKey} onInsert={onInsert} />}
         </div>
       )}
-      {!locs.length && <div className="muted">No locators match. Variables under <span dir="ltr">POM/Locators</span> appear here automatically.</div>}
+      {!locs.length && <PanelEmpty id="locators" title="No locators match." hint={<span>Variables under <span dir="ltr">POM/Locators</span> appear here automatically.</span>} />}
       {locs.slice(0, 300).map((v, i) => (
         <div key={`${v.source}${v.name}${i}`} className={`panel-card${v.problem ? " loc-card-fragile" : ""}`}>
           <div className="row" style={{ alignItems: "center" }}>

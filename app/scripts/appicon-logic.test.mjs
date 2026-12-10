@@ -53,5 +53,17 @@ eq(customDeep.includes("#00ff00"), true, "svg honors explicit deep");
 const url = appIconSvgUrl("#6b9bff");
 eq(url.startsWith("data:image/svg+xml"), true, "svg url is a data url");
 eq(decodeURIComponent(url).includes("#6b9bff"), true, "svg url round-trips accent");
+eq(svg.includes('rx="30"'), true, "svg uses the new rounded frame");
+eq(svg.includes('stroke-width="10"'), true, "svg uses the bolder ring");
+eq(svg.includes('id="gloss"'), true, "svg has the gloss overlay");
+
+// --- runtime mark stays identical to the shipped static source (app-icon.svg):
+// same geometry, only the gradient stops are tinted per theme ---
+const fs = await import("node:fs");
+const fileSvg = fs.readFileSync(join(appDir, "public/app-icon.svg"), "utf8");
+for (const needle of ['viewBox="0 0 128 128"', 'rx="30"', 'stroke-width="10"', 'r="24"', 'r="7.5"', 'id="gloss"', "M64 10v20M64 98v20M10 64h20M98 64h20"]) {
+  eq(svg.includes(needle), true, `runtime svg matches static source (${needle})`);
+  eq(fileSvg.includes(needle), true, `static source keeps geometry (${needle})`);
+}
 
 if (!process.exitCode) console.log(`appicon-logic: ${n} checks passed`);

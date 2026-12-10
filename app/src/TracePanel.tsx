@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type ProjectTag } from "./api";
 import { joinRoot } from "./paths";
 import { Link2 } from "lucide-react";
+import PanelEmpty from "./PanelEmpty";
 
 const REQ_RE = /^(REQ|JIRA|XRAY|TC|US|EPIC|STORY|T|BUG)[-_#:]?\d+$/i;
 
@@ -72,7 +73,7 @@ export default function TracePanel({ root, onJump }: {
         <button onClick={exportCsv} disabled={!reqs.length} title="Download requirement → tests CSV">CSV</button>
         <button onClick={() => { if (root) api.projectTags(root).then(setTags).catch((e) => setErr(String(e))); }} title="Refresh">↻</button>
       </div>
-      {!reqs.length && <div className="muted">No requirement tags found. Tag tests like <span dir="ltr">[Tags]  REQ-123</span> and they appear here.</div>}
+      {!reqs.length && <PanelEmpty id="trace" title="No requirement tags found." hint={<span>Tag tests like <span dir="ltr">[Tags]  REQ-123</span> and they appear here.</span>} />}
       {reqs.slice(0, 200).map((r) => (
         <div key={r.tag} className="panel-card">
           <div className="row" style={{ alignItems: "center" }}>

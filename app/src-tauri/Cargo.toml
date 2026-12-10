@@ -2,6 +2,9 @@
 name = "easyrf-app"
 version = "0.1.0"
 edition = "2021"
+authors = ["Haitham Al Mughrabi <haitham.m.almughrabi@gmail.com>"]
+license = "SEE LICENSE IN LICENSE"
+description = "EasyRF — Robot Framework workspace (Tauri v2 + React)"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

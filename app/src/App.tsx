@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { AlertTriangle, AppWindow, Box, Bot, Check, ChevronDown, ChevronRight, Columns2, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileCode2, FileText, FlaskConical, Folder, FolderPlus, GitBranch, Globe, History, KanbanSquare, LayoutGrid, MapPin, Moon, Package, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Variable, Wrench, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Archive, Box, Bot, Check, ChevronDown, ChevronRight, Columns2, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileCode2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, Globe, History, Info, LayoutGrid, MapPin, Moon, Package, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Variable, Wrench, X } from "lucide-react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
@@ -61,6 +61,9 @@ import ProjectWizard, { type TemplateId } from "./ProjectWizard";
 import ProjectSetupModal from "./ProjectSetupModal";
 import AiPanel from "./AiPanel";
 import SettingsModal from "./SettingsModal";
+import AboutModal from "./AboutModal";
+import DockPanelHeader from "./DockPanelHeader";
+import FolderView from "./FolderView";
 import EditorPane from "./EditorPane";
 import EditorBreadcrumb from "./EditorBreadcrumb";
 import EditorContextMenu, { type EdMenuItem } from "./EditorContextMenu";
@@ -140,7 +143,7 @@ import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, AL
 import Toasts from "./Toasts";
 import { useToasts } from "./useToasts";
 import { normalizeAppThemeId, themeModeOf, resolveMonacoThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, APP_THEMES, normalizeAccent, accentOverrideVars, isCustomThemeId, buildCustomVars, buildCustomMonaco, sanitizeCustomColors, normalizeTerminalTheme, normalizeTerminalDesign, terminalThemeVars, TERMINAL_THEME_AUTO, normalizeTerminalFontSize } from "./themes";
-import { ICON_PACKS, normalizeIconPack } from "./icons";
+import { ICON_PACKS, normalizeIconPack, FileIcon } from "./icons";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
 import { loadSession, saveSession, clearSession, isSessionSkippedArtifact, type SessionState } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
@@ -151,10 +154,10 @@ import type { LucideIcon } from "lucide-react";
 // Panels-menu categories: 36 panels grouped so the menu stays short.
 // Every PanelId must appear in exactly one category.
 const PANEL_CATS: { key: "project" | "run" | "write" | "organize" | "assist"; Icon: LucideIcon; ids: PanelId[] }[] = [
-  { key: "project", Icon: Folder, ids: ["explorer", "outline", "suites", "search", "git"] },
+  { key: "project", Icon: FolderOpen, ids: ["explorer", "outline", "suites", "search", "git"] },
   { key: "run", Icon: Play, ids: ["results", "history", "terminal", "problems", "stats", "coverage", "profiles", "performance", "debug", "evidence"] },
   { key: "write", Icon: Pencil, ids: ["keywords", "locators", "graph", "snippets", "vars", "imports", "docs", "libs", "dupes", "health", "codeeditor"] },
-  { key: "organize", Icon: KanbanSquare, ids: ["kanban", "notes", "tags", "trace", "todos", "bookmarks"] },
+  { key: "organize", Icon: Archive, ids: ["kanban", "notes", "tags", "trace", "todos", "bookmarks"] },
   { key: "assist", Icon: Sparkles, ids: ["ai", "widgets", "datagen", "env", "db"] },
 ];
 
@@ -417,6 +420,23 @@ export default function App() {
     setShowWizard(true);
   }
   const [showSettings, setShowSettings] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
+  // Native macOS "About EasyRF" menu entry (see macos_menu in main.rs)
+  // opens the designed in-app About dialog instead of the system panel.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let alive = true;
+    void (async () => {
+      try {
+        const { listen } = await import("@tauri-apps/api/event");
+        if (!alive) return;
+        unlisten = await listen("open-about", () => setShowAbout(true));
+      } catch {
+        /* not running inside Tauri (web preview) */
+      }
+    })();
+    return () => { alive = false; try { unlisten?.(); } catch { /* ignore */ } };
+  }, []);
   const [settingsTab, setSettingsTab] = useState<string | undefined>(undefined);
   function openSettings(tab?: string) {
     setSettingsTab(tab);
@@ -2051,8 +2071,7 @@ export default function App() {
     }
   }
 
-  async function duplicateFile(path: string) {
-    const dot = path.lastIndexOf(".");
+  async function duplicateFile(path: string) {    const dot = path.lastIndexOf(".");
     const next = dot === -1 ? `${path} copy` : `${path.slice(0, dot)} copy${path.slice(dot)}`;
     try {
       // Prefer the live buffer when the file is open (unsaved typing is the
@@ -2067,6 +2086,66 @@ export default function App() {
     }
     await refreshTree();
     openFile(next);
+  }
+
+  // Folder manager view (opened by double-clicking a folder in the tree).
+  const [folderView, setFolderView] = useState<string | null>(null);
+
+  function renameEntry(path: string) {
+    const dir = path.split("/").slice(0, -1).join("/");
+    const base = path.split("/").pop() ?? "";
+    askPrompt(`Rename ${base} to…`, base, (v) => {
+      const next = v.trim();
+      if (!next || next === base) return;
+      void (async () => {
+        try {
+          await api.renamePath(path, `${dir}/${next}`);
+          closeTab(path);
+          await refreshTree();
+          showToast(`Renamed to ${next}`, "success");
+        } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+      })();
+    });
+  }
+
+  function deleteEntry(path: string) {
+    const base = path.split("/").pop() ?? path;
+    askPrompt(`Type DELETE to remove ${base}`, "", (v) => {
+      if (v.trim() !== "DELETE") { showToast("Delete cancelled — type DELETE to confirm", "info"); return; }
+      void (async () => {
+        try {
+          await api.deletePath(path);
+          closeTab(path);
+          if (folderView && (path === folderView || path.startsWith(folderView + "/"))) setFolderView(null);
+          await refreshTree();
+          void refreshGitBadges();
+          showToast(`Deleted ${base}`, "success");
+        } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+      })();
+    });
+  }
+
+  function deleteEntries(paths: string[]) {
+    if (!paths.length) return;
+    const names = paths.map((p) => p.split("/").pop() ?? p);
+    const preview = names.slice(0, 5).join(", ") + (names.length > 5 ? ` (+${names.length - 5} more)` : "");
+    askPrompt(`Type DELETE to remove ${names.length} item(s): ${preview}`, "", (v) => {
+      if (v.trim() !== "DELETE") { showToast("Delete cancelled — type DELETE to confirm", "info"); return; }
+      void (async () => {
+        let done = 0;
+        for (const path of paths) {
+          try {
+            await api.deletePath(path);
+            closeTab(path);
+            done += 1;
+          } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+        }
+        if (folderView && paths.some((p) => p === folderView || folderView.startsWith(p + "/"))) setFolderView(null);
+        await refreshTree();
+        void refreshGitBadges();
+        if (done) showToast(`Deleted ${done} item(s)`, "success");
+      })();
+    });
   }
 
   function newKeywordHere(f: string) {
@@ -2105,6 +2184,8 @@ export default function App() {
     if (!root) return;
     const treeData = await api.listTree(root);
     setTree(treeData);
+    // Folder manager views listen for this to reload their listing.
+    try { window.dispatchEvent(new Event("easyrf:tree")); } catch { /* ignore */ }
     // Re-index in the background so the explorer repaints instantly.
     void refreshIndex().catch(() => {});
     // Prune tabs whose files vanished — via the fresh tree, no per-tab IPC.
@@ -4303,6 +4384,7 @@ export default function App() {
       })),
       { id: "lang", title: lang === "en" ? t("topbar.lang.title") : t("topbar.lang.title.ar"), hint: lang === "en" ? "عربي" : "EN", run: () => setLang(lang === "en" ? "ar" : "en") },
       { id: "settings", title: t("cmd.settings"), run: () => openSettings() },
+      { id: "about", title: lang === "ar" ? "حول EasyRF… — المؤلف والترخيص والخصوصية" : "About EasyRF… — author, license & privacy", hint: "about", run: () => setShowAbout(true) },
       { id: "open-docs-robot", title: t("cmd.openDocsRobot"), hint: "docs", run: () => { void api.openPath("https://robotframework.org").catch((e: unknown) => showToast(String(e), "error")); } },
       { id: "open-docs-browser", title: t("cmd.openDocsBrowser"), hint: "docs", run: () => { void api.openPath("https://marketsquare.github.io/robotframework-browser/Browser.html").catch((e: unknown) => showToast(String(e), "error")); } },
       ...recents.map((r) => ({
@@ -4717,6 +4799,7 @@ export default function App() {
       <>
         {tree ? (
           <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} iconPack={iconPack} onOpen={openFile} onRefresh={refreshTree}
+            onOpenFolder={(p) => { if ((settings.folderView?.enabled ?? true)) setFolderView(p); }}
             onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNewLocator={newLocatorHere} onNotify={showToast} onHistory={(p) => {
               setGitFile(p.startsWith(root.replace(/\/$/, "")) ? p.slice(root.replace(/\/$/, "").length).replace(/^[/\\]/, "") : p);
               focusPanel("git");
@@ -4889,6 +4972,29 @@ export default function App() {
 
   function zoneLabel(z: DockZone): string {
     return z === "left" ? t("dock.left") : z === "right" ? t("dock.right") : t("dock.bottom");
+  }
+
+  // Panel body with a visible header in every dock. The full-width bar
+  // (grip to drag the panel to another dock, title, move-to menu, hide)
+  // uses the bottom dock's width instead of leaving it blank.
+  function renderDockBody(zone: DockZone, forcedId?: PanelId) {
+    const id = forcedId ?? activeOf(zone);
+    if (!id) return null;
+    return (
+      <>
+        <DockPanelHeader
+          id={id}
+          zone={zone}
+          label={panelTitle(id)}
+          onMove={movePanel}
+          onHide={hidePanel}
+          draggingId={draggingId}
+          setDraggingId={setDraggingId}
+          setDragOverZone={setDragOverZone}
+        />
+        {safePanel(id)}
+      </>
+    );
   }
 
   function orientOf(zone: DockZone): "horizontal" | "vertical" {
@@ -5115,7 +5221,7 @@ export default function App() {
             className={`dock-peek dock-peek-${zone}`}
             style={bottom ? { height: size } : { width: size }}
           >
-            {safePanel(peekId)}
+            {renderDockBody(zone, peekId)}
           </div>
         )}
       </div>
@@ -6449,7 +6555,7 @@ export default function App() {
           <div
             key={p}
             ref={p === slot.file ? scrollActiveTab : undefined}
-            className={`tab${p === slot.file ? " active" : ""}${isPinned(p) ? " pinned" : ""}${dragTab && dragTab.path === p && dragTab.from === pane ? " drag-src" : ""}`}
+            className={`tab${p === slot.file ? " active" : ""}${isPinned(p) ? " pinned" : ""}${dragTab && dragTab.path === p && dragTab.from === pane ? " drag-src" : ""}${isDirtyPath(p) ? " dirty" : ""}`}
             onPointerDown={(e) => onTabPointerDown(e, p, pane)}
             onMouseDown={() => { tabDragGuard.current = false; }}
             onClick={() => {
@@ -6460,12 +6566,14 @@ export default function App() {
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setTabMenu({ x: e.clientX, y: e.clientY, path: p, pane }); }}
             title={p}
           >
-            {isPinned(p) && <Pin size={11} style={{ opacity: 0.8, verticalAlign: "-1px" }} />}{" "}
-            {p.split("/").slice(-1)}{isDirtyPath(p) ? " ●" : ""}{" "}
+            {isPinned(p) && <Pin size={11} className="tab-pin" aria-hidden />}
+            <span className="tab-ic" aria-hidden="true"><FileIcon packId={iconPack} path={p} size={14} /></span>
+            <span className="tab-name">{p.split("/").slice(-1)}</span>
+            {isDirtyPath(p) && <span className="tab-dirty" title={t("diag.unsaved")}>●</span>}
             <span
+              className="tab-x"
               onClick={(e) => { e.stopPropagation(); closeTab(p, pane); }}
               onContextMenu={(e) => e.stopPropagation()}
-              style={{ opacity: 0.6, display: "inline-flex", verticalAlign: "middle" }}
             ><X size={12} /></span>
           </div>
         ))}
@@ -6853,6 +6961,9 @@ export default function App() {
           <button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")} title="English (LTR)">EN</button>
           <button className={lang === "ar" ? "on" : ""} onClick={() => setLang("ar")} title={lang === "ar" ? t("topbar.lang.title.ar") : t("topbar.lang.title")}>عربي</button>
         </span>
+        <button className="icon-btn topbar-icon-btn" onClick={() => setShowAbout(true)} title={lang === "ar" ? "حول EasyRF — المؤلف والترخيص والخصوصية" : "About EasyRF — author, license & privacy"} aria-label={lang === "ar" ? "حول" : "About"}>
+          <Info size={15} aria-hidden />
+        </button>
         <button className="icon-btn topbar-icon-btn" onClick={() => openSettings()} title={t("tip.settings")} aria-label={t("tip.settings")}>
           <SettingsIcon size={15} aria-hidden />
         </button>
@@ -6908,6 +7019,7 @@ export default function App() {
             onNew={(tpl) => openWizard(tpl)}
             onRemove={(p) => setRecents(removeRecent(p))}
             onClear={() => setRecents(clearRecents())}
+            onAbout={() => setShowAbout(true)}
           />
         </div>
       ) : (
@@ -6927,66 +7039,100 @@ export default function App() {
             onMouseLeave={() => scheduleAutoCollapse("left")}
           >
             {renderDockTabs("left")}
-            <div className="dockbody">{activeOf("left") ? safePanel(activeOf("left")!) : null}</div>
+            <div className="dockbody">{renderDockBody("left")}</div>
             <div className="dock-resizer-v end" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "left")} />
           </div>
         ))}
 
         <div className="center">
           <div className="diagbar">
-            <span className="diagbar-path" title={file || t("diag.noFile")}>
-              <FileCode2 size={13} aria-hidden />
+            <span className="diag-path" title={file || t("diag.noFile")}>
+              <span className="diag-path-ic" aria-hidden="true"><FileCode2 size={13} aria-hidden /></span>
               <span className="diagbar-path-tx">{file ? relPath(file) : t("diag.noFile")}</span>
             </span>
-            {file.endsWith(".robot") && (
-              <button className="diag-btn icon-only" onClick={runCurrentFile} title={t("tip.runFile", { n: file.split("/").pop() ?? file })}><Play size={12} aria-hidden /></button>
-            )}
-            {cursorTest && (
-              <button className="diag-btn icon-only" onClick={() => runSingleTest(cursorTest)} title={t("tip.runCursorTest", { n: cursorTest })}><Play size={12} aria-hidden /><FlaskConical size={12} aria-hidden /></button>
-            )}
-            {diagnostics.length === 0
-              ? <span className="diag-pill ok"><span className="dot" aria-hidden />{t("diag.layersOk")}</span>
-              : <button className="diag-pill warn" onClick={() => focusPanel("problems")} title={t("diag.layerIssues")}><AlertTriangle size={12} aria-hidden /> {diagnostics.length} {t("diag.layerIssues")}</button>}
-            {settings.editor.spellcheck && spellCount > 0 && isRobotFile(file) && (
-              <button className="diag-pill warn" onClick={() => focusPanel("problems")} title="Possible typos in comments/docs — hover a dotted word for fixes"><Pencil size={12} aria-hidden /> {spellCount} spell</button>
-            )}
-            {rfCount > 0 && isRobotFile(file) && (
-              <button className="diag-pill warn" onClick={() => focusPanel("problems")} title="Code checks: argument counts, control blocks, settings — see Problems for details"><AlertTriangle size={12} aria-hidden /> {rfCount} checks</button>
-            )}
-            {isRobotFile(file) && outline.length > 0 && (
-              <span className="diag-pill" title={t("explorer.outline")}>
-                {t("diag.counts", {
-                  t: String(outline.filter((o) => o.kind === "test").length),
-                  k: String(outline.filter((o) => o.kind === "kw").length),
-                })}
+            {(file.endsWith(".robot") || cursorTest) && (
+              <span className="diag-actions">
+                {file.endsWith(".robot") && (
+                  <button className="diag-btn icon-only" onClick={runCurrentFile} title={t("tip.runFile", { n: file.split("/").pop() ?? file })}><Play size={12} aria-hidden /></button>
+                )}
+                {cursorTest && (
+                  <button className="diag-btn icon-only" onClick={() => runSingleTest(cursorTest)} title={t("tip.runCursorTest", { n: cursorTest })}><Play size={12} aria-hidden /><FlaskConical size={12} aria-hidden /></button>
+                )}
               </span>
             )}
-            {cursorSignature && (
-              <span className="diag-pill" title={`Signature for ${cursorSignature.name} — args from workspace index`}>
-                {cursorSignature.name}{cursorSignature.args.length ? `(${cursorSignature.args.join(", ")})` : "()"}
-              </span>
-            )}
+            <span className="diag-pills">
+              {diagnostics.length === 0
+                ? <span className="diag-pill ok"><span className="dot" aria-hidden />{t("diag.layersOk")}</span>
+                : <button className="diag-pill warn" onClick={() => focusPanel("problems")} title={t("diag.layerIssues")}><AlertTriangle size={12} aria-hidden /> {diagnostics.length} {t("diag.layerIssues")}</button>}
+              {settings.editor.spellcheck && spellCount > 0 && isRobotFile(file) && (
+                <button className="diag-pill warn" onClick={() => focusPanel("problems")} title="Possible typos in comments/docs — hover a dotted word for fixes"><Pencil size={12} aria-hidden /> {spellCount} spell</button>
+              )}
+              {rfCount > 0 && isRobotFile(file) && (
+                <button className="diag-pill warn" onClick={() => focusPanel("problems")} title="Code checks: argument counts, control blocks, settings — see Problems for details"><AlertTriangle size={12} aria-hidden /> {rfCount} checks</button>
+              )}
+              {isRobotFile(file) && outline.length > 0 && (
+                <span className="diag-pill" title={t("explorer.outline")}>
+                  {t("diag.counts", {
+                    t: String(outline.filter((o) => o.kind === "test").length),
+                    k: String(outline.filter((o) => o.kind === "kw").length),
+                  })}
+                </span>
+              )}
+              {cursorSignature && (
+                <span className="diag-pill" title={`Signature for ${cursorSignature.name} — args from workspace index`}>
+                  {cursorSignature.name}{cursorSignature.args.length ? `(${cursorSignature.args.join(", ")})` : "()"}
+                </span>
+              )}
+            </span>
             <span style={{ flex: 1 }} />
-            <button
-              className="diag-btn"
-              title={t("tab.splitRight")}
-              onClick={() => { if (file) void splitPane(file, "vertical", focusedPane); }}
-              disabled={!file}
-            ><Columns2 size={13} aria-hidden /> {t("split.right")}</button>
-            <button
-              className="diag-btn"
-              title={t("tab.splitDown")}
-              onClick={() => { if (file) void splitPane(file, "horizontal", focusedPane); }}
-              disabled={!file}
-            ><Rows2 size={13} aria-hidden /> {t("split.down")}</button>
-            {panes.length > 1 && (
-              <button className="diag-btn icon-only" title={t("tab.closeSplit")} onClick={() => closePane(focusedPane)}><X size={13} aria-hidden /></button>
-            )}
+            <span className="diag-split">
+              <button
+                className="diag-btn"
+                title={t("tab.splitRight")}
+                onClick={() => { if (file) void splitPane(file, "vertical", focusedPane); }}
+                disabled={!file}
+              ><Columns2 size={13} aria-hidden /> {t("split.right")}</button>
+              <button
+                className="diag-btn"
+                title={t("tab.splitDown")}
+                onClick={() => { if (file) void splitPane(file, "horizontal", focusedPane); }}
+                disabled={!file}
+              ><Rows2 size={13} aria-hidden /> {t("split.down")}</button>
+              {panes.length > 1 && (
+                <button className="diag-btn icon-only" title={t("tab.closeSplit")} onClick={() => closePane(focusedPane)}><X size={13} aria-hidden /></button>
+              )}
+            </span>
             <span className="diag-save" title={t("tip.autosave")}>
               <span className={`dot ${saving ? "saving" : dirty ? "dirty" : "saved"}`} aria-hidden />
               {saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}
             </span>
           </div>
+          {folderView ? (
+          <div className="folderview-wrap">
+            <FolderView
+              dir={folderView}
+              root={root}
+              iconPack={iconPack}
+              options={settings.folderView ?? { enabled: true, showPaths: true, showCounts: true, showSubfolders: true, hoverPreview: true, multiSelect: true, allowGrid: true, sorting: true, quickCreate: true, showHidden: true, systemOpen: true, details: true, defaultView: "list", sortKey: "name", sortDesc: false }}
+              onClose={() => setFolderView(null)}
+              onOpenFile={openFile}
+              onNavigate={setFolderView}
+              onRefreshTree={() => { void refreshTree(); }}
+              onRename={renameEntry}
+              onDelete={deleteEntry}
+              onBulkDelete={deleteEntries}
+              onDuplicate={duplicateFile}
+              onNewFile={(d) => setNewDlg({ kind: "file", dir: d })}
+              onNewFolder={(d) => setNewDlg({ kind: "folder", dir: d })}
+              onRevealExplorer={revealInExplorer}
+              onRevealManager={revealInManager}
+              onOpenSystem={(p) => { void api.openPath(p).catch((e: any) => showToast(String(e?.message ?? e), "error")); }}
+              onDetails={(p) => setDetailsDlg({ path: p })}
+              onCopy={copyText}
+              notify={showToast}
+            />
+          </div>
+          ) : (
           <div className="split-container single">
             {splitTree ? (
               renderSplitNode(splitTree)
@@ -7007,6 +7153,7 @@ export default function App() {
               })
             )}
           </div>
+          )}
           {dragTab && (
             <div
               ref={(el) => {
@@ -7035,7 +7182,7 @@ export default function App() {
             <div className="dock-resizer-h" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "bottom")} />
             {renderDockTabs("bottom")}
             <div className="bottombody">
-              {activeOf("bottom") ? safePanel(activeOf("bottom")!) : null}
+              {renderDockBody("bottom")}
             </div>
           </div>
           ))}
@@ -7058,7 +7205,7 @@ export default function App() {
           {orientOf("right") === "vertical" ? (
             <>
               <div className="sidebody">
-                {activeOf("right") ? safePanel(activeOf("right")!) : null}
+                {renderDockBody("right")}
               </div>
               {renderDockTabs("right")}
             </>
@@ -7066,7 +7213,7 @@ export default function App() {
             <>
               {renderDockTabs("right")}
               <div className="sidebody">
-                {activeOf("right") ? safePanel(activeOf("right")!) : null}
+                {renderDockBody("right")}
               </div>
             </>
           )}
@@ -7490,6 +7637,7 @@ export default function App() {
         <ApiModal root={root} variables={index?.variables ?? []} onClose={() => setShowApi(false)} />
       )}
       {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => { setShowSettings(false); setSettingsTab(undefined); }} onTestToast={(msg, kind) => pushToast(msg, kind)} initialTab={settingsTab} />}
+      {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
       {newDlg && root && (
         <NewFileDialog
           kind={newDlg.kind}

@@ -5,7 +5,7 @@
  * via tabId, while the app sees one client per browser with a tab list.
  */
 const DEFAULT_PORT = 64231;
-const EXT_VERSION = "1.7.2";
+const EXT_VERSION = "1.7.3";
 let ws = null;
 let port = DEFAULT_PORT;
 let reconnectTimer = null;
@@ -382,11 +382,14 @@ function darkenIconHex(hex, amount) {
 function extensionIconSvg(accent, deep) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">` +
     `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
-    `<stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${deep}"/></linearGradient></defs>` +
-    `<rect x="4" y="4" width="120" height="120" rx="28" fill="url(#g)"/>` +
-    `<g stroke="#ffffff" stroke-width="9" fill="none" stroke-linecap="round">` +
+    `<stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${deep}"/></linearGradient>` +
+    `<linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">` +
+    `<stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>` +
+    `<rect x="4" y="4" width="120" height="120" rx="30" fill="url(#g)"/>` +
+    `<rect x="4" y="4" width="120" height="120" rx="30" fill="url(#gloss)"/>` +
+    `<g stroke="#ffffff" stroke-width="10" fill="none" stroke-linecap="round">` +
     `<circle cx="64" cy="64" r="24"/><path d="M64 10v20M64 98v20M10 64h20M98 64h20"/>` +
-    `</g><circle cx="64" cy="64" r="7" fill="#ffffff"/></svg>`;
+    `</g><circle cx="64" cy="64" r="7.5" fill="#ffffff"/></svg>`;
 }
 let lastExtensionIconAccent = "";
 async function rasterizeExtensionSvg(svg, size) {

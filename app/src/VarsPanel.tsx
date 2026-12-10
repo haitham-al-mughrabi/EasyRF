@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type VarDef } from "./api";
 import { useT } from "./i18n";
+import PanelEmpty from "./PanelEmpty";
 import { copyFallback } from "./dialog";
 import { joinRoot } from "./paths";
 
@@ -92,7 +93,7 @@ export default function VarsPanel({ root, onJump, onUsages }: {
         }} title={t("common.refresh")}>{t("common.refresh")}</button>
       </div>
       <div className="panel-card vars-list">
-      {!shown.length && <div className="muted">{t("vars.empty")}</div>}
+      {!shown.length && <PanelEmpty id="vars" title={t("vars.empty")} />}
       {shown.slice(0, 200).map((v, i) => {
         const secret = isSecret(v.name);
         const display = !v.value ? "" : secret && !showSecrets ? "••••••••" : v.value.slice(0, 80);

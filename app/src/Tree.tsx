@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { FileIcon, FolderIcon } from "./icons";
+import HoverPreview from "./HoverPreview";
 import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind } from "./FileDialogs";
 import FileDetailsDialog from "./FileDetails";
 import { suggestTemplate } from "./fileTemplates";
@@ -66,6 +67,7 @@ export function TreeView({
   onNotify,
   revealPath,
   revealNonce,
+  onOpenFolder,
 }: {
   root: string;
   tree: TreeNode;
@@ -84,12 +86,13 @@ export function TreeView({
   onNotify: (msg: string, kind?: "success" | "error" | "info" | "warning") => void;
   revealPath?: string | null;
   revealNonce?: number;
+  onOpenFolder?: (dir: string) => void;
 }) {
   const [filter, setFilter] = useState("");
   const [menu, setMenu] = useState<Menu | null>(null);
   const [sub, setSub] = useState<string | null>(null);
   const [subAnchor, setSubAnchor] = useState<{ top: number; left: number; right: number; bottom: number; width: number; height: number } | null>(null);
-  const { t } = useT();
+  const { t, lang } = useT();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -104,6 +107,21 @@ export function TreeView({
   const [detailsPath, setDetailsPath] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const treeRef = useRef<HTMLDivElement | null>(null);
+  // Fast hover preview (replaces the slow native title tooltips).
+  const [hover, setHover] = useState<{ path: string; isDir: boolean; x: number; y: number } | null>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function scheduleHover(path: string, isDir: boolean, rect: DOMRect) {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverTimer.current = setTimeout(() => {
+      hoverTimer.current = null;
+      setHover({ path, isDir, x: rect.right + 10, y: rect.top });
+    }, 200);
+  }
+  function clearHover() {
+    if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null; }
+    setHover(null);
+  }
+  useEffect(() => () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); }, []);
 
   // Submenu state resets whenever a different node is right-clicked.
   useEffect(() => {
@@ -370,7 +388,6 @@ export function TreeView({
           <div
             className="tnode"
             style={{ paddingInlineStart: 6 }}
-            title={n.path}
             draggable
             onDragStart={(e) => e.dataTransfer.setData("text/easyrf-move", n.path)}
             onDragOver={(e) => e.preventDefault()}
@@ -379,9 +396,13 @@ export function TreeView({
               const src = e.dataTransfer.getData("text/easyrf-move");
               if (src && src !== n.path) void moveWithImports(src, n.path);
             }}
-            onClick={() => toggle(n.path)}
+            onClick={() => { clearHover(); toggle(n.path); }}
+            onDoubleClick={() => { clearHover(); onOpenFolder?.(n.path); }}
+            onMouseEnter={(e) => scheduleHover(n.path, true, (e.currentTarget as HTMLElement).getBoundingClientRect())}
+            onMouseLeave={clearHover}
             onContextMenu={(e) => {
               e.preventDefault();
+              clearHover();
               setMenu({ x: e.clientX, y: e.clientY, path: n.path, isDir: true });
             }}
           >
@@ -437,14 +458,16 @@ export function TreeView({
         key={n.path}
         className={`tnode file${activeFile === n.path ? " active" : ""}`}
         style={{ paddingInlineStart: 20 }}
-        onClick={() => onOpen(n.path)}
+        onClick={() => { clearHover(); onOpen(n.path); }}
+        onMouseEnter={(e) => scheduleHover(n.path, false, (e.currentTarget as HTMLElement).getBoundingClientRect())}
+        onMouseLeave={clearHover}
         draggable
         onDragStart={(e) => e.dataTransfer.setData("text/easyrf-move", n.path)}
         onContextMenu={(e) => {
           e.preventDefault();
+          clearHover();
           setMenu({ x: e.clientX, y: e.clientY, path: n.path, isDir: false });
         }}
-        title={n.path}
       >
         <FileIcon packId={iconPack} path={n.path} />
         {n.name}{b && <span className={`badge ${b.cls}`}>{b.label}</span>}
@@ -508,7 +531,7 @@ export function TreeView({
           </button>
         </div>
       </div>
-      <div className="tree" ref={treeRef} onClick={() => { setMenu(null); setSub(null); }}>
+      <div className="tree" ref={treeRef} onClick={() => { setMenu(null); setSub(null); }} onScrollCapture={clearHover}>
         {renderNode(tree)}
       </div>
       {menu && (() => {
@@ -873,6 +896,20 @@ export function TreeView({
       )}
       {detailsPath && (
         <FileDetailsDialog path={detailsPath} onClose={() => setDetailsPath(null)} />
+      )}
+      {hover && (
+        <HoverPreview
+          x={hover.x}
+          y={hover.y}
+          icon={hover.isDir
+            ? <FolderIcon packId={iconPack} path={hover.path} open={false} />
+            : <FileIcon packId={iconPack} path={hover.path} />}
+          title={hover.path.split("/").slice(-1)[0] || hover.path}
+          lines={[hover.path]}
+          hint={hover.isDir
+            ? (lang === "ar" ? "نقرة مزدوجة للإدارة" : "Double-click to manage")
+            : (lang === "ar" ? "انقر للفتح" : "Click to open")}
+        />
       )}
     </div>
   );

@@ -3,7 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { api, type AiProvider } from "./api";
 import { useT, type TKey } from "./i18n";
 import type { LucideIcon } from "lucide-react";
-import { Database, FileText, FlaskConical, Folder, Globe, Plug, Sprout } from "lucide-react";
+import { Database, FileText, FlaskConical, Folder, FolderOpen, GitBranch, Globe, Package, Plug, Sprout, Terminal, X } from "lucide-react";
 
 export type TemplateId = "minimal" | "browser" | "selenium" | "api" | "simple" | "data";
 
@@ -260,7 +260,7 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
   const [setupLog, setSetupLog] = useState<string[]>([]);
   const [step, setStep] = useState(0);
   const [maxStep, setMaxStep] = useState(0);
-  const { t } = useT();
+  const { t, lang } = useT();
   const setupLogRef = useRef<HTMLPreElement | null>(null);
 
   // Keep the progress log pinned to the latest line while work runs.
@@ -454,7 +454,11 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
     }
   }
 
-  const stepsDone = [!!dest, true, true, installDeps || true, gitInit || true, scaffoldDone || !!dest];
+  const stepsDone: boolean[] = [];
+  void stepsDone;
+  // A step reads "done" only once the user has actually moved past it —
+  // never pre-checked (the old logic lit every check while still on step 1).
+  const stepState = (i: number) => (i < step ? "done" : i === step ? "active" : "todo");
   const stepLabels = [t("wizard.s1"), t("wizard.s2"), t("wizard.s3"), t("wizard.s4"), t("wizard.s5"), t("wizard.s6")];
 
   function phaseValid(p: number) {
@@ -476,7 +480,7 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
 
   return (
     <div className="modal-back">
-      <div className="modal wizard-modal" style={{ maxHeight: "94vh", overflow: "auto" }}>
+      <div className="modal wizard-modal wizard-v2">
         <div className="wizard-head">
           <img src="/app-icon.png" alt="EasyRF" />
           <div>
@@ -485,15 +489,19 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
               {t("wizard.sub")}
             </div>
           </div>
+          <span className="wizard-count" aria-live="polite">{t("wizard.stepOf", { s: step + 1 })}</span>
+          <button className="icon-btn wizard-x" onClick={onClose} disabled={busy} title={t("common.close")} aria-label={t("common.close")}>
+            <X size={15} aria-hidden />
+          </button>
         </div>
 
         <div className="stepper" role="tablist" aria-label={t("wizard.stepsLabel")}>
           {stepLabels.map((label, i) => {
             const reachable = i <= maxStep + 1;
-            const state = stepsDone[i] && i !== step ? "done" : step === i ? "active" : "todo";
+            const state = stepState(i);
             return (
               <span key={label} style={{ display: "contents" }}>
-                {i > 0 && <span className={`step-conn${stepsDone[i - 1] ? " fill" : ""}`} aria-hidden="true" />}
+                {i > 0 && <span className={`step-conn${i <= step ? " fill" : ""}`} aria-hidden="true" />}
                 <button
                   role="tab"
                   aria-selected={step === i}
@@ -513,8 +521,12 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
         <div className="wizard-grid">
           <div className={`wizard-main${busy ? " is-busy" : ""}`}>
             <div key={step} className="phase-slide">
+              <div className="wstep-kicker">
+                <span className="wstep-n">{step + 1}</span>
+                <span>{stepLabels[step]}</span>
+              </div>
               {step === 0 && (
-                <div className="form-section"><h4>{t("wizard.project")}</h4>
+                <div className="form-section">
                   <label style={{ fontSize: 12 }}>{t("wizard.name")}</label>
                   <input value={name} onChange={(e) => setName(e.target.value)} placeholder="my-automation" style={{ width: "100%" }} />
                   <label style={{ fontSize: 12 }}>{t("wizard.description")} <span className="muted">({t("wizard.readmeNote")})</span></label>
@@ -524,14 +536,14 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
                   <label style={{ fontSize: 12 }}>{t("wizard.location")}</label>
                   <div className="row">
                     <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="/path/to/parent" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12, minWidth: 0 }} />
-                    <button onClick={browse}>{t("wizard.browse")}</button>
+                    <button className="browse-btn" onClick={browse}>{t("wizard.browse")}</button>
                   </div>
                   <div className="dest-preview">{t("wizard.willCreate")} <span>{dest || t("wizard.pickLocation")}</span></div>
                 </div>
               )}
 
               {step === 1 && (
-                <div className="form-section"><h4>{t("wizard.template")}</h4>
+                <div className="form-section">
                   <div className="lib-cards">
                     {cardOrder.map((id) => {
                       const meta = cardMeta[id];
@@ -580,26 +592,51 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
               )}
 
               {step === 2 && (
-                <div className="form-section"><h4>{t("wizard.python")}</h4>
-                  <div className="row">
+                <div className="form-section">
+                  <div className="interp-head">
                     <label style={{ fontSize: 12 }}>{t("wizard.interp")}</label>
-                    <select value={pythonSel} onChange={(e) => setPythonSel(e.target.value)} style={{ flex: 1, minWidth: 0 }} title={t("tip.wizardInterp")}>
-                      <option value="">{t("wizard.auto")}</option>
-                      {pyGroups.pyenv.length > 0 && (
-                        <optgroup label={t("wizard.grpPyenv")}>
-                          {pyGroups.pyenv.map((p) => <option key={p.path} value={p.path}>{p.version} — {p.path}</option>)}
-                        </optgroup>
-                      )}
-                      <optgroup label={t("wizard.grpSystem")}>
-                        {pyGroups.system.length ? pyGroups.system.map((p) => <option key={p.path} value={p.path}>{p.version} — {p.path}</option>) : <option value="" disabled>{t("wizard.noPython")}</option>}
-                      </optgroup>
-                      {pyGroups.venv.length > 0 && (
-                        <optgroup label={t("wizard.grpVenvs")}>
-                          {pyGroups.venv.map((p) => <option key={p.path} value={p.path}>{p.version} — {p.path}</option>)}
-                        </optgroup>
-                      )}
-                    </select>
-                    <button title={t("wizard.rescan")} onClick={() => api.listPythons(location || ".").then(setPythons).catch((e) => setError(String(e)))}>↻</button>
+                    <button className="link-btn" title={t("wizard.rescan")} onClick={() => api.listPythons(location || ".").then(setPythons).catch((e) => setError(String(e)))}>↻ {t("wizard.rescan")}</button>
+                  </div>
+                  <div className="interp-list" role="radiogroup" aria-label={t("wizard.interp")}>
+                    <button
+                      className={`interp-card${!pythonSel ? " active" : ""}`}
+                      onClick={() => setPythonSel("")}
+                      role="radio" aria-checked={!pythonSel}
+                    >
+                      <span className="interp-radio" aria-hidden="true" />
+                      <span className="interp-tx">
+                        <b>{t("wizard.auto")}</b>
+                      </span>
+                      <span className="pill">{lang === "ar" ? "افتراضي" : "default"}</span>
+                    </button>
+                    {(["pyenv", "system", "venv"] as const).map((g) => {
+                      const list = pyGroups[g];
+                      if (!list.length) return null;
+                      const glabel = g === "pyenv" ? t("wizard.grpPyenv") : g === "venv" ? t("wizard.grpVenvs") : t("wizard.grpSystem");
+                      return (
+                        <div key={g} className="interp-group">
+                          <div className="interp-group-label">{glabel}</div>
+                          {list.map((p) => (
+                            <button
+                              key={p.path}
+                              className={`interp-card${pythonSel === p.path ? " active" : ""}`}
+                              onClick={() => setPythonSel(p.path)}
+                              role="radio" aria-checked={pythonSel === p.path}
+                              title={p.path}
+                            >
+                              <span className="interp-radio" aria-hidden="true" />
+                              <span className="interp-tx">
+                                <b>{p.version}</b>
+                                <span className="muted mono-break">{p.path}</span>
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })}
+                    {!pyGroups.pyenv.length && !pyGroups.system.length && !pyGroups.venv.length && (
+                      <div className="muted" style={{ padding: "4px 2px" }}>{t("wizard.noPython")}</div>
+                    )}
                   </div>
                   {pyGroups.pyenv.length === 0 && (
                     <div className="muted">{t("wizard.noPyenv")}</div>
@@ -620,16 +657,28 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
               )}
 
               {step === 3 && (
-                <div className="form-section"><h4>{t("wizard.deps")}</h4>
-                  <div className="row">
-                    <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
-                      <input type="checkbox" checked={installDeps} onChange={(e) => setInstallDeps(e.target.checked)} /> {t("wizard.pip")}
-                    </label>
-                    <select value={preset} onChange={(e) => { const v = e.target.value as typeof preset; setPreset(v); if (v !== "custom") setPkgs(PRESETS[template][v]); }} title={t("tip.wizardPkgs")}>
-                      <option value="full">{t("wizard.full")}</option>
-                      <option value="minimal">{t("wizard.minimal")}</option>
-                      <option value="custom">{t("wizard.custom")}</option>
-                    </select>
+                <div className="form-section">
+                  <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
+                    <input type="checkbox" checked={installDeps} onChange={(e) => setInstallDeps(e.target.checked)} /> {t("wizard.pip")}
+                  </label>
+                  <div className="preset-cards" role="radiogroup" aria-label={t("wizard.deps")}>
+                    {(["full", "minimal", "custom"] as const).map((p) => {
+                      const n = p === "custom"
+                        ? pkgs.split(/\s+/).filter(Boolean).length
+                        : PRESETS[template][p].split(/\s+/).filter(Boolean).length;
+                      return (
+                        <button
+                          key={p}
+                          className={`preset-card${preset === p ? " active" : ""}`}
+                          onClick={() => { setPreset(p); if (p !== "custom") setPkgs(PRESETS[template][p]); }}
+                          role="radio" aria-checked={preset === p}
+                          title={t("tip.wizardPkgs")}
+                        >
+                          <b>{p === "full" ? t("wizard.full") : p === "minimal" ? t("wizard.minimal") : t("wizard.custom")}</b>
+                          <span className="muted">{n} · {t("wizard.sumToInstall")}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                   {(preset === "custom" || installDeps) && (
                     <>
@@ -649,7 +698,7 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
               )}
 
               {step === 4 && (
-                <div className="form-section"><h4>{t("wizard.repo")}</h4>
+                <div className="form-section">
                   <div className="row">
                     <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
                       <input type="checkbox" checked={gitInit} onChange={(e) => setGitInit(e.target.checked)} /> {t("wizard.git")}
@@ -670,6 +719,12 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
                     </>
                   )}
                   <div className="muted" style={{ marginTop: 4 }}>{t("wizard.gitignore")}</div>
+                  {gitInit && (
+                    <div className="cmd-preview" dir="ltr" title={t("wizard.rvGit")}>
+                      <span className="cmd-prompt">$</span>
+                      <span>git init -b {gitBranch.trim() || "main"} && git add -A && git commit -m "Initial commit"</span>
+                    </div>
+                  )}
                   <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center", marginTop: 6 }}>
                     <input type="checkbox" checked={openAfter} onChange={(e) => setOpenAfter(e.target.checked)} /> {t("wizard.openAfter")}
                   </label>
@@ -677,33 +732,65 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
               )}
 
               {step === 5 && (
-                <div className="form-section"><h4>{t("wizard.review")}</h4>
+                <div className="form-section">
                   <div className="muted">{t("wizard.reviewSub")}</div>
-                  <ol className="review-list">
-                    <li>{t("wizard.rvScaffold")} <b>{template}</b> {t("wizard.rvTemplate")} → <span className="mono-break">{dest || "…"}</span></li>
-                    {excludedPrefixes.length > 0 && <li>{t("wizard.rvSkip", { n: excludedPrefixes.length })}</li>}
-                    {envMode === "venv" && mkVenv && <li>{t("wizard.rvVenv")} <span className="mono-break">{venvName.trim() || ".venv"}</span>{pythonSel ? ` with ${pythonSel}` : ""}</li>}
-                    {envMode === "system" && <li>{t("wizard.rvSystem")}</li>}
-                    {installDeps && <li>{t("wizard.rvPip", { n: pkgs.split(/\s+/).filter(Boolean).length })}</li>}
-                    {mainLib === "browser" && initBrowser && <li>{t("wizard.rvRfInit")}</li>}
-                    <li>{t("wizard.rvWrite", { l: mainLib })}</li>
-                    {gitInit && <li>{t("wizard.rvGit")}{gitBranch.trim() ? t("wizard.rvGitBranch", { b: gitBranch.trim() }) : ""}{t("wizard.rvGitCommit")}{(author.trim() || gitAuthor.trim()) ? t("wizard.rvGitAs", { n: author.trim() || gitAuthor.trim() }) : ""}{gitRemote.trim() ? t("wizard.rvGitRemote") : ""}</li>}
-                    {openAfter ? <li>{t("wizard.rvOpen")}</li> : <li>{t("wizard.rvFinish")}</li>}
+                  <ol className="review-list icons">
+                    <li><span className="rv-ic" aria-hidden="true"><Folder size={14} /></span><span>{t("wizard.rvScaffold")} <b>{template}</b> {t("wizard.rvTemplate")} → <span className="mono-break">{dest || "…"}</span></span></li>
+                    {excludedPrefixes.length > 0 && <li><span className="rv-ic" aria-hidden="true"><FileText size={14} /></span><span>{t("wizard.rvSkip", { n: excludedPrefixes.length })}</span></li>}
+                    {envMode === "venv" && mkVenv && <li><span className="rv-ic" aria-hidden="true"><Terminal size={14} /></span><span>{t("wizard.rvVenv")} <span className="mono-break">{venvName.trim() || ".venv"}</span>{pythonSel ? ` with ${pythonSel}` : ""}</span></li>}
+                    {envMode === "system" && <li><span className="rv-ic" aria-hidden="true"><Terminal size={14} /></span><span>{t("wizard.rvSystem")}</span></li>}
+                    {installDeps && <li><span className="rv-ic" aria-hidden="true"><Package size={14} /></span><span>{t("wizard.rvPip", { n: pkgs.split(/\s+/).filter(Boolean).length })}</span></li>}
+                    {mainLib === "browser" && initBrowser && <li><span className="rv-ic" aria-hidden="true"><Globe size={14} /></span><span>{t("wizard.rvRfInit")}</span></li>}
+                    <li><span className="rv-ic" aria-hidden="true"><FileText size={14} /></span><span>{t("wizard.rvWrite", { l: mainLib })}</span></li>
+                    {gitInit && <li><span className="rv-ic" aria-hidden="true"><GitBranch size={14} /></span><span>{t("wizard.rvGit")}{gitBranch.trim() ? t("wizard.rvGitBranch", { b: gitBranch.trim() }) : ""}{t("wizard.rvGitCommit")}{(author.trim() || gitAuthor.trim()) ? t("wizard.rvGitAs", { n: author.trim() || gitAuthor.trim() }) : ""}{gitRemote.trim() ? t("wizard.rvGitRemote") : ""}</span></li>}
+                    {openAfter
+                      ? <li><span className="rv-ic" aria-hidden="true"><FolderOpen size={14} /></span><span>{t("wizard.rvOpen")}</span></li>
+                      : <li><span className="rv-ic" aria-hidden="true"><FolderOpen size={14} /></span><span>{t("wizard.rvFinish")}</span></li>}
                   </ol>
-                  <div className="muted">{t("wizard.scaffoldNote")}</div>
+                  <div className="muted wiz-note">{t("wizard.scaffoldNote")}</div>
                 </div>
               )}
             </div>
           </div>
 
           <div className={`wizard-side${busy ? " is-busy" : ""}`}>
-            <div className="summary-card">
-              <div><span className="k">{t("wizard.s2")}</span><br /><span className="v"><SummaryIcon size={13} /> {cardMeta[template].title}</span></div>
-              {excludedPrefixes.length > 0 && <div><span className="k">{t("wizard.sumExcluded")}</span><br /><span className="v">{excludedPrefixes.length} {t("wizard.sumPaths")}</span></div>}
-              <div><span className="k">{t("wizard.s3")}</span><br /><span className="v">{envMode === "venv" ? `${venvName.trim() || ".venv"} (project)` : "system"}{pythonSel ? ` · ${pythonSel.split("/").slice(-1)}` : ""}</span></div>
-              <div><span className="k">{t("wizard.sumPackages")}</span><br /><span className="v">{installDeps ? pkgs.split(/\s+/).filter(Boolean).length : 0} {t("wizard.sumToInstall")}</span></div>
-              <div><span className="k">{t("wizard.sumExtras")}</span><br /><span className="v">{extrasLabel}</span></div>
-              <div><span className="k">{t("wizard.sumDest")}</span><br /><span className="v">{dest || "—"}</span></div>
+            <div className="summary-card v2">
+              <div className="sum-row sum-main">
+                <span className="sum-ic" aria-hidden="true"><SummaryIcon size={17} /></span>
+                <span className="sum-tx">
+                  <b>{cardMeta[template].title}</b>
+                  <span className="muted">{cardMeta[template].desc}</span>
+                </span>
+                <button className="link-btn" onClick={() => goTo(1)} disabled={busy}>
+                  {lang === "ar" ? "تغيير" : "Change"}
+                </button>
+              </div>
+              <div className="sum-row">
+                <span className="k">{t("wizard.s3")}</span>
+                <span className="v">{envMode === "venv" ? `${venvName.trim() || ".venv"} (project)` : "system"}{pythonSel ? ` · ${pythonSel.split("/").slice(-1)}` : ""}</span>
+              </div>
+              <div className="sum-row">
+                <span className="k">{t("wizard.sumPackages")}</span>
+                <span className="v">{installDeps ? pkgs.split(/\s+/).filter(Boolean).length : 0} {t("wizard.sumToInstall")}</span>
+              </div>
+              {excludedPrefixes.length > 0 && (
+                <div className="sum-row">
+                  <span className="k">{t("wizard.sumExcluded")}</span>
+                  <span className="v">{excludedPrefixes.length} {t("wizard.sumPaths")}</span>
+                </div>
+              )}
+              <div className="sum-row">
+                <span className="k">{t("wizard.sumExtras")}</span>
+                <span className="v">{extrasLabel}</span>
+              </div>
+              <div className="sum-row sum-dest">
+                <span className="k">{t("wizard.sumDest")}</span>
+                <span className="v" dir="ltr">{dest || "—"}</span>
+              </div>
+            </div>
+            <div className="sum-tree">
+              <div className="sum-tree-head">{t("wizard.templateContents")}</div>
+              <TemplateTree template={template} />
             </div>
           </div>
         </div>
@@ -731,7 +818,7 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
           </div>
         )}
 
-        <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10 }}>
+        <div className="wizard-foot">
           <button onClick={onClose} disabled={busy}>{t("wizard.cancel")}</button>
           {busy ? (
             <span className="wizard-progress"><span className="spinner" />{phase || t("wizard.working")}</span>

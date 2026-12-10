@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 import { joinRoot } from "./paths";
 import { PieChart } from "lucide-react";
+import PanelEmpty from "./PanelEmpty";
 
 type Unused = { kind: string; name: string; source: string; line: number; occurrences: number };
 type Viol = { file: string; message: string; line: number };
@@ -58,7 +59,7 @@ export default function CoveragePanel({ root, onJump, onRemove }: {
       </div>
       {tab === "unused" && (
         <>
-          {!shownU.length && <div className="muted">No unused definitions — everything is referenced. </div>}
+          {!shownU.length && <PanelEmpty id="coverage" tone="ok" title="No unused definitions — everything is referenced." />}
           {shownU.slice(0, 300).map((x, i) => (
             <div key={`${x.source}${x.name}${i}`} className="git-row" style={{ alignItems: "center" }}>
               <span className="pill" style={{ flex: "none" }}>{x.kind}</span>
@@ -73,7 +74,7 @@ export default function CoveragePanel({ root, onJump, onRemove }: {
       )}
       {tab === "violations" && (
         <>
-          {!shownV.length && <div className="muted">No layer violations — layers are clean. </div>}
+          {!shownV.length && <PanelEmpty id="coverage" tone="ok" title="No layer violations — layers are clean." />}
           {shownV.slice(0, 300).map((x, i) => (
             <div key={`${x.file}${x.line}${i}`} className="git-row" style={{ alignItems: "center" }}>
               <span className="git-path" dir="ltr" style={{ cursor: "pointer", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
