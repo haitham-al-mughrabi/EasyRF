@@ -3721,7 +3721,11 @@ export function buildCustomVars(themeId: string, custom: Record<string, string>)
  *  matching foreground keys Monaco falls back to the base theme's text color,
  *  which makes the focused row unreadable (e.g. white-on-light-blue in light
  *  themes). Applied at defineTheme time so every theme — built-in and custom —
- *  gets a contrasting selection. `accent` should be a #rrggbb string. */
+ *  gets a contrasting selection. `accent` should be a #rrggbb string.
+ *  Also pins inlay-hint backgrounds to transparent: opaque inlay chips paint
+ *  over the selection overlay, punching unhighlighted holes into selected
+ *  text; transparent lets the selection show through while the dimmed inlay
+ *  foreground stays readable on both editor and selection backgrounds. */
 export function withSuggestWidgetColors(
   colors: Record<string, string>,
   accent: string,
@@ -3751,6 +3755,9 @@ export function withSuggestWidgetColors(
       "list.inactiveSelectionBackground": selBg,
       "list.inactiveSelectionForeground": fg,
       "editorHoverWidget.foreground": fg,
+      "editorInlayHint.background": "#00000000",
+      "editorInlayHint.typeBackground": "#00000000",
+      "editorInlayHint.parameterBackground": "#00000000",
     };
     if (widgetBorder) extra["editorSuggestWidget.border"] = widgetBorder;
     return { ...colors, ...extra };
