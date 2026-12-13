@@ -19744,9 +19744,16 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
             <span>Theme</span>
             <select value={termTheme} onChange={(e) => applyTermAppearance({ terminalTheme: e.target.value })} aria-label="Terminal color theme">
               <option value={TERMINAL_THEME_AUTO}>Auto (UI theme)</option>
-              {TERMINAL_THEMES.map((th) => (
-                <option key={th.id} value={th.id}>{th.name}</option>
-              ))}
+              <optgroup label="Dark">
+                {TERMINAL_THEMES.filter((th) => th.mode === "dark").map((th) => (
+                  <option key={th.id} value={th.id}>{th.name}</option>
+                ))}
+              </optgroup>
+              <optgroup label="Light">
+                {TERMINAL_THEMES.filter((th) => th.mode === "light").map((th) => (
+                  <option key={th.id} value={th.id}>{th.name}</option>
+                ))}
+              </optgroup>
             </select>
           </label>
           <label className="term-pick" title="Terminal frame design (designs lists all, design sets one)">

@@ -28,10 +28,13 @@ export default function TerminalSettingsTab({
   onChange: (s: Settings) => void;
 }) {
   const { lang } = useT();
+  const [activeTab, setActiveTab] = useState<"theme" | "design" | "sizes" | "features">("theme");
   const [themeOpen, setThemeOpen] = useState(true);
   const [designOpen, setDesignOpen] = useState(true);
   const [sizesOpen, setSizesOpen] = useState(true);
   const [featuresOpen, setFeaturesOpen] = useState(true);
+  const [termDarkOpen, setTermDarkOpen] = useState(true);
+  const [termLightOpen, setTermLightOpen] = useState(true);
 
   const tn = normalizeTerminalTheme((settings.appearance as any)?.terminalTheme);
   const dn = normalizeTerminalDesign((settings.appearance as any)?.terminalDesign);
@@ -70,8 +73,40 @@ export default function TerminalSettingsTab({
     </button>
   );
 
+  const termTabs = [
+    { id: "theme" as const, label: lang === "ar" ? "الألوان" : "Theme" },
+    { id: "design" as const, label: lang === "ar" ? "التصميم" : "Design" },
+    { id: "sizes" as const, label: lang === "ar" ? "الأحجام" : "Sizes" },
+    { id: "features" as const, label: lang === "ar" ? "المزايا" : "Features" },
+  ];
   return (
     <>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }} role="tablist" aria-label="Terminal">
+        {termTabs.map((tb) => {
+          const isActive = tb.id === activeTab;
+          return (
+            <button
+              key={tb.id}
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActiveTab(tb.id)}
+              style={{
+                minHeight: 28,
+                padding: "5px 12px",
+                borderRadius: 999,
+                fontSize: 12,
+                lineHeight: 1.4,
+                border: isActive ? "1px solid var(--accent)" : "1px solid var(--border)",
+                background: isActive ? "var(--accent-soft, var(--panel))" : "transparent",
+                fontWeight: isActive ? 700 : 500,
+              }}
+            >
+              {tb.label}
+            </button>
+          );
+        })}
+      </div>
+      {activeTab === "theme" && (
       <div className="theme-group">
         {groupHead(themeOpen, () => setThemeOpen((v) => !v), lang === "ar" ? "الألوان" : "Theme", tName)}
         {themeOpen && (
@@ -96,7 +131,11 @@ export default function TerminalSettingsTab({
                 <span className="theme-card-name">{lang === "ar" ? "تلقائي" : "Auto"}{tn === TERMINAL_THEME_AUTO ? " ✓" : ""}</span>
                 <span className="muted" style={{ fontSize: 11 }}>{lang === "ar" ? "يتبع ثيم الواجهة" : "Follows the UI theme"}</span>
               </button>
-              {TERMINAL_THEMES.map((th) => {
+            </div>
+            {(() => {
+              const darkList = TERMINAL_THEMES.filter((x) => x.mode === "dark");
+              const lightList = TERMINAL_THEMES.filter((x) => x.mode === "light");
+              const card = (th: (typeof TERMINAL_THEMES)[number]) => {
                 const active = tn === th.id;
                 return (
                   <button
@@ -116,11 +155,62 @@ export default function TerminalSettingsTab({
                     <span className="muted" style={{ fontSize: 11 }}>{th.blurb}</span>
                   </button>
                 );
-              })}
-            </div>
+              };
+              const groupHeadInner = (
+                mode: "dark" | "light",
+                open: boolean,
+                onToggle: () => void,
+                count: number,
+                total: number,
+              ) => (
+                <button
+                  type="button"
+                  className="theme-group-head"
+                  onClick={onToggle}
+                  aria-expanded={open}
+                  style={{ marginTop: 10 }}
+                >
+                  <span className={`theme-chev${open ? " open" : ""}`}>▸</span>
+                  <span>{mode === "dark" ? (lang === "ar" ? "داكن" : "Dark") : (lang === "ar" ? "فاتح" : "Light")}</span>
+                  <span className="muted">· {count}/{total}</span>
+                  <span style={{ flex: 1 }} />
+                  <span className="muted" style={{ fontSize: 11 }}>{open ? (lang === "ar" ? "طي" : "Hide") : (lang === "ar" ? "عرض" : "Show")}</span>
+                </button>
+              );
+              return (
+                <>
+                  <div className="theme-group">
+                    {groupHeadInner("dark", termDarkOpen, () => setTermDarkOpen((v) => !v), darkList.length, darkList.length)}
+                    {termDarkOpen && (
+                      darkList.length ? (
+                        <div className="theme-grid">
+                          {darkList.map(card)}
+                        </div>
+                      ) : (
+                        <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج داكنة." : "No dark matches."}</div>
+                      )
+                    )}
+                  </div>
+                  <div className="theme-group">
+                    {groupHeadInner("light", termLightOpen, () => setTermLightOpen((v) => !v), lightList.length, lightList.length)}
+                    {termLightOpen && (
+                      lightList.length ? (
+                        <div className="theme-grid">
+                          {lightList.map(card)}
+                        </div>
+                      ) : (
+                        <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج فاتحة." : "No light matches."}</div>
+                      )
+                    )}
+                  </div>
+                </>
+              );
+            })()}
           </>
         )}
       </div>
+      )}
+      {activeTab === "design" && (
       <div className="theme-group" style={{ marginTop: 12 }}>
         {groupHead(designOpen, () => setDesignOpen((v) => !v), lang === "ar" ? "التصميم" : "Design", dName)}
         {designOpen && (
@@ -155,6 +245,8 @@ export default function TerminalSettingsTab({
           </>
         )}
       </div>
+      )}
+      {activeTab === "sizes" && (
       <div className="theme-group" style={{ marginTop: 12 }}>
         {groupHead(sizesOpen, () => setSizesOpen((v) => !v), lang === "ar" ? "الأحجام" : "Sizes")}
         {sizesOpen &&
@@ -206,6 +298,8 @@ export default function TerminalSettingsTab({
             );
           })()}
       </div>
+      )}
+      {activeTab === "features" && (
       <div className="theme-group" style={{ marginTop: 12 }}>
         {groupHead(featuresOpen, () => setFeaturesOpen((v) => !v), lang === "ar" ? "المزايا" : "Features")}
         {featuresOpen && (
@@ -308,6 +402,7 @@ export default function TerminalSettingsTab({
           </>
         )}
       </div>
+      )}
     </>
   );
 }

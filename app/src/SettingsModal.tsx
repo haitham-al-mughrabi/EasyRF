@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import type { DockZone, PanelId, Settings, ToastDesign, ToastKind, ToastPosition } from "./settings";
-import { DEFAULT_SETTINGS, AI_PRESETS, AI_MAX_TOKENS_CHOICES, LAYOUT_PRESETS, sanitizeDockLayout, sanitizeTerminalSettings, sanitizeAiSettings, sanitizeNotifications, sanitizePerformance, sanitizeFolderView } from "./settings";
+import type { DockZone, PanelId, Settings, SettingsSection, ToastDesign, ToastKind, ToastPosition } from "./settings";
+import { DEFAULT_SETTINGS, AI_PRESETS, AI_MAX_TOKENS_CHOICES, LAYOUT_PRESETS, factorySettings, sectionDefaults, EDITOR_BASICS_KEYS, sanitizeDockLayout, sanitizeTerminalSettings, sanitizeAiSettings, sanitizeNotifications, sanitizePerformance, sanitizeFolderView } from "./settings";
 import { sanitizeShortcutMap } from "./shortcuts";
 import { PANEL_ICONS } from "./panelIcons";
 import { WIDGET_DEFS } from "./WidgetsPanel";
@@ -48,12 +48,51 @@ import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, custo
 import { ICON_PACKS, normalizeIconPack, packPreview } from "./icons";
 import TerminalSettingsTab from "./TerminalSettingsTab";
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: React.ReactNode }) {
   return (
-    <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "6px 0", fontSize: 13, flexWrap: "wrap" }}>
-      <span style={{ width: 150, color: "var(--muted)" }}>{label}</span>
-      {children}
-    </label>
+    <>
+      <label className="setting-field">
+        <span>{label}</span>
+        <span style={{ minWidth: 0, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>{children}</span>
+      </label>
+      {hint ? <div className="setting-hint">{hint}</div> : null}
+    </>
+  );
+}
+
+function SubTabs<T extends string>({ items, active, onPick }: {
+  items: { id: T; label: string; hint?: string; count?: string }[];
+  active: T;
+  onPick: (id: T) => void;
+}) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }} role="tablist">
+      {items.map((it) => {
+        const isActive = it.id === active;
+        return (
+          <button
+            key={it.id}
+            role="tab"
+            aria-selected={isActive}
+            onClick={() => onPick(it.id)}
+            title={it.hint ?? it.label}
+            style={{
+              minHeight: 28,
+              padding: "5px 12px",
+              borderRadius: 999,
+              fontSize: 12,
+              lineHeight: 1.4,
+              whiteSpace: "nowrap",
+              border: isActive ? "1px solid var(--accent)" : "1px solid var(--border)",
+              background: isActive ? "var(--accent-soft, var(--panel))" : "transparent",
+              fontWeight: isActive ? 700 : 500,
+            }}
+          >
+            {it.label}{it.count ? ` · ${it.count}` : ""}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -89,9 +128,52 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   const [appearanceSub, setAppearanceSub] = useState<"themes" | "editor" | "icons">("themes");
   const [codeGroup, setCodeGroup] = useState(CODE_EDITOR_GROUPS[0]?.id ?? "completions");
   const [codeQuery, setCodeQuery] = useState("");
+  // ---- Sub-tabs for dense sections (same pill pattern as Code editor) ----
+  const [widgetsTab, setWidgetsTab] = useState<"list" | "prayer">("list");
+  const [folderTab, setFolderTab] = useState<"view" | "actions">("view");
+  const [panelsTab, setPanelsTab] = useState<"left" | "right" | "bottom" | "layout">("left");
+  const [statusbarTab, setStatusbarTab] = useState<"clock" | "tools">("clock");
+  const [perfTab, setPerfTab] = useState<"sampling" | "indicators">("sampling");
+  const [notifTab, setNotifTab] = useState<"position" | "timing" | "style" | "preview">("position");
   const set = <K extends Exclude<keyof Settings, "schemaRev">, F extends keyof Settings[K]>(section: K, field: F, value: Settings[K][F]) =>
     onChange({ ...settings, [section]: { ...settings[section], [field]: value } });
   const importRef = useRef<HTMLInputElement | null>(null);
+
+  // ---- Per-section + factory reset (custom confirm, never window.confirm) ----
+  // NOTHING resets until the user presses Reset inside the custom dialog.
+  // Factory = first-run defaults (settings only; session/recents/files untouched).
+  type PendingReset =
+    | { kind: "factory"; keep: Record<string, boolean> }
+    | { kind: "section"; title: string; items: string[]; run: () => void };
+  const [pendingReset, setPendingReset] = useState<PendingReset | null>(null);
+
+  const FACTORY_SECTIONS: SettingsSection[] = [
+    "editor", "autosave", "robot", "ai", "git", "kanban", "panels",
+    "widgets", "appearance", "terminal", "locale", "statusbar",
+    "notifications", "performance", "folderView", "layout", "shortcuts",
+  ];
+  const sectionItemList = (s: SettingsSection): string[] => {
+    try {
+      const v: any = (DEFAULT_SETTINGS as any)[s];
+      if (v && typeof v === "object") return Object.keys(v);
+    } catch { /* ignore */ }
+    return [];
+  };
+  const openFactoryReset = () => setPendingReset({ kind: "factory", keep: {} });
+  const openSectionReset = (title: string, items: string[], run: () => void) =>
+    setPendingReset({ kind: "section", title, items, run });
+  const doFactoryReset = () => openFactoryReset();
+  const doSectionReset = (section: SettingsSection) => {
+    const title = TABS.find((x) => (
+      (x.id === "folder" && section === "folderView") ||
+      (x.id === "language" && section === "locale") ||
+      x.id === section
+    ))?.label ?? section;
+    openSectionReset(title, sectionItemList(section), () => {
+      onChange({ ...settings, [section]: sectionDefaults(section) });
+      onTestToast?.((t as any)("settings.sectionResetDone"), "success");
+    });
+  };
 
   function exportSettings() {
     const blob = new Blob([JSON.stringify(settings, null, 2)], { type: "application/json" });
@@ -132,13 +214,17 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   return (
     <div className="modal-back">
       <div className="modal settings-modal">
-        <h3 style={{ margin: "0 0 4px" }}>{t("settings.title")}</h3>
-        <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8, display: "flex", gap: 8, alignItems: "center" }}>
-          <span style={{ flex: 1 }}>{t("settings.sub")}</span>
-          <button title={t("settings.exportHint")} onClick={exportSettings}>⤓ {t("settings.export")}</button>
-          <button title={t("settings.importHint")} onClick={() => importRef.current?.click()}>⤒ {t("settings.import")}</button>
-          <input ref={importRef} type="file" accept="application/json,.json" style={{ display: "none" }} onChange={importSettingsFile} />
-          <button title={t("settings.resetHint")} onClick={() => { if (confirm(t("settings.confirmReset"))) onChange(structuredClone(DEFAULT_SETTINGS)); }}>{t("settings.reset")}</button>
+        <div className="settings-tab-head" style={{ marginBottom: 0 }}>
+          <div className="tx">
+            <div className="ttl">{t("settings.title")}</div>
+            <div className="sub">{t("settings.sub")}</div>
+          </div>
+          <div className="acts">
+            <button title={t("settings.exportHint")} onClick={exportSettings}>⤓ {t("settings.export")}</button>
+            <button title={t("settings.importHint")} onClick={() => importRef.current?.click()}>⤒ {t("settings.import")}</button>
+            <input ref={importRef} type="file" accept="application/json,.json" style={{ display: "none" }} onChange={importSettingsFile} />
+            <button className="danger" title={(t as any)("settings.factoryResetHint") ?? t("settings.resetHint")} onClick={doFactoryReset} style={{ color: "var(--red)" }}>↺ {(t as any)("settings.factoryReset") ?? t("settings.reset")}</button>
+          </div>
         </div>
         <div className="settings-layout">
           <div className="settings-side">
@@ -152,30 +238,52 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
           <div className="settings-body">
             {tab === "editor" && (
               <>
-                <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
-                  {lang === "ar"
-                    ? "أساسيات المحرر فقط. كل مفاتيح التشغيل/الإيقاف انتقلت إلى تبويب «محرر الأكواد»."
-                    : "Editor basics only. All on/off feature switches now live in the “Code editor” tab."}{" "}
-                  <button onClick={() => setTab("codeEditor" as any)} style={{ marginInlineStart: 6 }}>
-                    {lang === "ar" ? "فتح محرر الأكواد" : "Open Code editor"}
-                  </button>
+                <div className="settings-tab-head">
+                  <div className="tx">
+                    <div className="ttl">{t("settings.tab.editor")}</div>
+                    <div className="sub">
+                      {lang === "ar"
+                        ? "أساسيات المحرر فقط. كل مفاتيح التشغيل/الإيقاف انتقلت إلى تبويب «محرر الأكواد»."
+                        : "Editor basics only. All on/off feature switches now live in the “Code editor” tab."}
+                    </div>
+                  </div>
+                  <div className="acts">
+                    <button onClick={() => setTab("codeEditor" as any)}>
+                      {lang === "ar" ? "فتح محرر الأكواد" : "Open Code editor"}
+                    </button>
+                    <button
+                      title={(t as any)("settings.resetSectionHint")}
+                      onClick={() => {
+                        const defEd = sectionDefaults("editor") as any;
+                        const items = [...EDITOR_BASICS_KEYS];
+                        openSectionReset(t("settings.tab.editor"), items, () => {
+                          const keep: any = {};
+                          for (const k of EDITOR_BASICS_KEYS) keep[k] = defEd[k];
+                          onChange({ ...settings, editor: { ...settings.editor, ...keep } });
+                          onTestToast?.((t as any)("settings.sectionResetDone"), "success");
+                        });
+                      }}
+                    >
+                      ↺ {(t as any)("settings.resetSection")}
+                    </button>
+                  </div>
                 </div>
                 <div className="form-section">
                   <h4>{lang === "ar" ? "النص" : "Text"}</h4>
                 <Field label={t("settings.fontSize")}>
                   <input type="number" min={10} max={24} value={settings.editor.fontSize}
-                    onChange={(e) => set("editor", "fontSize", Number(e.target.value) || 13)} style={{ width: 70 }} />
+                    onChange={(e) => set("editor", "fontSize", Number(e.target.value) || 13)} />
                 </Field>
                 <Field label={t("settings.wordWrap")}>
                   <input type="checkbox" checked={settings.editor.wordWrap} onChange={(e) => set("editor", "wordWrap", e.target.checked)} />
                 </Field>
                 <Field label="Font family">
                   <input value={settings.editor.fontFamily ?? ""} onChange={(e) => set("editor", "fontFamily" as any, e.target.value as any)}
-                    placeholder="JetBrains Mono, Fira Code, monospace" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+                    placeholder="JetBrains Mono, Fira Code, monospace" style={{ fontFamily: "var(--mono)", fontSize: 12 }} />
                 </Field>
                 <Field label="Line height">
                   <input type="number" min={14} max={40} value={settings.editor.lineHeight ?? 20}
-                    onChange={(e) => set("editor", "lineHeight" as any, (Number(e.target.value) || 20) as any)} style={{ width: 70 }} />
+                    onChange={(e) => set("editor", "lineHeight" as any, (Number(e.target.value) || 20) as any)} />
                 </Field>
                 </div>
                 <div className="form-section">
@@ -199,16 +307,16 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <input value={(settings.editor.rulers ?? []).join(",")} onChange={(e) => {
                     const rulers = e.target.value.split(",").map((x) => Number(x.trim())).filter((n) => Number.isFinite(n) && n > 0 && n < 300).slice(0, 5);
                     onChange({ ...settings, editor: { ...settings.editor, rulers } });
-                  }} placeholder="100" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+                  }} placeholder="100" style={{ fontFamily: "var(--mono)", fontSize: 12 }} />
                 </Field>
                 </div>
                 <div className="form-section">
                   <h4>{lang === "ar" ? "المسافة البادئة والملفات" : "Indentation & files"}</h4>
                 <Field label="Tab size (RF = 4)">
                   <input type="number" min={2} max={8} value={settings.editor.tabSize ?? 4}
-                    onChange={(e) => set("editor", "tabSize" as any, (Number(e.target.value) || 4) as any)} style={{ width: 70 }} />
+                    onChange={(e) => set("editor", "tabSize" as any, (Number(e.target.value) || 4) as any)} />
                 </Field>
-                <Field label={t("settings.customWords")}>
+                <Field label={t("settings.customWords")} hint={t("settings.customWordsHint")}>
                   <input
                     value={(settings.editor.customWords ?? []).join(", ")}
                     onChange={(e) => {
@@ -216,10 +324,9 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       onChange({ ...settings, editor: { ...settings.editor, customWords: words } });
                     }}
                     placeholder={t("settings.customWordsPh")}
-                    style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }}
+                    style={{ fontFamily: "var(--mono)", fontSize: 12 }}
                   />
                 </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.customWordsHint")}</div>
                 <Field label="Formatter">
                   <select value={settings.editor.formatter ?? "builtin"} onChange={(e) => set("editor", "formatter" as any, e.target.value as any)}>
                     <option value="builtin">Built-in (safe)</option>
@@ -268,10 +375,13 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   </button>
                   <button
                     onClick={() => {
-                      if (!confirm(lang === "ar" ? "إعادة ضبط محرر الأكواد للافتراضي؟" : "Reset code editor to defaults?")) return;
-                      const defEd = (DEFAULT_SETTINGS as any).editor;
-                      const keep = Object.fromEntries(Object.entries(defEd).filter(([k]) => CODE_EDITOR_GROUPS.some((g) => g.items.some((i) => (i.key as string) === k))));
-                      onChange(structuredClone({ ...settings, editor: { ...settings.editor, ...keep } }));
+                      const allKeys = CODE_EDITOR_GROUPS.flatMap((gg) => gg.items.map((i) => `${i.label} (${i.key as string})`));
+                      openSectionReset("Code editor", allKeys, () => {
+                        const defEd = sectionDefaults("editor") as any;
+                        const keep = Object.fromEntries(Object.entries(defEd).filter(([k]) => CODE_EDITOR_GROUPS.some((g) => g.items.some((i) => (i.key as string) === k))));
+                        onChange(structuredClone({ ...settings, editor: { ...settings.editor, ...keep } }));
+                        onTestToast?.((t as any)("settings.sectionResetDone"), "success");
+                      });
                     }}
                   >
                     {lang === "ar" ? "افتراضي" : "Defaults"}
@@ -298,12 +408,14 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                         onClick={() => setCodeGroup(g.id)}
                         title={`${g.title} · ${onCount}/${keys.length} on\n${g.blurb}`}
                         style={{
-                          padding: "4px 10px",
+                          minHeight: 28,
+                          padding: "5px 12px",
                           borderRadius: 999,
                           fontSize: 12,
+                          lineHeight: 1.4,
                           border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
                           background: active ? "var(--accent-soft, var(--panel))" : "transparent",
-                          fontWeight: active ? 700 : 400,
+                          fontWeight: active ? 700 : 500,
                           opacity: onCount === 0 ? 0.55 : 1,
                         }}
                       >
@@ -329,6 +441,22 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                         <span style={{ fontWeight: 700 }}>{g.title}</span>
                         <span className="muted">· {onCount}/{keys.length}</span>
                         <span style={{ flex: 1 }} />
+                        <button
+                          onClick={() => {
+                            const items = g.items.map((it) => `${it.label} (${it.key as string})`);
+                            openSectionReset(g.title, items, () => {
+                              const defEd = sectionDefaults("editor") as any;
+                              const next: any = { ...settings.editor };
+                              for (const it of g.items) next[it.key as string] = defEd[it.key as string];
+                              onChange({ ...settings, editor: next });
+                              onTestToast?.((t as any)("settings.sectionResetDone"), "success");
+                            });
+                          }}
+                          title={(t as any)("settings.resetSectionHint")}
+                          style={{ marginInlineEnd: 6 }}
+                        >
+                          ↺ {(t as any)("settings.resetGroup")}
+                        </button>
                         <button
                           onClick={() => {
                             const next: any = { ...settings.editor };
@@ -389,23 +517,31 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "autosave" && (
               <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("autosave" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
                 <Field label={t("settings.enabled")}>
                   <input type="checkbox" checked={settings.autosave.enabled} onChange={(e) => set("autosave", "enabled", e.target.checked)} />
                 </Field>
                 <Field label={t("settings.delay")}>
                   <input type="number" min={300} max={10000} step={100} value={settings.autosave.delayMs}
-                    onChange={(e) => set("autosave", "delayMs", Number(e.target.value) || 1500)} style={{ width: 90 }} />
+                    onChange={(e) => set("autosave", "delayMs", Number(e.target.value) || 1500)} style={{ maxWidth: 140 }} />
                 </Field>
               </>
             )}
             {tab === "robot" && (
               <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("robot" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
                 <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
                   {t("settings.fallback")}
                 </div>
                 <Field label={t("settings.pythonFallback")}>
                   <input value={settings.robot.python} onChange={(e) => set("robot", "python", e.target.value)}
-                    placeholder={t("settings.pythonFallbackPh")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+                    placeholder={t("settings.pythonFallbackPh")} style={{ fontFamily: "var(--mono)", fontSize: 12 }} />
                 </Field>
                 <Field label={t("settings.logLevel")}>
                   <select value={settings.robot.logLevel} onChange={(e) => set("robot", "logLevel", e.target.value)}>
@@ -416,6 +552,10 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "ai" && (
               <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("ai" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
                 <div className="form-section">
                   <h4>{lang === "ar" ? "الاتصال" : "Connection"}</h4>
                 <Field label={t("settings.provider")}>
@@ -444,7 +584,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 </Field>
                 <Field label={t("settings.endpoint")}>
                   <input value={settings.ai.endpoint} onChange={(e) => set("ai", "endpoint", e.target.value)}
-                    placeholder="http://localhost:11434" style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
+                    placeholder="http://localhost:11434" style={{ fontFamily: "var(--mono)", fontSize: 12 }} />
                 </Field>
                 </div>
                 <div className="form-section">
@@ -476,6 +616,10 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "appearance" && (
               <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("appearance" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
                 {(() => {
                   const cur = normalizeAppThemeId(settings.appearance?.theme);
                   const curEditor = settings.appearance?.editorTheme ?? "auto";
@@ -852,10 +996,27 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
               </>
             )}
             {tab === "terminal" && (
-              <TerminalSettingsTab settings={settings} onChange={onChange} />
+              <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => {
+                    const items = [...sectionItemList("terminal"), "appearance.terminalTheme", "appearance.terminalDesign", "appearance.terminalFontSize"];
+                    openSectionReset(t("settings.tab.terminal"), items, () => {
+                      const dApp = sectionDefaults("appearance") as any;
+                      onChange({ ...settings, terminal: sectionDefaults("terminal"), appearance: { ...settings.appearance, terminalTheme: dApp.terminalTheme, terminalDesign: dApp.terminalDesign, terminalFontSize: dApp.terminalFontSize } });
+                      onTestToast?.((t as any)("settings.sectionResetDone"), "success");
+                    });
+                  }}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
+                <TerminalSettingsTab settings={settings} onChange={onChange} />
+              </>
             )}
             {tab === "kanban" && (
               <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("kanban" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
                 <Field label={t("settings.kanbanVisible")}>
                   <span className="muted">{t("settings.kanbanVisibleHint")}</span>
                 </Field>
@@ -875,6 +1036,16 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "panels" && (
               <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => {
+                    const items = [...sectionItemList("panels"), ...sectionItemList("layout")];
+                    openSectionReset(t("settings.tab.panels"), items, () => {
+                      onChange({ ...settings, panels: sectionDefaults("panels"), layout: sectionDefaults("layout") });
+                      onTestToast?.((t as any)("settings.sectionResetDone"), "success");
+                    });
+                  }}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
                 {(() => {
                   const hidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
                   const isHidden = (id: string) => hidden.includes(id);
@@ -946,6 +1117,18 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
                         {t("settings.panelsHint")} · {visibleCount}/{totalCount} {t("settings.panelsVisible")}
                       </div>
+                      <SubTabs
+                        items={[
+                          { id: "left", label: t("dock.left"), count: `${groups.find((x) => x.key === "left")?.ids.filter((id) => !isHidden(id)).length ?? 0}/${groups.find((x) => x.key === "left")?.ids.length ?? 0}` },
+                          { id: "right", label: t("dock.right"), count: `${groups.find((x) => x.key === "right")?.ids.filter((id) => !isHidden(id)).length ?? 0}/${groups.find((x) => x.key === "right")?.ids.length ?? 0}` },
+                          { id: "bottom", label: t("dock.bottom"), count: `${groups.find((x) => x.key === "bottom")?.ids.filter((id) => !isHidden(id)).length ?? 0}/${groups.find((x) => x.key === "bottom")?.ids.length ?? 0}` },
+                          { id: "layout", label: t("settings.panelsOrientation") },
+                        ]}
+                        active={panelsTab}
+                        onPick={setPanelsTab}
+                      />
+                      {panelsTab === "layout" && (
+                      <>
                       <div className="row" style={{ marginBottom: 8 }}>
                         <button onClick={() => onChange({ ...settings, panels: { hidden: [] as PanelId[] } })}>{t("settings.panelsShowAll")}</button>
                         <button
@@ -976,7 +1159,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                         <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>{t("settings.panelsOrientationHint")}</div>
                         {(["left", "right", "bottom"] as DockZone[]).map((z) => (
                           <div key={z} className="row" style={{ marginBottom: 6, gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                            <span className="muted" style={{ width: 90 }}>{z === "left" ? t("dock.left") : z === "right" ? t("dock.right") : t("dock.bottom")}</span>
+                            <span className="muted" style={{ maxWidth: 140 }}>{z === "left" ? t("dock.left") : z === "right" ? t("dock.right") : t("dock.bottom")}</span>
                             <div className="seg" role="radiogroup" aria-label={z}>
                               {([
                                 { o: "horizontal" as const, Icon: PanelTop, label: t("settings.panelsHorizontal") },
@@ -1008,7 +1191,9 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           </div>
                         ))}
                       </div>
-                      {groups.map((g) => {
+                      </>
+                      )}
+                      {groups.filter((g) => g.key === panelsTab).map((g) => {
                         const vis = g.ids.filter((id) => !isHidden(id)).length;
                         return (
                           <div key={g.key} className="theme-group">
@@ -1049,6 +1234,18 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "widgets" && (
               <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("widgets" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
+                <SubTabs
+                  items={[
+                    { id: "list", label: lang === "ar" ? "الودجات" : "Widgets", count: `${WIDGET_DEFS.filter((w) => !(settings.widgets?.hidden ?? []).includes(w.id)).length}/${WIDGET_DEFS.length}` },
+                    { id: "prayer", label: t("settings.prayerTitle") },
+                  ]}
+                  active={widgetsTab}
+                  onPick={setWidgetsTab}
+                />
                 {(() => {
                   const hidden: string[] = Array.isArray(settings.widgets?.hidden) ? settings.widgets.hidden : [];
                   const pinned: string[] = Array.isArray((settings.widgets as any)?.pinned) ? (settings.widgets as any).pinned : [];
@@ -1065,6 +1262,8 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   const visCount = WIDGET_DEFS.filter((w) => !isHidden(w.id)).length;
                   return (
                     <>
+                      {widgetsTab === "list" && (
+                      <>
                       <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
                         {t("settings.widgetsHint")} · {visCount}/{WIDGET_DEFS.length}
                       </div>
@@ -1091,6 +1290,9 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           </div>
                         ))}
                       </div>
+                      </>
+                      )}
+                      {widgetsTab === "prayer" && (
                       <div className="form-section">
                         <h4>{t("settings.prayerTitle")}</h4>
                         <Field label={t("settings.prayerCity")}>
@@ -1107,6 +1309,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           </select>
                         </Field>
                       </div>
+                      )}
                     </>
                   );
                 })()}
@@ -1114,6 +1317,10 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "git" && (
               <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("git" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
                 <Field label={t("settings.gitBadges")}>
                   <input type="checkbox" checked={settings.git.showTreeBadges} onChange={(e) => set("git", "showTreeBadges", e.target.checked)} />
                 </Field>
@@ -1143,6 +1350,19 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "statusbar" && (
               <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("statusbar" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
+                <SubTabs
+                  items={[
+                    { id: "clock", label: lang === "ar" ? "الساعة" : "Clock", count: "5" },
+                    { id: "tools", label: lang === "ar" ? "الأدوات" : "Tools", count: "2" },
+                  ]}
+                  active={statusbarTab}
+                  onPick={setStatusbarTab}
+                />
+                {statusbarTab === "clock" && (
                 <div className="form-section">
                   <h4>{lang === "ar" ? "الساعة" : "Clock"}</h4>
                 <Field label={t("settings.sbDate")}>
@@ -1161,6 +1381,8 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <input type="checkbox" checked={settings.statusbar.use24Hour} onChange={(e) => set("statusbar", "use24Hour", e.target.checked)} />
                 </Field>
                 </div>
+                )}
+                {statusbarTab === "tools" && (
                 <div className="form-section">
                   <h4>{lang === "ar" ? "الأدوات" : "Tools"}</h4>
                 <Field label={t("settings.sbTimer")}>
@@ -1170,11 +1392,24 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <input type="checkbox" checked={settings.statusbar.showStopwatch} onChange={(e) => set("statusbar", "showStopwatch", e.target.checked)} />
                 </Field>
                 </div>
+                )}
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.sbHint")}</div>
               </>
             )}
             {tab === "folder" && (
               <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("folderView" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
+                <SubTabs
+                  items={[
+                    { id: "view", label: lang === "ar" ? "العرض" : "View", count: "6" },
+                    { id: "actions", label: lang === "ar" ? "الإجراءات" : "Actions", count: "5" },
+                  ]}
+                  active={folderTab}
+                  onPick={setFolderTab}
+                />
                 {(() => {
                   const fv = settings.folderView ?? DEFAULT_SETTINGS.folderView;
                   const setFv = (patch: Partial<typeof fv>) =>
@@ -1189,6 +1424,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   );
                   return (
                     <>
+                      {folderTab === "view" && (
                       <div className="form-section">
                         <h4>{lang === "ar" ? "العرض" : "View"}</h4>
                         <Field label={lang === "ar" ? "مفعّل" : "Enabled"}>
@@ -1210,6 +1446,8 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                         {row("allowGrid", "Grid layout", "العرض الشبكي", "Allow switching between list and grid.", "السماح بالتبديل بين القائمة والشبكة.")}
                         {row("hoverPreview", "Hover previews", "معاينات التحويم", "Fast cards after 200ms. Off = native tooltips.", "بطاقات سريعةة بعد 200ms. إيقاف = تلميحات النظام.")}
                       </div>
+                      )}
+                      {folderTab === "actions" && (
                       <div className="form-section">
                         <h4>{lang === "ar" ? "الإجراءات" : "Actions"}</h4>
                         {row("multiSelect", "Multi-select", "تحديد متعدد", "Checkboxes + bulk delete bar.", "خانات اختيار + شريط حذف جماعي.")}
@@ -1218,6 +1456,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                         {row("details", "Details action", "إجراء التفاصيل", "Row action that opens the file details dialog.", "إجراء صف يفتح حوار تفاصيل الملف.")}
                         {row("showHidden", "Show dotfiles", "إظهار الملفات المخفية", "List files starting with a dot.", "إدراج الملفات التي تبدأ بنقطة.")}
                       </div>
+                      )}
                     </>
                   );
                 })()}
@@ -1225,12 +1464,25 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "performance" && (
               <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("performance" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
+                <SubTabs
+                  items={[
+                    { id: "sampling", label: lang === "ar" ? "القياس" : "Sampling", count: "4" },
+                    { id: "indicators", label: lang === "ar" ? "المؤشرات" : "Indicators", count: "4" },
+                  ]}
+                  active={perfTab}
+                  onPick={setPerfTab}
+                />
                 {(() => {
                   const pf = settings.performance ?? DEFAULT_SETTINGS.performance;
                   const setPf = (patch: Partial<typeof pf>) =>
                     onChange({ ...settings, performance: { ...pf, ...patch } });
                   return (
                     <>
+                      {perfTab === "sampling" && (
                       <div className="form-section">
                         <h4>{lang === "ar" ? "القياس" : "Sampling"}</h4>
                       <Field label={(t as any)("settings.perfEnabled")}>
@@ -1246,7 +1498,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           type="number" min={1000} max={10000} step={500}
                           value={pf.refreshMs}
                           onChange={(e) => setPf({ refreshMs: Number(e.target.value) || DEFAULT_SETTINGS.performance.refreshMs })}
-                          style={{ width: 90 }} disabled={!pf.autoRefresh}
+                          style={{ maxWidth: 140 }} disabled={!pf.autoRefresh}
                         />
                       </Field>
                       <Field label={(t as any)("settings.perfHistory")}>
@@ -1254,10 +1506,12 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           type="number" min={10} max={120} step={10}
                           value={pf.historyLen}
                           onChange={(e) => setPf({ historyLen: Number(e.target.value) || DEFAULT_SETTINGS.performance.historyLen })}
-                          style={{ width: 90 }}
+                          style={{ maxWidth: 140 }}
                         />
                       </Field>
                       </div>
+                      )}
+                      {perfTab === "indicators" && (
                       <div className="form-section">
                         <h4>{lang === "ar" ? "المؤشرات" : "Indicators"}</h4>
                       <Field label={(t as any)("settings.perfStatusbar")}>
@@ -1277,6 +1531,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       </Field>
                       <div style={{ fontSize: 12, color: "var(--muted)" }}>{(t as any)("settings.perfLowHint")}</div>
                       </div>
+                      )}
                     </>
                   );
                 })()}
@@ -1284,6 +1539,20 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "notifications" && (
               <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("notifications" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
+                <SubTabs
+                  items={[
+                    { id: "position", label: t("settings.notifPosition") },
+                    { id: "timing", label: t("settings.notifDuration") },
+                    { id: "style", label: t("settings.notifDesign") },
+                    { id: "preview", label: t("settings.notifPreview") },
+                  ]}
+                  active={notifTab}
+                  onPick={setNotifTab}
+                />
                 {(() => {
                   const notif = settings.notifications ?? DEFAULT_SETTINGS.notifications;
                   const setNotif = (patch: Partial<typeof notif>) =>
@@ -1325,6 +1594,8 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   };
                   return (
                     <>
+                      {notifTab === "position" && (
+                      <>
                       <Field label={t("settings.notifPosition")}>
                         <span className="muted" style={{ fontSize: 12 }}>{t("settings.notifPositionHint")}</span>
                       </Field>
@@ -1352,15 +1623,23 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           );
                         })}
                       </div>
+                      </>
+                      )}
+                      {notifTab === "timing" && (
+                      <>
                       <Field label={t("settings.notifDuration")}>
                         <input
                           type="number" min={1500} max={10000} step={500}
                           value={notif.durationMs}
                           onChange={(e) => setNotif({ durationMs: Number(e.target.value) || DEFAULT_SETTINGS.notifications.durationMs })}
-                          style={{ width: 90 }}
+                          style={{ maxWidth: 140 }}
                         />
                       </Field>
                       <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.notifDurationHint")}</div>
+                      </>
+                      )}
+                      {notifTab === "style" && (
+                      <>
                       <Field label={t("settings.notifDesign")}>
                         <span className="muted" style={{ fontSize: 12 }}>{t("settings.notifDesignHint")}</span>
                       </Field>
@@ -1386,6 +1665,10 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           );
                         })}
                       </div>
+                      </>
+                      )}
+                      {notifTab === "preview" && (
+                      <>
                       <div style={{ fontSize: 12, fontWeight: 700, marginTop: 10 }}>{t("settings.notifPreview")}</div>
                       <div className={`notif-demo toasts-${notif.design}`}>
                         <div className="toast-card toast-success">
@@ -1409,6 +1692,8 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           <span className="toast-bar" aria-hidden="true" />
                         </div>
                       </div>
+                      </>
+                      )}
                       {onTestToast && (
                         <div className="row" style={{ marginTop: 8 }}>
                           <button
@@ -1429,6 +1714,10 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "language" && (
               <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("locale" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
                 <Field label={t("settings.language")}>
                   <span className="seg">
                     <button className={lang === "en" ? "on" : ""} onClick={() => set("locale", "lang", "en")}>{t("settings.language.en")}</button>
@@ -1458,6 +1747,118 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
           <button className="primary" onClick={onClose}>{t("common.done")}</button>
         </div>
       </div>
+      {pendingReset && (
+        <div className="modal-back" style={{ zIndex: 60 }} onClick={() => setPendingReset(null)}>
+          <div className="modal reset-modal" onClick={(e) => e.stopPropagation()}>
+            {pendingReset.kind === "factory" ? (
+              <>
+                <div className="reset-head">
+                  <span className="reset-ic" aria-hidden>↺</span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="reset-ttl">{(t as any)("settings.factoryReset")} <span className="reset-count">{FACTORY_SECTIONS.length} sections</span></div>
+                    <div className="reset-sub">{(t as any)("settings.confirmFactoryReset")}</div>
+                    <div className="reset-sub" style={{ marginTop: 4 }}>{(t as any)("settings.factoryKeepHint")} {(t as any)("settings.noResetWithoutConfirm")}</div>
+                  </div>
+                </div>
+                <div className="reset-body">
+                  <div className="reset-sub">{(t as any)("settings.resetPreviewNote")}</div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10, maxHeight: 320, overflow: "auto" }}>
+                    {FACTORY_SECTIONS.map((s) => {
+                      const keep = !!pendingReset.keep[s];
+                      const items = sectionItemList(s);
+                      return (
+                        <label key={s} className="reset-keep-card" title={items.join(", ")}>
+                          <input
+                            type="checkbox"
+                            checked={!keep}
+                            onChange={(e) => setPendingReset({ kind: "factory", keep: { ...pendingReset.keep, [s]: !e.target.checked } })}
+                          />
+                          <span style={{ flex: 1, minWidth: 0 }}>
+                            <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                              <span style={{ fontWeight: 700, fontSize: 13 }}>
+                                {TABS.find((x) => x.id === s || (s === "folderView" && x.id === "folder") || (s === "locale" && x.id === "language"))?.label ?? s}
+                              </span>
+                              <span className="reset-count">{items.length} {(t as any)("settings.willReset")}</span>
+                            </span>
+                            <span className="muted" style={{ display: "block", fontSize: 11, fontFamily: "var(--mono)", wordBreak: "break-word", marginTop: 4 }}>
+                              {items.slice(0, 8).join(" · ")}{items.length > 8 ? ` +${items.length - 8}` : ""}
+                            </span>
+                            <span style={{ display: "block", fontSize: 11, marginTop: 4, color: keep ? "var(--green)" : "var(--muted)" }}>
+                              {keep ? `✓ ${(t as any)("settings.keepSection")}` : `↺ ${(t as any)("settings.willReset")}`}
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="reset-foot">
+                  <span className="reset-note">{(t as any)("settings.resetPreviewNote")}</span>
+                  <button onClick={() => setPendingReset(null)}>{t("common.cancel")}</button>
+                  <button
+                    className="danger"
+                    style={{ color: "var(--red)" }}
+                    onClick={() => {
+                      const keep = pendingReset.keep;
+                      const base = factorySettings();
+                      const next: any = { ...base };
+                      for (const s of FACTORY_SECTIONS) {
+                        if (keep[s]) (next as any)[s] = (settings as any)[s];
+                      }
+                      // editor/codeEditor split is inside `editor`; factory keep for editor keeps whole object
+                      onChange(next);
+                      setPendingReset(null);
+                      onTestToast?.((t as any)("settings.factoryResetDone"), "success");
+                    }}
+                  >
+                    ↺ {(t as any)("settings.resetIt")}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="reset-head">
+                  <span className="reset-ic" aria-hidden>↺</span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="reset-ttl">{pendingReset.title} <span className="reset-count">{pendingReset.items.length}</span></div>
+                    <div className="reset-sub">{(t as any)("settings.confirmSectionReset")} {(t as any)("settings.noResetWithoutConfirm")}</div>
+                  </div>
+                </div>
+                <div className="reset-body">
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                    {(t as any)("settings.willReset")}
+                  </div>
+                  <div className="reset-list" dir="auto">
+                    {pendingReset.items.map((k) => {
+                      const m = String(k).match(/^(.*)\s\(([^()]+)\)\s*$/);
+                      const label = m ? m[1].trim() : String(k);
+                      const key = m ? m[2].trim() : null;
+                      return (
+                        <div key={k} className="reset-item">
+                          <span className="reset-dot" aria-hidden />
+                          <span className="reset-label" title={String(k)}>{label}</span>
+                          {key && <code className="reset-key">{key}</code>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="reset-foot">
+                  <span className="reset-note">{(t as any)("settings.resetPreviewNote")}</span>
+                  <button onClick={() => setPendingReset(null)}>{t("common.cancel")}</button>
+                  <button
+                    className="danger"
+                    style={{ color: "var(--red)" }}
+                    onClick={() => { const run = pendingReset.run; setPendingReset(null); run(); }}
+                  >
+                    ↺ {(t as any)("settings.resetIt")}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

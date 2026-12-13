@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CODE_EDITOR_GROUPS } from "./codeEditorConfig";
 import type { EditorSettings } from "./settings";
+import { sectionDefaults } from "./settings";
 import { useT } from "./i18n";
 
 // Dock panel for code-editor feature switches (same store as
@@ -13,9 +14,10 @@ export default function CodeEditorPanel({
   editor: EditorSettings;
   onEditorChange: (patch: Partial<EditorSettings>) => void;
 }) {
-  const { lang } = useT();
+  const { lang, t } = useT();
   const [groupId, setGroupId] = useState<string>(CODE_EDITOR_GROUPS[0]?.id ?? "completions");
   const [query, setQuery] = useState("");
+  const [pendingGroupReset, setPendingGroupReset] = useState<null | { title: string; items: string[] }>(null);
 
   const onCount = (keys: string[]) => keys.filter((k) => (editor as any)[k] !== false).length;
   const group = CODE_EDITOR_GROUPS.find((g) => g.id === groupId) ?? CODE_EDITOR_GROUPS[0];
@@ -59,12 +61,14 @@ export default function CodeEditorPanel({
               onClick={() => setGroupId(g.id)}
               title={`${g.title} · ${c}/${ks.length} on\n${g.blurb}`}
               style={{
-                padding: "4px 10px",
+                minHeight: 28,
+                padding: "5px 12px",
                 borderRadius: 999,
                 fontSize: 12,
+                lineHeight: 1.4,
                 border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
                 background: active ? "var(--accent-soft, var(--panel))" : "transparent",
-                fontWeight: active ? 700 : 400,
+                fontWeight: active ? 700 : 500,
                 opacity: c === 0 ? 0.55 : 1,
                 whiteSpace: "nowrap",
                 flex: "none",
@@ -80,6 +84,18 @@ export default function CodeEditorPanel({
           <span style={{ fontWeight: 700 }}>{group.title}</span>
           <span className="muted">· {on}/{keys.length}</span>
           <span style={{ flex: 1 }} />
+          <button
+            onClick={() => {
+              setPendingGroupReset({
+                title: group.title,
+                items: group.items.map((it) => `${it.label} (${it.key as string})`),
+              });
+            }}
+            title={(t as any)("settings.resetSectionHint")}
+            style={{ marginInlineEnd: 6 }}
+          >
+            ↺ {(t as any)("settings.resetGroup")}
+          </button>
           <button
             onClick={() => setGroup(!allOn)}
             title={allOn ? (lang === "ar" ? "تعطيل المجموعة" : "Disable group") : (lang === "ar" ? "تفعيل المجموعة" : "Enable group")}
@@ -117,6 +133,55 @@ export default function CodeEditorPanel({
           })}
         </div>
       </div>
+      {pendingGroupReset && (
+        <div className="modal-back" style={{ zIndex: 60 }} onClick={() => setPendingGroupReset(null)}>
+          <div className="modal reset-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="reset-head">
+              <span className="reset-ic" aria-hidden>↺</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="reset-ttl">{pendingGroupReset.title} <span className="reset-count">{pendingGroupReset.items.length}</span></div>
+                <div className="reset-sub">{(t as any)("settings.confirmSectionReset")} {(t as any)("settings.noResetWithoutConfirm")}</div>
+              </div>
+            </div>
+            <div className="reset-body">
+              <div style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)", letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                {(t as any)("settings.willReset")}
+              </div>
+              <div className="reset-list" dir="auto">
+                {pendingGroupReset.items.map((k) => {
+                  const m = String(k).match(/^(.*)\s\(([^()]+)\)\s*$/);
+                  const label = m ? m[1].trim() : String(k);
+                  const key = m ? m[2].trim() : null;
+                  return (
+                    <div key={k} className="reset-item">
+                      <span className="reset-dot" aria-hidden />
+                      <span className="reset-label" title={String(k)}>{label}</span>
+                      {key && <code className="reset-key">{key}</code>}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="reset-foot">
+              <span className="reset-note">{(t as any)("settings.resetPreviewNote")}</span>
+              <button onClick={() => setPendingGroupReset(null)}>{(t as any)("common.cancel") ?? "Cancel"}</button>
+              <button
+                className="danger"
+                style={{ color: "var(--red)" }}
+                onClick={() => {
+                  const defEd = sectionDefaults("editor") as any;
+                  const next: any = {};
+                  for (const it of group.items) next[it.key as string] = defEd[it.key as string];
+                  onEditorChange(next);
+                  setPendingGroupReset(null);
+                }}
+              >
+                ↺ {(t as any)("settings.resetIt")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -110,6 +110,7 @@ export default function ShortcutsEditor({ value, onChange }: {
 }) {
   const { t, lang } = useT();
   const [q, setQ] = useState("");
+  const [activeGroup, setActiveGroup] = useState<string>(SHORTCUT_GROUPS[0]?.id ?? "general");
   const [capturing, setCapturing] = useState<ShortcutId | null>(null);
   const [captureError, setCaptureError] = useState("");
   const query = q.trim().toLowerCase();
@@ -130,6 +131,8 @@ export default function ShortcutsEditor({ value, onChange }: {
       }),
     })).filter((g) => g.items.length);
   }, [query, value, lang]);
+  // When searching, show all matching groups; otherwise show active tab only.
+  const visibleGroups = query ? groups : groups.filter((g) => g.id === activeGroup);
 
   function setOne(id: ShortcutId, binding: string) {
     onChange({ ...value, [id]: normalizeBinding(binding) });
@@ -164,7 +167,36 @@ export default function ShortcutsEditor({ value, onChange }: {
           ))}
         </div>
       )}
-      {groups.map((g) => (
+      {!query && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }} role="tablist" aria-label="Shortcut groups">
+          {SHORTCUT_GROUPS.map((g) => {
+            const count = SHORTCUT_DEFS.filter((d) => d.group === g.id).length;
+            const isActive = g.id === activeGroup;
+            return (
+              <button
+                key={g.id}
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveGroup(g.id)}
+                title={`${lang === "ar" ? g.ar : g.en} · ${count}`}
+                style={{
+                  minHeight: 28,
+                  padding: "5px 12px",
+                  borderRadius: 999,
+                  fontSize: 12,
+                  lineHeight: 1.4,
+                  border: isActive ? "1px solid var(--accent)" : "1px solid var(--border)",
+                  background: isActive ? "var(--accent-soft, var(--panel))" : "transparent",
+                  fontWeight: isActive ? 700 : 500,
+                }}
+              >
+                {lang === "ar" ? g.ar : g.en} · {count}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {visibleGroups.map((g) => (
         <div key={g.id} className="theme-group">
           <div className="theme-group-head" style={{ cursor: "default" }}>
             <span>{lang === "ar" ? g.ar : g.en}</span>
