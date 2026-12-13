@@ -75,6 +75,12 @@ export function registerSemanticTokens(mon: any, ctx: SemCtx) {
               push(li, m.index, m[0].length, "tag", 0);
             }
             // Control words at row start (indented).
+            // NOTE: RF control (FOR/IF/END/...) + BDD + IN/AS are highlighted here
+            // with RF cell awareness (splitRfCells: 2+ spaces / tab / pipe), NOT in
+            // Monarch. Monarch uses substring matching, so /\bIN\b/ wrongly matches
+            // the "in" in "Login" ("Log"+"in"). Cell awareness also keeps
+            // "Login As Training Provider" (single cell, single spaces) uniform.
+            // See https://github.com/microsoft/monaco-editor/issues/890
             if (/^\s/.test(raw) && section !== "settings" && section !== "variables") {
               const up = raw.trim().toUpperCase();
               const ctrl = /^(FOR|WHILE|IF|ELSE IF|ELSE|TRY|EXCEPT|FINALLY|END|GROUP|BREAK|CONTINUE|RETURN|SKIP|WHILE)\b/.exec(up);
@@ -87,11 +93,61 @@ export function registerSemanticTokens(mon: any, ctx: SemCtx) {
                 const col = raw.search(/EXIT|CONTINUE/i);
                 if (col >= 0) push(li, col, up.startsWith("EXIT") ? 13 : 17, "deprecated", 2);
               }
+              // Cell-aware BDD / IN / AS (only as standalone RF cells, never inside
+              // words or single-space sentences like "Login As Training Provider").
+              try {
+                const cells = splitRfCells(raw);
+                if (cells.length) {
+                  let firstIdx = 0;
+                  while (
+                    firstIdx < cells.length &&
+                    (cells[firstIdx].text === "..." || /^\$\{.*\}=$/.test(cells[firstIdx].text))
+                  ) {
+                    firstIdx++;
+                  }
+                  const firstUp = (cells[firstIdx]?.text ?? "").toUpperCase();
+                  // BDD prefix as first cell (Given/When/Then/And/But) — row start only.
+                  if (["GIVEN", "WHEN", "THEN", "AND", "BUT"].includes(firstUp)) {
+                    const c = cells[firstIdx];
+                    if (c && /^[A-Za-z]+$/.test(c.text)) push(li, c.startCol - 1, c.text.length, "keyword", 0);
+                  }
+                  // FOR ... IN ... : IN variants as standalone cells (pipe/space aware).
+                  if (firstUp === "FOR") {
+                    for (let ci = firstIdx + 1; ci < cells.length; ci++) {
+                      const t = (cells[ci]?.text ?? "").toUpperCase();
+                      if (t === "IN" || t === "IN RANGE" || t === "IN ENUMERATE" || t === "IN ZIP") {
+                        const c = cells[ci];
+                        push(li, c.startCol - 1, c.text.length, "keyword", 0);
+                      }
+                    }
+                  }
+                  // EXCEPT ... AS ... : AS as standalone cell.
+                  if (firstUp === "EXCEPT") {
+                    for (let ci = firstIdx + 1; ci < cells.length; ci++) {
+                      if ((cells[ci]?.text ?? "").toUpperCase() === "AS") {
+                        const c = cells[ci];
+                        push(li, c.startCol - 1, c.text.length, "keyword", 0);
+                      }
+                    }
+                  }
+                }
+              } catch { /* ignore cell parse errors */ }
             }
             // Settings first cell.
             if (section === "settings") {
               const sm = /^\s*(Documentation|Metadata|Suite Setup|Suite Teardown|Test Setup|Test Teardown|Library|Resource|Variables|Name|Test Tags|Task Tags|Force Tags|Default Tags)\b/i.exec(raw);
               if (sm) push(li, raw.indexOf(sm[1]), sm[1].length, "setting", 0);
+              // Library ... AS ... / WITH NAME ... : alias as standalone cells only,
+              // so "Login As ..." sentences are never affected.
+              try {
+                const cells = splitRfCells(raw);
+                if (cells.length >= 4 && /^LIBRARY$/i.test(cells[0]?.text ?? "")) {
+                  const aliasCell = cells[2];
+                  if (/^(AS|WITH NAME)$/i.test(aliasCell?.text ?? "")) {
+                    push(li, aliasCell.startCol - 1, aliasCell.text.length, "keyword", 0);
+                  }
+                }
+              } catch { /* ignore */ }
             }
             if (data.length > 20000) break;
           }

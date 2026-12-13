@@ -162,54 +162,33 @@ const PANEL_CATS: { key: "project" | "run" | "write" | "organize" | "assist"; Ic
   { key: "assist", Icon: Sparkles, ids: ["ai", "widgets", "datagen", "env", "db"] },
 ];
 
-// Hover dropdown for the editor Split actions (shared by the diagbar row and
-// the Tauri topbar via renderDiagbarItems). The main button immediately
-// splits right (primary action); hovering or focusing reveals Down / Close.
-// Menu opens on hover, closes on leave, on pick, or on Escape.
-function SplitHoverMenu({ t, disabled, multi, onRight, onDown, onCloseSplit }: {
+// Split action buttons (shared by the diagbar row and the Tauri topbar via
+// renderDiagbarItems). Primary button immediately splits right; the caret
+// opens a top-level fixed menu (rendered at the app root so it is never
+// clipped by the header's overflow) with Right / Down / Close Split.
+function SplitButtons({ t, disabled, onRight, onCaret }: {
   t: (key: any, params?: any) => string;
   disabled: boolean;
-  multi: boolean;
   onRight: () => void;
-  onDown: () => void;
-  onCloseSplit: () => void;
+  onCaret: (e: React.MouseEvent) => void;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <span
-      className="diag-split split-hover-wrap"
-      onMouseEnter={() => { if (!disabled) setOpen(true); }}
-      onMouseLeave={() => setOpen(false)}
-      onFocusCapture={() => { if (!disabled) setOpen(true); }}
-      onBlurCapture={() => setOpen(false)}
-      onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
-    >
+    <span className="diag-split split-hover-wrap">
       <button
         className="diag-btn split-primary"
         disabled={disabled}
-        title={`${t("tab.splitRight")} — ${t("tab.splitDown")} ${t("palette.hintFilter") ?? ""}`.trim()}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => { if (!disabled) { setOpen(false); onRight(); } }}
+        title={t("tab.splitRight")}
+        onClick={() => { if (!disabled) onRight(); }}
       ><Columns2 size={13} aria-hidden /> {t("split.right")}</button>
       <button
         className="diag-btn split-caret"
         disabled={disabled}
-        title={t("tab.splitRight")}
+        title={`${t("tab.splitRight")} / ${t("tab.splitDown")}`}
         aria-haspopup="menu"
-        aria-expanded={open}
         aria-label={t("tab.splitRight")}
-        onClick={(e) => { e.stopPropagation(); if (!disabled) setOpen((o) => !o); }}
+        onClick={(e) => { if (!disabled) onCaret(e); }}
+        onMouseEnter={(e) => { if (!disabled) onCaret(e); }}
       ><ChevronDown size={12} aria-hidden /></button>
-      {open && !disabled && (
-        <MenuShell className="dock-menu split-hover" role="menu">
-          <button role="menuitem" onClick={() => { setOpen(false); onRight(); }}><Columns2 size={14} aria-hidden /><span className="menu-label">{t("tab.splitRight")}</span></button>
-          <button role="menuitem" onClick={() => { setOpen(false); onDown(); }}><Rows2 size={14} aria-hidden /><span className="menu-label">{t("tab.splitDown")}</span></button>
-          {multi && (
-            <button role="menuitem" onClick={() => { setOpen(false); onCloseSplit(); }}><X size={14} aria-hidden /><span className="menu-label">{t("tab.closeSplit")}</span></button>
-          )}
-        </MenuShell>
-      )}
     </span>
   );
 }
@@ -1668,22 +1647,30 @@ export default function App() {
   const [openMenu, setOpenMenu] = useState<null | { kind: "project" | "create" | "execute"; x: number; y: number }>(null);
   const [menuSub, setMenuSub] = useState<null | "open" | "new">(null);
   const [menuSubAnchor, setMenuSubAnchor] = useState<null | { top: number; left: number; right: number }>(null);
+  // Split dropdown (top-level fixed menu so the header's overflow never clips it).
+  const [splitMenu, setSplitMenu] = useState<null | { x: number; y: number }>(null);
 
   function closeMenus() {
     setOpenMenu(null);
     setMenuSub(null);
     setMenuSubAnchor(null);
+    setSplitMenu(null);
+  }
+  function openSplitMenu(e: React.MouseEvent) {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setSplitMenu({ x: Math.min(r.left, window.innerWidth - 280), y: r.bottom + 6 });
   }
   const [newDlg, setNewDlg] = useState<{ kind: NewFileKind; dir: string } | null>(null);
   const [genSizedDlg, setGenSizedDlg] = useState<{ dir: string } | null>(null);
 
   // Close topbar dropdowns on Escape (outside clicks hit the veil).
   useEffect(() => {
-    if (!openMenu) return;
+    if (!openMenu && !splitMenu) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeMenus(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openMenu]);
+  }, [openMenu, splitMenu]);
 
   function toggleMenu(kind: "project" | "create" | "execute", e: React.MouseEvent) {
     e.stopPropagation();
@@ -5102,51 +5089,20 @@ export default function App() {
     }
   }
 
-  // Editor status row (file, run actions, checks, splits, save state). Rendered
-  // inside the topbar in Tauri mode, or as the diagbar row in browser mode.
-  // Order (left → right): file context → edit history (undo/redo) → run →
-  // status pills → flexible spacer → split → save state.
+  // Editor status row: LEFT file context · MIDDLE status pills (uses free
+  // space, centered) · RIGHT edit + run + split + save. Rendered inside the
+  // topbar in Tauri mode, or as the diagbar row in browser mode.
   function renderDiagbarItems() {
     const canRunFile = !!file && file.endsWith(".robot");
     return (
       <>
-        <span className="diag-path" title={file || t("diag.noFile")}>
-          <span className="diag-path-ic" aria-hidden="true"><FileCode2 size={13} aria-hidden /></span>
-          <span className="diagbar-path-tx">{file ? relPath(file) : t("diag.noFile")}</span>
-        </span>
-        {/* Unique edit-history control: undo/redo buttons + hover menu. */}
-        <span className="diag-actions edit-chronicle" data-chronicle="edit-chronicle" data-testid="edit-chronicle" title={t("chronicle.label")}>
-          <button className="diag-btn icon-only" onClick={doUndo} disabled={!file} title={t("tip.undo")} aria-label={t("chronicle.undo")}>
-            <Undo2 size={13} aria-hidden />
-          </button>
-          <button className="diag-btn icon-only" onClick={doRedo} disabled={!file} title={t("tip.redo")} aria-label={t("chronicle.redo")}>
-            <Redo2 size={13} aria-hidden />
-          </button>
-          <span className="edit-chronicle-menu" role="menu" aria-label={t("chronicle.label")}>
-            <span className="edit-chronicle-menu-title">{t("chronicle.label")}</span>
-            <button role="menuitem" onClick={doUndo} disabled={!file}>
-              <Undo2 size={14} aria-hidden />
-              <span className="menu-label">{t("chronicle.undo")}</span>
-              <kbd>⌘Z</kbd>
-            </button>
-            <button role="menuitem" onClick={doRedo} disabled={!file}>
-              <Redo2 size={14} aria-hidden />
-              <span className="menu-label">{t("chronicle.redo")}</span>
-              <kbd>⇧⌘Z</kbd>
-            </button>
+        <span className="diag-left">
+          <span className="diag-path" title={file || t("diag.noFile")}>
+            <span className="diag-path-ic" aria-hidden="true"><FileCode2 size={13} aria-hidden /></span>
+            <span className="diagbar-path-tx">{file ? relPath(file) : t("diag.noFile")}</span>
           </span>
         </span>
-        {(canRunFile || cursorTest) && (
-          <span className="diag-actions">
-            {canRunFile && (
-              <button className="diag-btn icon-only" onClick={runCurrentFile} title={t("tip.runFile", { n: file.split("/").pop() ?? file })}><Play size={12} aria-hidden /></button>
-            )}
-            {cursorTest && (
-              <button className="diag-btn icon-only" onClick={() => runSingleTest(cursorTest)} title={t("tip.runCursorTest", { n: cursorTest })}><Play size={12} aria-hidden /><FlaskConical size={12} aria-hidden /></button>
-            )}
-          </span>
-        )}
-        <span className="diag-pills">
+        <span className="diag-pills diag-center">
           {diagnostics.length === 0
             ? <span className="diag-pill ok"><span className="dot" aria-hidden />{t("diag.layersOk")}</span>
             : <button className="diag-pill warn" onClick={() => focusPanel("problems")} title={t("diag.layerIssues")}><AlertTriangle size={12} aria-hidden /> {diagnostics.length} {t("diag.layerIssues")}</button>}
@@ -5157,7 +5113,7 @@ export default function App() {
             <button className="diag-pill warn" onClick={() => focusPanel("problems")} title="Code checks: argument counts, control blocks, settings — see Problems for details"><AlertTriangle size={12} aria-hidden /> {rfCount} checks</button>
           )}
           {isRobotFile(file) && outline.length > 0 && (
-            <span className="diag-pill" title={t("explorer.outline")}>
+            <span className="diag-pill diag-counts" title={t("explorer.outline")}>
               {t("diag.counts", {
                 t: String(outline.filter((o) => o.kind === "test").length),
                 k: String(outline.filter((o) => o.kind === "kw").length),
@@ -5170,18 +5126,49 @@ export default function App() {
             </span>
           )}
         </span>
-        <span className="diag-spacer" style={{ flex: 1 }} />
-        <SplitHoverMenu
-          t={t}
-          disabled={!file}
-          multi={panes.length > 1}
-          onRight={() => { if (file) void splitPane(file, "vertical", focusedPane); }}
-          onDown={() => { if (file) void splitPane(file, "horizontal", focusedPane); }}
-          onCloseSplit={() => closePane(focusedPane)}
-        />
-        <span className="diag-save" title={t("tip.autosave")}>
-          <span className={`dot ${saving ? "saving" : dirty ? "dirty" : "saved"}`} aria-hidden />
-          {saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}
+        <span className="diag-right">
+          {/* Unique edit-history control: undo/redo buttons + hover menu. */}
+          <span className="diag-actions edit-chronicle" data-chronicle="edit-chronicle" data-testid="edit-chronicle" title={t("chronicle.label")}>
+            <button className="diag-btn icon-only" onClick={doUndo} disabled={!file} title={t("tip.undo")} aria-label={t("chronicle.undo")}>
+              <Undo2 size={13} aria-hidden />
+            </button>
+            <button className="diag-btn icon-only" onClick={doRedo} disabled={!file} title={t("tip.redo")} aria-label={t("chronicle.redo")}>
+              <Redo2 size={13} aria-hidden />
+            </button>
+            <span className="edit-chronicle-menu" role="menu" aria-label={t("chronicle.label")}>
+              <span className="edit-chronicle-menu-title">{t("chronicle.label")}</span>
+              <button role="menuitem" onClick={doUndo} disabled={!file}>
+                <Undo2 size={14} aria-hidden />
+                <span className="menu-label">{t("chronicle.undo")}</span>
+                <kbd>⌘Z</kbd>
+              </button>
+              <button role="menuitem" onClick={doRedo} disabled={!file}>
+                <Redo2 size={14} aria-hidden />
+                <span className="menu-label">{t("chronicle.redo")}</span>
+                <kbd>⇧⌘Z</kbd>
+              </button>
+            </span>
+          </span>
+          {(canRunFile || cursorTest) && (
+            <span className="diag-actions">
+              {canRunFile && (
+                <button className="diag-btn icon-only" onClick={runCurrentFile} title={t("tip.runFile", { n: file.split("/").pop() ?? file })}><Play size={12} aria-hidden /></button>
+              )}
+              {cursorTest && (
+                <button className="diag-btn icon-only" onClick={() => runSingleTest(cursorTest)} title={t("tip.runCursorTest", { n: cursorTest })}><Play size={12} aria-hidden /><FlaskConical size={12} aria-hidden /></button>
+              )}
+            </span>
+          )}
+          <SplitButtons
+            t={t}
+            disabled={!file}
+            onRight={() => { if (file) void splitPane(file, "vertical", focusedPane); }}
+            onCaret={openSplitMenu}
+          />
+          <span className="diag-save" title={t("tip.autosave")}>
+            <span className={`dot ${saving ? "saving" : dirty ? "dirty" : "saved"}`} aria-hidden />
+            {saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}
+          </span>
         </span>
       </>
     );
@@ -7593,6 +7580,28 @@ export default function App() {
       {showPalette && (
         <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws} variables={paletteVars} iconPack={iconPack}
           onOpenFile={openFile} onGoto={openAt} onClose={() => setShowPalette(false)} />
+      )}
+      {splitMenu && (
+        <>
+          <div className="dock-menu-veil" onClick={() => setSplitMenu(null)} onContextMenu={(e) => { e.preventDefault(); setSplitMenu(null); }} />
+          <MenuShell
+            className="dock-menu"
+            style={{ left: splitMenu.x, top: splitMenu.y, minWidth: 250 }}
+          >
+            <div className="dock-menu-head">{t("split.right")} / {t("split.down")}</div>
+            <button onClick={() => { setSplitMenu(null); if (file) void splitPane(file, "vertical", focusedPane); }}>
+              <Columns2 size={14} aria-hidden /><span className="menu-label">{t("tab.splitRight")}</span>
+            </button>
+            <button onClick={() => { setSplitMenu(null); if (file) void splitPane(file, "horizontal", focusedPane); }}>
+              <Rows2 size={14} aria-hidden /><span className="menu-label">{t("tab.splitDown")}</span>
+            </button>
+            {panes.length > 1 && (
+              <button onClick={() => { setSplitMenu(null); void closePane(focusedPane); }}>
+                <X size={14} aria-hidden /><span className="menu-label">{t("tab.closeSplit")}</span>
+              </button>
+            )}
+          </MenuShell>
+        </>
       )}
       {dockMenu && (
         <>

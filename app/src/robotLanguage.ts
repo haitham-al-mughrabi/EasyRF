@@ -1459,6 +1459,24 @@ export function defineRobot(mon: any) {
     }
     mon.languages.setMonarchTokensProvider("robotframework", {
       ignoreCase: true,
+      // Whole-word lists for `cases` (fixes https://github.com/microsoft/monaco-editor/issues/890
+      // where /\bIN\b/ matches "Login" -> "Log"+"in" because Monarch matches substrings).
+      // RF control (FOR/IF/END/IN/AS/...) + BDD are NOT here on purpose: they are
+      // highlighted via semantic tokens with RF cell awareness (splitRfCells), so
+      // "Login As Training Provider" (single cell, single spaces) stays uniform.
+      keywords: [
+        "const", "let", "var", "function", "await", "async", "new", "delete",
+        "typeof", "instanceof", "throw", "true", "false", "null", "undefined",
+        "nan", "infinity", "void", "debugger", "yield", "class", "extends",
+        "static", "constructor", "super", "this",
+      ],
+      typeKeywords: [
+        "document", "window", "navigator", "location", "history", "screen",
+        "localstorage", "sessionstorage", "console", "fetch", "settimeout",
+        "cleartimeout", "setinterval", "clearinterval", "json", "math", "object",
+        "array", "string", "number", "boolean", "date", "regexp", "error",
+        "promise", "map", "set", "symbol", "url", "crypto", "performance",
+      ],
       tokenizer: {
         root: [
           // *** Settings ***, *** Variables ***, *** Test Cases ***, *** Tasks ***, *** Keywords ***, *** Comments ***
@@ -1481,23 +1499,21 @@ export function defineRobot(mon: any) {
             /^\s*(documentation|metadata|suite setup|suite teardown|suite template|suite timeout|test setup|test teardown|test template|test timeout|task setup|task teardown|task template|task timeout|force tags|default tags|keyword tags|test tags|task tags|library|resource|variables|name|language)\b/,
             "type",
           ],
-          // Control flow / structure keywords (longest first: ELSE IF before ELSE, IN RANGE before IN)
-          [/\b(else if|in range|in enumerate|in zip|for|end|if|else|while|try|except|finally|return|break|continue|group|skip|as|in)\b/, "keyword"],
-          // BDD prefixes
-          [/\b(given|when|then|and|but)\b/, "keyword"],
-          // Embedded JavaScript (Evaluate/Execute JavaScript, Wait For Function):
-          // JS-only keywords that never clash with RF control words.
-          [/\b(const|let|var|function|await|async|new|delete|typeof|instanceof|throw|true|false|null|undefined|nan|infinity|void|debugger|yield|class|extends|static|constructor|super|this)\b/, "keyword"],
           // => arrow reads as code, not as an RF named-arg `=`.
           [/=>/, "keyword"],
-          // DOM / JS globals read as types (document, window, console, JSON, …).
-          [/\b(document|window|navigator|location|history|screen|localstorage|sessionstorage|console|fetch|settimeout|cleartimeout|setinterval|clearinterval|json|math|object|array|string|number|boolean|date|regexp|error|promise|map|set|symbol|url|crypto|performance)\b/, "type"],
           // Import paths / URLs read as strings (orange): x.robot, y.resource, lib.py, https://…
+          // (before the generic word rule so `foo.robot` stays one string token,
+          // not `foo` (word) + `.robot` (type)).
           [/[A-Za-z0-9_.\-\\/]+\.(robot|resource|py|yaml|yml|txt|csv|json)\b/, "string"],
           [/https?:\/\/[^\s|]+/, "string"],
           // Quoted strings
           [/"[^"]*"|'[^']*'/, "string"],
-          // Numbers
+          // Whole words with `cases`: fixes the Monarch substring bug where
+          // /\b(in|as)\b/ matches "Login" as "Log"+"in" (Monarch advances one
+          // char at a time on substrings). Consuming the full identifier first
+          // guarantees `in`/`as` inside words are never separate tokens.
+          [/[A-Za-z_][A-Za-z0-9_]*/, { cases: { "@keywords": "keyword", "@typeKeywords": "type", "@default": "" } }],
+          // Numbers (after the word rule so `a1` stays one identifier, not `a`+`1`).
           [/\b\d+(\.\d+)?\b/, "number"],
           // `object.member` reads as code (after strings/URLs/numbers so
           // `foo.resource`, `https://…` and `1.5` keep their own colors;
