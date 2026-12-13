@@ -91,9 +91,13 @@ export function normalizeTree(tree: SplitNode | null, paneIds: string[]): SplitN
   }
   const rootDir = out.kind === "split" ? out.dir : "vertical";
   const leaves = collectPanes(out);
-  const anchor = leaves[leaves.length - 1];
+  // Append each missing pane next to the previously placed one so multi-pane
+  // restores keep their order (anchoring every insert at the same leaf would
+  // nest them inside-out and reverse the tail).
+  let anchor = leaves[leaves.length - 1];
   for (const id of missing) {
     out = insertSplit(out, anchor === id ? leaves[0] : anchor, id, rootDir);
+    anchor = id;
   }
   return out;
 }

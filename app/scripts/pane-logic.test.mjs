@@ -18,6 +18,7 @@ eq(t.second.dir, "horizontal", "mixed-dir");
 eq(removeSplit(t, "p2") && collectPanes(removeSplit(t, "p2")), ["main", "p3"], "remove-collapse");
 eq(removeSplit(leaf("a"), "a"), null, "remove-last");
 eq(collectPanes(normalizeTree(t, ["main", "p3", "p9"])).sort(), ["main", "p3", "p9"], "normalize");
+eq(collectPanes(normalizeTree(t, ["main", "p2", "p3", "p4", "p5"])), ["main", "p2", "p3", "p4", "p5"], "normalize-keeps-missing-order");
 eq(treeFromFlat(["a", "b"], "horizontal").dir, "horizontal", "legacy-dir");
 eq(collectPanes(sanitizeTree({ kind: "nope" }, ["a"])), ["a"], "sanitize-rebuilds");
 eq(collectPanes(sanitizeTree(JSON.parse(JSON.stringify(t)), ["main", "p2", "p3"])), ["main", "p2", "p3"], "round-trip");

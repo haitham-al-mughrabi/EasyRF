@@ -73,6 +73,12 @@ type Props = {
   content: string;
   theme: string;
   settings: EditorSettings;
+  // Owning split pane id. Monaco keys its text model by the `path` URI, so
+  // two panes showing the same file MUST use different URIs: sharing one
+  // model means the pane that switches files first disposes the model out
+  // from under the other pane (blank editor while the tab still names the
+  // file). The language is still derived from the real `file`.
+  paneId: string;
   // Legacy individual props (kept for compat, settings wins when present).
   fontSize?: number;
   minimap?: boolean;
@@ -82,8 +88,17 @@ type Props = {
   onMount: (e: any, mon: any) => void;
 };
 
-function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wordWrap, inlayHints, onChange, onMount }: Props) {
+// Per-pane model URI: distinct for every (pane, file) pair, stable across
+// re-renders so tab switches keep remounting (via key) while typing keeps
+// the same model. The real path is encoded into a single segment so `?`/`#`
+// in file names can never split or merge URIs.
+export function modelPathFor(paneId: string, file: string): string {
+  return `inmemory://easyrf/${paneId}/${encodeURIComponent(file)}`;
+}
+
+function EditorPaneComp({ file, content, theme, settings, paneId, fontSize, minimap, wordWrap, inlayHints, onChange, onMount }: Props) {
   const { t } = useT();
+  const modelPath = modelPathFor(paneId || "main", file);
   const tooLarge = content.length > LIMITS.editorPlaintextChars;
   const language = tooLarge ? "plaintext" : languageForFile(file);
   // Per-language tab size: RF 4, Python 4, YAML 2, others default.
@@ -237,8 +252,8 @@ function EditorPaneComp({ file, content, theme, settings, fontSize, minimap, wor
         </div>
       )}
       <Editor
-        key={file}
-        path={file}
+        key={modelPath}
+        path={modelPath}
         height="100%"
         theme={theme}
         language={language}

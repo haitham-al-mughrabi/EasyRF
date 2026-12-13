@@ -67,7 +67,7 @@ import FolderView from "./FolderView";
 import EditorPane from "./EditorPane";
 import EditorBreadcrumb from "./EditorBreadcrumb";
 import EditorContextMenu, { type EdMenuItem } from "./EditorContextMenu";
-import { collectPanes, insertSplit, normalizeTree, removeSplit, treeFromFlat, type SplitDir, type SplitNode } from "./splitLayout";
+import { collectPanes, containsPane, insertSplit, leaf, normalizeTree, removeSplit, treeFromFlat, type SplitDir, type SplitNode } from "./splitLayout";
 import ReportViewer from "./ReportViewer";
 import { isRobotFile, matchSectionHeader } from "./robotLanguage";
 import {
@@ -2690,7 +2690,16 @@ export default function App() {
       const entry: EditorPane = { id, tabs: [], file: "", content: "", saved: "", ...(anchorPane ? { parentId: anchorPane.id } : {}) };
       return [...prev.slice(0, pos), entry, ...prev.slice(pos)];
     });
-    setSplitTree((prev) => insertSplit(prev, anchor, id, dir));
+    setSplitTree((prev) => {
+      // The anchor should always be on screen, but if state ever disagrees
+      // (e.g. a stale tree), hang the new pane at the root end instead of
+      // dropping the insert — an untracked pane would be invisible while
+      // still owning tabs.
+      if (prev && !containsPane(prev, anchor)) {
+        return { kind: "split", dir, first: prev, second: leaf(id) };
+      }
+      return insertSplit(prev, anchor, id, dir);
+    });
     return id;
   }
 
@@ -7081,6 +7090,7 @@ export default function App() {
     }
     const code = (
       <EditorPane
+        paneId={pane}
         file={slot.file}
         content={slot.content}
         theme={editorMonacoId}
