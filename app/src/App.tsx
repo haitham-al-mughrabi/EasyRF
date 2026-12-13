@@ -4351,6 +4351,7 @@ export default function App() {
       { id: "toggle-color-preview", title: t("cmd.toggleColorPreview"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, colorPreview: !s.editor.colorPreview } }); } },
       { id: "toggle-inline-completions", title: t("cmd.toggleInlineCompletions"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, inlineCompletions: !s.editor.inlineCompletions } }); } },
       { id: "toggle-auto-close-end", title: t("cmd.toggleAutoCloseEnd"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, autoCloseEnd: !s.editor.autoCloseEnd } }); } },
+      { id: "toggle-smart-enter", title: t("cmd.toggleSmartEnter"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...(s.editor as any), smartEnter: !((s.editor as any)?.smartEnter ?? true) } as any }); } },
       { id: "toggle-align-on-save", title: t("cmd.toggleAlignOnSave"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, alignOnSave: !s.editor.alignOnSave } }); } },
       { id: "toggle-cell-nav-tab", title: t("cmd.toggleCellNavTab"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, cellNavOnTab: !s.editor.cellNavOnTab } }); } },
       { id: "toggle-auto-indent", title: t("cmd.toggleAutoIndent"), hint: "editor", run: () => { const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, autoIndent: !s.editor.autoIndent } }); } },
@@ -6253,8 +6254,21 @@ export default function App() {
               : k === "variable" ? mon.languages.CompletionItemKind.Variable
               : k === "method" ? mon.languages.CompletionItemKind.Method
               : mon.languages.CompletionItemKind.Value;
+            // Final safeguard: collapse case-insensitive label duplicates (e.g. Robot
+            // `FOR` vs JS `for`) so the widget never shows END/FOR/IF twice.
+            const deduped = (() => {
+              const seen = new Set<string>();
+              const kept: typeof entries = [];
+              for (const e of entries) {
+                const k = String((e as any)?.label ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+                if (!k || seen.has(k)) continue;
+                seen.add(k);
+                kept.push(e);
+              }
+              return kept;
+            })();
             return {
-              suggestions: entries.flatMap((e) => {
+              suggestions: deduped.flatMap((e) => {
                 // Never emit blank rows: an empty label renders as a blank
                 // suggestion line that accepts to nothing.
                 if (!e.label || !String(e.label).trim() || !e.insertText) return [];

@@ -319,6 +319,7 @@ export function CodeEditorPreview({ groupId, editor }: { groupId: string; editor
             <div>{on(ed, "cellNavOnTab") ? "Tab goes to next cell, Shift+Tab prev" : "Tab inserts spaces (cell jump OFF)"}</div>
             <div>{on(ed, "tabCompletion") ? "Tab accepts widget when open" : "Tab never accepts widget"}</div>
             <div>{on(ed, "autoCloseEnd") ? "Enter after FOR adds END skeleton" : "Enter is plain newline (auto-END OFF)"}</div>
+            <div>{on(ed, "smartEnter") ? "Smart Enter: ... continues bare, empty ... dedents" : "Smart Enter OFF: plain newline"}</div>
             <div>
               {on(ed, "autoIndent") ? "Auto-indent full" : "Indent OFF"} · {on(ed, "autoClosingBrackets") ? "Auto-close brackets" : "No auto-close brackets"} ·{" "}
               {on(ed, "autoClosingQuotes") ? "Auto-close quotes" : "No auto-close quotes"} · {on(ed, "autoSurround") ? "Surround ON" : "Surround OFF"} ·{" "}

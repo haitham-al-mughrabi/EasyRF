@@ -2860,6 +2860,119 @@ export function isRfDefinitionLine(line: string): boolean {
   return /^[^\s#*|]/.test(line);
 }
 
+/** Section name (lowercase key) for a 0-based line index, scanning upwards for
+ *  the last `*** Section ***` header. Returns "" when none is found. Pure so
+ *  Enter handling + tests share one implementation. */
+export function sectionKeyAt(lines: string[], lineNo: number): string {
+  try {
+    for (let l = lineNo; l >= 1; l--) {
+      const t = lines[l - 1] ?? "";
+      const m = t.match(/^\s*\|?\s*\*{3}\s*(.+?)\s*\*{3}\s*\|?\s*$/);
+      if (m) {
+        const n = (m[1] ?? "").toLowerCase();
+        if (n.includes("setting")) return "settings";
+        if (n.includes("variable")) return "variables";
+        if (n.includes("task") && !n.includes("test")) return "tasks";
+        if (n.includes("test")) return "test cases";
+        if (n.includes("keyword")) return "keywords";
+        return "comments";
+      }
+    }
+  } catch { /* ignore */ }
+  return "";
+}
+
+/** Leading whitespace of a line (tabs/spaces, no other chars). */
+function leadingIndent(line: string): string {
+  const m = /^(\s*)/.exec(line ?? "");
+  return m ? m[1] : "";
+}
+
+/** Indent of the nearest previous non-blank, non-comment row that is NOT a
+ *  `...` continuation. Falls back to the current line indent, then "". */
+function parentStepIndent(lines: string[], lineNo: number, curIndent: string): string {
+  try {
+    for (let l = lineNo - 1; l >= Math.max(1, lineNo - 40); l--) {
+      const t = lines[l - 1] ?? "";
+      if (!t.trim() || /^\s*#/.test(t)) continue;
+      if (isSectionHeader(t) || isRfDefinitionLine(t)) return leadingIndent(t);
+      if (isContinuationRow(t)) continue;
+      return leadingIndent(t);
+    }
+  } catch { /* ignore */ }
+  return curIndent;
+}
+
+/** Smart-Enter insert for Robot Framework (space format only; pipe format
+ *  returns null so Monaco handles alignment).
+ *
+ *  Context-aware, never emits trailing spaces:
+ *  - under keyword/test blocks it keeps step indent (no `...`),
+ *  - on `...` rows it continues with bare `...` (same indent, no trailing
+ *    spaces — the 4-space cells are typed, not auto-added),
+ *  - empty `...` + Enter dedents to a plain step (no `...`, no spaces),
+ *  - `[Arguments]/[Documentation]/...` rows continue with `...`,
+ *  - FOR/WHILE/IF/TRY/GROUP openers return null (Auto-close END owns them),
+ *  - END/ELSE/ELSE IF/EXCEPT/FINALLY never get a `...` prefix.
+ *
+ *  Returns the exact text to insert at the cursor (always starts with `\n`),
+ *  or null to let Monaco handle the newline (plain Enter + Auto-indent).
+ *  Cursor ends after the inserted text. Pure + unit-tested. */
+export function computeSmartEnterInsert(lines: string[], lineNo: number, column: number): string | null {
+  try {
+    if (!Array.isArray(lines) || !Number.isFinite(lineNo) || !Number.isFinite(column)) return null;
+    if (lineNo < 1 || lineNo > lines.length) return null;
+    const cur = lines[lineNo - 1] ?? "";
+    // Only at end of line (trailing whitespace after cursor is fine). Mid-line
+    // Enter splits — let Monaco do its default split.
+    const after = cur.slice(Math.max(0, column - 1));
+    if (after.trim() !== "") return null;
+    if (!cur.trim()) return null; // blank line: plain newline
+    if (/^\s*#/.test(cur)) return null; // comment: plain newline
+    if (isSectionHeader(cur) || isRfDefinitionLine(cur)) return null; // header/definition: plain + auto-indent
+    if (cur.includes("|")) return null; // pipe format: Monaco alignment owns it
+    const section = sectionKeyAt(lines, lineNo);
+    if (section !== "test cases" && section !== "tasks" && section !== "keywords") return null;
+    // FOR/WHILE/IF/TRY/GROUP openers belong to Auto-close END (inserts body + END).
+    if (/^\s*(FOR|WHILE|IF|TRY|GROUP)\b/i.test(cur)) return null;
+    const curIndent = leadingIndent(cur);
+    // Must be indented (a step). Column-0 rows here are definitions already handled.
+    if (!/^\s/.test(cur)) return null;
+
+    // --- `...` continuation rows ---
+    if (isContinuationRow(cur)) {
+      const m = cur.match(/^(\s*)\.\.\.(.*)$/);
+      const indent = m ? m[1] : curIndent;
+      const rest = m ? m[2] : "";
+      if (!rest.trim()) {
+        // Empty `...` (bare marker + optional spaces): end the continuation.
+        // New plain step at the parent indent — no `...`, no trailing spaces.
+        const parent = parentStepIndent(lines, lineNo, curIndent);
+        return `\n${parent}`;
+      }
+      // `...` with content: continue with bare `...` at the SAME indent.
+      // No trailing spaces are added (the 4-space cells are typed, not inserted),
+      // so `... END` with a single space can never be produced here.
+      return `\n${indent}...`;
+    }
+
+    // --- Bracket rows (`[Arguments]`, `[Documentation]`, ...) continue with `...` ---
+    if (/^\s*\[(Documentation|Arguments|Tags|Setup|Teardown|Template|Timeout|Return)\]/i.test(cur)) {
+      // `...` lives one level deeper than the bracket row (e.g. 4 -> 8).
+      // Tab-size aware: reuse the file's indent unit when obvious, else 4 spaces.
+      const unit = curIndent.includes("\t") ? "\t" : "    ";
+      return `\n${curIndent}${unit}...`;
+    }
+
+    // --- Block mids/ends + normal steps: plain new step, same indent, no `...` ---
+    // Covers: sub keywords, arguments rows, FOR/IF bodies, END/ELSE/EXCEPT, etc.
+    // Never prefixes END/ELSE/... with `...`, never adds trailing spaces.
+    return `\n${curIndent}`;
+  } catch {
+    return null;
+  }
+}
+
 /** Next non-blank, non-comment row at/after `from` (0-based), or "".
  * Lets call rows span blank/comment lines before their `...` continuation. */
 export function nextCodeRow(lines: string[], from: number): string {

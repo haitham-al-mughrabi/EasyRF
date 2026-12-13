@@ -135,6 +135,7 @@ export const CODE_EDITOR_GROUPS: CodeEditorGroup[] = [
     items: [
       { key: "cellNavOnTab", label: "Tab jumps between cells", doc: "Tab moves to the next RF cell (2+ spaces), Shift+Tab to previous. When OFF, Tab always inserts spaces/tabs. Needs Tab completion OFF to avoid conflict when widget is open." },
       { key: "autoCloseEnd", label: "Auto-close END on Enter", doc: "Pressing Enter after `FOR / WHILE / IF / TRY / GROUP` inserts an indented body + `END` skeleton and places the cursor inside. When OFF, Enter is a plain newline." },
+      { key: "smartEnter", label: "Smart Enter for ... continuations", doc: "RF-aware newline: under keyword/test blocks it keeps step indent; on `...` rows it continues with bare `...` (same indent, 4-space cells, never trailing spaces); empty `...` + Enter dedents to a plain step; `[Arguments]/[Documentation]` rows continue with `...`; FOR/IF/WHILE/TRY/GROUP still use Auto-close END; END/ELSE/etc. never get a `...` prefix. When OFF, Enter is plain Monaco newline + Auto-indent." },
       { key: "autoIndent", label: "Auto-indent", doc: "Full RF-aware indent for new lines. When OFF, new lines start at column 1. Affects Enter and paste." },
       { key: "autoClosingBrackets", label: "Auto-close brackets", doc: "Typing `(` `[` `{` inserts the closer. When OFF, closers must be typed manually." },
       { key: "autoClosingQuotes", label: "Auto-close quotes", doc: "Typing `\"` `'` inserts the closer. When OFF, quotes stay single." },

@@ -13,6 +13,7 @@ import {
   getKeywordAtLine,
   findVariableAtCol,
   findKeywordAtCol,
+  computeSmartEnterInsert,
 } from "./robotEditorFeatures";
 import { isRobotFile, matchSectionHeader } from "./robotLanguage";
 import { LIMITS } from "./limits";
@@ -607,6 +608,59 @@ export function attachProEditorHandlers(ed: any, mon: any, ctx: ProCtx) {
         ];
         ed.executeEdits("easyrf.autoclose", edits);
         ed.setPosition({ lineNumber: pos.lineNumber + 1, column: cellIndent.length + 1 });
+      } catch { /* ignore */ }
+    });
+  } catch { /* ignore */ }
+
+  // Smart Enter for `...` continuations (new code-editor feature `smartEnter`).
+  // RF-aware newline: under keyword/test blocks it keeps step indent; on `...`
+  // rows it continues with bare `...` (same indent, never trailing spaces);
+  // empty `...` + Enter dedents to a plain step; `[Arguments]/[Documentation]`
+  // rows continue with `...`; FOR/IF/... openers are owned by Auto-close END;
+  // END/ELSE/etc. never get a `...` prefix. Skipped in Vim normal/visual mode.
+  try {
+    ed.onKeyDown?.((e: any) => {
+      try {
+        if (e.keyCode !== mon.KeyCode.Enter) return;
+        try {
+          if ((ed as any)?.__vimMode && (ed as any).__vimMode !== "insert") return;
+        } catch { /* ignore */ }
+        const st: any = ctx.settingsRef?.current?.editor ?? {};
+        if (st?.smartEnter === false) return;
+        const model = ed.getModel?.();
+        const pos = ed.getPosition?.();
+        if (!model || !pos || model.getLineCount() > LIMITS.featureLines) return;
+        const file = fileForModel(ctx, model);
+        if (file && !isRobotFile(file)) return;
+        // Auto-close END owns FOR/WHILE/IF/TRY/GROUP openers — never double-handle.
+        try {
+          const curLine: string = model.getLineContent(pos.lineNumber) ?? "";
+          const curBefore: string = curLine.slice(0, pos.column - 1);
+          if (/^\s*(FOR|WHILE|IF|TRY|GROUP)\b/i.test(curBefore)) {
+            if (pos.column - 1 >= curLine.length || !curLine.slice(pos.column - 1).trim()) {
+              const opener = findUnclosedOpener((model.getValue?.() ?? "").split("\n"), pos.lineNumber);
+              if (opener && st?.autoCloseEnd !== false) return;
+            }
+          }
+        } catch { /* ignore — fall through to smartEnter */ }
+        let insert: string | null = null;
+        try {
+          const text: string = model.getValue?.() ?? "";
+          if (!text || text.length > LIMITS.featureChars) return;
+          insert = computeSmartEnterInsert(text.split("\n"), pos.lineNumber, pos.column);
+        } catch { insert = null; }
+        if (!insert) return;
+        e.preventDefault?.();
+        e.stopPropagation?.();
+        ed.executeEdits("easyrf.smartEnter", [
+          { range: new mon.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column), text: insert },
+        ]);
+        // Cursor lands after the inserted text (end of `...` or indent).
+        const added = insert.split("\n");
+        if (added.length >= 2) {
+          const lastLine = added[added.length - 1];
+          ed.setPosition({ lineNumber: pos.lineNumber + added.length - 1, column: lastLine.length + 1 });
+        }
       } catch { /* ignore */ }
     });
   } catch { /* ignore */ }
