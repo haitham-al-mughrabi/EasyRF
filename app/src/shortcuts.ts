@@ -69,7 +69,8 @@ export type ShortcutId =
   | "newLocator"
   | "closeProject"
   | "newProject"
-  | "theme";
+  | "theme"
+  | "zenMode";
 
 export type ShortcutMap = Record<ShortcutId, string>;
 
@@ -147,6 +148,7 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: "focusProblems", group: "view", titleKey: "sc.focusProblems", defaultTitle: "Focus problems", defaultTitleAr: "المشاكل", default: "mod+shift+m" },
   { id: "focusGit", group: "view", titleKey: "sc.focusGit", defaultTitle: "Focus git panel", defaultTitleAr: "لوحة git", default: "" },
   { id: "theme", group: "view", titleKey: "sc.theme", defaultTitle: "Toggle theme", defaultTitleAr: "تبديل الثيم", default: "" },
+  { id: "zenMode", group: "view", titleKey: "sc.zenMode", defaultTitle: "Toggle Zen mode", defaultTitleAr: "وضع Zen", default: "mod+shift+z" },
 
   { id: "splitRight", group: "tabs", titleKey: "sc.splitRight", defaultTitle: "Split editor right", defaultTitleAr: "تقسيم يمين", default: "mod+\\" },
   { id: "splitDown", group: "tabs", titleKey: "sc.splitDown", defaultTitle: "Split editor down", defaultTitleAr: "تقسيم أسفل", default: "mod+shift+\\" },

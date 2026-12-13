@@ -713,7 +713,7 @@ export function registerPowerActions(ed: any, mon: any, ctx: PowerCtx) {
 
   // ---- zen mode (master: zenMode) ----
   add({
-    id: "easyrf.toggleZen", label: "Toggle Zen Mode (Hide Docks)", order: 94,
+    id: "easyrf.toggleZen", label: "Toggle Zen Mode (Distraction-Free)", order: 94,
     run: () => {
       if (!gate("zenMode")) { toast(ctx, "Zen mode is off — enable Settings → Code editor → Zen mode", "warning"); return; }
       try { (ctx.actionsRef.current as any)?.toggleZen?.(); } catch { /* ignore */ }

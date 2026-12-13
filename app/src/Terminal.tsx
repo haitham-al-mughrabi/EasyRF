@@ -3668,6 +3668,33 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     }));
   }
 
+  // Native menu (Terminal menu) -> terminal actions. App's menu dispatcher
+  // focuses this panel first, then fires one of these window events (deferred
+  // so this listener is attached by the time the event arrives).
+  const termMenuRef = useRef({ newTab: () => {}, split: () => {}, unsplit: () => {}, clear: () => {} });
+  termMenuRef.current = {
+    newTab: () => { addTerm(); },
+    split: () => { splitActive(); },
+    unsplit: () => { unsplitActive(); },
+    clear: () => { const id = focusPaneId; if (id) void requestClear(id); },
+  };
+  useEffect(() => {
+    const onNew = () => { try { termMenuRef.current.newTab(); } catch { /* ignore */ } };
+    const onSplit = () => { try { termMenuRef.current.split(); } catch { /* ignore */ } };
+    const onUnsplit = () => { try { termMenuRef.current.unsplit(); } catch { /* ignore */ } };
+    const onClear = () => { try { termMenuRef.current.clear(); } catch { /* ignore */ } };
+    window.addEventListener("easyrf:terminal-new", onNew);
+    window.addEventListener("easyrf:terminal-split", onSplit);
+    window.addEventListener("easyrf:terminal-unsplit", onUnsplit);
+    window.addEventListener("easyrf:terminal-clear", onClear);
+    return () => {
+      window.removeEventListener("easyrf:terminal-new", onNew);
+      window.removeEventListener("easyrf:terminal-split", onSplit);
+      window.removeEventListener("easyrf:terminal-unsplit", onUnsplit);
+      window.removeEventListener("easyrf:terminal-clear", onClear);
+    };
+  }, []);
+
   // Keep active/focus pointers valid after closes.
   useEffect(() => {
     if (!terms.length) return;

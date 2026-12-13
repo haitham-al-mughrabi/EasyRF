@@ -7720,60 +7720,378 @@ fn execution_schema(project_root: String) -> Result<ExecSchema, String> {
     Ok(ExecSchema { path: rel, vars })
 }
 
-/// Custom macOS app menu: an "About EasyRF" entry that notifies the
-/// frontend (which shows the designed About dialog) plus the standard
-/// Edit/Window entries. Other platforms keep the default (no menu bar).
-#[cfg(target_os = "macos")]
-fn macos_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
-    Menu::with_items(
+/// One custom menu entry. A bad accelerator string must never kill the whole
+/// menu, so fall back to no accelerator instead of erroring.
+fn menu_item(
+    app: &tauri::AppHandle,
+    id: &str,
+    title: &str,
+    accel: Option<&str>,
+) -> tauri::Result<tauri::menu::MenuItem<tauri::Wry>> {
+    use tauri::menu::MenuItem;
+    match MenuItem::with_id(app, id, title, true, accel) {
+        Ok(it) => Ok(it),
+        Err(_) if accel.is_some() => MenuItem::with_id(app, id, title, true, None::<&str>),
+        Err(e) => Err(e),
+    }
+}
+
+/// Native menu bar: File/Edit/Selection/View/Go/Run/Terminal/Window/Help.
+/// Custom items carry stable ids; the frontend listens for the `menu-action`
+/// event (payload = id) and runs the matching in-app command, so behavior
+/// matches the command palette and topbar exactly. Edit/Window entries stay
+/// native (predefined) so undo/cut/minimize/etc. keep working in every
+/// focused field. macOS additionally gets the standard app menu
+/// (About/Settings/Services/Hide/Quit); other platforms get Settings… +
+/// Quit at the end of File instead.
+fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
+
+    // ---- File ----
+    let file_new_file = menu_item(app, "file-new-file", "New File…", Some("CmdOrCtrl+N"))?;
+    let file_new_keyword = menu_item(app, "file-new-keyword", "New Keyword…", None)?;
+    let file_new_test = menu_item(app, "file-new-test", "New Test…", None)?;
+    let file_new_locator = menu_item(app, "file-new-locator", "New Locator…", None)?;
+    let file_new_robot = menu_item(app, "file-new-robot", "New Robot File…", None)?;
+    let file_new_resource = menu_item(app, "file-new-resource", "New Resource File…", None)?;
+    let file_new_pylib = menu_item(app, "file-new-pylib", "New Python Library…", None)?;
+    let file_new_variables = menu_item(app, "file-new-variables", "New Variables File…", None)?;
+    let file_new_project = menu_item(app, "file-new-project", "New Project…", None)?;
+    let file_new_window = menu_item(app, "file-new-window", "New Window", Some("CmdOrCtrl+Shift+N"))?;
+    let file_open = menu_item(app, "file-open", "Open Project…", Some("CmdOrCtrl+O"))?;
+    let file_open_folder = menu_item(app, "file-open-folder", "Open Folder…", None)?;
+    let file_open_file = menu_item(app, "file-open-file", "Open File…", None)?;
+    let file_open_recent = menu_item(app, "file-open-recent", "Open Recent…", Some("Ctrl+R"))?;
+    let file_save = menu_item(app, "file-save", "Save", Some("CmdOrCtrl+S"))?;
+    let file_save_all = menu_item(app, "file-save-all", "Save All", Some("CmdOrCtrl+Shift+S"))?;
+    let file_save_copy = menu_item(app, "file-save-copy", "Save a Copy As…", None)?;
+    let file_gen_sized = menu_item(app, "file-gen-sized", "Generate Sized File…", None)?;
+    let file_reveal = menu_item(app, "file-reveal", "Reveal in File Manager", None)?;
+    let file_copy_path = menu_item(app, "file-copy-path", "Copy Path", None)?;
+    // No accelerator: the in-app tab shortcut already closes tabs, and
+    // stealing the native close-window key here would fight it.
+    let file_close_file = menu_item(app, "file-close-file", "Close File", None)?;
+    let file_close_project = menu_item(app, "file-close-project", "Close Project", None)?;
+    #[cfg(not(target_os = "macos"))]
+    let file_prefs = menu_item(app, "settings", "Settings…", Some("CmdOrCtrl+,"))?;
+    #[cfg(not(target_os = "macos"))]
+    let file_quit = PredefinedMenuItem::quit(app, None::<&str>)?;
+    #[cfg(target_os = "macos")]
+    let file_menu = Submenu::with_items(
         app,
+        "File",
+        true,
         &[
-            &Submenu::with_items(
-                app,
-                "EasyRF",
-                true,
-                &[
-                    &MenuItem::with_id(app, "about", "About EasyRF", true, None::<&str>)?,
-                    &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::services(app, None::<&str>)?,
-                    &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::hide(app, None::<&str>)?,
-                    &PredefinedMenuItem::hide_others(app, None::<&str>)?,
-                    &PredefinedMenuItem::show_all(app, None::<&str>)?,
-                    &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::quit(app, None::<&str>)?,
-                ],
-            )?,
-            &Submenu::with_items(
-                app,
-                "Edit",
-                true,
-                &[
-                    &PredefinedMenuItem::undo(app, None::<&str>)?,
-                    &PredefinedMenuItem::redo(app, None::<&str>)?,
-                    &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::cut(app, None::<&str>)?,
-                    &PredefinedMenuItem::copy(app, None::<&str>)?,
-                    &PredefinedMenuItem::paste(app, None::<&str>)?,
-                    &PredefinedMenuItem::select_all(app, None::<&str>)?,
-                ],
-            )?,
-            &Submenu::with_items(
-                app,
-                "Window",
-                true,
-                &[
-                    &PredefinedMenuItem::minimize(app, None)?,
-                    &PredefinedMenuItem::maximize(app, None)?,
-                    &PredefinedMenuItem::fullscreen(app, None)?,
-                    &PredefinedMenuItem::separator(app)?,
-                    &PredefinedMenuItem::bring_all_to_front(app, None)?,
-                    &PredefinedMenuItem::close_window(app, None)?,
-                ],
-            )?,
+            &file_new_file,
+            &file_new_keyword,
+            &file_new_test,
+            &file_new_locator,
+            &PredefinedMenuItem::separator(app)?,
+            &file_new_robot,
+            &file_new_resource,
+            &file_new_pylib,
+            &file_new_variables,
+            &PredefinedMenuItem::separator(app)?,
+            &file_new_project,
+            &file_new_window,
+            &PredefinedMenuItem::separator(app)?,
+            &file_open,
+            &file_open_folder,
+            &file_open_file,
+            &file_open_recent,
+            &PredefinedMenuItem::separator(app)?,
+            &file_save,
+            &file_save_all,
+            &file_save_copy,
+            &file_gen_sized,
+            &PredefinedMenuItem::separator(app)?,
+            &file_reveal,
+            &file_copy_path,
+            &PredefinedMenuItem::separator(app)?,
+            &file_close_file,
+            &file_close_project,
         ],
-    )
+    )?;
+    #[cfg(not(target_os = "macos"))]
+    let file_menu = Submenu::with_items(
+        app,
+        "File",
+        true,
+        &[
+            &file_new_file,
+            &file_new_keyword,
+            &file_new_test,
+            &file_new_locator,
+            &PredefinedMenuItem::separator(app)?,
+            &file_new_robot,
+            &file_new_resource,
+            &file_new_pylib,
+            &file_new_variables,
+            &PredefinedMenuItem::separator(app)?,
+            &file_new_project,
+            &file_new_window,
+            &PredefinedMenuItem::separator(app)?,
+            &file_open,
+            &file_open_folder,
+            &file_open_file,
+            &file_open_recent,
+            &PredefinedMenuItem::separator(app)?,
+            &file_save,
+            &file_save_all,
+            &file_save_copy,
+            &file_gen_sized,
+            &PredefinedMenuItem::separator(app)?,
+            &file_reveal,
+            &file_copy_path,
+            &PredefinedMenuItem::separator(app)?,
+            &file_close_file,
+            &file_close_project,
+            &PredefinedMenuItem::separator(app)?,
+            &file_prefs,
+            &file_quit,
+        ],
+    )?;
+
+    // ---- Edit (native + editor find) ----
+    let edit_find = menu_item(app, "edit-find", "Find in File…", Some("CmdOrCtrl+F"))?;
+    let edit_menu = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, None::<&str>)?,
+            &PredefinedMenuItem::redo(app, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None::<&str>)?,
+            &PredefinedMenuItem::copy(app, None::<&str>)?,
+            &PredefinedMenuItem::paste(app, None::<&str>)?,
+            &PredefinedMenuItem::select_all(app, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &edit_find,
+        ],
+    )?;
+
+    // ---- Selection (forwards to the focused editor) ----
+    // Select All intentionally has no accelerator: Edit > Select All already
+    // owns it natively.
+    let sel_all = menu_item(app, "selection-select-all", "Select All", None)?;
+    let sel_expand = menu_item(app, "selection-expand", "Expand Selection", Some("Shift+Alt+Right"))?;
+    let sel_shrink = menu_item(app, "selection-shrink", "Shrink Selection", Some("Shift+Alt+Left"))?;
+    let sel_copy_down = menu_item(app, "selection-copy-down", "Copy Line Down", Some("Shift+Alt+Down"))?;
+    let sel_move_up = menu_item(app, "selection-move-up", "Move Line Up", Some("Alt+Up"))?;
+    let sel_move_down = menu_item(app, "selection-move-down", "Move Line Down", Some("Alt+Down"))?;
+    let sel_add_next = menu_item(app, "selection-add-next", "Add Next Occurrence", Some("CmdOrCtrl+D"))?;
+    let selection_menu = Submenu::with_items(
+        app,
+        "Selection",
+        true,
+        &[
+            &sel_all,
+            &sel_expand,
+            &sel_shrink,
+            &PredefinedMenuItem::separator(app)?,
+            &sel_copy_down,
+            &sel_move_up,
+            &sel_move_down,
+            &PredefinedMenuItem::separator(app)?,
+            &sel_add_next,
+        ],
+    )?;
+
+    // ---- View ----
+    let view_palette = menu_item(app, "view-palette", "Command Palette…", Some("CmdOrCtrl+Shift+P"))?;
+    let view_explorer = menu_item(app, "view-explorer", "Explorer", Some("CmdOrCtrl+Shift+E"))?;
+    let view_search = menu_item(app, "view-search", "Search", Some("CmdOrCtrl+Shift+F"))?;
+    let view_git = menu_item(app, "view-git", "Source Control", Some("CmdOrCtrl+Shift+G"))?;
+    let view_terminal = menu_item(app, "view-terminal", "Terminal", None)?;
+    let view_results = menu_item(app, "view-results", "Results", None)?;
+    let view_problems = menu_item(app, "view-problems", "Problems", Some("CmdOrCtrl+Shift+M"))?;
+    let view_ai = menu_item(app, "view-ai", "AI Assistant", None)?;
+    let view_outline = menu_item(app, "view-outline", "Outline", None)?;
+    let view_suites = menu_item(app, "view-suites", "Test Explorer", None)?;
+    let view_debug = menu_item(app, "view-debug", "Debug", None)?;
+    let view_stats = menu_item(app, "view-stats", "Statistics", None)?;
+    let view_split_right = menu_item(app, "view-split-right", "Split Editor Right", None)?;
+    let view_split_down = menu_item(app, "view-split-down", "Split Editor Down", None)?;
+    let view_close_split = menu_item(app, "view-close-split", "Close Split", None)?;
+    let view_zen = menu_item(app, "view-zen", "Toggle Zen Mode", None)?;
+    let view_wordwrap = menu_item(app, "view-wordwrap", "Toggle Word Wrap", Some("Alt+Z"))?;
+    let view_theme = menu_item(app, "view-theme", "Toggle Theme", None)?;
+    let view_appearance = menu_item(app, "view-appearance", "Appearance…", None)?;
+    let view_language = menu_item(app, "view-language", "Switch Language (EN/AR)", None)?;
+    let view_menu = Submenu::with_items(
+        app,
+        "View",
+        true,
+        &[
+            &view_palette,
+            &PredefinedMenuItem::separator(app)?,
+            &view_explorer,
+            &view_search,
+            &view_git,
+            &view_terminal,
+            &view_results,
+            &view_problems,
+            &PredefinedMenuItem::separator(app)?,
+            &view_ai,
+            &view_outline,
+            &view_suites,
+            &view_debug,
+            &view_stats,
+            &PredefinedMenuItem::separator(app)?,
+            &view_split_right,
+            &view_split_down,
+            &view_close_split,
+            &PredefinedMenuItem::separator(app)?,
+            &view_zen,
+            &view_wordwrap,
+            &view_theme,
+            &view_appearance,
+            &view_language,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::fullscreen(app, None::<&str>)?,
+        ],
+    )?;
+
+    // ---- Go ----
+    let go_file = menu_item(app, "go-file", "Go to File…", Some("CmdOrCtrl+P"))?;
+    let go_symbol = menu_item(app, "go-symbol", "Go to Symbol in File…", Some("CmdOrCtrl+Shift+O"))?;
+    let go_test = menu_item(app, "go-test", "Go to Test in File…", None)?;
+    // Ctrl+G on purpose (matches VS Code): the editor keeps Cmd+G for find-next.
+    let go_line = menu_item(app, "go-line", "Go to Line…", Some("Ctrl+G"))?;
+    let go_reveal = menu_item(app, "go-reveal", "Reveal in Explorer", None)?;
+    let go_menu = Submenu::with_items(
+        app,
+        "Go",
+        true,
+        &[
+            &go_file,
+            &go_symbol,
+            &go_test,
+            &go_line,
+            &PredefinedMenuItem::separator(app)?,
+            &go_reveal,
+        ],
+    )?;
+
+    // ---- Run ----
+    let run_open = menu_item(app, "run-open", "Run…", Some("F5"))?;
+    let run_file = menu_item(app, "run-file", "Run Current File", Some("CmdOrCtrl+F5"))?;
+    let run_all_tests = menu_item(app, "run-all-tests", "Run All Tests", None)?;
+    let run_cursor = menu_item(app, "run-cursor", "Run Test at Cursor", None)?;
+    let run_by_tag = menu_item(app, "run-by-tag", "Run by Tag…", None)?;
+    let run_rerun = menu_item(app, "run-rerun", "Rerun Last", None)?;
+    let run_stop = menu_item(app, "run-stop", "Stop", Some("Shift+F5"))?;
+    let run_api = menu_item(app, "run-api", "API Client…", None)?;
+    let run_env = menu_item(app, "run-env", "Environment…", None)?;
+    let run_menu = Submenu::with_items(
+        app,
+        "Run",
+        true,
+        &[
+            &run_open,
+            &run_file,
+            &run_all_tests,
+            &run_cursor,
+            &run_by_tag,
+            &run_rerun,
+            &run_stop,
+            &PredefinedMenuItem::separator(app)?,
+            &run_api,
+            &run_env,
+        ],
+    )?;
+
+    // ---- Terminal ----
+    let terminal_focus = menu_item(app, "terminal-focus", "Focus Terminal", None)?;
+    let terminal_new = menu_item(app, "terminal-new", "New Terminal Tab", None)?;
+    let terminal_split = menu_item(app, "terminal-split", "Split Terminal Pane", None)?;
+    let terminal_unsplit = menu_item(app, "terminal-unsplit", "Unsplit (Single Pane)", None)?;
+    let terminal_clear = menu_item(app, "terminal-clear", "Clear Terminal", None)?;
+    let terminal_settings = menu_item(app, "terminal-settings", "Terminal Settings…", None)?;
+    let terminal_menu = Submenu::with_items(
+        app,
+        "Terminal",
+        true,
+        &[
+            &terminal_focus,
+            &PredefinedMenuItem::separator(app)?,
+            &terminal_new,
+            &terminal_split,
+            &terminal_unsplit,
+            &terminal_clear,
+            &PredefinedMenuItem::separator(app)?,
+            &terminal_settings,
+        ],
+    )?;
+
+    // ---- Window (native) ----
+    let window_menu = Submenu::with_items(
+        app,
+        "Window",
+        true,
+        &[
+            &PredefinedMenuItem::minimize(app, None::<&str>)?,
+            &PredefinedMenuItem::maximize(app, None::<&str>)?,
+            &PredefinedMenuItem::fullscreen(app, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::bring_all_to_front(app, None::<&str>)?,
+            &PredefinedMenuItem::close_window(app, None::<&str>)?,
+        ],
+    )?;
+
+    // ---- Help ----
+    let help_about = menu_item(app, "help-about", "About EasyRF", None)?;
+    let help_shortcuts = menu_item(app, "help-shortcuts", "Keyboard Shortcuts", None)?;
+    let help_docs_robot = menu_item(app, "help-docs-robot", "Robot Framework Docs", None)?;
+    let help_docs_browser = menu_item(app, "help-docs-browser", "Browser Library Docs", None)?;
+    let help_menu = Submenu::with_items(
+        app,
+        "Help",
+        true,
+        &[
+            &help_about,
+            &help_shortcuts,
+            &PredefinedMenuItem::separator(app)?,
+            &help_docs_robot,
+            &help_docs_browser,
+        ],
+    )?;
+
+    #[cfg(target_os = "macos")]
+    {
+        let about = menu_item(app, "about", "About EasyRF", None)?;
+        let settings = menu_item(app, "settings", "Settings…", Some("CmdOrCtrl+,"))?;
+        let app_menu = Submenu::with_items(
+            app,
+            "EasyRF",
+            true,
+            &[
+                &about,
+                &PredefinedMenuItem::separator(app)?,
+                &settings,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::services(app, None::<&str>)?,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::hide(app, None::<&str>)?,
+                &PredefinedMenuItem::hide_others(app, None::<&str>)?,
+                &PredefinedMenuItem::show_all(app, None::<&str>)?,
+                &PredefinedMenuItem::separator(app)?,
+                &PredefinedMenuItem::quit(app, None::<&str>)?,
+            ],
+        )?;
+        Menu::with_items(
+            app,
+            &[&app_menu, &file_menu, &edit_menu, &selection_menu, &view_menu, &go_menu, &run_menu, &terminal_menu, &window_menu, &help_menu],
+        )
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Menu::with_items(
+            app,
+            &[&file_menu, &edit_menu, &selection_menu, &view_menu, &go_menu, &run_menu, &terminal_menu, &window_menu, &help_menu],
+        )
+    }
 }
 
 fn main() {
@@ -7781,20 +8099,19 @@ fn main() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            // macOS: replace the default app menu so "About EasyRF" opens
-            // our designed in-app About dialog (via the `open-about`
-            // event) instead of the bare system panel.
-            #[cfg(target_os = "macos")]
-            {
-                let menu = macos_menu(app.handle())?;
-                app.set_menu(menu)?;
-                let handle = app.handle().clone();
-                app.on_menu_event(move |_, event| {
-                    if event.id().as_ref() == "about" {
-                        let _ = tauri::Emitter::emit(&handle, "open-about", ());
-                    }
-                });
-            }
+            // Native menu bar (File/Edit/…/Help on every platform, plus the
+            // app menu on macOS). Custom entries forward to the frontend as
+            // `menu-action` events; "open-about" keeps the designed About
+            // dialog working.
+            let menu = build_menu(app.handle())?;
+            app.set_menu(menu)?;
+            app.on_menu_event(move |app_handle, event| {
+                let id = event.id().as_ref().to_string();
+                if id == "about" || id == "help-about" {
+                    let _ = tauri::Emitter::emit(app_handle, "open-about", ());
+                }
+                let _ = tauri::Emitter::emit(app_handle, "menu-action", id);
+            });
             Ok(())
         })
         .manage(RunState::default())

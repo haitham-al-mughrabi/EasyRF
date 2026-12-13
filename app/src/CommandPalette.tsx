@@ -204,9 +204,23 @@ function fuzzy(hay: string, needle: string): boolean {
   return true;
 }
 
+// -1 = no match, lower is better. Prefers prefix > substring > fuzzy subsequence.
+function scoreHay(hay: string, needle: string): number {
+  if (!needle) return 0;
+  const h = hay.toLowerCase();
+  const n = needle.toLowerCase().trim();
+  if (!n) return 0;
+  if (h === n) return 0;
+  if (h.startsWith(n)) return 1;
+  const first = h.split(/[\s/\\:._-]+/).find((w) => w.startsWith(n));
+  if (first) return 2;
+  if (h.includes(n)) return 3;
+  return fuzzy(h, n) ? 4 : -1;
+}
+
 function matchesCmd(title: string, hint: string | undefined, shortcut: string | undefined, q: string): boolean {
-  if (!q) return true;
-  return fuzzy(`${title} ${hint ?? ""} ${shortcut ?? ""}`, q);
+  if (!q.trim()) return true;
+  return scoreHay(`${title} ${hint ?? ""} ${shortcut ?? ""}`, q) >= 0;
 }
 
 type Row = { kind: "cmd" | "file" | "kw" | "var"; label: string; sub: string; shortcut?: string; group: CmdGroup | null; act: () => void };
@@ -245,32 +259,65 @@ export default function CommandPalette({ commands, files, keywords, variables, i
   }, []);
 
   const query = q.trim();
+  // Prefix shortcuts: `>cmd` actions, `@file` files, `#kw` keywords, `$var` variables, `?` help.
+  // They set the effective filter and strip the prefix for matching.
+  const { effectiveFilter, effectiveQuery } = useMemo(() => {
+    const t = query;
+    if (t.startsWith(">")) return { effectiveFilter: "cmd" as Filter, effectiveQuery: t.slice(1).trim() };
+    if (t.startsWith("@")) return { effectiveFilter: "file" as Filter, effectiveQuery: t.slice(1).trim() };
+    if (t.startsWith("#")) return { effectiveFilter: "kw" as Filter, effectiveQuery: t.slice(1).trim() };
+    if (t.startsWith("$")) return { effectiveFilter: "var" as Filter, effectiveQuery: t.slice(1).trim() };
+    if (t.startsWith("?")) return { effectiveFilter: "cmd" as Filter, effectiveQuery: t.slice(1).trim() };
+    return { effectiveFilter: filter, effectiveQuery: t };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, filter]);
 
-  const cmdTotals = useMemo(
-    () => (query ? commands.filter((c) => matchesCmd(c.title, c.hint, c.shortcut, query)) : commands),
-    [query, commands],
-  );
-  const fileTotals = useMemo(
-    () => (query ? files.filter((f) => fuzzy(`${f.name} ${f.path}`, query)) : []),
-    [query, files],
-  );
-  const kwTotals = useMemo(
-    () => (query ? keywords.filter((k) => fuzzy(`${k.name} ${k.source}`, query)) : []),
-    [query, keywords],
-  );
-  const varTotals = useMemo(
-    () => (query && (variables ?? []).length ? (variables ?? []).filter((v) => fuzzy(`${v.name} ${v.source}`, query)) : []),
-    [query, variables],
-  );
+  const rankCmd = (c: PaletteCommand, needle: string) =>
+    scoreHay(`${c.title} ${c.hint ?? ""} ${c.shortcut ?? ""}`, needle);
 
+  const cmdTotals = useMemo(() => {
+    if (!effectiveQuery) return commands;
+    return commands
+      .map((c) => ({ c, s: rankCmd(c, effectiveQuery) }))
+      .filter((x) => x.s >= 0)
+      .sort((a, b) => a.s - b.s || a.c.title.localeCompare(b.c.title))
+      .map((x) => x.c);
+  }, [effectiveQuery, commands]);
+  const fileTotals = useMemo(() => {
+    if (!effectiveQuery) return files;
+    return files
+      .map((f) => ({ f, s: scoreHay(`${f.name} ${f.path}`, effectiveQuery) }))
+      .filter((x) => x.s >= 0)
+      .sort((a, b) => a.s - b.s || a.f.name.localeCompare(b.f.name))
+      .map((x) => x.f);
+  }, [effectiveQuery, files]);
+  const kwTotals = useMemo(() => {
+    if (!effectiveQuery) return keywords;
+    return keywords
+      .map((k) => ({ k, s: scoreHay(`${k.name} ${k.source}`, effectiveQuery) }))
+      .filter((x) => x.s >= 0)
+      .sort((a, b) => a.s - b.s || a.k.name.localeCompare(b.k.name))
+      .map((x) => x.k);
+  }, [effectiveQuery, keywords]);
+  const varTotals = useMemo(() => {
+    const vars = variables ?? [];
+    if (!effectiveQuery) return vars;
+    return vars
+      .map((v) => ({ v, s: scoreHay(`${v.name} ${v.source}`, effectiveQuery) }))
+      .filter((x) => x.s >= 0)
+      .sort((a, b) => a.s - b.s || a.v.name.localeCompare(b.v.name))
+      .map((x) => x.v);
+  }, [effectiveQuery, variables]);
+
+  const activeFilter: Filter = effectiveFilter;
   const LIMITS: Record<Filter, { cmd: number; file: number; kw: number; v: number }> = {
-    all: { cmd: 24, file: 7, kw: 7, v: 7 },
-    cmd: { cmd: 40, file: 0, kw: 0, v: 0 },
-    file: { cmd: 0, file: 20, kw: 0, v: 0 },
-    kw: { cmd: 0, file: 0, kw: 20, v: 0 },
-    var: { cmd: 0, file: 0, kw: 0, v: 20 },
+    all: { cmd: 16, file: 6, kw: 6, v: 6 },
+    cmd: { cmd: 50, file: 0, kw: 0, v: 0 },
+    file: { cmd: 0, file: 30, kw: 0, v: 0 },
+    kw: { cmd: 0, file: 0, kw: 30, v: 0 },
+    var: { cmd: 0, file: 0, kw: 0, v: 30 },
   };
-  const lim = LIMITS[filter];
+  const lim = LIMITS[activeFilter];
 
   const cmdHits = useMemo(() => cmdTotals.slice(0, lim.cmd), [cmdTotals, lim.cmd]);
   const fileHits = useMemo(() => fileTotals.slice(0, lim.file), [fileTotals, lim.file]);
@@ -293,7 +340,7 @@ export default function CommandPalette({ commands, files, keywords, variables, i
           settings: "palette.catSettings",
         }[g] as any,
       );
-    if (filter === "all" || filter === "cmd") {
+    if (activeFilter === "all" || activeFilter === "cmd") {
       for (const g of GROUP_ORDER) {
         const hits = cmdHits.filter((c) => cmdGroupOf(c.id) === g);
         if (!hits.length) continue;
@@ -303,23 +350,23 @@ export default function CommandPalette({ commands, files, keywords, variables, i
           rows: hits.map((c) => ({ kind: "cmd" as const, label: c.title, sub: c.hint ?? "", shortcut: c.shortcut, group: g, act: c.run })),
         });
       }
-      if (filter === "cmd") return out;
+      if (activeFilter === "cmd") return out;
     }
-    if ((filter === "all" || filter === "file") && fileHits.length) {
+    if ((activeFilter === "all" || activeFilter === "file") && fileHits.length) {
       out.push({
         key: "files",
         title: tr("palette.groupFiles" as any),
         rows: fileHits.map((f) => ({ kind: "file" as const, label: f.name, sub: f.path, group: null, act: () => onOpenFile(f.path) })),
       });
     }
-    if ((filter === "all" || filter === "kw") && kwHits.length) {
+    if ((activeFilter === "all" || activeFilter === "kw") && kwHits.length) {
       out.push({
         key: "kws",
         title: tr("palette.groupKeywords" as any),
         rows: kwHits.map((k) => ({ kind: "kw" as const, label: k.name, sub: k.source, group: null, act: () => onGoto(k.source, k.line) })),
       });
     }
-    if ((filter === "all" || filter === "var") && varHits.length) {
+    if ((activeFilter === "all" || activeFilter === "var") && varHits.length) {
       out.push({
         key: "vars",
         title: tr("palette.groupVariables" as any),
@@ -328,7 +375,7 @@ export default function CommandPalette({ commands, files, keywords, variables, i
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return out;
-  }, [cmdHits, fileHits, kwHits, varHits, filter]);
+  }, [cmdHits, fileHits, kwHits, varHits, activeFilter]);
 
   const rows: Row[] = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   // Global index -> section offset for headers.
@@ -349,7 +396,12 @@ export default function CommandPalette({ commands, files, keywords, variables, i
     return null;
   }
 
-  useEffect(() => setSel(0), [q, filter]);
+  useEffect(() => setSel(0), [q, filter, effectiveQuery, activeFilter]);
+
+  // Clamp selection when the result set shrinks (e.g. typing narrows hits).
+  useEffect(() => {
+    setSel((s) => Math.max(0, Math.min(s, Math.max(0, rows.length - 1))));
+  }, [rows.length]);
 
   // Keep the selected row visible while navigating a long list.
   useEffect(() => {
@@ -357,7 +409,20 @@ export default function CommandPalette({ commands, files, keywords, variables, i
     el?.scrollIntoView({ block: "nearest" });
   }, [sel]);
 
+  function runRow(i: number): boolean {
+    const r = rows[i];
+    if (!r) return false;
+    try {
+      r.act();
+    } catch {
+      // Action failures surface via their own toasts; keep palette behavior stable.
+    }
+    onClose();
+    return true;
+  }
+
   function move(d: number) {
+    if (!rows.length) { setSel(0); return; }
     setSel((s) => Math.max(0, Math.min(s + d, rows.length - 1)));
   }
 
@@ -371,8 +436,10 @@ export default function CommandPalette({ commands, files, keywords, variables, i
 
   function cycleFilter(dir: 1 | -1) {
     const order: Filter[] = ["all", "cmd", "file", "kw", "var"];
-    const i = order.indexOf(filter);
-    setFilter(order[(i + dir + order.length) % order.length]);
+    // A `> @ # $` prefix pins the filter; Tab strips it so cycling feels live.
+    if (query && "><@#$?".includes(query[0])) setQ(effectiveQuery);
+    const base = order.indexOf(activeFilter);
+    setFilter(order[(base + dir + order.length) % order.length]);
   }
 
   function onKey(e: React.KeyboardEvent) {
@@ -381,13 +448,15 @@ export default function CommandPalette({ commands, files, keywords, variables, i
     else if (e.key === "PageDown") { e.preventDefault(); move(5); }
     else if (e.key === "PageUp") { e.preventDefault(); move(-5); }
     else if (e.key === "Home") { e.preventDefault(); setSel(0); }
-    else if (e.key === "End") { e.preventDefault(); setSel(rows.length - 1); }
-    else if (e.key === "Enter") { e.preventDefault(); rows[sel]?.act(); onClose(); }
+    else if (e.key === "End") { e.preventDefault(); setSel(Math.max(0, rows.length - 1)); }
+    else if (e.key === "Enter") { e.preventDefault(); runRow(sel); }
     else if (e.key === "Escape") onClose();
     else if (e.key === "Tab") { e.preventDefault(); cycleFilter(e.shiftKey ? -1 : 1); }
     else if ((e.metaKey || e.ctrlKey) && ["1", "2", "3", "4", "5"].includes(e.key)) {
       e.preventDefault();
-      setFilter(["all", "cmd", "file", "kw", "var"][Number(e.key) - 1] as Filter);
+      const next = ["all", "cmd", "file", "kw", "var"][Number(e.key) - 1] as Filter;
+      if (query && "><@#$?".includes(query[0])) setQ("");
+      setFilter(next);
     }
   }
 
@@ -417,11 +486,11 @@ export default function CommandPalette({ commands, files, keywords, variables, i
           <div className="spot-filters" role="tablist" aria-label="filters">
             {FILTERS.map((f, fi) => {
               const F = f.icon;
-              const on = filter === f.id;
+              const on = activeFilter === f.id;
               return (
                 <button key={f.id} role="tab" aria-selected={on} title={`${f.label} (⌘${fi + 1})`}
                   className={`spot-filter${on ? " on" : ""}`}
-                  onClick={() => { setFilter(f.id); inputRef.current?.focus(); }}>
+                  onClick={() => { if (query && "><@#$?".includes(query[0])) setQ(""); setFilter(f.id); inputRef.current?.focus(); }}>
                   <F size={17} />
                   {f.count > 0 && <i className="spot-count">{f.count > 99 ? "99+" : f.count}</i>}
                 </button>
@@ -433,11 +502,22 @@ export default function CommandPalette({ commands, files, keywords, variables, i
         {/* Results card */}
         <div className="palette spot-results">
           <div className="spot-active-row">
-            <span className="spot-active-label">{FILTERS.find((f) => f.id === filter)?.label}</span>
-            <span className="muted">{rows.length ? `${sel + 1} / ${rows.length}` : ""}</span>
+            <span className="spot-active-label">{FILTERS.find((f) => f.id === activeFilter)?.label}</span>
+            <span className="muted">{rows.length ? `${Math.min(sel + 1, rows.length)} / ${rows.length}` : ""}</span>
           </div>
           <div className="palette-list spot-list" ref={listRef}>
-            {!rows.length && <div className="muted" style={{ padding: 10 }}>{tr("palette.empty" as any)}</div>}
+            {!rows.length && (
+              <div className="muted" style={{ padding: "10px 10px 6px", lineHeight: 1.6 }}>
+                <div>{tr("palette.empty" as any)}</div>
+                <div style={{ fontSize: 11, opacity: 0.85 }}>
+                  {!effectiveQuery
+                    ? (activeFilter === "file" && !files.length) || (activeFilter === "kw" && !keywords.length) || (activeFilter === "var" && !(variables ?? []).length)
+                      ? "Open a project so files, keywords and variables can be indexed."
+                      : "Start typing to search — Tab switches filter, ↑↓ moves, Enter runs."
+                    : "Try a different term, Tab to another filter, or use > actions · @ files · # keywords · $ variables."}
+                </div>
+              </div>
+            )}
             {rows.map((r, i) => {
               const head = sectionOfGlobal(i);
               return (
@@ -445,7 +525,7 @@ export default function CommandPalette({ commands, files, keywords, variables, i
                   {head && <div className="spot-sec">{head}</div>}
                   <div data-idx={i}
                     className={`palette-row spot-row${i === sel ? " sel" : ""}`}
-                    onMouseEnter={() => setSel(i)} onClick={() => { r.act(); onClose(); }}>
+                    onMouseEnter={() => setSel(i)} onClick={() => { runRow(i); }}>
                     <span className="palette-label spot-label">{rowIcon(r, i)}<span className="spot-tx">{r.label}</span></span>
                     {r.shortcut
                       ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><span className="src">{r.sub}</span><kbd className="kbd">{r.shortcut}</kbd></span>

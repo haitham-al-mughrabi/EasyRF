@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { AlertTriangle, AppWindow, Archive, Box, Bot, Check, ChevronDown, ChevronRight, Columns2, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileCode2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, Globe, History, Info, LayoutGrid, MapPin, Moon, Package, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Variable, Wrench, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Archive, Box, Bot, Check, ChevronDown, ChevronRight, Columns2, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileCode2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, Globe, History, Info, LayoutGrid, MapPin, Moon, Package, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
@@ -148,6 +148,7 @@ import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProje
 import { loadSession, saveSession, clearSession, isSessionSkippedArtifact, type SessionState } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
 import { loadBridgePort } from "./browserBridge";
+import { formatBinding } from "./shortcuts";
 import { refreshAppIcon } from "./appIcon";
 import type { LucideIcon } from "lucide-react";
 
@@ -160,6 +161,58 @@ const PANEL_CATS: { key: "project" | "run" | "write" | "organize" | "assist"; Ic
   { key: "organize", Icon: Archive, ids: ["kanban", "notes", "tags", "trace", "todos", "bookmarks"] },
   { key: "assist", Icon: Sparkles, ids: ["ai", "widgets", "datagen", "env", "db"] },
 ];
+
+// Hover dropdown for the editor Split actions (shared by the diagbar row and
+// the Tauri topbar via renderDiagbarItems). The main button immediately
+// splits right (primary action); hovering or focusing reveals Down / Close.
+// Menu opens on hover, closes on leave, on pick, or on Escape.
+function SplitHoverMenu({ t, disabled, multi, onRight, onDown, onCloseSplit }: {
+  t: (key: any, params?: any) => string;
+  disabled: boolean;
+  multi: boolean;
+  onRight: () => void;
+  onDown: () => void;
+  onCloseSplit: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span
+      className="diag-split split-hover-wrap"
+      onMouseEnter={() => { if (!disabled) setOpen(true); }}
+      onMouseLeave={() => setOpen(false)}
+      onFocusCapture={() => { if (!disabled) setOpen(true); }}
+      onBlurCapture={() => setOpen(false)}
+      onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
+    >
+      <button
+        className="diag-btn split-primary"
+        disabled={disabled}
+        title={`${t("tab.splitRight")} — ${t("tab.splitDown")} ${t("palette.hintFilter") ?? ""}`.trim()}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => { if (!disabled) { setOpen(false); onRight(); } }}
+      ><Columns2 size={13} aria-hidden /> {t("split.right")}</button>
+      <button
+        className="diag-btn split-caret"
+        disabled={disabled}
+        title={t("tab.splitRight")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={t("tab.splitRight")}
+        onClick={(e) => { e.stopPropagation(); if (!disabled) setOpen((o) => !o); }}
+      ><ChevronDown size={12} aria-hidden /></button>
+      {open && !disabled && (
+        <MenuShell className="dock-menu split-hover" role="menu">
+          <button role="menuitem" onClick={() => { setOpen(false); onRight(); }}><Columns2 size={14} aria-hidden /><span className="menu-label">{t("tab.splitRight")}</span></button>
+          <button role="menuitem" onClick={() => { setOpen(false); onDown(); }}><Rows2 size={14} aria-hidden /><span className="menu-label">{t("tab.splitDown")}</span></button>
+          {multi && (
+            <button role="menuitem" onClick={() => { setOpen(false); onCloseSplit(); }}><X size={14} aria-hidden /><span className="menu-label">{t("tab.closeSplit")}</span></button>
+          )}
+        </MenuShell>
+      )}
+    </span>
+  );
+}
 
 export default function App() {
   const [settings, setSettingsState] = useState<Settings>(loadSettings);
@@ -180,6 +233,10 @@ export default function App() {
   const theme = appThemeId;
   const t = makeT(lang);
   const dir = dirFor(lang);
+  // Native menu bar replaces the in-app header buttons when running inside
+  // Tauri (desktop app). Browser preview keeps the full header instead,
+  // since it has no native menu.
+  const isTauri = typeof window !== "undefined" && !!((window as any).__TAURI_INTERNALS__ ?? (window as any).__TAURI__);
 
   useEffect(() => {
     document.documentElement.dataset.theme = appThemeId;
@@ -522,13 +579,69 @@ export default function App() {
   const { toasts, showToast, pushToast, dismissToast } = useToasts(settings.notifications);
   const {
     layout, hiddenPanels, visibleTabs, setLayout, panelZone,
-    focusPanel, hidePanel, togglePanelHidden, movePanel, resetLayout,
-    toggleDock, setAutoHide, dockShowTitle, dockHideTitle,
+    focusPanel: focusPanelBase, hidePanel, togglePanelHidden, movePanel, resetLayout,
+    toggleDock: toggleDockBase, setAutoHide, dockShowTitle, dockHideTitle,
     scheduleAutoCollapse, cancelAutoCollapse,
     onResizerDown, clampDockSize, activeOf, panelTitle,
     dockMenu, setDockMenu, anyMenu, setAnyMenu, panelFilter, setPanelFilter,
     openCats, setOpenCats, dragOverZone, setDragOverZone, draggingId, setDraggingId,
   } = useDockLayout({ settings, updateSettings, showToast, t, setTabMenu });
+  // ---- Zen mode (distraction-free): CSS-only, layout state untouched ----
+  // Entering adds `body.zen` (hides topbar/docks/statusbar, centers editor);
+  // exiting removes it. No settings mutation, so dock visibility restores
+  // exactly. Any panel focus / dock toggle exits Zen first so the panel
+  // the user asked for is actually visible.
+  const [zen, setZen] = useState(false);
+  const zenRef = useRef(false);
+  zenRef.current = zen;
+  function enterZen() {
+    if (zenRef.current) return;
+    if ((settingsRef.current as any)?.editor?.zenMode === false) {
+      showToast(t("zen.disabledHint"), "warning");
+      return;
+    }
+    setZen(true);
+    try { document.body.classList.add("zen"); } catch { /* ignore */ }
+    showToast(t("zen.entered"), "info");
+  }
+  function exitZen(silent?: boolean) {
+    if (!zenRef.current) return;
+    setZen(false);
+    try { document.body.classList.remove("zen"); } catch { /* ignore */ }
+    if (!silent) showToast(t("zen.exited"), "info");
+  }
+  function toggleZenMode() {
+    if (zenRef.current) exitZen();
+    else enterZen();
+  }
+  useEffect(() => {
+    try { document.body.classList.toggle("zen", zen); } catch { /* ignore */ }
+    return () => { try { document.body.classList.remove("zen"); } catch { /* ignore */ } };
+  }, [zen]);
+  // Esc exits Zen (unless a modal/palette/menu is open — those handle Esc).
+  useEffect(() => {
+    if (!zen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t && typeof t.closest === "function") {
+        if (t.closest(".modal, .palette, .ctx-menu, .ctx-sub-floating, .dock-menu, .dock-menu-veil, input, textarea, select, [contenteditable]")) return;
+      }
+      e.preventDefault();
+      exitZen();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zen]);
+  function focusPanel(id: Parameters<typeof focusPanelBase>[0]) {
+    if (zenRef.current) exitZen(true);
+    return focusPanelBase(id);
+  }
+  function toggleDock(zone: Parameters<typeof toggleDockBase>[0]) {
+    if (zenRef.current) exitZen(true);
+    return toggleDockBase(zone);
+  }
   const {
     runRequest, setRunRequest, queue, runSeq,
     runCurrentFile, runSingleTest, rerunHistory, queueRun, startQueue,
@@ -950,20 +1063,7 @@ export default function App() {
       showToast(`Inserted Resource ${rel}`, "success");
     } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
   };
-  const toggleZenMode = () => {
-    try {
-      const s = settingsRef.current;
-      if ((s as any)?.editor?.zenMode === false) {
-        showToast("Zen mode is off — enable Settings → Code editor → Zen mode", "warning");
-        return;
-      }
-      const h = s.layout.hidden;
-      const anyVisible = !h.left || !h.right || !h.bottom;
-      updateSettings({ ...s, layout: { ...s.layout, hidden: { left: anyVisible, right: anyVisible, bottom: anyVisible } } });
-      try { document.body.classList.toggle("zen", anyVisible); } catch { /* ignore */ }
-    } catch { /* ignore */ }
-  };
-  actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, duplicateKeyword, organizeCurrentFile, openTestBuilder, openBuilder, openLocatorBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings, gotoTestInFile, gotoSymbolInFile, alignCellsPro, extractVariableHere, inlineVariableHere, moveKeywordHere, changeSignatureHere, toggleBreakpointHere, pasteTsvHere, insertResourceImport, toggleZen: toggleZenMode, showToast, askPrompt };
+  actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, duplicateKeyword, organizeCurrentFile, openTestBuilder, openBuilder, openLocatorBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings, gotoTestInFile, gotoSymbolInFile, alignCellsPro, extractVariableHere, inlineVariableHere, moveKeywordHere, changeSignatureHere, toggleBreakpointHere, pasteTsvHere, insertResourceImport, toggleZen: toggleZenMode, showToast, askPrompt, isZen: () => zenRef.current, exitZen };
   fileImportsRef.current = fileImports;
 
   // ---- spellcheck (debounced, Robot prose only) ----
@@ -3018,6 +3118,26 @@ export default function App() {
     if (failed === 0) showToast(t("toast.savedAll", { n: ok }), "success");
   }
 
+  // Edit-chronicle: undo/redo for the focused Monaco editor. Monaco owns the
+  // undo stack, so the buttons delegate via trigger() and refocus the editor.
+  function doUndo() {
+    try {
+      const ed = editorsRef.current[focusedPane];
+      if (!ed) { showToast(t("editor.openFile"), "info"); return; }
+      ed.trigger("edit-chronicle", "undo", null);
+      ed.focus?.();
+    } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+  }
+
+  function doRedo() {
+    try {
+      const ed = editorsRef.current[focusedPane];
+      if (!ed) { showToast(t("editor.openFile"), "info"); return; }
+      ed.trigger("edit-chronicle", "redo", null);
+      ed.focus?.();
+    } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
+  }
+
   function stepTab(dir: 1 | -1) {
     try {
       const tabs = orderedTabsFor(focusedPane);
@@ -3299,6 +3419,8 @@ export default function App() {
       { id: "close", title: t("cmd.close"), run: () => closeProject() },
       { id: "save", title: t("cmd.save"), hint: "⌘S", run: () => save() },
       { id: "save-all", title: t("cmd.saveAll"), hint: "⇧⌘S", run: () => void saveAll() },
+      { id: "undo", title: t("chronicle.undo"), hint: "⌘Z", run: () => doUndo() },
+      { id: "redo", title: t("chronicle.redo"), hint: "⇧⌘Z", run: () => doRedo() },
       { id: "open-file", title: t("cmd.openFile"), hint: "file", run: () => void openFilePicker() },
       { id: "open-in-system", title: t("cmd.openInSystem"), hint: "system", run: () => { if (file) void api.openPath(file).catch((e: unknown) => showToast(String(e), "error")); } },
       { id: "file-details", title: t("cmd.fileDetails"), hint: "info", run: () => { if (file) setDetailsDlg({ path: file }); } },
@@ -3969,7 +4091,7 @@ export default function App() {
           updatePane(focusedPane, (s) => ({ ...s, content: snap }));
         });
       } },
-      { id: "toggle-zen", title: "Toggle Zen Mode (hide all docks)", hint: "pro", run: () => {
+      { id: "toggle-zen", title: zen ? t("cmd.exitZen") : t("cmd.toggleZen"), hint: "zen", shortcut: formatBinding(settings.shortcuts?.zenMode ?? ""), run: () => {
         toggleZenMode();
       } },
       { id: "power-align-now", title: "Power: Align RF Cells Now", hint: "align", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.alignCellsNow") as any)?.run?.(); } catch { /* ignore */ } } },
@@ -4396,7 +4518,7 @@ export default function App() {
     ];
     return cmds;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root, file, content, cursorTest, cursorKeyword, focusedPane, recents, lang, themeMode, appThemeId, iconPack]);
+  }, [root, file, content, cursorTest, cursorKeyword, focusedPane, recents, lang, themeMode, appThemeId, iconPack, zen, settings.shortcuts]);
 
   // ⌘K / Ctrl+K palette, ⌘S save + pro shortcuts (goto test/symbol, align, lenses).
   useEffect(() => {
@@ -4452,6 +4574,10 @@ export default function App() {
         else if (hit("moveKw")) { e.preventDefault(); actionsRef.current?.moveKeywordHere?.(); }
         else if (hit("toggleBp")) { e.preventDefault(); actionsRef.current?.toggleBreakpointHere?.(); }
         else if (hit("toggleVim")) { e.preventDefault(); const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, vimMode: !s.editor.vimMode } }); }
+        else if (hit("zenMode")) { e.preventDefault(); toggleZenMode(); }
+        else if (hit("toggleLeft")) { e.preventDefault(); toggleDock("left"); }
+        else if (hit("toggleRight")) { e.preventDefault(); toggleDock("right"); }
+        else if (hit("toggleBottom")) { e.preventDefault(); toggleDock("bottom"); }
         else if (hit("closeTab")) { e.preventDefault(); if (file) closeTab(file); }
         else if (hit("newWindow")) { e.preventDefault(); void api.openNewWindow().catch((err: unknown) => showToast(String(err), "error")); }
         else if (!mod && !e.ctrlKey && !e.metaKey && e.altKey && /^[1-9]$/.test(e.key)) {
@@ -4485,6 +4611,137 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file, content]);
+
+  // ---- Native menu (Tauri) -> in-app commands ----
+  // The backend menu only emits ids (`menu-action`); everything runs through
+  // the same palette commands / editor actions as ⌘K and the topbar, so
+  // behavior and toasts stay identical.
+  const paletteRef = useRef<PaletteCommand[]>([]);
+  paletteRef.current = paletteCommands;
+  function fireEditorActions(ids: string[]) {
+    try {
+      const ed = editorsRef.current[focusedPane];
+      if (!ed) return;
+      try { ed.focus?.(); } catch { /* ignore */ }
+      for (const id of ids) {
+        try {
+          const action = ed.getAction?.(id);
+          if (action) { action.run?.(); return; }
+        } catch { /* fall through to trigger */ }
+        try { ed.trigger?.("easyrf-menu", id, null); return; } catch { /* try next id */ }
+      }
+    } catch { /* ignore */ }
+  }
+  function editorActionForMenu(menuId: string): string[] {
+    switch (menuId) {
+      case "selection-select-all": return ["editor.action.selectAll"];
+      case "selection-expand": return ["editor.action.smartSelect.expand", "editor.action.expandSelection"];
+      case "selection-shrink": return ["editor.action.smartSelect.shrink", "editor.action.shrinkSelection"];
+      case "selection-copy-down": return ["editor.action.copyLinesDownAction"];
+      case "selection-move-up": return ["editor.action.moveLinesUpAction"];
+      case "selection-move-down": return ["editor.action.moveLinesDownAction"];
+      case "selection-add-next": return ["editor.action.addSelectionToNextFindMatch"];
+      case "edit-find": return ["editor.action.startFindReplaceAction"];
+      default: return [];
+    }
+  }
+  const menuDispatchRef = useRef<(id: string) => void>(() => {});
+  menuDispatchRef.current = (menuId: string) => {
+    try {
+      if (!menuId) return;
+      if (menuId === "view-palette" || menuId === "go-file" || menuId === "file-open-recent") { setShowPalette(true); return; }
+      if (menuId === "file-open-folder") { void openFolderPicker(); return; }
+      if (menuId === "file-close-file") { if (file) closeTab(file); return; }
+      if (menuId === "run-env") { setShowEnv(true); return; }
+      if (menuId === "terminal-new" || menuId === "terminal-split" || menuId === "terminal-unsplit" || menuId === "terminal-clear") {
+        focusPanel("terminal");
+        // The panel mounts on focus; let React attach its listener first.
+        window.setTimeout(() => { try { window.dispatchEvent(new Event(`easyrf:${menuId}`)); } catch { /* ignore */ } }, 120);
+        return;
+      }
+      if (menuId === "view-appearance") { openSettings("appearance"); return; }
+      if (menuId === "terminal-settings") { openSettings("terminal"); return; }
+      if (menuId.startsWith("selection-") || menuId === "edit-find") { fireEditorActions(editorActionForMenu(menuId)); return; }
+      const toPalette: Record<string, string> = {
+        about: "about",
+        "help-about": "about",
+        settings: "settings",
+        "file-new-file": "palette-new-file",
+        "file-new-keyword": "new-kw",
+        "file-new-test": "new-test",
+        "file-new-locator": "new-locator",
+        "file-new-robot": "new-robot",
+        "file-new-resource": "new-resource",
+        "file-new-pylib": "new-pylib",
+        "file-new-variables": "new-variables",
+        "file-new-project": "new-proj",
+        "file-new-window": "newWindow",
+        "file-open": "open",
+        "file-open-file": "open-file",
+        "file-save": "save",
+        "file-save-all": "save-all",
+        "file-save-copy": "save-copy-as",
+        "file-gen-sized": "gen-sized",
+        "file-reveal": "reveal",
+        "file-copy-path": "copy-path",
+        "file-close-project": "close",
+        "view-explorer": "explorer",
+        "view-search": "search",
+        "view-git": "git",
+        "view-terminal": "terminal",
+        "terminal-focus": "terminal",
+        "view-results": "results",
+        "view-problems": "problems",
+        "view-ai": "ai",
+        "view-outline": "outline",
+        "view-suites": "suites",
+        "view-debug": "debug",
+        "view-stats": "stats",
+        "view-split-right": "split-right",
+        "view-split-down": "split-down",
+        "view-close-split": "close-split",
+        "view-zen": "toggle-zen",
+        "view-wordwrap": "toggle-wordwrap",
+        "view-language": "lang",
+        "view-theme": "theme",
+        "go-symbol": "goto-symbol",
+        "go-test": "goto-test",
+        "go-line": "goto-line",
+        "go-reveal": "reveal-explorer",
+        "run-open": "run",
+        "run-file": "run-file",
+        "run-all-tests": "run-all",
+        "run-cursor": "run-cursor",
+        "run-by-tag": "run-tag",
+        "run-rerun": "rerun-last",
+        "run-stop": "stop-run",
+        "run-api": "api",
+        "help-shortcuts": "shortcuts",
+        "help-docs-robot": "open-docs-robot",
+        "help-docs-browser": "open-docs-browser",
+      };
+      const palId = toPalette[menuId] ?? menuId;
+      const cmd = paletteRef.current.find((c) => c.id === palId);
+      if (cmd) { cmd.run(); return; }
+      if (menuId === "about" || menuId === "help-about") setShowAbout(true);
+    } catch { /* ignore */ }
+  };
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let alive = true;
+    void (async () => {
+      try {
+        const { listen } = await import("@tauri-apps/api/event");
+        if (!alive) return;
+        unlisten = await listen<string>("menu-action", (e) => {
+          try { menuDispatchRef.current(e.payload ?? ""); } catch { /* ignore */ }
+        });
+      } catch {
+        /* not running inside Tauri (web preview) */
+      }
+    })();
+    return () => { alive = false; try { unlisten?.(); } catch { /* ignore */ } };
+  }, []);
 
   function closeTab(path: string, pane?: string) {
     void closePathsInPane([path], pane ?? focusedPane);
@@ -4843,6 +5100,91 @@ export default function App() {
     } catch (e: any) {
       showToast(String(e), "error");
     }
+  }
+
+  // Editor status row (file, run actions, checks, splits, save state). Rendered
+  // inside the topbar in Tauri mode, or as the diagbar row in browser mode.
+  // Order (left → right): file context → edit history (undo/redo) → run →
+  // status pills → flexible spacer → split → save state.
+  function renderDiagbarItems() {
+    const canRunFile = !!file && file.endsWith(".robot");
+    return (
+      <>
+        <span className="diag-path" title={file || t("diag.noFile")}>
+          <span className="diag-path-ic" aria-hidden="true"><FileCode2 size={13} aria-hidden /></span>
+          <span className="diagbar-path-tx">{file ? relPath(file) : t("diag.noFile")}</span>
+        </span>
+        {/* Unique edit-history control: undo/redo buttons + hover menu. */}
+        <span className="diag-actions edit-chronicle" data-chronicle="edit-chronicle" data-testid="edit-chronicle" title={t("chronicle.label")}>
+          <button className="diag-btn icon-only" onClick={doUndo} disabled={!file} title={t("tip.undo")} aria-label={t("chronicle.undo")}>
+            <Undo2 size={13} aria-hidden />
+          </button>
+          <button className="diag-btn icon-only" onClick={doRedo} disabled={!file} title={t("tip.redo")} aria-label={t("chronicle.redo")}>
+            <Redo2 size={13} aria-hidden />
+          </button>
+          <span className="edit-chronicle-menu" role="menu" aria-label={t("chronicle.label")}>
+            <span className="edit-chronicle-menu-title">{t("chronicle.label")}</span>
+            <button role="menuitem" onClick={doUndo} disabled={!file}>
+              <Undo2 size={14} aria-hidden />
+              <span className="menu-label">{t("chronicle.undo")}</span>
+              <kbd>⌘Z</kbd>
+            </button>
+            <button role="menuitem" onClick={doRedo} disabled={!file}>
+              <Redo2 size={14} aria-hidden />
+              <span className="menu-label">{t("chronicle.redo")}</span>
+              <kbd>⇧⌘Z</kbd>
+            </button>
+          </span>
+        </span>
+        {(canRunFile || cursorTest) && (
+          <span className="diag-actions">
+            {canRunFile && (
+              <button className="diag-btn icon-only" onClick={runCurrentFile} title={t("tip.runFile", { n: file.split("/").pop() ?? file })}><Play size={12} aria-hidden /></button>
+            )}
+            {cursorTest && (
+              <button className="diag-btn icon-only" onClick={() => runSingleTest(cursorTest)} title={t("tip.runCursorTest", { n: cursorTest })}><Play size={12} aria-hidden /><FlaskConical size={12} aria-hidden /></button>
+            )}
+          </span>
+        )}
+        <span className="diag-pills">
+          {diagnostics.length === 0
+            ? <span className="diag-pill ok"><span className="dot" aria-hidden />{t("diag.layersOk")}</span>
+            : <button className="diag-pill warn" onClick={() => focusPanel("problems")} title={t("diag.layerIssues")}><AlertTriangle size={12} aria-hidden /> {diagnostics.length} {t("diag.layerIssues")}</button>}
+          {settings.editor.spellcheck && spellCount > 0 && isRobotFile(file) && (
+            <button className="diag-pill warn" onClick={() => focusPanel("problems")} title="Possible typos in comments/docs — hover a dotted word for fixes"><Pencil size={12} aria-hidden /> {spellCount} spell</button>
+          )}
+          {rfCount > 0 && isRobotFile(file) && (
+            <button className="diag-pill warn" onClick={() => focusPanel("problems")} title="Code checks: argument counts, control blocks, settings — see Problems for details"><AlertTriangle size={12} aria-hidden /> {rfCount} checks</button>
+          )}
+          {isRobotFile(file) && outline.length > 0 && (
+            <span className="diag-pill" title={t("explorer.outline")}>
+              {t("diag.counts", {
+                t: String(outline.filter((o) => o.kind === "test").length),
+                k: String(outline.filter((o) => o.kind === "kw").length),
+              })}
+            </span>
+          )}
+          {cursorSignature && (
+            <span className="diag-pill diag-sig" title={`Signature for ${cursorSignature.name} — args from workspace index`}>
+              {cursorSignature.name}{cursorSignature.args.length ? `(${cursorSignature.args.join(", ")})` : "()"}
+            </span>
+          )}
+        </span>
+        <span className="diag-spacer" style={{ flex: 1 }} />
+        <SplitHoverMenu
+          t={t}
+          disabled={!file}
+          multi={panes.length > 1}
+          onRight={() => { if (file) void splitPane(file, "vertical", focusedPane); }}
+          onDown={() => { if (file) void splitPane(file, "horizontal", focusedPane); }}
+          onCloseSplit={() => closePane(focusedPane)}
+        />
+        <span className="diag-save" title={t("tip.autosave")}>
+          <span className={`dot ${saving ? "saving" : dirty ? "dirty" : "saved"}`} aria-hidden />
+          {saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}
+        </span>
+      </>
+    );
   }
 
   function renderProblems() {
@@ -6942,6 +7284,15 @@ export default function App() {
       <div className="topbar" data-tauri-drag-region>
         <img className="brand-icon" src="/app-icon.png" alt="EasyRF" />
         <div className="brand">Easy<span>RF</span></div>
+        {isTauri && root ? (
+          <span className="diag-project" title={root}>
+            <Folder size={12} aria-hidden />
+            <span className="diag-project-tx">{root.split("/").filter(Boolean).pop() ?? root}</span>
+          </span>
+        ) : null}
+        {isTauri && root ? renderDiagbarItems() : null}
+        {!isTauri && (
+          <>
         <span style={{ flex: "1 0 auto" }} />
         <div>
           <div className="row">
@@ -6964,6 +7315,15 @@ export default function App() {
         <button className="icon-btn topbar-icon-btn" onClick={() => setShowAbout(true)} title={lang === "ar" ? "حول EasyRF — المؤلف والترخيص والخصوصية" : "About EasyRF — author, license & privacy"} aria-label={lang === "ar" ? "حول" : "About"}>
           <Info size={15} aria-hidden />
         </button>
+        <button
+          className={`icon-btn topbar-icon-btn${zen ? " on" : ""}`}
+          onClick={() => toggleZenMode()}
+          title={`${t("cmd.toggleZen")}${settings.shortcuts?.zenMode ? ` (${formatBinding(settings.shortcuts.zenMode)})` : ""} — ${t("zen.exitHint")}`}
+          aria-label={t("cmd.toggleZen")}
+          aria-pressed={zen}
+        >
+          <Eye size={15} aria-hidden />
+        </button>
         <button className="icon-btn topbar-icon-btn" onClick={() => openSettings()} title={t("tip.settings")} aria-label={t("tip.settings")}>
           <SettingsIcon size={15} aria-hidden />
         </button>
@@ -6971,6 +7331,8 @@ export default function App() {
           <span aria-hidden>⌘K</span>
         </button>
         {root && <button className="icon-btn topbar-icon-btn" onClick={closeProject} title={t("tip.closeProject")} aria-label={t("tip.closeProject")}><X size={14} aria-hidden /></button>}
+          </>
+        )}
       </div>
 
       {opening ? (
@@ -7045,68 +7407,11 @@ export default function App() {
         ))}
 
         <div className="center">
+          {!isTauri && (
           <div className="diagbar">
-            <span className="diag-path" title={file || t("diag.noFile")}>
-              <span className="diag-path-ic" aria-hidden="true"><FileCode2 size={13} aria-hidden /></span>
-              <span className="diagbar-path-tx">{file ? relPath(file) : t("diag.noFile")}</span>
-            </span>
-            {(file.endsWith(".robot") || cursorTest) && (
-              <span className="diag-actions">
-                {file.endsWith(".robot") && (
-                  <button className="diag-btn icon-only" onClick={runCurrentFile} title={t("tip.runFile", { n: file.split("/").pop() ?? file })}><Play size={12} aria-hidden /></button>
-                )}
-                {cursorTest && (
-                  <button className="diag-btn icon-only" onClick={() => runSingleTest(cursorTest)} title={t("tip.runCursorTest", { n: cursorTest })}><Play size={12} aria-hidden /><FlaskConical size={12} aria-hidden /></button>
-                )}
-              </span>
-            )}
-            <span className="diag-pills">
-              {diagnostics.length === 0
-                ? <span className="diag-pill ok"><span className="dot" aria-hidden />{t("diag.layersOk")}</span>
-                : <button className="diag-pill warn" onClick={() => focusPanel("problems")} title={t("diag.layerIssues")}><AlertTriangle size={12} aria-hidden /> {diagnostics.length} {t("diag.layerIssues")}</button>}
-              {settings.editor.spellcheck && spellCount > 0 && isRobotFile(file) && (
-                <button className="diag-pill warn" onClick={() => focusPanel("problems")} title="Possible typos in comments/docs — hover a dotted word for fixes"><Pencil size={12} aria-hidden /> {spellCount} spell</button>
-              )}
-              {rfCount > 0 && isRobotFile(file) && (
-                <button className="diag-pill warn" onClick={() => focusPanel("problems")} title="Code checks: argument counts, control blocks, settings — see Problems for details"><AlertTriangle size={12} aria-hidden /> {rfCount} checks</button>
-              )}
-              {isRobotFile(file) && outline.length > 0 && (
-                <span className="diag-pill" title={t("explorer.outline")}>
-                  {t("diag.counts", {
-                    t: String(outline.filter((o) => o.kind === "test").length),
-                    k: String(outline.filter((o) => o.kind === "kw").length),
-                  })}
-                </span>
-              )}
-              {cursorSignature && (
-                <span className="diag-pill" title={`Signature for ${cursorSignature.name} — args from workspace index`}>
-                  {cursorSignature.name}{cursorSignature.args.length ? `(${cursorSignature.args.join(", ")})` : "()"}
-                </span>
-              )}
-            </span>
-            <span style={{ flex: 1 }} />
-            <span className="diag-split">
-              <button
-                className="diag-btn"
-                title={t("tab.splitRight")}
-                onClick={() => { if (file) void splitPane(file, "vertical", focusedPane); }}
-                disabled={!file}
-              ><Columns2 size={13} aria-hidden /> {t("split.right")}</button>
-              <button
-                className="diag-btn"
-                title={t("tab.splitDown")}
-                onClick={() => { if (file) void splitPane(file, "horizontal", focusedPane); }}
-                disabled={!file}
-              ><Rows2 size={13} aria-hidden /> {t("split.down")}</button>
-              {panes.length > 1 && (
-                <button className="diag-btn icon-only" title={t("tab.closeSplit")} onClick={() => closePane(focusedPane)}><X size={13} aria-hidden /></button>
-              )}
-            </span>
-            <span className="diag-save" title={t("tip.autosave")}>
-              <span className={`dot ${saving ? "saving" : dirty ? "dirty" : "saved"}`} aria-hidden />
-              {saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}
-            </span>
+            {renderDiagbarItems()}
           </div>
+          )}
           {folderView ? (
           <div className="folderview-wrap">
             <FolderView
@@ -7278,6 +7583,13 @@ export default function App() {
         ]}
       />
 
+      {zen && (
+        <button className="zen-exit" onClick={() => exitZen()} title={t("zen.exitHint")}>
+          <Eye size={13} aria-hidden />
+          <span>{t("cmd.exitZen")}</span>
+          <kbd>Esc</kbd>
+        </button>
+      )}
       {showPalette && (
         <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws} variables={paletteVars} iconPack={iconPack}
           onOpenFile={openFile} onGoto={openAt} onClose={() => setShowPalette(false)} />

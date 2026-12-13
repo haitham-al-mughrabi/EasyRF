@@ -393,6 +393,18 @@ button.diag-pill:hover { border-color: currentColor; filter: brightness(1.08); t
 .diag-save .dot.saved { background: var(--green); box-shadow: 0 0 5px rgba(52, 211, 153, 0.7); }
 .diag-save .dot.saving { background: var(--accent); box-shadow: 0 0 6px rgba(107, 155, 255, 0.8); animation: term-pulse 1.1s ease-in-out infinite; }
 .diag-save .dot.dirty { background: var(--yellow); box-shadow: 0 0 5px rgba(251, 191, 36, 0.7); }
+/* diagbar items merged into the topbar (Tauri desktop mode): file chip caps
+   at content width, status pills center in the free space, run/split/save
+   dock right — no dead void in the middle. */
+.topbar > .diag-path { flex: none; min-width: 72px; max-width: 460px; }
+.topbar > .diag-spacer { display: none; }
+.topbar > .diag-pills { margin-inline-start: auto; }
+/* hover dropdown anchoring for the Split actions */
+.split-hover-wrap { position: relative; }
+.split-hover-wrap .dock-menu.split-hover {
+  position: absolute; top: calc(100% + 6px); inset-inline-end: 0;
+  min-width: 210px; z-index: 90;
+}
 /* ---------- folder manager view ---------- */
 .folderview-wrap { flex: 1; min-height: 0; display: flex; }
 .folderview { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
@@ -619,9 +631,28 @@ button.icon-btn.folderview-btn.on { color: var(--accent); border-color: var(--ac
 }
 .ed-crumb-btn:hover { background: var(--panel2); color: var(--accent); }
 .ed-crumb-line { margin-inline-start: 6px; font-family: var(--mono); }
-/* Zen mode: hide docks, center editor */
-.zen .explorer, .zen .side, .zen .bottom { display: none !important; }
+/* Zen mode: distraction-free — hide chrome via CSS only (layout state untouched) */
+.zen .explorer, .zen .side, .zen .bottom,
+.zen .dock-mini-wrap, .zen .dock-mini { display: none !important; }
+.zen .topbar { display: none !important; }
+.zen .statusbar { display: none !important; }
+.zen .workbench { justify-content: center; }
 .zen .center { max-width: 980px; margin: 0 auto; width: 100%; border-inline: 1px solid var(--border); }
+.zen .diagbar { opacity: 0.55; }
+.zen .diagbar:hover, .zen .diagbar:focus-within { opacity: 1; }
+.zen-exit {
+  position: fixed; top: 10px; inset-inline-end: 12px; z-index: 2000;
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--panel2); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: 999px;
+  padding: 6px 12px; font-size: 12px; cursor: pointer;
+  box-shadow: var(--shadow); opacity: 0.75;
+}
+.zen-exit:hover { opacity: 1; border-color: var(--accent); color: var(--accent); }
+.zen-exit kbd {
+  background: var(--panel3); border: 1px solid var(--border-strong);
+  border-radius: 5px; padding: 1px 6px; font-family: var(--mono); font-size: 11px;
+}
 /* ---------- bottom dock ---------- */
 .bottom { height: 238px; border-top: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
 .bottomtabs { display: flex; gap: 4px; padding: 8px 10px 0; }
@@ -1496,6 +1527,58 @@ code.term { font-family: var(--mono); font-size: 11px; direction: ltr; unicode-b
 .sb-lap { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; }
 
 .topbar-sep { width: 1px; align-self: stretch; background: var(--border); margin: 2px 4px; }
+
+/* ---------- header reorder: project → file → edit → run → status → split → save ---------- */
+.diag-project {
+  flex: none; display: inline-flex; align-items: center; gap: 6px;
+  max-width: 180px; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--panel2);
+  font-size: 11.5px; font-weight: 600; color: var(--muted);
+  white-space: nowrap; overflow: hidden;
+}
+.diag-project svg { flex: none; color: var(--faint); }
+.diag-project-tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Undo/redo lives in the diag row now (same pill family as run/split). */
+.diag-actions.edit-chronicle { position: relative; }
+.edit-chronicle-menu {
+  position: absolute; top: calc(100% + 8px); inset-inline-start: 0; min-width: 230px; z-index: 90;
+  background: var(--panel); border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow); padding: 6px;
+  opacity: 0; visibility: hidden; transform: translateY(-4px);
+  transition: opacity 0.14s, transform 0.14s, visibility 0.14s;
+  pointer-events: none;
+}
+/* Show on hover (mouse) and focus-within (keyboard/touch). No click needed. */
+.diag-actions.edit-chronicle:hover .edit-chronicle-menu,
+.diag-actions.edit-chronicle:focus-within .edit-chronicle-menu { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
+.edit-chronicle-menu-title { display: block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--faint); padding: 6px 10px 4px; }
+.edit-chronicle-menu button[role="menuitem"] {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 8px 10px; border-radius: var(--radius); font-size: 13px; text-align: start;
+  background: transparent; border: none; color: var(--text); cursor: pointer;
+}
+.edit-chronicle-menu button[role="menuitem"]:hover:not(:disabled) { background: var(--panel2); }
+.edit-chronicle-menu button[role="menuitem"]:disabled { opacity: 0.45; cursor: not-allowed; }
+.edit-chronicle-menu button[role="menuitem"] kbd { margin-inline-start: auto; }
+/* Split: primary click splits right, caret/hover reveals Down + Close. */
+.split-hover-wrap .split-primary { padding-inline-end: 4px; }
+.split-hover-wrap .split-caret { padding: 4px 6px; margin-inline-start: -2px; }
+.split-hover-wrap .split-caret svg { color: var(--faint); }
+/* Header rows clip dropdowns when they scroll; let open menus overflow. */
+.topbar:has(.edit-chronicle:hover, .edit-chronicle:focus-within),
+.topbar:has(.split-hover-wrap:hover, .split-hover-wrap:focus-within),
+.diagbar:has(.edit-chronicle:hover, .edit-chronicle:focus-within),
+.diagbar:has(.split-hover-wrap:hover, .split-hover-wrap:focus-within) { overflow: visible; }
+/* Keep the long file/signature chips from pushing split + save off-screen. */
+.topbar > .diag-path, .diagbar > .diag-path { flex: 0 1 340px; min-width: 140px; }
+.diag-pills { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.diag-pills::-webkit-scrollbar { display: none; }
+.diag-pill.diag-sig { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .diag-project { max-width: 120px; }
+  .topbar > .diag-path, .diagbar > .diag-path { flex-basis: 220px; min-width: 110px; }
+  .diag-pill.diag-sig { display: none; }
+}
 
 kbd { background: var(--panel2); border: 1px solid var(--border-strong); border-bottom-width: 2px;
   border-radius: 5px; padding: 1px 7px; font-family: var(--mono); font-size: 11px; color: var(--text); }

@@ -348,7 +348,7 @@ export const CODE_EDITOR_GROUPS: CodeEditorGroup[] = [
     blurb: "Zen and focus modes, typewriter scrolling, sticky headers, folding controls, wrapping, scrollbars and cursor surround.",
     items: [
       { key: "zoomControls", label: "Zoom controls", doc: "Ctrl+= / Ctrl+- adjust editor font (10–28px), Ctrl+0 resets to 13px. When OFF, shortcuts do nothing (mouse-wheel zoom stays separate)." },
-      { key: "zenMode", label: "Zen mode", doc: "Hides left/right/bottom docks and centers the editor. Toggle via palette, context menu View, or Esc. When OFF, the toggle is blocked with a hint." },
+      { key: "zenMode", label: "Zen mode", doc: "Hides topbar, docks and statusbar and centers the editor (layout untouched, restores exactly). Toggle via palette, topbar eye, shortcut, context menu View, or Esc. When OFF, the toggle is blocked with a hint." },
       { key: "typewriterMode", label: "Typewriter mode (center cursor)", doc: "Keeps the cursor vertically centered while you type or move. Visual only, off by default. When OFF, normal scrolling." },
       { key: "cursorSurroundLines", label: "Cursor surround margin (number 0-10)", doc: "Number input 0-10: keeps N lines visible above/below the cursor (Monaco cursorSurroundingLines). 0 = off. Takes effect on next mount." },
       { key: "unfoldOnClickAfterEndOfLine", label: "Unfold on click past end", doc: "Clicking the empty area after a folded line unfolds it (Monaco default is off). When OFF, clicks there do nothing." },
