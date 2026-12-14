@@ -1541,6 +1541,21 @@ code.term { font-family: var(--mono); font-size: 11px; direction: ltr; unicode-b
 .spot-ico { flex: none; width: 26px; height: 26px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--panel2); border: 1px solid var(--border); color: var(--muted); }
 .spot-row.sel .spot-ico.on, .spot-ico.on { color: var(--accent); border-color: var(--border-strong); background: var(--accent-soft); }
 .spot-tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Two-line rows: name (+ args/value) on line 1, root-relative path on line 2. */
+.spot-row-2 { gap: 10px; align-items: center; }
+.spot-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.spot-line1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.spot-line1 .spot-tx { flex: 0 1 auto; min-width: 0; max-width: 60%; font-weight: 600; }
+.spot-line1.full .spot-tx { flex: 1 1 auto; max-width: 100%; }
+.spot-detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.spot-line2 { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.spot-actions { flex: none; display: inline-flex; align-items: center; gap: 4px; opacity: 0; transition: opacity 0.12s; }
+.spot-row:hover .spot-actions, .spot-row.sel .spot-actions, .spot-actions:focus-within { opacity: 1; }
+@media (hover: none) { .spot-actions { opacity: 1; } }
+.spot-act { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 26px; height: 26px; padding: 0 5px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel2); color: var(--muted); cursor: pointer; }
+.spot-act:hover { color: var(--text); border-color: var(--accent); background: var(--panel3); }
+.spot-act-wide { padding: 0 8px; font-size: 10.5px; font-weight: 700; }
+.spot-act-tx { line-height: 1; }
 .spot-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 11px; }
 .spot-foot-r { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 640px) {

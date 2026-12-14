@@ -3382,11 +3382,18 @@ export default function App() {
   }, [tree]);
 
   const paletteKws = useMemo(
-    () => (index?.keywords ?? []).map((k) => ({
-      name: k.name,
-      source: `${root}/${k.source}`.replace(/\/\//g, "/"),
-      line: k.line,
-    })),
+    () => (index?.keywords ?? [])
+      // Keyword definitions only: variable-looking names (${...}/@{...}/&{...}/%{...})
+      // belong to Variables, never to Keywords (they would otherwise duplicate
+      // the Variables tab and hide real keyword definitions).
+      .filter((k) => !/^\s*[$@&%]\{/.test(k.name ?? ""))
+      .map((k) => ({
+        name: k.name,
+        source: `${root}/${k.source}`.replace(/\/\//g, "/"),
+        line: k.line,
+        args: k.args ?? [],
+        doc: k.doc ?? "",
+      })),
     [index, root]
   );
 
@@ -3395,6 +3402,7 @@ export default function App() {
       name: v.name,
       source: `${root}/${v.source}`.replace(/\/\//g, "/"),
       line: v.line,
+      value: v.value ?? "",
     })),
     [index, root]
   );
@@ -8060,8 +8068,8 @@ export default function App() {
         </button>
       )}
       {showPalette && (
-        <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws} variables={paletteVars} iconPack={iconPack}
-          onOpenFile={openFile} onGoto={openAt} onClose={() => setShowPalette(false)} />
+        <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws} variables={paletteVars} iconPack={iconPack} root={root}
+          onOpenFile={openFile} onGoto={openAt} onClose={() => setShowPalette(false)} onCopy={copyText} />
       )}
       {splitMenu && (
         <>

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "./i18n";
 import {
   Boxes,
+  Check,
   Copy,
+  ExternalLink,
   FilePlus2,
   Files,
   Folder,
@@ -19,10 +21,11 @@ import {
   Zap,
 } from "lucide-react";
 import { FileIcon } from "./icons";
+import { api } from "./api";
 
 export type PaletteCommand = { id: string; title: string; hint?: string; shortcut?: string; run: () => void };
 export type PaletteFile = { path: string; name: string };
-export type PaletteKw = { name: string; source: string; line: number };
+export type PaletteKw = { name: string; source: string; line: number; args?: string[]; doc?: string; value?: string };
 
 type Filter = "all" | "cmd" | "file" | "kw" | "var";
 type CmdGroup = "project" | "file" | "create" | "run" | "edit" | "git" | "view" | "settings";
@@ -223,7 +226,23 @@ function matchesCmd(title: string, hint: string | undefined, shortcut: string | 
   return scoreHay(`${title} ${hint ?? ""} ${shortcut ?? ""}`, q) >= 0;
 }
 
-type Row = { kind: "cmd" | "file" | "kw" | "var"; label: string; sub: string; shortcut?: string; group: CmdGroup | null; act: () => void };
+type Row = {
+  kind: "cmd" | "file" | "kw" | "var";
+  label: string;
+  /** Second-line meta: root-relative path (+ :line for kw/var). */
+  sub: string;
+  /** First-line trailing detail: args preview for keywords, value for variables. */
+  detail?: string;
+  /** Absolute path for tooltips / actions. */
+  absPath?: string;
+  line?: number;
+  args?: string[];
+  value?: string;
+  doc?: string;
+  shortcut?: string;
+  group: CmdGroup | null;
+  act: () => void;
+};
 
 const GROUP_ICON: Record<CmdGroup, typeof Zap> = {
   project: FolderGit2,
@@ -236,27 +255,52 @@ const GROUP_ICON: Record<CmdGroup, typeof Zap> = {
   settings: Settings2,
 };
 
-export default function CommandPalette({ commands, files, keywords, variables, iconPack = "emoji", onOpenFile, onGoto, onClose }: {
+function normalizeSlashes(p: string): string {
+  return String(p ?? "").replace(/\\/g, "/");
+}
+
+/** Prefix-only root strip for display: never mangles mid-string matches. */
+function relOf(root: string, abs: string): string {
+  const b = normalizeSlashes(root).replace(/\/+$/, "");
+  const s = normalizeSlashes(abs);
+  if (!b) return s;
+  if (s === b) return "";
+  if (s.startsWith(`${b}/`)) return s.slice(b.length + 1);
+  return s;
+}
+
+function kwCallText(name: string, args?: string[]): string {
+  const a = (args ?? []).filter(Boolean);
+  return a.length ? `${name}    ${a.join("    ")}` : name;
+}
+
+export default function CommandPalette({ commands, files, keywords, variables, iconPack = "emoji", root = "", onOpenFile, onGoto, onClose, onCopy }: {
   commands: PaletteCommand[];
   files: PaletteFile[];
   keywords: PaletteKw[];
   variables?: PaletteKw[];
   iconPack?: string;
+  root?: string;
   onOpenFile: (path: string) => void;
   onGoto: (absPath: string, line: number) => void;
   onClose: () => void;
+  onCopy?: (text: string) => void;
 }) {
   const { t } = useT();
   const tr = t as (k: string) => string;
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const [filter, setFilter] = useState<Filter>("all");
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
 
   const query = q.trim();
   // Prefix shortcuts: `>cmd` actions, `@file` files, `#kw` keywords, `$var` variables, `?` help.
@@ -275,6 +319,13 @@ export default function CommandPalette({ commands, files, keywords, variables, i
   const rankCmd = (c: PaletteCommand, needle: string) =>
     scoreHay(`${c.title} ${c.hint ?? ""} ${c.shortcut ?? ""}`, needle);
 
+  // Keywords are definitions only — a variable-looking name (${...}/@{...})
+  // can never be a keyword definition; it belongs to Variables.
+  const kwDefs = useMemo(
+    () => (keywords ?? []).filter((k) => !/^\s*[$@&%]\{/.test(k.name ?? "")),
+    [keywords],
+  );
+
   const cmdTotals = useMemo(() => {
     if (!effectiveQuery) return commands;
     return commands
@@ -286,28 +337,28 @@ export default function CommandPalette({ commands, files, keywords, variables, i
   const fileTotals = useMemo(() => {
     if (!effectiveQuery) return files;
     return files
-      .map((f) => ({ f, s: scoreHay(`${f.name} ${f.path}`, effectiveQuery) }))
+      .map((f) => ({ f, s: scoreHay(`${f.name} ${f.path} ${relOf(root, f.path)}`, effectiveQuery) }))
       .filter((x) => x.s >= 0)
       .sort((a, b) => a.s - b.s || a.f.name.localeCompare(b.f.name))
       .map((x) => x.f);
-  }, [effectiveQuery, files]);
+  }, [effectiveQuery, files, root]);
   const kwTotals = useMemo(() => {
-    if (!effectiveQuery) return keywords;
-    return keywords
-      .map((k) => ({ k, s: scoreHay(`${k.name} ${k.source}`, effectiveQuery) }))
+    if (!effectiveQuery) return kwDefs;
+    return kwDefs
+      .map((k) => ({ k, s: scoreHay(`${k.name} ${(k.args ?? []).join(" ")} ${k.doc ?? ""} ${k.source} ${relOf(root, k.source)}`, effectiveQuery) }))
       .filter((x) => x.s >= 0)
       .sort((a, b) => a.s - b.s || a.k.name.localeCompare(b.k.name))
       .map((x) => x.k);
-  }, [effectiveQuery, keywords]);
+  }, [effectiveQuery, kwDefs, root]);
   const varTotals = useMemo(() => {
     const vars = variables ?? [];
     if (!effectiveQuery) return vars;
     return vars
-      .map((v) => ({ v, s: scoreHay(`${v.name} ${v.source}`, effectiveQuery) }))
+      .map((v) => ({ v, s: scoreHay(`${v.name} ${v.value ?? ""} ${v.source} ${relOf(root, v.source)}`, effectiveQuery) }))
       .filter((x) => x.s >= 0)
       .sort((a, b) => a.s - b.s || a.v.name.localeCompare(b.v.name))
       .map((x) => x.v);
-  }, [effectiveQuery, variables]);
+  }, [effectiveQuery, variables, root]);
 
   const activeFilter: Filter = effectiveFilter;
   const LIMITS: Record<Filter, { cmd: number; file: number; kw: number; v: number }> = {
@@ -356,26 +407,57 @@ export default function CommandPalette({ commands, files, keywords, variables, i
       out.push({
         key: "files",
         title: tr("palette.groupFiles" as any),
-        rows: fileHits.map((f) => ({ kind: "file" as const, label: f.name, sub: f.path, group: null, act: () => onOpenFile(f.path) })),
+        rows: fileHits.map((f) => {
+          const rel = relOf(root, f.path) || f.name;
+          return { kind: "file" as const, label: f.name, sub: rel, absPath: f.path, group: null, act: () => onOpenFile(f.path) };
+        }),
       });
     }
     if ((activeFilter === "all" || activeFilter === "kw") && kwHits.length) {
       out.push({
         key: "kws",
         title: tr("palette.groupKeywords" as any),
-        rows: kwHits.map((k) => ({ kind: "kw" as const, label: k.name, sub: k.source, group: null, act: () => onGoto(k.source, k.line) })),
+        rows: kwHits.map((k) => {
+          const rel = relOf(root, k.source) || k.source;
+          const args = k.args ?? [];
+          return {
+            kind: "kw" as const,
+            label: k.name,
+            detail: args.length ? args.join("    ") : (k.doc ? String(k.doc).slice(0, 120) : ""),
+            sub: `${rel}:${k.line}`,
+            absPath: k.source,
+            line: k.line,
+            args,
+            doc: k.doc,
+            group: null,
+            act: () => onGoto(k.source, k.line),
+          };
+        }),
       });
     }
     if ((activeFilter === "all" || activeFilter === "var") && varHits.length) {
       out.push({
         key: "vars",
         title: tr("palette.groupVariables" as any),
-        rows: varHits.map((v) => ({ kind: "var" as const, label: v.name, sub: v.source, group: null, act: () => onGoto(v.source, v.line) })),
+        rows: varHits.map((v) => {
+          const rel = relOf(root, v.source) || v.source;
+          return {
+            kind: "var" as const,
+            label: v.name,
+            detail: v.value ?? "",
+            sub: `${rel}:${v.line}`,
+            absPath: v.source,
+            line: v.line,
+            value: v.value,
+            group: null,
+            act: () => onGoto(v.source, v.line),
+          };
+        }),
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return out;
-  }, [cmdHits, fileHits, kwHits, varHits, activeFilter]);
+  }, [cmdHits, fileHits, kwHits, varHits, activeFilter, root]);
 
   const rows: Row[] = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   // Global index -> section offset for headers.
@@ -421,6 +503,52 @@ export default function CommandPalette({ commands, files, keywords, variables, i
     return true;
   }
 
+  async function doCopyText(text: string, idx: number) {
+    try {
+      if (onCopy) {
+        onCopy(text);
+      } else {
+        await navigator.clipboard.writeText(text);
+      }
+    } catch {
+      try { await navigator.clipboard.writeText(text); } catch { /* ignore */ }
+    }
+    setCopiedIdx(idx);
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopiedIdx(null), 1400);
+  }
+
+  function copyFilePath(r: Row, idx: number) {
+    // Copy the root-relative path (what the user sees on row 2).
+    doCopyText(r.sub || r.absPath || r.label, idx);
+  }
+
+  function copyKwCall(r: Row, idx: number) {
+    doCopyText(kwCallText(r.label, r.args), idx);
+  }
+
+  async function copyKwBlock(r: Row, idx: number) {
+    const sig = kwCallText(r.label, r.args);
+    try {
+      if (r.absPath && r.label) {
+        const block = await api.getKeywordBlock(r.absPath, r.label).catch(() => null);
+        if (block && String(block).trim()) {
+          await doCopyText(String(block), idx);
+          return;
+        }
+      }
+    } catch { /* fall through to signature */ }
+    await doCopyText(sig, idx);
+  }
+
+  function copyVarName(r: Row, idx: number) {
+    doCopyText(r.label, idx);
+  }
+
+  function copyVarValue(r: Row, idx: number) {
+    doCopyText(r.value ?? "", idx);
+  }
+
   function move(d: number) {
     if (!rows.length) { setSel(0); return; }
     setSel((s) => Math.max(0, Math.min(s + d, rows.length - 1)));
@@ -463,11 +591,71 @@ export default function CommandPalette({ commands, files, keywords, variables, i
   function rowIcon(r: Row, i: number) {
     const active = i === sel;
     const cls = `spot-ico${active ? " on" : ""}`;
-    if (r.kind === "file") return <span className={cls}><FileIcon packId={iconPack} path={r.sub || r.label} size={15} /></span>;
+    if (r.kind === "file") return <span className={cls}><FileIcon packId={iconPack} path={r.absPath || r.sub || r.label} size={15} /></span>;
     if (r.kind === "kw") return <span className={cls}><Wrench size={13} /></span>;
     if (r.kind === "var") return <span className={cls}><Copy size={13} /></span>;
     const G = r.group && GROUP_ICON[r.group] ? GROUP_ICON[r.group] : Zap;
     return <span className={cls}><G size={13} /></span>;
+  }
+
+  function rowActions(r: Row, i: number) {
+    const copied = copiedIdx === i;
+    const CopiedIc = copied ? Check : Copy;
+    const stop = (e: React.SyntheticEvent) => { e.stopPropagation(); };
+    if (r.kind === "file") {
+      return (
+        <span className="spot-actions" onClick={stop} onMouseDown={stop}>
+          <button className="spot-act" title={tr("palette.copyPath" as any)} aria-label="copy path"
+            onClick={(e) => { e.stopPropagation(); copyFilePath(r, i); inputRef.current?.focus(); }}>
+            <CopiedIc size={13} />
+          </button>
+          <button className="spot-act" title={tr("palette.openFile" as any)} aria-label="open file"
+            onClick={(e) => { e.stopPropagation(); runRow(i); }}>
+            <ExternalLink size={13} />
+          </button>
+        </span>
+      );
+    }
+    if (r.kind === "kw") {
+      return (
+        <span className="spot-actions" onClick={stop} onMouseDown={stop}>
+          <button className="spot-act" title={tr("palette.copyCall" as any)} aria-label="copy keyword call"
+            onClick={(e) => { e.stopPropagation(); copyKwCall(r, i); inputRef.current?.focus(); }}>
+            <CopiedIc size={13} />
+          </button>
+          <button className="spot-act spot-act-wide" title={tr("palette.copyBlock" as any)} aria-label="copy full keyword"
+            onClick={(e) => { e.stopPropagation(); void copyKwBlock(r, i); inputRef.current?.focus(); }}>
+            <span className="spot-act-tx">{tr("palette.copyBlockShort" as any)}</span>
+          </button>
+          <button className="spot-act" title={tr("palette.openFile" as any)} aria-label="open file"
+            onClick={(e) => { e.stopPropagation(); runRow(i); }}>
+            <ExternalLink size={13} />
+          </button>
+        </span>
+      );
+    }
+    if (r.kind === "var") {
+      const hasValue = (r.value ?? "") !== "";
+      return (
+        <span className="spot-actions" onClick={stop} onMouseDown={stop}>
+          <button className="spot-act" title={tr("palette.copyName" as any)} aria-label="copy variable name"
+            onClick={(e) => { e.stopPropagation(); copyVarName(r, i); inputRef.current?.focus(); }}>
+            <CopiedIc size={13} />
+          </button>
+          {hasValue && (
+            <button className="spot-act spot-act-wide" title={tr("palette.copyValue" as any)} aria-label="copy variable value"
+              onClick={(e) => { e.stopPropagation(); copyVarValue(r, i); inputRef.current?.focus(); }}>
+              <span className="spot-act-tx">{tr("palette.copyValueShort" as any)}</span>
+            </button>
+          )}
+          <button className="spot-act" title={tr("palette.openFile" as any)} aria-label="open file"
+            onClick={(e) => { e.stopPropagation(); runRow(i); }}>
+            <ExternalLink size={13} />
+          </button>
+        </span>
+      );
+    }
+    return null;
   }
 
   return (
@@ -511,7 +699,7 @@ export default function CommandPalette({ commands, files, keywords, variables, i
                 <div>{tr("palette.empty" as any)}</div>
                 <div style={{ fontSize: 11, opacity: 0.85 }}>
                   {!effectiveQuery
-                    ? (activeFilter === "file" && !files.length) || (activeFilter === "kw" && !keywords.length) || (activeFilter === "var" && !(variables ?? []).length)
+                    ? (activeFilter === "file" && !files.length) || (activeFilter === "kw" && !kwDefs.length) || (activeFilter === "var" && !(variables ?? []).length)
                       ? "Open a project so files, keywords and variables can be indexed."
                       : "Start typing to search — Tab switches filter, ↑↓ moves, Enter runs."
                     : "Try a different term, Tab to another filter, or use > actions · @ files · # keywords · $ variables."}
@@ -520,16 +708,38 @@ export default function CommandPalette({ commands, files, keywords, variables, i
             )}
             {rows.map((r, i) => {
               const head = sectionOfGlobal(i);
+              const twoLine = r.kind !== "cmd";
               return (
                 <div key={`${r.kind}${r.label}${i}`}>
                   {head && <div className="spot-sec">{head}</div>}
                   <div data-idx={i}
-                    className={`palette-row spot-row${i === sel ? " sel" : ""}`}
-                    onMouseEnter={() => setSel(i)} onClick={() => { runRow(i); }}>
-                    <span className="palette-label spot-label">{rowIcon(r, i)}<span className="spot-tx">{r.label}</span></span>
-                    {r.shortcut
-                      ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><span className="src">{r.sub}</span><kbd className="kbd">{r.shortcut}</kbd></span>
-                      : <span className="src">{r.sub}</span>}
+                    className={`palette-row spot-row${i === sel ? " sel" : ""}${twoLine ? " spot-row-2" : ""}`}
+                    onMouseEnter={() => setSel(i)} onClick={() => { runRow(i); }}
+                    title={r.kind === "cmd" ? r.label : `${r.absPath ?? r.sub}${r.line ? `:${r.line}` : ""}`}>
+                    {r.kind === "cmd" ? (
+                      <>
+                        <span className="palette-label spot-label">{rowIcon(r, i)}<span className="spot-tx">{r.label}</span></span>
+                        {r.shortcut
+                          ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><span className="src">{r.sub}</span><kbd className="kbd">{r.shortcut}</kbd></span>
+                          : <span className="src">{r.sub}</span>}
+                      </>
+                    ) : (
+                      <>
+                        {rowIcon(r, i)}
+                        <span className="spot-main">
+                          <span className={`spot-line1${r.detail ? "" : " full"}`}>
+                            <span className="spot-tx" dir="auto">{r.label}</span>
+                            {!!r.detail && (
+                              <span className="spot-detail" dir="auto" title={r.detail}>
+                                {r.kind === "var" ? `= ${r.detail}` : r.detail}
+                              </span>
+                            )}
+                          </span>
+                          <span className="spot-line2 src" dir="ltr" title={r.absPath ?? r.sub}>{r.sub}</span>
+                        </span>
+                        {rowActions(r, i)}
+                      </>
+                    )}
                   </div>
                 </div>
               );
