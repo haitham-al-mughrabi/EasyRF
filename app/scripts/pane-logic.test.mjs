@@ -39,7 +39,9 @@ async function openFileInPane(path, paneId, focus = false) {
   if (paneErrors[paneId]) { const nx = { ...paneErrors }; delete nx[paneId]; paneErrors = nx; }
   const gen = (openGen[paneId] ?? 0) + 1; openGen[paneId] = gen;
   const live = () => openGen[paneId] === gen;
-  const havePane = panesRef.some((p) => p.id === paneId);
+  // Brand-new split panes aren't in refs yet: empty slot, never another pane's buffer.
+  const knownPane = panesRef.find((p) => p.id === paneId);
+  const havePane = !!knownPane;
   flush();
   const addTab = (tabs) => (tabs.includes(path) ? tabs : [...tabs, path]);
   if (havePane) updatePane(paneId, (s) => ({ ...s, tabs: addTab(s.tabs) }));
@@ -139,5 +141,60 @@ await scenario("S5 missing file errors", async () => {
   await openFileInPane("NOPE", "main", true);
   n++;
   if (!paneErrors["main"]) { console.error("FAIL S5: no error recorded"); process.exitCode = 1; }
+});
+// --- splitPane port (mirrors App.splitPane: pre-plant + disk confirm) ---
+let splitTree = null, splitId = 0;
+const setSplitTree = (fn) => { splitTree = fn(splitTree); };
+function addPane(afterId, dir = "vertical") {
+  splitId += 1;
+  const id = `pane-${splitId}`;
+  const anchor = afterId ?? panesRef[panesRef.length - 1]?.id ?? "main";
+  setPanes((prev) => {
+    const at = afterId ? prev.findIndex((p) => p.id === afterId) : prev.length - 1;
+    const pos = at < 0 ? prev.length : at + 1;
+    return [...prev.slice(0, pos), { id, tabs: [], file: "", content: "", saved: "" }, ...prev.slice(pos)];
+  });
+  setSplitTree((prev) => {
+    if (prev && !containsPane(prev, anchor)) return { kind: "split", dir, first: prev, second: leaf(id) };
+    return insertSplit(prev, anchor, id, dir);
+  });
+  return id;
+}
+async function splitPane(direction, from) {
+  const fromId = from ?? focused;
+  if (!panesRef.some((p) => p.id === fromId)) return;
+  const id = addPane(fromId, direction);
+  focused = id;
+}
+await scenario("S6 split opens empty pane", async () => {
+  panes = [{ id: "main", tabs: ["X"], file: "X", content: "content-X", saved: "content-X" }];
+  splitTree = null; splitId = 0; flush();
+  delayPlan = [0];
+  await splitPane("vertical", "main");
+  flush();
+  n++;
+  const np = panes.find((p) => p.id !== "main");
+  if (!np || np.file !== "" || np.tabs.length !== 0) { console.error("FAIL S6: split must open empty, got", JSON.stringify(np)); process.exitCode = 1; }
+  n++;
+  if (focused !== np.id) { console.error("FAIL S6: new pane not focused"); process.exitCode = 1; }
+  n++;
+  if (!splitTree || !containsPane(splitTree, np.id)) { console.error("FAIL S6: new pane missing from tree"); process.exitCode = 1; }
+  n++;
+  const src = panes.find((p) => p.id === "main");
+  if (!src || src.file !== "X" || src.content !== "content-X") { console.error("FAIL S6: source pane touched", JSON.stringify(src)); process.exitCode = 1; }
+});
+await scenario("S7 split then open different file", async () => {
+  panes = [{ id: "main", tabs: ["X"], file: "X", content: "content-X", saved: "content-X" }];
+  splitTree = null; splitId = 0; flush();
+  delayPlan = [0, 0];
+  await splitPane("vertical", "main");
+  const np = panes.find((p) => p.id !== "main");
+  await openFileInPane("Y", np.id, true);
+  flush();
+  n++;
+  const src = panes.find((p) => p.id === "main");
+  const dst = panes.find((p) => p.id === np.id);
+  if (!dst || dst.file !== "Y" || dst.content !== "content-Y") { console.error("FAIL S7: new pane did not open Y", JSON.stringify(dst)); process.exitCode = 1; }
+  if (!src || src.file !== "X") { console.error("FAIL S7: source pane touched", JSON.stringify(src)); process.exitCode = 1; }
 });
 console.log(`pane-logic: all ${n} assertions passed`);

@@ -1586,7 +1586,7 @@ code.term { font-family: var(--mono); font-size: 11px; direction: ltr; unicode-b
 kbd { background: var(--panel2); border: 1px solid var(--border-strong); border-bottom-width: 2px;
   border-radius: 5px; padding: 1px 7px; font-family: var(--mono); font-size: 11px; color: var(--text); }
 
-.empty-editor { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--muted); text-align: center; padding: 24px; background: var(--bg); overflow: hidden; }
+.empty-editor { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--muted); text-align: center; padding: 24px; background: var(--bg); overflow: hidden; container-type: inline-size; }
 /* Themed backdrop: accent glow + dotted grid, same language as Welcome. */
 .empty-editor::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -1632,7 +1632,8 @@ kbd { background: var(--panel2); border: 1px solid var(--border-strong); border-
   box-shadow: 0 0 0 6px var(--red-soft);
 }
 .empty-hint { font-size: 13.5px; line-height: 1.65; color: var(--muted); max-width: 48ch; }
-.empty-actions { justify-content: center; margin-top: 8px; }
+.empty-actions { justify-content: center; align-items: center; margin-top: 8px; flex-wrap: wrap; max-width: 100%; }
+.empty-actions > * { min-width: 0; max-width: 100%; }
 /* kbd chip inside action buttons (⌘K in the palette button). */
 .empty-actions kbd {
   font-family: var(--mono); font-size: 10.5px; line-height: 1.6;
@@ -1643,6 +1644,23 @@ kbd { background: var(--panel2); border: 1px solid var(--border-strong); border-
   background: rgba(255, 255, 255, 0.22); border-color: rgba(255, 255, 255, 0.4); color: #fff;
 }
 @media (max-width: 640px) { .empty-card { padding: 26px 22px; } }
+/* Narrow splits (side-by-side panes): query the pane width, not the viewport,
+   so the card + actions stay inside the view. Buttons wrap first, then stack. */
+@container (max-width: 460px) {
+  .empty-editor { padding: 16px 12px; }
+  .empty-card { padding: 28px 20px; gap: 10px; border-radius: 16px; }
+  .empty-editor .empty-title { font-size: 17px; }
+  .empty-hint { font-size: 12.5px; }
+}
+@container (max-width: 300px) {
+  .empty-editor { padding: 12px 8px; }
+  .empty-card { padding: 22px 14px; }
+  .empty-ic { width: 44px; height: 44px; border-radius: 13px; }
+  /* Beat the later `.row { flex-direction: row }` rule (same specificity,
+     later in source) so the actions truly stack full-width. */
+  .row.empty-actions { flex-direction: column; align-items: stretch; }
+  .empty-actions > * { width: 100%; }
+}
 
 .tab span:last-child { border-radius: 4px; padding: 0 4px; }
 .tab span:last-child:hover { background: var(--red-soft); color: var(--red); }

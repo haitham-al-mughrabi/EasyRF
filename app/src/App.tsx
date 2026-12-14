@@ -346,10 +346,13 @@ export default function App() {
   // reports (log.html / report.html) plus data/docs kinds (csv, excel, pdf,
   // docx, markdown, json, jsonl, xml, yaml, toml, ini, log, svg, python,
   // compose, shell, dockerfile — see filePreview.ts).
-  // `htmlPreview` is the per-file Preview/Code toggle (reports + csv/tsv/md +
-  // toml/ini/log/compose default to Preview, the rest to Code); `previewOnly` marks files whose
-  // content was never loaded (e.g. too large for the editor) so the viewer
-  // stays contentless and tab switches skip wasted disk re-reads.
+  // `htmlPreview` is the Preview/Code toggle and `previewNonce` the viewer
+  // reload counter. Both are keyed PER PANE (`${paneId}\n${file}`), not per
+  // file: two splits showing the same file must be able to show Preview and
+  // Code side by side, and reloading one must not remount the other.
+  // `previewOnly` marks files whose content was never loaded (e.g. too large
+  // for the editor) so the viewer stays contentless and tab switches skip
+  // wasted disk re-reads — that one stays per-file (it's about content).
   const [htmlPreview, setHtmlPreview] = useState<Record<string, boolean>>({});
   const previewOnlyRef = useRef<Set<string>>(new Set());
   // Binary files (non-UTF8, e.g. generated fixtures): path -> size in bytes.
@@ -358,8 +361,11 @@ export default function App() {
   const [previewNonce, setPreviewNonce] = useState<Record<string, number>>({});
   const isHtmlFile = (p: string) => /\.html?$/i.test(p);
   const isReportHtml = (p: string) => /(^|[/\\])(log|report)\.html$/i.test(p);
-  function wantPreview(path: string): boolean {
-    const v = htmlPreview[path];
+  function previewKey(paneId: string, path: string): string {
+    return `${paneId}\n${path}`;
+  }
+  function wantPreview(paneId: string, path: string): boolean {
+    const v = htmlPreview[previewKey(paneId, path)];
     if (v !== undefined) return v;
     if (isHtmlFile(path)) return isReportHtml(path);
     // Data/docs preview kinds (csv/tsv/markdown) open rendered; code-first
@@ -1900,6 +1906,9 @@ export default function App() {
     if (indexTimer.current) clearTimeout(indexTimer.current);
     clearSession();
     previewOnlyRef.current.clear();
+    // Per-pane view state is meaningless without its panes/project.
+    setHtmlPreview({});
+    setPreviewNonce({});
     setRoot("");
     setTree(null);
     setPanes([{ id: "main", tabs: [], ...emptyMainSlot() }]);
@@ -2488,15 +2497,21 @@ export default function App() {
     const gen = (openGenRef.current[paneId] ?? 0) + 1;
     openGenRef.current[paneId] = gen;
     const live = () => openGenRef.current[paneId] === gen;
-    const slot = paneOfRef(paneId);
-    const havePane = panesRef.current.some((p) => p.id === paneId);
+    // NOTE: a brand-new split pane isn't in refs yet — fall back to an empty
+    // slot, never to another pane's buffer. Borrowing panesRef[0] here made
+    // the new pane "adopt" an unrelated dirty file: its save ran under the
+    // wrong pane id, and a failure aborted the open, stranding the new split
+    // on the "No file open" page.
+    const knownPane = panesRef.current.find((p) => p.id === paneId);
+    const slot = knownPane ?? { id: paneId, tabs: [], file: "", content: "", saved: "" };
+    const havePane = !!knownPane;
     if (slot.file && slot.file !== path && slot.content !== slot.saved && mayImplicitPersist(slot.content, slot.saved)) {
       // Save failure aborts the switch: the buffer is unsaved, so the pane
       // must keep showing it instead of loading the new file over it.
       if (!(await tryPersist(slot.file, slot.content, paneId))) return;
     }
-    // Idempotent functional add: safe against queued duplicate calls
-    // (e.g. splitPane sets [path] then this runs with stale state).
+    // Idempotent functional add: safe against queued duplicate calls racing
+    // with stale state (e.g. back-to-back opens or a move landing twice).
     const addTab = (tabs: string[]) => (tabs.includes(path) ? tabs : [...tabs, path]);
     if (havePane) updatePane(paneId, (s) => ({ ...s, tabs: addTab(s.tabs) }));
     else {
@@ -2703,18 +2718,15 @@ export default function App() {
     return id;
   }
 
-  async function splitPane(path: string, direction: "vertical" | "horizontal", from?: string) {
+  // Split opens a fresh EMPTY pane next to `from` (direction `dir`) and
+  // focuses it — it never duplicates the current file. The new view lands
+  // on the "No file open" page (Search files / palette / Close split) so the
+  // user picks what goes there: the other pane is untouched.
+  function splitPane(direction: "vertical" | "horizontal", from?: string) {
     const fromId = from ?? focusedIdRef.current;
-    const fromPane = paneOfRef(fromId) ?? panesRef.current[0];
-    if (!fromPane) return;
-    // Preserve unsaved edits before the new pane takes over the file.
-    // A failed save aborts the split so the buffer is never stranded.
-    if (fromPane.file && fromPane.content !== fromPane.saved && mayImplicitPersist(fromPane.content, fromPane.saved)) {
-      if (!(await tryPersist(fromPane.file, fromPane.content, fromPane.id))) return;
-    }
-    const id = addPane(fromPane.id, direction);
+    if (!panesRef.current.some((p) => p.id === fromId)) return;
+    const id = addPane(fromId, direction);
     setFocusedPane(id);
-    await openFileInPane(path, id, true);
   }
 
   // Move a tab into another pane (drag & drop, context menu).
@@ -2805,6 +2817,27 @@ export default function App() {
     delete scmDecosRef.current[id];
     delete blockDecosRef.current[id];
     setCursorLines((prev) => { const next = { ...prev }; delete next[id]; return next; });
+    // Drop this pane's per-pane view state (Preview/Code toggle + reload
+    // counter) so closed-pane keys never leak into a future pane.
+    const panePrefix = `${id}\n`;
+    setHtmlPreview((prev) => {
+      let changed = false;
+      const next: Record<string, boolean> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (k.startsWith(panePrefix)) { changed = true; continue; }
+        next[k] = v;
+      }
+      return changed ? next : prev;
+    });
+    setPreviewNonce((prev) => {
+      let changed = false;
+      const next: Record<string, number> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (k.startsWith(panePrefix)) { changed = true; continue; }
+        next[k] = v;
+      }
+      return changed ? next : prev;
+    });
     if (focusedIdRef.current === id) {
       setFocusedPane(target.id);
       void loadMeta(target.file);
@@ -4314,8 +4347,8 @@ export default function App() {
       } },
       { id: "dup-test", title: t("cmd.dupTest"), hint: cursorTest ?? "test", run: () => { if (cursorTest) void duplicateTest(cursorTest); else showToast("No test under cursor", "info"); } },
       { id: "dup-kw", title: t("cmd.dupKw"), hint: cursorKeyword ?? "keyword", run: () => { if (cursorKeyword) void duplicateKeyword(cursorKeyword); else showToast("No keyword under cursor", "info"); } },
-      { id: "split-right", title: t("cmd.splitRight"), hint: "editor", run: () => { if (file) splitPane(file, "vertical", focusedPane); } },
-      { id: "split-down", title: t("cmd.splitDown"), hint: "editor", run: () => { if (file) splitPane(file, "horizontal", focusedPane); } },
+      { id: "split-right", title: t("cmd.splitRight"), hint: "editor", run: () => { if (file) splitPane("vertical", focusedPane); } },
+      { id: "split-down", title: t("cmd.splitDown"), hint: "editor", run: () => { if (file) splitPane("horizontal", focusedPane); } },
       { id: "close-split", title: t("cmd.closeSplit"), hint: "editor", run: () => closeSplit() },
       { id: "pin-tab", title: t("cmd.pinTab"), hint: "tab", run: () => { if (file) togglePin(file); } },
       { id: "close-tab", title: t("cmd.closeTab"), hint: "tab", run: () => { if (file) closeTab(file); } },
@@ -5172,7 +5205,7 @@ export default function App() {
           <SplitButtons
             t={t}
             disabled={!file}
-            onRight={() => { if (file) void splitPane(file, "vertical", focusedPane); }}
+            onRight={() => { if (file) splitPane("vertical", focusedPane); }}
             onCaret={openSplitMenu}
           />
           <span className="diag-save" title={t("tip.autosave")}>
@@ -6995,10 +7028,10 @@ export default function App() {
               <button className="on" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Eye size={12} /> {t("viewer.preview")}</button>
             </span>
             <span style={{ flex: 1 }} />
-            <button onClick={() => setPreviewNonce((m) => ({ ...m, [slot.file]: (m[slot.file] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
+            <button onClick={() => setPreviewNonce((m) => ({ ...m, [previewKey(pane, slot.file)]: (m[previewKey(pane, slot.file)] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
             <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
           </div>
-          <PdfViewer key={`${slot.file}:${previewNonce[slot.file] ?? 0}`} path={slot.file} nonce={previewNonce[slot.file] ?? 0} onError={(m) => showToast(m, "error")} />
+          <PdfViewer key={`${pane}:${slot.file}:${previewNonce[previewKey(pane, slot.file)] ?? 0}`} path={slot.file} nonce={previewNonce[previewKey(pane, slot.file)] ?? 0} onError={(m) => showToast(m, "error")} />
         </div>
       );
     }
@@ -7018,10 +7051,10 @@ export default function App() {
               <button className="on" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Eye size={12} /> {t("viewer.preview")}</button>
             </span>
             <span style={{ flex: 1 }} />
-            <button onClick={() => setPreviewNonce((m) => ({ ...m, [slot.file]: (m[slot.file] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
+            <button onClick={() => setPreviewNonce((m) => ({ ...m, [previewKey(pane, slot.file)]: (m[previewKey(pane, slot.file)] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
             <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
           </div>
-          <DocxPreview key={`${slot.file}:${previewNonce[slot.file] ?? 0}`} path={slot.file} onError={(m) => showToast(m, "error")} />
+          <DocxPreview key={`${pane}:${slot.file}:${previewNonce[previewKey(pane, slot.file)] ?? 0}`} path={slot.file} onError={(m) => showToast(m, "error")} />
         </div>
       );
     }
@@ -7042,10 +7075,10 @@ export default function App() {
               <button className="on" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Eye size={12} /> {t("viewer.preview")}</button>
             </span>
             <span style={{ flex: 1 }} />
-            <button onClick={() => setPreviewNonce((m) => ({ ...m, [slot.file]: (m[slot.file] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
+            <button onClick={() => setPreviewNonce((m) => ({ ...m, [previewKey(pane, slot.file)]: (m[previewKey(pane, slot.file)] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
             <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
           </div>
-          <XlsxPreview key={`${slot.file}:${previewNonce[slot.file] ?? 0}`} path={slot.file} onError={(m) => showToast(m, "error")} />
+          <XlsxPreview key={`${pane}:${slot.file}:${previewNonce[previewKey(pane, slot.file)] ?? 0}`} path={slot.file} onError={(m) => showToast(m, "error")} />
         </div>
       );
     }
@@ -7128,17 +7161,21 @@ export default function App() {
     }
     // Rendered previews (Robot log.html / report.html + data/docs files):
     // Preview in the main area with a Code toggle for editing.
-    const preview = wantPreview(slot.file);
+    // The toggle is per-pane (pvKey): splits showing the same file can mix
+    // Preview and Code instead of flipping together.
+    const pvKey = previewKey(pane, slot.file);
+    const pvNonce = previewNonce[pvKey] ?? 0;
+    const preview = wantPreview(pane, slot.file);
     const isHtml = isHtmlFile(slot.file);
     const previewKind = previewKindFor(slot.file);
     const contentLoaded = !previewOnlyRef.current.has(slot.file);
     const showCode = async () => {
       previewOnlyRef.current.delete(slot.file);
-      setHtmlPreview((m) => ({ ...m, [slot.file]: false }));
+      setHtmlPreview((m) => ({ ...m, [pvKey]: false }));
       if (isHtml) await openFileInPane(slot.file, pane, true);
     };
     const showPreviewBody = () => {
-      if (isHtml) return <ReportViewer path={slot.file} nonce={previewNonce[slot.file] ?? 0} onError={(m) => showToast(m, "error")} />;
+      if (isHtml) return <ReportViewer path={slot.file} nonce={pvNonce} onError={(m) => showToast(m, "error")} />;
       const onEdit = (nv: string) => applyBufferEdit(pane, nv);
       const onError = (m: string) => showToast(m, "error");
       switch (previewKind) {
@@ -7217,13 +7254,13 @@ export default function App() {
       <div className="editorwrap htmlview" onWheel={() => { if (focusedPane !== pane) activatePane(pane); }}>
         <div className="html-togglebar">
           <span className="seg" role="group" aria-label={slot.file}>
-            <button className={preview ? "on" : ""} onClick={() => setHtmlPreview((m) => ({ ...m, [slot.file]: true }))} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Eye size={12} /> {t("viewer.preview")}</button>
+            <button className={preview ? "on" : ""} onClick={() => setHtmlPreview((m) => ({ ...m, [pvKey]: true }))} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Eye size={12} /> {t("viewer.preview")}</button>
             <button className={!preview ? "on" : ""} onClick={() => void showCode()}>&lt;/&gt; {t("viewer.code")}</button>
           </span>
           {!contentLoaded && <span className="muted" title={slot.file}>{t("viewer.tooLargeNote")}</span>}
           <span style={{ flex: 1 }} />
           {preview && isHtml && (
-            <button onClick={() => setPreviewNonce((m) => ({ ...m, [slot.file]: (m[slot.file] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
+            <button onClick={() => setPreviewNonce((m) => ({ ...m, [previewKey(pane, slot.file)]: (m[previewKey(pane, slot.file)] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
           )}
           <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
         </div>
@@ -7255,8 +7292,8 @@ export default function App() {
             <span className="menu-label">{isPinned(m.path) ? t("tab.unpin") : t("tab.pin")}</span>
           </button>
           <div className="dock-sep" />
-          <button onClick={() => { setTabMenu(null); void splitPane(m.path, "vertical", m.pane); }}>{t("tab.splitRight")}</button>
-          <button onClick={() => { setTabMenu(null); void splitPane(m.path, "horizontal", m.pane); }}>{t("tab.splitDown")}</button>
+          <button onClick={() => { setTabMenu(null); splitPane("vertical", m.pane); }}>{t("tab.splitRight")}</button>
+          <button onClick={() => { setTabMenu(null); splitPane("horizontal", m.pane); }}>{t("tab.splitDown")}</button>
           <button onClick={() => { setTabMenu(null); void moveToOtherPane(m.path, m.pane); }}>{t("tab.moveToOther")}</button>
           {(() => {
              const full = splitTree ? collectPanes(splitTree) : panes.map((q) => q.id);
@@ -7613,10 +7650,10 @@ export default function App() {
             style={{ left: splitMenu.x, top: splitMenu.y, minWidth: 250 }}
           >
             <div className="dock-menu-head">{t("split.right")} / {t("split.down")}</div>
-            <button onClick={() => { setSplitMenu(null); if (file) void splitPane(file, "vertical", focusedPane); }}>
+            <button onClick={() => { setSplitMenu(null); if (file) splitPane("vertical", focusedPane); }}>
               <Columns2 size={14} aria-hidden /><span className="menu-label">{t("tab.splitRight")}</span>
             </button>
-            <button onClick={() => { setSplitMenu(null); if (file) void splitPane(file, "horizontal", focusedPane); }}>
+            <button onClick={() => { setSplitMenu(null); if (file) splitPane("horizontal", focusedPane); }}>
               <Rows2 size={14} aria-hidden /><span className="menu-label">{t("tab.splitDown")}</span>
             </button>
             {panes.length > 1 && (
