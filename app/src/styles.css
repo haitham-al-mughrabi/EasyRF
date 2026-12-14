@@ -816,7 +816,7 @@ button.icon-btn.folderview-btn.on { color: var(--accent); border-color: var(--ac
 .settings-modal { width: 880px; max-width: 96vw; max-height: 90vh; display: flex; flex-direction: column; }
 .settings-layout { display: flex; gap: 18px; min-height: 320px; margin-top: 12px; flex: 1; min-height: 0; }
 .settings-side { display: flex; flex-direction: column; gap: 5px; min-width: 188px; max-height: 100%; overflow-y: auto; padding-inline-end: 4px; }
-.settings-side button { display: flex; align-items: center; gap: 9px; text-align: left; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--muted); padding: 8px 12px; min-height: 36px; font-size: 13px; line-height: 1.4; white-space: nowrap; transition: all 0.14s ease; }
+.settings-side button { display: flex; align-items: center; justify-content: flex-start; gap: 9px; text-align: left; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--muted); padding: 8px 12px; min-height: 36px; font-size: 13px; line-height: 1.4; white-space: nowrap; transition: all 0.14s ease; }
 .settings-side button svg { flex: none; opacity: 0.85; }
 .settings-side button.active svg { opacity: 1; color: var(--accent); }
 .settings-side button:hover { color: var(--text); background: var(--panel2); border-color: var(--border); }
@@ -5097,7 +5097,7 @@ html[data-term-design="neon"] .term-pane.busy, .term-root[data-term-design="neon
   display: flex; flex-direction: column; gap: 1px;
 }
 .term-ctxmenu > button {
-  display: flex; align-items: center; gap: 8px; width: 100%;
+  display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%;
   font-size: 12px; text-align: start;
   background: transparent; border: none; border-radius: 6px;
   padding: 6px 10px; color: var(--text); cursor: pointer;
