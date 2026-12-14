@@ -167,28 +167,30 @@ const PANEL_CATS: { key: "project" | "run" | "write" | "organize" | "assist"; Ic
 // renderDiagbarItems). Primary button immediately splits right; the caret
 // opens a top-level fixed menu (rendered at the app root so it is never
 // clipped by the header's overflow) with Right / Down / Close Split.
-function SplitButtons({ t, disabled, onRight, onCaret, onTip, onTipLeave }: {
+function SplitButtons({ t, disabled, onRight, onCaret, onTip, onTipLeave, tips = true }: {
   t: (key: any, params?: any) => string;
   disabled: boolean;
   onRight: () => void;
   onCaret: (e: React.MouseEvent) => void;
   onTip?: (data: { title: string; hint?: string }, e: React.MouseEvent) => void;
   onTipLeave?: () => void;
+  /** Rich hover cards enabled; OFF falls back to the native title tooltips. */
+  tips?: boolean;
 }) {
   return (
     <span className="diag-split split-hover-wrap">
       <button
         className="diag-btn split-primary"
         disabled={disabled}
-        onMouseEnter={(e) => { if (!disabled && onTip) onTip({ title: t("split.right"), hint: t("tab.splitDown") }, e); }}
+        onMouseEnter={(e) => { if (!disabled && tips && onTip) onTip({ title: t("split.right"), hint: t("tab.splitDown") }, e); }}
         onMouseLeave={onTipLeave}
-        title={t("tab.splitRight")}
+        title={tips ? undefined : t("tab.splitRight")}
         onClick={() => { if (!disabled) onRight(); }}
       ><Columns2 size={13} aria-hidden /> {t("split.right")}</button>
       <button
         className="diag-btn split-caret"
         disabled={disabled}
-        title={`${t("tab.splitRight")} / ${t("tab.splitDown")}`}
+        title={tips ? undefined : `${t("tab.splitRight")} / ${t("tab.splitDown")}`}
         aria-haspopup="menu"
         aria-label={t("tab.splitRight")}
         onClick={(e) => { if (!disabled) onCaret(e); }}
@@ -523,10 +525,15 @@ export default function App() {
   // One app-level hover state + timer; any button/panel-tab can schedule a
   // rich card (icon, title, lines, hint) that shows after 200ms anchored to
   // the hovered element, replacing the slow plain native `title` tooltips.
+  // Settings → UI → "Hover preview cards" is the master switch: OFF hides
+  // every card app-wide and falls back to the plain native tooltips.
+  const hoverPreviewsOn = settings.ui?.hoverPreviews !== false;
+  const nativeTip = (label: string) => (hoverPreviewsOn ? undefined : label);
   type HoverTipData = { x: number; y: number; icon?: ReactNode; title: string; lines?: string[]; hint?: string };
   const [hoverTip, setHoverTip] = useState<HoverTipData | null>(null);
   const hoverTipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   function scheduleTip(data: Omit<HoverTipData, "x" | "y">, e: React.MouseEvent) {
+    if (!hoverPreviewsOn) return;
     if (hoverTipTimer.current) clearTimeout(hoverTipTimer.current);
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     hoverTipTimer.current = setTimeout(() => {
@@ -539,6 +546,10 @@ export default function App() {
     setHoverTip(null);
   }
   useEffect(() => () => { if (hoverTipTimer.current) clearTimeout(hoverTipTimer.current); }, []);
+  useEffect(() => {
+    if (!hoverPreviewsOn) clearTip();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hoverPreviewsOn]);
   // Any scroll re-anchors the fixed-position card incorrectly: drop it.
   useEffect(() => {
     window.addEventListener("scroll", clearTip, true);
@@ -5117,7 +5128,7 @@ export default function App() {
     return (
       <>
         {tree ? (
-          <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} iconPack={iconPack} onOpen={openFile} onRefresh={refreshTree}
+          <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} iconPack={iconPack} hoverPreview={hoverPreviewsOn} onOpen={openFile} onRefresh={refreshTree}
             onOpenFolder={(p) => { if ((settings.folderView?.enabled ?? true)) setFolderView(p); }}
             onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNewLocator={newLocatorHere} onNotify={showToast} onHistory={(p) => {
               setGitFile(p.startsWith(root.replace(/\/$/, "")) ? p.slice(root.replace(/\/$/, "").length).replace(/^[/\\]/, "") : p);
@@ -5208,6 +5219,7 @@ export default function App() {
               className="diag-btn icon-only" onClick={doUndo} disabled={!file}
               onMouseEnter={(e) => scheduleTip({ icon: <Undo2 size={16} aria-hidden />, title: t("chronicle.undo"), hint: "⌘Z" }, e)}
               onMouseLeave={clearTip}
+              title={nativeTip(t("tip.undo"))}
               aria-label={t("chronicle.undo")}
             >
               <Undo2 size={13} aria-hidden />
@@ -5216,6 +5228,7 @@ export default function App() {
               className="diag-btn icon-only" onClick={doRedo} disabled={!file}
               onMouseEnter={(e) => scheduleTip({ icon: <Redo2 size={16} aria-hidden />, title: t("chronicle.redo"), hint: "⇧⌘Z" }, e)}
               onMouseLeave={clearTip}
+              title={nativeTip(t("tip.redo"))}
               aria-label={t("chronicle.redo")}
             >
               <Redo2 size={13} aria-hidden />
@@ -5241,6 +5254,7 @@ export default function App() {
                   className="diag-btn icon-only" onClick={runCurrentFile}
                   onMouseEnter={(e) => scheduleTip({ icon: <Play size={16} aria-hidden />, title: t("tip.runFile", { n: file.split("/").pop() ?? file }), hint: t("cmd.runFile") }, e)}
                   onMouseLeave={clearTip}
+                  title={nativeTip(t("tip.runFile", { n: file.split("/").pop() ?? file }))}
                   aria-label={t("tip.runFile", { n: file.split("/").pop() ?? file })}
                 ><Play size={12} aria-hidden /></button>
               )}
@@ -5249,6 +5263,7 @@ export default function App() {
                   className="diag-btn icon-only" onClick={() => runSingleTest(cursorTest)}
                   onMouseEnter={(e) => scheduleTip({ icon: <Play size={16} aria-hidden />, title: t("tip.runCursorTest", { n: cursorTest }), hint: t("cmd.runCursor") }, e)}
                   onMouseLeave={clearTip}
+                  title={nativeTip(t("tip.runCursorTest", { n: cursorTest }))}
                   aria-label={t("tip.runCursorTest", { n: cursorTest })}
                 ><Play size={12} aria-hidden /><FlaskConical size={12} aria-hidden /></button>
               )}
@@ -5257,6 +5272,7 @@ export default function App() {
           <SplitButtons
             t={t}
             disabled={!file}
+            tips={hoverPreviewsOn}
             onRight={() => { if (file) splitPane("vertical", focusedPane); }}
             onCaret={openSplitMenu}
             onTip={(data, e) => scheduleTip(data, e)}
@@ -5264,6 +5280,7 @@ export default function App() {
           />
           <span
             className="diag-save"
+            title={nativeTip(t("tip.autosave"))}
             onMouseEnter={(e) => scheduleTip({
               icon: <span className={`dot ${saving ? "saving" : dirty ? "dirty" : "saved"}`} aria-hidden />,
               title: saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved"),
@@ -5574,6 +5591,7 @@ export default function App() {
               onMouseLeave={clearTip}
               onFocus={() => opts?.onHoverTab?.(id)}
               onDoubleClick={(e) => { e.stopPropagation(); if (!collapsed) toggleDock(zone); }}
+              title={nativeTip(`${label} — ${t("dock.dblHideHint")}`)}
               aria-label={label}
               onContextMenu={(e) => { e.preventDefault(); openDockMenu(id, e.clientX, e.clientY); }}
             >{Icon ? <Icon size={iconOnly ? 17 : 14} strokeWidth={2} aria-hidden="true" className="docktab-ic" /> : null}{!iconOnly && <span className="docktab-label">{label}</span>}{id === "problems" && problemsCount > 0 && <span className="dock-count">{problemsCount}</span>}</button>
@@ -5581,11 +5599,11 @@ export default function App() {
         })}
         </div>
         {collapsed ? (
-          <button className="dock-collapse dock-show" aria-label={dockShowTitle(zone)} onMouseEnter={(e) => scheduleTip({ title: dockShowTitle(zone), hint: t("dock.dblHideHint") }, e)} onMouseLeave={clearTip} onClick={() => toggleDock(zone)}>
+          <button className="dock-collapse dock-show" aria-label={dockShowTitle(zone)} title={nativeTip(dockShowTitle(zone))} onMouseEnter={(e) => scheduleTip({ title: dockShowTitle(zone), hint: t("dock.dblHideHint") }, e)} onMouseLeave={clearTip} onClick={() => toggleDock(zone)}>
             <ShowIcon size={15} aria-hidden="true" />
           </button>
         ) : (
-          <button className="dock-collapse" aria-label={dockHideTitle(zone)} onMouseEnter={(e) => scheduleTip({ title: dockHideTitle(zone), hint: t("dock.dblHideHint") }, e)} onMouseLeave={clearTip} onClick={() => toggleDock(zone)}>
+          <button className="dock-collapse" aria-label={dockHideTitle(zone)} title={nativeTip(dockHideTitle(zone))} onMouseEnter={(e) => scheduleTip({ title: dockHideTitle(zone), hint: t("dock.dblHideHint") }, e)} onMouseLeave={clearTip} onClick={() => toggleDock(zone)}>
             <HideIcon size={15} aria-hidden="true" />
           </button>
         )}
@@ -7441,6 +7459,7 @@ export default function App() {
           className="icon-btn topbar-icon-btn" onClick={() => setShowAbout(true)}
           onMouseEnter={(e) => scheduleTip({ icon: <Info size={16} aria-hidden />, title: lang === "ar" ? "حول EasyRF" : "About EasyRF", lines: [lang === "ar" ? "المؤلف والترخيص والخصوصية" : "Author, license & privacy"] }, e)}
           onMouseLeave={clearTip}
+          title={nativeTip(lang === "ar" ? "حول EasyRF — المؤلف والترخيص والخصوصية" : "About EasyRF — author, license & privacy")}
           aria-label={lang === "ar" ? "حول" : "About"}
         >
           <Info size={15} aria-hidden />
@@ -7455,6 +7474,7 @@ export default function App() {
             hint: t("zen.exitHint"),
           }, e)}
           onMouseLeave={clearTip}
+          title={nativeTip(`${t("cmd.toggleZen")}${settings.shortcuts?.zenMode ? ` (${formatBinding(settings.shortcuts.zenMode)})` : ""} — ${t("zen.exitHint")}`)}
           aria-label={t("cmd.toggleZen")}
           aria-pressed={zen}
         >
@@ -7464,6 +7484,7 @@ export default function App() {
           className="icon-btn topbar-icon-btn" onClick={() => openSettings()}
           onMouseEnter={(e) => scheduleTip({ icon: <SettingsIcon size={16} aria-hidden />, title: t("tip.settings") }, e)}
           onMouseLeave={clearTip}
+          title={nativeTip(t("tip.settings"))}
           aria-label={t("tip.settings")}
         >
           <SettingsIcon size={15} aria-hidden />
@@ -7472,6 +7493,7 @@ export default function App() {
           className="icon-btn topbar-icon-btn" onClick={() => setShowPalette(true)}
           onMouseEnter={(e) => scheduleTip({ icon: <span aria-hidden>⌘K</span>, title: t("tip.palette") }, e)}
           onMouseLeave={clearTip}
+          title={nativeTip(t("tip.palette"))}
           aria-label={t("tip.palette")}
         >
           <span aria-hidden>⌘K</span>
@@ -7480,6 +7502,7 @@ export default function App() {
           className="icon-btn topbar-icon-btn" onClick={closeProject}
           onMouseEnter={(e) => scheduleTip({ icon: <X size={16} aria-hidden />, title: t("tip.closeProject") }, e)}
           onMouseLeave={clearTip}
+          title={nativeTip(t("tip.closeProject"))}
           aria-label={t("tip.closeProject")}
         ><X size={14} aria-hidden /></button>}
           </>
@@ -7569,7 +7592,7 @@ export default function App() {
               dir={folderView}
               root={root}
               iconPack={iconPack}
-              options={settings.folderView ?? { enabled: true, showPaths: true, showCounts: true, showSubfolders: true, hoverPreview: true, multiSelect: true, allowGrid: true, sorting: true, quickCreate: true, showHidden: true, systemOpen: true, details: true, defaultView: "list", sortKey: "name", sortDesc: false }}
+              options={{ ...(settings.folderView ?? { enabled: true, showPaths: true, showCounts: true, showSubfolders: true, hoverPreview: true, multiSelect: true, allowGrid: true, sorting: true, quickCreate: true, showHidden: true, systemOpen: true, details: true, defaultView: "list" as const, sortKey: "name" as const, sortDesc: false }), hoverPreview: (settings.folderView?.hoverPreview ?? true) && hoverPreviewsOn }}
               onClose={() => setFolderView(null)}
               onOpenFile={openFile}
               onNavigate={setFolderView}
@@ -7735,7 +7758,7 @@ export default function App() {
       />
 
       {/* App-level hover-preview card (dock tabs, action buttons, topbar icons) */}
-      {hoverTip && (
+      {hoverPreviewsOn && hoverTip && (
         <HoverPreview x={hoverTip.x} y={hoverTip.y} icon={hoverTip.icon} title={hoverTip.title} lines={hoverTip.lines} hint={hoverTip.hint} />
       )}
 

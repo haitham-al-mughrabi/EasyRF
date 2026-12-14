@@ -68,6 +68,7 @@ export function TreeView({
   revealPath,
   revealNonce,
   onOpenFolder,
+  hoverPreview = true,
 }: {
   root: string;
   tree: TreeNode;
@@ -87,6 +88,8 @@ export function TreeView({
   revealPath?: string | null;
   revealNonce?: number;
   onOpenFolder?: (dir: string) => void;
+  /** Master switch for the row hover-preview cards (Settings → UI). */
+  hoverPreview?: boolean;
 }) {
   const [filter, setFilter] = useState("");
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -111,6 +114,7 @@ export function TreeView({
   const [hover, setHover] = useState<{ path: string; isDir: boolean; x: number; y: number } | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   function scheduleHover(path: string, isDir: boolean, rect: DOMRect) {
+    if (!hoverPreview) return;
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
     hoverTimer.current = setTimeout(() => {
       hoverTimer.current = null;

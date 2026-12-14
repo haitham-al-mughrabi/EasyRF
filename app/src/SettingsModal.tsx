@@ -31,6 +31,7 @@ import {
   GitCommitHorizontal,
   Languages,
   LayoutDashboard,
+  MousePointer2,
   Palette,
   PanelBottom,
   PanelLeft,
@@ -112,6 +113,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
     { id: "widgets", label: t("settings.tab.widgets"), Icon: Blocks },
     { id: "folder", label: lang === "ar" ? "عرض المجلد" : "Folder view", Icon: Folder },
     { id: "panels", label: t("settings.tab.panels"), Icon: LayoutDashboard },
+    { id: "ui", label: lang === "ar" ? "الواجهة" : "Interface", Icon: MousePointer2 },
     { id: "statusbar", label: t("settings.tab.statusbar"), Icon: PanelBottom },
     { id: "performance", label: (t as any)("settings.tab.performance") ?? "Performance", Icon: Activity },
     { id: "notifications", label: t("settings.tab.notifications"), Icon: Bell },
@@ -1347,6 +1349,23 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.gitConfirmHint")}</div>
                 </div>
               </>
+            )}
+            {tab === "ui" && (
+              <div className="form-section">
+                <h4>{lang === "ar" ? "الواجهة" : "Interface"}</h4>
+                <Field label={lang === "ar" ? "بطاقات المعاينة عند التحويم" : "Hover preview cards"}>
+                  <input
+                    type="checkbox"
+                    checked={settings.ui?.hoverPreviews !== false}
+                    onChange={(e) => onChange({ ...settings, ui: { hoverPreviews: e.target.checked } })}
+                  />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                  {lang === "ar"
+                    ? "بطاقات غنية تظهر عند التحويم على ألسنة اللوحات وأزرار الشريط وصفوف المستكشف وعرض المجلد. عند الإيقاف تُستبدل بالتلميحات البسيطة للنظام."
+                    : "Rich hover cards on dock panel tabs, toolbar buttons, explorer rows and the folder view. Off = plain system tooltips instead."}
+                </div>
+              </div>
             )}
             {tab === "statusbar" && (
               <>
