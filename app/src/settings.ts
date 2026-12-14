@@ -74,7 +74,7 @@ export type DockZone = "left" | "right" | "bottom";
 export type DockOrient = "horizontal" | "vertical";
 export type PanelId =
   | "explorer" | "keywords" | "ai"
-  | "results" | "search" | "notes" | "kanban" | "terminal" | "git" | "stats" | "problems"
+  | "results" | "search" | "notes" | "kanban" | "terminal" | "git" | "filehistory" | "stats" | "problems"
   | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health" | "libs" | "widgets" | "datagen" | "performance"
   | "outline" | "suites" | "debug" | "locators"
   | "history" | "coverage" | "graph" | "env" | "db" | "trace" | "evidence" | "todos"
@@ -95,7 +95,7 @@ export type DockLayout = {
 
 export const ALL_PANELS: PanelId[] = [
   "explorer", "keywords", "ai",
-  "results", "search", "notes", "kanban", "terminal", "git", "stats", "problems",
+  "results", "search", "notes", "kanban", "terminal", "git", "filehistory", "stats", "problems",
   "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance",
   "outline", "suites", "debug", "locators",
   "history", "coverage", "graph", "env", "db", "trace", "evidence", "todos",
@@ -106,7 +106,7 @@ export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   zones: {
     left: ["explorer", "outline", "suites"],
     right: ["keywords", "ai", "debug", "locators", "graph", "codeeditor"],
-    bottom: ["results", "search", "notes", "kanban", "terminal", "git", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance", "history", "coverage", "env", "db", "trace", "evidence", "todos"],
+    bottom: ["results", "search", "notes", "kanban", "terminal", "git", "filehistory", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance", "history", "coverage", "env", "db", "trace", "evidence", "todos"],
   },
   active: { left: "explorer", right: "keywords", bottom: "results" },
   sizes: { left: 284, right: 348, bottom: 238 },
@@ -125,7 +125,7 @@ export const LAYOUT_PRESETS: { id: string; zones: Record<DockZone, PanelId[]>; a
     zones: {
       left: ["explorer", "outline"],
       right: ["keywords", "locators", "vars", "snippets", "ai"],
-      bottom: ["problems", "search", "docs", "imports", "graph", "results", "notes", "kanban", "terminal", "git", "stats", "tags", "bookmarks", "profiles", "dupes", "health", "libs", "widgets", "datagen", "performance", "suites", "debug", "history", "coverage", "env", "db", "trace", "evidence", "todos"],
+      bottom: ["problems", "search", "docs", "imports", "graph", "results", "notes", "kanban", "terminal", "git", "filehistory", "stats", "tags", "bookmarks", "profiles", "dupes", "health", "libs", "widgets", "datagen", "performance", "suites", "debug", "history", "coverage", "env", "db", "trace", "evidence", "todos"],
     },
     active: { left: "explorer", right: "keywords", bottom: "problems" },
   },
@@ -134,7 +134,7 @@ export const LAYOUT_PRESETS: { id: string; zones: Record<DockZone, PanelId[]>; a
     zones: {
       left: ["explorer", "suites"],
       right: ["debug", "history", "env", "profiles", "ai"],
-      bottom: ["results", "terminal", "evidence", "coverage", "performance", "problems", "search", "notes", "kanban", "git", "stats", "tags", "bookmarks", "snippets", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "outline", "keywords", "locators", "graph", "db", "trace", "todos"],
+      bottom: ["results", "terminal", "evidence", "coverage", "performance", "problems", "search", "notes", "kanban", "git", "filehistory", "stats", "tags", "bookmarks", "snippets", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "outline", "keywords", "locators", "graph", "db", "trace", "todos"],
     },
     active: { left: "suites", right: "history", bottom: "results" },
   },
@@ -143,7 +143,7 @@ export const LAYOUT_PRESETS: { id: string; zones: Record<DockZone, PanelId[]>; a
     zones: {
       left: ["explorer", "trace"],
       right: ["graph", "coverage", "health", "todos", "git"],
-      bottom: ["problems", "dupes", "docs", "stats", "history", "evidence", "results", "search", "notes", "kanban", "terminal", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "libs", "widgets", "datagen", "performance", "outline", "suites", "debug", "locators", "env", "db", "keywords", "ai"],
+      bottom: ["problems", "dupes", "docs", "stats", "history", "evidence", "results", "search", "notes", "kanban", "terminal", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "libs", "widgets", "datagen", "performance", "outline", "suites", "debug", "locators", "env", "db", "keywords", "ai", "filehistory"],
     },
     active: { left: "trace", right: "coverage", bottom: "problems" },
   },
@@ -974,6 +974,8 @@ export type EditorSettings = {
 export type GitSettings = {
   /** Green/amber/gray dots in the file explorer. */
   showTreeBadges: boolean;
+  /** Master switch for the file-history timeline (panel + modal + entry buttons). */
+  fileHistory: boolean;
   /** Commit author name. "" = git config default. */
   authorName: string;
   /** Commit author email. "" = git config default. */
@@ -986,6 +988,7 @@ export type GitSettings = {
 
 export const DEFAULT_GIT_SETTINGS: GitSettings = {
   showTreeBadges: true,
+  fileHistory: true,
   authorName: "",
   authorEmail: "",
   defaultBranch: "main",
@@ -999,6 +1002,7 @@ export function sanitizeGitSettings(raw: unknown): GitSettings {
   const branch = text((r as any).defaultBranch, 100).replace(/\s+/g, "-");
   return {
     showTreeBadges: typeof r.showTreeBadges === "boolean" ? r.showTreeBadges : DEFAULT_GIT_SETTINGS.showTreeBadges,
+    fileHistory: typeof r.fileHistory === "boolean" ? r.fileHistory : DEFAULT_GIT_SETTINGS.fileHistory,
     authorName: text((r as any).authorName, 100),
     authorEmail: text((r as any).authorEmail, 254),
     defaultBranch: branch || DEFAULT_GIT_SETTINGS.defaultBranch,

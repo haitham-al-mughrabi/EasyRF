@@ -19,12 +19,14 @@ type AiCfg = { provider: string; endpoint: string; model: string; key: string };
 
 // Version-control section: status, staging, commits, branches, stash, history.
 // Everything goes through backend git commands — no shell needed.
-export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileFilter, git }: {
+export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileFilter, onOpenTimeline, git }: {
   root: string;
   onChanged: (opts?: { worktree?: boolean }) => void;
   ai: AiCfg;
   fileFilter?: string | null;
   onClearFileFilter?: () => void;
+  /** Open the full per-file timeline (history modal) for the filtered file. */
+  onOpenTimeline?: (rel: string) => void;
   /** Version-control preferences from Settings → Git (identity, init branch, confirms). */
   git: GitSettings;
 }) {
@@ -519,7 +521,14 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
             </button>
           </div>
           {fileFilter && (
-            <button style={{ marginBottom: 6 }} onClick={() => onClearFileFilter?.()}>{t("git.showAllHistory")}</button>
+            <span className="row" style={{ gap: 6 }}>
+              {onOpenTimeline && git.fileHistory !== false && (
+                <button onClick={() => onOpenTimeline(fileFilter)} title={t("fh.pickHint")}>
+                  <History size={12} style={{ verticalAlign: "-2px" }} /> {t("cmd.fileHistory")}
+                </button>
+              )}
+              <button onClick={() => onClearFileFilter?.()}>{t("git.showAllHistory")}</button>
+            </span>
           )}
           <input value={logFilter} onChange={(e) => setLogFilter(e.target.value)} placeholder={t("git.historyFilterPh")} style={{ width: "100%", marginBottom: 6, fontSize: 12 }} />
           {graph && !fileFilter ? (

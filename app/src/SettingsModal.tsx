@@ -1066,6 +1066,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       case "notes": return t("tabs.notes");
                       case "terminal": return t("tabs.terminal");
                       case "git": return t("tabs.git");
+                      case "filehistory": return (t as any)("tabs.filehistory") ?? id;
                       case "stats": return t("tabs.stats");
                       case "problems": return t("tabs.problems");
                       case "tags": return t("tabs.tags");
@@ -1327,6 +1328,10 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <input type="checkbox" checked={settings.git.showTreeBadges} onChange={(e) => set("git", "showTreeBadges", e.target.checked)} />
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.gitBadgesHint")}</div>
+                <Field label={t("settings.fileHistory")}>
+                  <input type="checkbox" checked={settings.git.fileHistory !== false} onChange={(e) => set("git", "fileHistory", e.target.checked)} />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.fileHistoryHint")}</div>
                 <div className="form-section">
                   <h4>{t("settings.gitIdentity")}</h4>
                   <Field label={t("settings.gitAuthorName")}>

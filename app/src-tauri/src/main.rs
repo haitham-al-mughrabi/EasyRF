@@ -4618,29 +4618,340 @@ async fn git_show(project_root: String, hash: String) -> Result<String, String> 
     Ok(s)
 }
 
+/// One commit in a file's timeline. `path` is the file's name *at that
+/// commit* (rename-aware via `--follow`); `renamed_from` is set only on the
+/// commit that performed the rename. Extra fields are additive: older
+/// frontends that only read hash/author/date/message keep working.
+#[derive(Debug, Serialize, Clone)]
+struct GitFileCommit {
+    hash: String,
+    author: String,
+    date: String,
+    message: String,
+    path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    renamed_from: Option<String>,
+}
+
+/// Shared validation for repo-relative file paths (no absolutes, no
+/// traversal, no URLs). Returns the normalized `a/b/c` form.
+fn validate_rel_path(rel_path: &str) -> Result<String, String> {
+    let raw = rel_path.trim().replace('\\', "/");
+    // Absolute paths are refused before normalization (which would strip
+    // the leading slash and disguise them as relative).
+    if raw.starts_with('/') {
+        return Err("invalid path".into());
+    }
+    // Windows absolute (`C:/…`) and drive-relative (`C:x`) forms.
+    if raw.len() >= 2 && raw.as_bytes()[1] == b':' && raw.as_bytes()[0].is_ascii_alphabetic() {
+        return Err("invalid path".into());
+    }
+    // URLs are refused before normalization collapses the double slash.
+    if raw.contains("://") {
+        return Err("invalid path".into());
+    }
+    // Collapse accidental duplicate slashes (drag paths, Windows joins).
+    let mut norm = String::with_capacity(raw.len());
+    for part in raw.split('/') {
+        if part.is_empty() {
+            continue;
+        }
+        if !norm.is_empty() {
+            norm.push('/');
+        }
+        norm.push_str(part);
+    }
+    if norm.is_empty()
+        || norm.starts_with('/')
+        || norm == ".."
+        || norm.starts_with("../")
+        || norm.contains("/../")
+        || norm.ends_with("/..")
+        || norm.contains("://")
+        || norm.contains('\0')
+    {
+        return Err("invalid path".into());
+    }
+    // Any `..` segment at all is refused (covers `a/../../evil`).
+    if norm.split('/').any(|s| s == "..") {
+        return Err("invalid path".into());
+    }
+    Ok(norm)
+}
+
+fn validate_hash(hash: &str) -> Result<String, String> {
+    let h = hash.trim().to_string();
+    if h.is_empty() || h.len() > 40 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("invalid commit hash".into());
+    }
+    Ok(h)
+}
+
+/// Pure parser for `git log --follow --find-renames --name-status` output
+/// with `--pretty=format:%H%x1f%an%x1f%ad%x1f%s` (`--date=short`).
+/// Header lines contain \x1f; following status lines (`M\tpath`,
+/// `R100\told\tnew`, …) belong to the most recent header. The status
+/// line matching the queried file (or its rename target) determines
+/// `path` / `renamed_from`; commits that git emits without a status block
+/// (merges) fall back to the queried path. Pure for unit tests.
+fn parse_file_log_with_renames(out: &str, fallback: &str) -> Vec<GitFileCommit> {
+    let mut commits: Vec<GitFileCommit> = Vec::new();
+    for line in out.lines() {
+        if line.contains('\u{1f}') {
+            let mut parts = line.split('\u{1f}');
+            if let Some(hash) = parts.next() {
+                let hash = hash.trim().to_string();
+                if hash.is_empty() {
+                    continue;
+                }
+                commits.push(GitFileCommit {
+                    hash,
+                    author: parts.next().unwrap_or("").to_string(),
+                    date: parts.next().unwrap_or("").to_string(),
+                    message: parts.next().unwrap_or("").to_string(),
+                    path: fallback.to_string(),
+                    renamed_from: None,
+                });
+            }
+            continue;
+        }
+        let t = line.trim();
+        if t.is_empty() {
+            continue;
+        }
+        let Some(cur) = commits.last_mut() else { continue };
+        // Status lines: `M\tpath`, `A\tpath`, `D\tpath`, `R100\told\tnew`.
+        let mut cols = line.split('\t');
+        let code = cols.next().unwrap_or("").trim();
+        if code.is_empty() {
+            continue;
+        }
+        let status = code.chars().next().unwrap_or(' ');
+        if status == 'R' || status == 'C' {
+            let old = cols.next().unwrap_or("").trim();
+            let new = cols.next().unwrap_or("").trim();
+            if new.is_empty() {
+                continue;
+            }
+            // With --follow the log is already scoped to our file's lineage:
+            // the last status line for the commit names the file at that
+            // commit. Copies are treated like renames for path tracking.
+            cur.path = new.to_string();
+            if !old.is_empty() && old != new {
+                cur.renamed_from = Some(old.to_string());
+            }
+        } else if let Some(path) = cols.next().map(str::trim).filter(|s| !s.is_empty()) {
+            // Single-path status (A/M/D/T/…).
+            cur.path = path.to_string();
+        }
+    }
+    commits
+}
+
 #[tauri::command]
-async fn git_file_log(project_root: String, rel_path: String, cap: Option<usize>) -> Result<Vec<GitCommit>, String> {
+async fn git_file_log(project_root: String, rel_path: String, cap: Option<usize>) -> Result<Vec<GitFileCommit>, String> {
     if !git_in_repo(&project_root) {
         return Err("not a git repository — initialize it first".into());
     }
-    let p = rel_path.trim().replace('\\', "/");
-    if p.is_empty() || p.starts_with('/') || p.starts_with("..") || p.contains("://") {
-        return Err("invalid path".into());
-    }
+    let p = validate_rel_path(&rel_path)?;
     let n = cap.unwrap_or(50).clamp(1, 200).to_string();
-    let out = run_git(&project_root, &["log", &format!("-n{n}"), "--pretty=format:%H%x1f%an%x1f%ad%x1f%s", "--date=short", "--", &p]).await?;
-    Ok(out
-        .lines()
-        .filter_map(|l| {
-            let mut parts = l.split('\u{1f}');
-            Some(GitCommit {
-                hash: parts.next()?.to_string(),
-                author: parts.next().unwrap_or("").to_string(),
-                date: parts.next().unwrap_or("").to_string(),
-                message: parts.next().unwrap_or("").to_string(),
-            })
-        })
-        .collect())
+    let out = match run_git(
+        &project_root,
+        &[
+            "log",
+            &format!("-n{n}"),
+            "--follow",
+            "--find-renames",
+            "--name-status",
+            "--pretty=format:%H%x1f%an%x1f%ad%x1f%s",
+            "--date=short",
+            "--",
+            &p,
+        ],
+    )
+    .await
+    {
+        Ok(o) => o,
+        Err(e)
+            if e.contains("does not have any commits yet")
+                || e.contains("unknown revision")
+                || e.contains("bad default revision") =>
+        {
+            // Fresh repo with zero commits: history is empty, not an error.
+            return Ok(Vec::new());
+        }
+        Err(e) => return Err(e),
+    };
+    if out.trim().is_empty() {
+        // Never committed under this (or any previous) name.
+        return Ok(Vec::new());
+    }
+    Ok(parse_file_log_with_renames(&out, &p))
+}
+
+/// Raw bytes of `git show <hash>:<path>` (no UTF-8 mangling, so restores
+/// are byte-exact). Falls back to the file's historical name at that
+/// commit when the current name does not exist there (rename gap).
+async fn git_blob_bytes(project_root: &str, hash: &str, rel: &str) -> Result<Vec<u8>, String> {
+    let spec = format!("{hash}:{rel}");
+    let direct = tokio::process::Command::new("git")
+        .current_dir(project_root)
+        .args(["show", &spec])
+        .output()
+        .await
+        .map_err(|e| format!("git not runnable: {e}"))?;
+    if direct.status.success() {
+        return Ok(direct.stdout);
+    }
+    // Rename fallback: ask history what the file was called at that commit.
+    let n = "50";
+    if let Ok(out) = run_git(
+        project_root,
+        &[
+            "log",
+            &format!("-n{n}"),
+            "--follow",
+            "--find-renames",
+            "--name-status",
+            "--pretty=format:%H",
+            "--",
+            rel,
+        ],
+    )
+    .await
+    {
+        let mut want: Option<String> = None;
+        let mut cur_hash = String::new();
+        for line in out.lines() {
+            let t = line.trim();
+            if t.is_empty() {
+                continue;
+            }
+            if !t.contains([' ', '\t']) && t.len() >= 7 && t.chars().all(|c| c.is_ascii_hexdigit()) {
+                cur_hash = t.to_string();
+                continue;
+            }
+            if cur_hash.starts_with(hash) || hash.starts_with(&cur_hash) {
+                let mut cols = line.split('\t');
+                let code = cols.next().unwrap_or("").trim();
+                let status = code.chars().next().unwrap_or(' ');
+                if status == 'R' || status == 'C' {
+                    let _old = cols.next().unwrap_or("");
+                    if let Some(new) = cols.next().map(str::trim).filter(|s| !s.is_empty()) {
+                        want = Some(new.to_string());
+                        break;
+                    }
+                } else if let Some(path) = cols.next().map(str::trim).filter(|s| !s.is_empty()) {
+                    want = Some(path.to_string());
+                    break;
+                }
+            }
+        }
+        if let Some(hist_path) = want.filter(|w| w != rel) {
+            let spec2 = format!("{hash}:{hist_path}");
+            let retry = tokio::process::Command::new("git")
+                .current_dir(project_root)
+                .args(["show", &spec2])
+                .output()
+                .await
+                .map_err(|e| format!("git not runnable: {e}"))?;
+            if retry.status.success() {
+                return Ok(retry.stdout);
+            }
+        }
+    }
+    let err = String::from_utf8_lossy(&direct.stderr).trim().to_string();
+    Err(if err.is_empty() {
+        format!("no such version: {rel} at {hash} (file may not have existed yet)")
+    } else {
+        format!("git show {hash} failed:\n{err}")
+    })
+}
+
+/// Upper bound for in-memory history previews. Restores stream raw bytes
+/// and are not subject to this cap; only text previews truncate.
+const FILE_HISTORY_TEXT_CAP: usize = 500_000;
+
+/// File content at a specific commit (text only). Binary blobs are refused
+/// with their size so the UI can offer Restore instead of a garbled view.
+#[tauri::command]
+async fn git_file_content(project_root: String, rel_path: String, hash: String) -> Result<String, String> {
+    if !git_in_repo(&project_root) {
+        return Err("not a git repository — initialize it first".into());
+    }
+    let p = validate_rel_path(&rel_path)?;
+    let h = validate_hash(&hash)?;
+    let bytes = git_blob_bytes(&project_root, &h, &p).await?;
+    if bytes.contains(&0) {
+        return Err(format!(
+            "binary file at this version ({} bytes) — preview unavailable, use Restore",
+            bytes.len()
+        ));
+    }
+    let mut s = String::from_utf8(bytes).map_err(|_| "binary file at this version — preview unavailable, use Restore".to_string())?;
+    if s.len() > FILE_HISTORY_TEXT_CAP {
+        s.truncate(FILE_HISTORY_TEXT_CAP);
+        s.push_str(&format!("\n…(truncated to {} chars for preview)", FILE_HISTORY_TEXT_CAP));
+    }
+    Ok(s)
+}
+
+/// Patch of one commit scoped to the file's lineage (rename-aware via
+/// `--follow`). Empty string means the commit touched the file in a way
+/// that produces no text diff (binary, mode-only, or merge).
+#[tauri::command]
+async fn git_file_diff(project_root: String, rel_path: String, hash: String) -> Result<String, String> {
+    if !git_in_repo(&project_root) {
+        return Err("not a git repository — initialize it first".into());
+    }
+    let p = validate_rel_path(&rel_path)?;
+    let h = validate_hash(&hash)?;
+    let mut s = run_git(
+        &project_root,
+        &[
+            "log",
+            "--follow",
+            "--find-renames",
+            "-p",
+            "-n1",
+            "--no-color",
+            "--format=",
+            &h,
+            "--",
+            &p,
+        ],
+    )
+    .await?;
+    if s.trim().is_empty() {
+        s = "(no text diff for this version — binary, mode-only, or merge change)".to_string();
+    } else if s.len() > 20000 {
+        s = format!("{}…(truncated, {} chars total)", &s[..20000], s.len());
+    }
+    Ok(s)
+}
+
+/// Restore the worktree file to its content at `hash` (unstaged — the
+/// change stays in the worktree for review, nothing is committed).
+/// Byte-exact, so binary files restore correctly. Missing parent dirs are
+/// recreated (covers the "restore a deleted file" gap).
+#[tauri::command]
+async fn git_file_restore(project_root: String, rel_path: String, hash: String) -> Result<String, String> {
+    if !git_in_repo(&project_root) {
+        return Err("not a git repository — initialize it first".into());
+    }
+    let p = validate_rel_path(&rel_path)?;
+    let h = validate_hash(&hash)?;
+    let bytes = git_blob_bytes(&project_root, &h, &p).await?;
+    // validate_rel_path already refused `..` segments and absolutes, so the
+    // join below cannot escape the project root.
+    let dest = PathBuf::from(&project_root).join(&p);
+    if let Some(parent) = dest.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+    }
+    std::fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
+    Ok(format!("restored {p} to {h} ({} bytes, unstaged)", bytes.len()))
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -8142,6 +8453,7 @@ fn main() {
             git_stash_list, git_stash_push, git_stash_pop, git_stash_drop, git_stash_apply,
             git_amend, git_uncommit, git_revert, git_fetch, git_push_upstream, git_push_tags,
             git_tags, git_create_tag, git_delete_branch, git_file_log,
+            git_file_content, git_file_diff, git_file_restore,
             git_graph, git_commit_files,
             api_send, create_stub_file, scan_todos, git_show,
             failed_tests, remove_block, resolve_import_file,
@@ -9128,6 +9440,92 @@ mod tests {
         let capped = git_file_log(root.clone(), "a.txt".into(), Some(1)).await.unwrap();
         assert_eq!(capped.len(), 1);
         assert!(git_file_log(root.clone(), "../evil.txt".into(), None).await.is_err());
+        // Never-committed path: empty history, not an error (untracked gap).
+        let missing = git_file_log(root.clone(), "nope.txt".into(), None).await.unwrap();
+        assert!(missing.is_empty(), "got: {missing:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn file_log_parser_tracks_renames() {
+        let out = "aaa111\x1fAlice\x1f2024-01-02\x1frename it\nR100\told.txt\tnew.txt\n\
+                   bbb222\x1fBob\x1f2024-01-01\x1fadd it\nA\told.txt\n";
+        let commits = parse_file_log_with_renames(out, "new.txt");
+        assert_eq!(commits.len(), 2);
+        assert_eq!(commits[0].hash, "aaa111");
+        assert_eq!(commits[0].path, "new.txt");
+        assert_eq!(commits[0].renamed_from.as_deref(), Some("old.txt"));
+        assert_eq!(commits[1].path, "old.txt");
+        assert!(commits[1].renamed_from.is_none());
+    }
+
+    #[test]
+    fn rel_path_validation_rejects_escapes() {
+        assert!(validate_rel_path("a/b.txt").is_ok());
+        assert_eq!(validate_rel_path("a\\b.txt").unwrap(), "a/b.txt");
+        for bad in ["", "/", "/abs.txt", "..", "../evil.txt", "a/../../evil", "a/../b.txt", "http://x", "a//b.txt".replace('/', "/").as_str()] {
+            // "a//b.txt" normalizes to "a/b.txt" and is fine.
+            if bad == "a//b.txt" {
+                assert!(validate_rel_path(bad).is_ok(), "should normalize: {bad}");
+            } else {
+                assert!(validate_rel_path(bad).is_err(), "should reject: {bad}");
+            }
+        }
+        assert!(validate_hash("abc123").is_ok());
+        assert!(validate_hash("xyz").is_err());
+        assert!(validate_hash("").is_err());
+    }
+
+    #[tokio::test]
+    async fn git_file_history_follows_renames_and_restores() {
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .map(|o| !o.status.success())
+            .unwrap_or(true)
+        {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("easyrf-filehist-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = dir.to_string_lossy().to_string();
+        git_init(root.clone(), None, Some("Tester".into()), Some("tester@example.com".into()), Some("main".into())).await.unwrap();
+        std::fs::write(dir.join("old.txt"), "v1\n").unwrap();
+        git_stage(root.clone(), vec!["old.txt".into()]).await.unwrap();
+        git_commit(root.clone(), "add old".into(), None, None).await.unwrap();
+        // Rename via git mv so similarity detection kicks in.
+        run_git(&root, &["mv", "old.txt", "new.txt"]).await.unwrap();
+        git_commit(root.clone(), "rename old to new".into(), None, None).await.unwrap();
+        std::fs::write(dir.join("new.txt"), "v2\n").unwrap();
+        git_stage(root.clone(), vec!["new.txt".into()]).await.unwrap();
+        git_commit(root.clone(), "bump new".into(), None, None).await.unwrap();
+
+        let log = git_file_log(root.clone(), "new.txt".into(), None).await.unwrap();
+        assert_eq!(log.len(), 3, "follow should cross the rename, got: {log:?}");
+        assert_eq!(log[0].message, "bump new");
+        assert_eq!(log[1].message, "rename old to new");
+        assert_eq!(log[1].renamed_from.as_deref(), Some("old.txt"));
+        assert_eq!(log[2].path, "old.txt");
+
+        // Content at the oldest commit resolves through the rename.
+        let oldest = log[2].hash.clone();
+        let content = git_file_content(root.clone(), "new.txt".into(), oldest.clone()).await.unwrap();
+        assert_eq!(content, "v1\n", "got: {content:?}");
+        let diff = git_file_diff(root.clone(), "new.txt".into(), log[0].hash.clone()).await.unwrap();
+        assert!(diff.contains("v2") || diff.contains("new.txt"), "got: {diff:?}");
+
+        // Restore the old version into the worktree (unstaged).
+        std::fs::write(dir.join("new.txt"), "v2\n").unwrap();
+        let msg = git_file_restore(root.clone(), "new.txt".into(), oldest.clone()).await.unwrap();
+        assert!(msg.contains("unstaged"), "got: {msg:?}");
+        assert_eq!(std::fs::read_to_string(dir.join("new.txt")).unwrap(), "v1\n");
+        let st = git_status(root.clone()).await.unwrap();
+        assert!(st.unstaged.iter().any(|f| f.path == "new.txt"), "got: {st:?}");
+
+        // Invalid inputs are refused, not executed.
+        assert!(git_file_content(root.clone(), "../evil.txt".into(), oldest.clone()).await.is_err());
+        assert!(git_file_restore(root.clone(), "new.txt".into(), "xyz".into()).await.is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -8,6 +8,16 @@ export type KwDef = { name: string; source: string; docType?: string; line: numb
 export type VarDef = { name: string; source: string; line: number; value: string };
 export type GraphCommit = { hash: string; parents: string[]; refs: string[]; author: string; date: string; message: string };
 export type ChangedFile = { status: string; path: string; old_path?: string | null };
+export type GitFileCommit = {
+  hash: string;
+  author: string;
+  date: string;
+  message: string;
+  /** File's name at that commit (differs after a rename). */
+  path?: string;
+  /** Previous name, set only on the commit that renamed the file. */
+  renamed_from?: string | null;
+};
 
 export type ReportTest = { name: string; status: string; elapsed_ms: number; message: string; tags: string[]; doc: string };
 export type ReportSuite = { name: string; tests: ReportTest[]; suites: ReportSuite[] };
@@ -163,7 +173,13 @@ export const api = {
   gitFetch: (projectRoot: string) => invoke<string>("git_fetch", { projectRoot }),
   gitPushUpstream: (projectRoot: string) => invoke<string>("git_push_upstream", { projectRoot }),
   gitShow: (projectRoot: string, hash: string) => invoke<string>("git_show", { projectRoot, hash }),
-  gitFileLog: (projectRoot: string, relPath: string, cap?: number) => invoke<{ hash: string; author: string; date: string; message: string }[]>("git_file_log", { projectRoot, relPath, cap: cap ?? null }),
+  gitFileLog: (projectRoot: string, relPath: string, cap?: number) => invoke<GitFileCommit[]>("git_file_log", { projectRoot, relPath, cap: cap ?? null }),
+  /** Text of the file at one commit (refuses binary blobs). */
+  gitFileContent: (projectRoot: string, relPath: string, hash: string) => invoke<string>("git_file_content", { projectRoot, relPath, hash }),
+  /** Patch of one commit scoped to the file's lineage (rename-aware). */
+  gitFileDiff: (projectRoot: string, relPath: string, hash: string) => invoke<string>("git_file_diff", { projectRoot, relPath, hash }),
+  /** Restore the worktree file to one commit (unstaged, byte-exact). */
+  gitFileRestore: (projectRoot: string, relPath: string, hash: string) => invoke<string>("git_file_restore", { projectRoot, relPath, hash }),
   apiSend: (method: string, url: string, headers: [string, string][], query: [string, string][], body: string | undefined, timeoutSecs: number) =>
     invoke<{ status: number; status_text: string; elapsed_ms: number; size: number; timings: { dns_ms: number; tcp_ms: number; tls_ms: number; ttfb_ms: number; total_ms: number }; headers: { name: string; value: string }[]; body: string }>("api_send", { method, url, headers, query, body: body ?? null, timeoutSecs }),
   scanTodos: (projectRoot: string, cap?: number) => invoke<{ file: string; line: number; kind: string; text: string }[]>("scan_todos", { projectRoot, cap: cap ?? null }),

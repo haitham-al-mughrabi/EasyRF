@@ -10,6 +10,7 @@ import {
   Copy,
   Database,
   Eye,
+  History,
   Play,
   Plus,
   Scissors,
@@ -218,7 +219,7 @@ function langLabel(file: string): string {
   return m ? m[1].toUpperCase() : "Text";
 }
 
-export default function EditorContextMenu({ x, y, editor, file, isRobot, items, onClose }: {
+export default function EditorContextMenu({ x, y, editor, file, isRobot, items, onClose, onFileHistory }: {
   x: number;
   y: number;
   editor: any;
@@ -226,6 +227,7 @@ export default function EditorContextMenu({ x, y, editor, file, isRobot, items, 
   isRobot: boolean;
   items: EdMenuItem[];
   onClose: () => void;
+  onFileHistory?: (file: string) => void;
 }) {
   const [sub, setSub] = useState<SubKey | null>(null);
   const [subAnchor, setSubAnchor] = useState<{ top: number; left: number; right: number } | null>(null);
@@ -490,6 +492,12 @@ export default function EditorContextMenu({ x, y, editor, file, isRobot, items, 
           <span className="ctx-label">Format Document</span>
           <span className="ctx-hint">{HINTS["editor.action.formatDocument"]}</span>
         </button>
+        {onFileHistory && (
+          <button className="ctx-item" onMouseEnter={clearSub} onClick={() => { try { onFileHistory(file); } catch { /* ignore */ } onClose(); }}>
+            <span className="ctx-ic"><History size={14} /></span>
+            <span className="ctx-label">File History</span>
+          </button>
+        )}
 
         <div className="ctx-sep" />
 

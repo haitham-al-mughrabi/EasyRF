@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-theme="midnight" id="root">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="./styles.css">
+<style>
+  html, body { margin: 0; background: #0b0e14; height: 100%; }
+  body { display: flex; padding: 16px; gap: 16px; }
+  .sim { display: flex; height: 560px; border: 1px solid #333; border-radius: 10px; overflow: hidden; }
+  .simbody { flex: 1; min-width: 200px; background: #0d1219; }
+</style>
+</head>
+<body>
+<div class="sim" id="s1">
+  <div class="docktabs docktabbar vertical" data-zone="left" data-orient="vertical" data-icons-only="true" role="tablist" aria-orientation="vertical">
+    <div class="docktab-scroll" role="presentation">
+      <button class="docktab active icononly" role="tab" aria-selected="true"><span class="docktab-ic">E</span></button>
+      <button class="docktab icononly" role="tab" aria-selected="false"><span class="docktab-ic">K</span></button>
+      <button class="docktab icononly" role="tab" aria-selected="false"><span class="docktab-ic">A</span></button>
+    </div>
+    <div class="mini-quick mini-quick-bottom" role="toolbar" aria-label="Quick actions">
+      <button class="mini-quick-btn" aria-label="New file"><span>F</span></button>
+      <button class="mini-quick-btn" aria-label="New folder"><span>D</span></button>
+      <button class="mini-quick-btn" aria-label="Open"><span>O</span></button>
+      <button class="mini-quick-btn" aria-label="Palette"><span>S</span></button>
+      <div class="mini-quick-sep" aria-hidden="true"></div>
+      <button class="mini-quick-btn" aria-label="Appearance"><span>P</span></button>
+      <button class="mini-quick-btn" aria-label="Settings"><span>G</span></button>
+    </div>
+    <button class="dock-collapse" title="Collapse"><span>&lt;</span></button>
+  </div>
+  <div class="simbody"></div>
+</div>
+</body>
+</html>

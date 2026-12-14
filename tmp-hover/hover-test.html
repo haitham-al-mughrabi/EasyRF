@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; background: #141a24; color: #e6ebf4; font-family: Inter, sans-serif; }
+  .hover-preview {
+    position: fixed; z-index: 200;
+    background: #111722; border: 1px solid rgba(148,163,184,0.26);
+    border-radius: 12px; box-shadow: 0 18px 44px -16px rgba(0,0,0,.5);
+    padding: 11px 13px; display: flex; flex-direction: column; gap: 7px;
+    pointer-events: none; max-width: 300px;
+  }
+  .hover-preview-head { display: flex; align-items: center; gap: 9px; min-width: 0; color: #6b9bff; }
+  .hover-preview-title { font-size: 13px; font-weight: 700; color: #e6ebf4; white-space: nowrap; }
+  .hover-preview-lines { display: flex; flex-direction: column; gap: 3px; }
+  .hover-preview-line { font-family: ui-monospace; font-size: 11px; color: #8b94a7; line-height: 1.55; }
+  .hover-preview-hint { font-size: 11px; color: #5b6478; border-top: 1px solid rgba(148,163,184,0.14); padding-top: 6px; }
+  .rail { position: fixed; right: 0; top: 60px; width: 52px; display: flex; flex-direction: column; gap: 4px; padding: 8px 6px; background: #0d1219; border-inline-start: 1px solid rgba(148,163,184,0.14); height: calc(100vh - 60px); }
+  .rail button { width: 40px; height: 34px; border: none; background: transparent; color: #8b94a7; border-radius: 9px; cursor: pointer; }
+  .rail button:hover { color: #e6ebf4; background: rgba(148,163,184,0.12); }
+</style>
+</head>
+<body>
+  <div style="position: fixed; inset: 0 52px 0 0; background: #0a0e14; display: flex; align-items: center; justify-content: center; color: #5b6478; font-size: 12px;">panel content</div>
+  <div class="rail" id="rail">
+    <button data-name="Graph">G</button>
+    <button data-name="Widgets">W</button>
+    <button data-name="Datagen">D</button>
+    <button data-name="Environment">E</button>
+  </div>
+  <script type="module">
+    // mirror HoverPreview positioning logic for verification
+    window.show = (anchor) => {
+      document.getElementById("hp")?.remove();
+      const w = 130; // narrow card (Graph / Right / hint)
+      const x = anchor.right + 10, y = anchor.top;
+      const m = 8, vw = window.innerWidth, vh = window.innerHeight;
+      let left = x;
+      if (left + w + m > vw) {
+        left = (anchor.left) - 10 - w;
+        if (left < m) left = Math.max(m, vw - w - m);
+      }
+      const top = Math.min(Math.max(m, y - 10), Math.max(m, vh - 120 - m));
+      const el = document.createElement("div");
+      el.id = "hp";
+      el.className = "hover-preview";
+      el.style.left = left + "px"; el.style.top = top + "px";
+      el.innerHTML = '<div class="hover-preview-head"><b class="hover-preview-title">' + anchor.dataset.name + '</b></div><div class="hover-preview-lines"><div class="hover-preview-line">Right</div></div><div class="hover-preview-hint">Double-click to hide</div>';
+      document.body.appendChild(el);
+      return { cardLeft: left, cardRight: left + w, anchorLeft: anchor.left, anchorRight: anchor.right };
+    };
+  </script>
+</body>
+</html>

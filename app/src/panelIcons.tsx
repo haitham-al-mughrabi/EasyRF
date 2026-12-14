@@ -54,6 +54,7 @@ export const PANEL_ICONS: Record<PanelId, LucideIcon> = {
   terminal: SquareTerminal,
   git: GitBranch,
   stats: ChartColumn,
+  filehistory: History,
   problems: TriangleAlert,
   tags: Tags,
   bookmarks: Bookmark,

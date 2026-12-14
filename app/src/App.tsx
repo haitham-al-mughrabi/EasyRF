@@ -64,6 +64,7 @@ import AiPanel from "./AiPanel";
 import SettingsModal from "./SettingsModal";
 import AboutModal from "./AboutModal";
 import DockPanelHeader from "./DockPanelHeader";
+import PanelEmpty from "./PanelEmpty";
 import FolderView from "./FolderView";
 import EditorPane from "./EditorPane";
 import EditorBreadcrumb from "./EditorBreadcrumb";
@@ -130,6 +131,7 @@ import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind
 import GridView from "./GridView";
 import DiffModal from "./DiffModal";
 import FileHistoryModal from "./FileHistoryModal";
+import FileHistoryView from "./FileHistoryView";
 import ReplModal from "./ReplModal";
 import MergeModal from "./MergeModal";
 import NotebookModal from "./NotebookModal";
@@ -212,6 +214,42 @@ export default function App() {
   // Tauri (desktop app). Browser preview keeps the full header instead,
   // since it has no native menu.
   const isTauri = typeof window !== "undefined" && !!((window as any).__TAURI_INTERNALS__ ?? (window as any).__TAURI__);
+
+  // Maximized / fullscreen windows hide the macOS traffic lights, so the
+  // 76px titlebar reservation becomes dead space before the logo. Track the
+  // window state and flag it on <html> (see the [data-winmax] topbar rule);
+  // the logo then shifts left and the row uses the freed space.
+  useEffect(() => {
+    if (!isTauri) return;
+    let alive = true;
+    let unlisten: (() => void) | undefined;
+    const sync = async () => {
+      try {
+        const w = getCurrentWindow();
+        const [max, full] = await Promise.all([
+          w.isMaximized().catch(() => false),
+          w.isFullscreen().catch(() => false),
+        ]);
+        if (!alive) return;
+        if (max || full) document.documentElement.dataset.winmax = "1";
+        else delete document.documentElement.dataset.winmax;
+      } catch { /* browser preview: keep the default padding */ }
+    };
+    void sync();
+    try {
+      void getCurrentWindow().onResized(() => { void sync(); })
+        .then((u) => { unlisten = u; })
+        .catch(() => {});
+    } catch { /* ignore */ }
+    // Belt-and-braces: DOM resize fires on maximize in the webview too.
+    const onDomResize = () => { void sync(); };
+    window.addEventListener("resize", onDomResize);
+    return () => {
+      alive = false;
+      window.removeEventListener("resize", onDomResize);
+      try { unlisten?.(); } catch { /* ignore */ }
+    };
+  }, [isTauri]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = appThemeId;
@@ -431,10 +469,12 @@ export default function App() {
   // File-history timeline modal (absolute path + buffer snapshot for diffs).
   const [histFile, setHistFile] = useState<string | null>(null);
   const [histBuffer, setHistBuffer] = useState("");
+  const histReq = useRef("");
 
   /** Open the per-file history timeline (works for open and closed files). */
   function openFileHistory(abs: string) {
     if (!abs) return;
+    histReq.current = abs;
     const open = panesRef.current.find((p) => p.file === abs);
     const cached = contentCache.current.get(abs);
     if (open) {
@@ -446,10 +486,7 @@ export default function App() {
       // Best effort: closed files compare against their disk text.
       void api.readFile(abs).then((text) => {
         contentCache.current.set(abs, text);
-        setHistFile((cur) => {
-          if (cur === abs) setHistBuffer(text);
-          return cur;
-        });
+        if (histReq.current === abs) setHistBuffer(text);
       }).catch(() => { /* binary / unreadable: versions still viewable */ });
     }
     setHistFile(abs);
@@ -467,10 +504,7 @@ export default function App() {
         applyFreshText(abs, opened.content, true);
         if (abs === file) setDiagnostics(opened.diagnostics);
       }
-      setHistFile((cur) => {
-        if (cur === abs) setHistBuffer(opened.content);
-        return cur;
-      });
+      if (histReq.current === abs) setHistBuffer(opened.content);
     } catch { /* deleted / binary: tree + badges are enough */ }
   }
   // Bumped on every successful save so panels like Health re-check.
@@ -3798,6 +3832,7 @@ export default function App() {
       { id: "api", title: t("cmd.api"), hint: "request", run: () => openApi() },
       { id: "terminal", title: t("cmd.terminal"), run: () => focusPanel("terminal") },
       { id: "git", title: t("cmd.git"), hint: "panel", run: () => focusPanel("git") },
+      { id: "filehistory", title: t("cmd.fileHistoryPanel"), hint: "panel", run: () => focusPanel("filehistory") },
       { id: "git-fetch", title: t("cmd.gitFetch"), hint: "git", run: () => {
         if (!root) return;
         void api.gitFetch(root).then((m) => { showToast(String(m || "Fetched"), "success"); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
@@ -3903,8 +3938,13 @@ export default function App() {
           void api.gitRevert(root, hash).then((m) => { showToast(String(m || "Reverted"), "success"); void refreshTree(); void refreshGitBadges(); }).catch((e: unknown) => showToast(String(e), "error"));
         });
       } },
-      { id: "git-file-history", title: t("cmd.gitFileHistory"), hint: "git", run: () => {
+      { id: "git-file-history", title: t("cmd.fileHistory"), hint: "git", run: () => {
         if (!file || !root) return;
+        if (settingsRef.current.git.fileHistory !== false) {
+          openFileHistory(file);
+          return;
+        }
+        // Feature off: fall back to the Git panel's filtered log.
         setGitFile(relOf(file));
         focusPanel("git");
       } },
@@ -5175,6 +5215,11 @@ export default function App() {
           <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} iconPack={iconPack} hoverPreview={hoverPreviewsOn} hoverPreviewDelayMs={settings.ui?.hoverPreviewDelayMs ?? 200} onOpen={openFile} onRefresh={refreshTree}
             onOpenFolder={(p) => { if ((settings.folderView?.enabled ?? true)) setFolderView(p); }}
             onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNewLocator={newLocatorHere} onNotify={showToast} onHistory={(p) => {
+              if (settings.git.fileHistory !== false) {
+                openFileHistory(p);
+                return;
+              }
+              // Feature off: fall back to the Git panel's filtered log.
               setGitFile(p.startsWith(root.replace(/\/$/, "")) ? p.slice(root.replace(/\/$/, "").length).replace(/^[/\\]/, "") : p);
               focusPanel("git");
             }}
@@ -5291,6 +5336,20 @@ export default function App() {
               </button>
             </span>
           </span>
+          {/* File history timeline: per-file git history + local snapshots. */}
+          {settings.git.fileHistory !== false && (
+          <span className="diag-actions">
+            <button
+              className="diag-btn icon-only" onClick={() => file && openFileHistory(file)} disabled={!file}
+              onMouseEnter={(e) => scheduleTip({ icon: <History size={16} aria-hidden />, title: t("cmd.fileHistory") }, e)}
+              onMouseLeave={clearTip}
+              title={nativeTip(t("cmd.fileHistory"))}
+              aria-label={t("cmd.fileHistory")}
+            >
+              <History size={13} aria-hidden />
+            </button>
+          </span>
+          )}
           {(canRunFile || cursorTest) && (
             <span className="diag-actions">
               {canRunFile && (
@@ -5356,6 +5415,35 @@ export default function App() {
     );
   }
 
+  // File history dock panel: same timeline as the popup, auto-following
+  // the current file. Gated by Settings → Git → File history timeline.
+  function renderFileHistoryPanel() {
+    if (settings.git.fileHistory === false) {
+      return (
+        <PanelEmpty id="filehistory"
+          title={t("fh.disabledTitle")}
+          hint={t("fh.disabledBody")}
+          action={<button className="primary" onClick={() => updateSettings({ ...settings, git: { ...settings.git, fileHistory: true } })}>{t("fh.enableFeature")}</button>} />
+      );
+    }
+    if (!root) return <div className="muted">{t("git.openProject")}</div>;
+    if (!file) {
+      return (
+        <PanelEmpty id="filehistory"
+          title={t("tabs.filehistory")}
+          hint={t("fh.pickHint")} />
+      );
+    }
+    return (
+      <div className="panel" style={{ height: "100%" }}>
+        <FileHistoryView key={file} root={root} absPath={file} buffer={content} theme={editorMonacoId}
+          onRestored={() => void refreshAfterHistory(file)}
+          onOpenGit={(rel) => { setGitFile(rel); focusPanel("git"); }}
+          onNotify={showToast} />
+      </div>
+    );
+  }
+
   function renderPanel(id: PanelId) {
     switch (id) {
       case "explorer": return renderExplorer();
@@ -5366,7 +5454,8 @@ export default function App() {
       case "notes": return <NotesPanel root={root} onJump={openAt} />;
       case "kanban": return <KanbanPanel root={root} hidden={settings.kanban.hidden} onHiddenChange={(hidden) => updateSettings({ ...settings, kanban: { hidden } })} />;
       case "terminal": return <Terminal root={root} aiKey={aiKey} appearance={{ terminalTheme: termThemeId, terminalDesign: termDesignId, terminalFontSize: termFontSize }} onAppearanceChange={(patch) => updateSettings({ ...settings, appearance: { ...settings.appearance, ...(patch.terminalTheme !== undefined ? { terminalTheme: patch.terminalTheme } : {}), ...(patch.terminalDesign !== undefined ? { terminalDesign: patch.terminalDesign } : {}), ...(patch.terminalFontSize !== undefined ? { terminalFontSize: patch.terminalFontSize } : {}) } })} terminal={settings.terminal} onTerminalChange={(patch) => updateSettings({ ...settings, terminal: { ...settings.terminal, ...patch } })} onOpenFile={(p, line) => void openAt(p, line ?? 1)} onFixAll={() => actionsRef.current?.fixMissingImports?.()} onOpenBuilder={(k) => { if (k === "kw") openBuilder(); else openTestBuilder(); }} onChanged={async () => { await refreshTree(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} onRequestNew={(kind) => { if (root) setNewDlg({ kind, dir: root }); }} />;
-      case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} git={settings.git} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async (opts?: { worktree?: boolean }) => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, opts?.worktree === true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
+      case "git": return <GitPanel root={root} fileFilter={gitFile} onClearFileFilter={() => setGitFile(null)} onOpenTimeline={(rel) => openFileHistory(joinRoot(root, rel))} git={settings.git} ai={{ provider: settings.ai.provider, endpoint: settings.ai.endpoint, model: settings.ai.model, key: aiKey }} onChanged={async (opts?: { worktree?: boolean }) => { await refreshTree(); void refreshGitBadges(); if (file) { try { const opened = await api.openFileFull(file, root || undefined); applyFreshText(file, opened.content, opts?.worktree === true); setDiagnostics(opened.diagnostics); } catch { /* ignore */ } } }} />;
+      case "filehistory": return renderFileHistoryPanel();
       case "stats": return <StatsPanel key={`stats-${statsNonce}`} root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
       case "problems": return renderProblems();
       case "tags": return <TagsPanel root={root} onJump={openAt} filterSignal={tagFilter} onRunTags={(tags) => {
@@ -7510,6 +7599,9 @@ export default function App() {
           <button onClick={() => { const s = paneOf(m.pane); setDetailsDlg({ path: m.path, extra: s.file === m.path && s.content ? [{ label: t("details.lines"), value: String(s.content.split("\n").length) }] : undefined }); setTabMenu(null); }}>{t("tab.details")}</button>
           <button onClick={() => { revealInManager(m.path); setTabMenu(null); }}>{t("tab.reveal")}</button>
           <button onClick={() => { setTabMenu(null); duplicateFile(m.path).catch((e) => showToast(String(e), "error")); }}>{t("tab.duplicate")}</button>
+          {settings.git.fileHistory !== false && (
+            <button onClick={() => { setTabMenu(null); openFileHistory(m.path); }}>{t("cmd.fileHistory")}</button>
+          )}
           <div className="dock-sep" />
           <button onClick={() => { setTabMenu(null); closeTab(m.path, m.pane); }}>{t("tab.close")}</button>
           <button onClick={() => { setTabMenu(null); closeOthers(m.path, m.pane); }}>{t("tab.closeOthers")}</button>
@@ -8170,6 +8262,7 @@ export default function App() {
           isRobot={edMenu.isRobot}
           items={edMenu.items}
           onClose={() => setEdMenu(null)}
+          onFileHistory={settings.git.fileHistory !== false ? (f) => openFileHistory(f) : undefined}
         />
       )}
       {usages && (
@@ -8239,6 +8332,13 @@ export default function App() {
       )}
       {showDiff && file && (
         <DiffModal file={file} root={root} buffer={content} theme={editorMonacoId} onClose={() => setShowDiff(false)} />
+      )}
+      {histFile && root && settings.git.fileHistory !== false && (
+        <FileHistoryModal root={root} absPath={histFile} buffer={histBuffer} theme={editorMonacoId}
+          onClose={() => setHistFile(null)}
+          onRestored={() => void refreshAfterHistory(histFile)}
+          onOpenGit={(rel) => { setGitFile(rel); focusPanel("git"); }}
+          onNotify={showToast} />
       )}
       {showRepl && (
         <ReplModal root={root} onClose={() => setShowRepl(false)} onRun={(suiteFile) => { setShowRepl(false); runSingleTest("REPL Trial", suiteFile); }} />

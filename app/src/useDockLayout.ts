@@ -79,6 +79,7 @@ export default function useDockLayout(opts: {
       case "notes": return t("tabs.notes");
       case "terminal": return t("tabs.terminal");
       case "git": return t("tabs.git");
+      case "filehistory": return (t as any)("tabs.filehistory") ?? "File history";
       case "stats": return t("tabs.stats");
       case "problems": return t("tabs.problems");
       case "tags": return t("tabs.tags");
