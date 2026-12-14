@@ -56,6 +56,7 @@ import TracePanel from "./TracePanel";
 import EvidencePanel from "./EvidencePanel";
 import TodosPanel from "./TodosPanel";
 import PanelErrorBoundary from "./PanelError";
+import HoverPreview from "./HoverPreview";
 import UsagesModal from "./UsagesModal";
 import ProjectWizard, { type TemplateId } from "./ProjectWizard";
 import ProjectSetupModal from "./ProjectSetupModal";
@@ -166,17 +167,21 @@ const PANEL_CATS: { key: "project" | "run" | "write" | "organize" | "assist"; Ic
 // renderDiagbarItems). Primary button immediately splits right; the caret
 // opens a top-level fixed menu (rendered at the app root so it is never
 // clipped by the header's overflow) with Right / Down / Close Split.
-function SplitButtons({ t, disabled, onRight, onCaret }: {
+function SplitButtons({ t, disabled, onRight, onCaret, onTip, onTipLeave }: {
   t: (key: any, params?: any) => string;
   disabled: boolean;
   onRight: () => void;
   onCaret: (e: React.MouseEvent) => void;
+  onTip?: (data: { title: string; hint?: string }, e: React.MouseEvent) => void;
+  onTipLeave?: () => void;
 }) {
   return (
     <span className="diag-split split-hover-wrap">
       <button
         className="diag-btn split-primary"
         disabled={disabled}
+        onMouseEnter={(e) => { if (!disabled && onTip) onTip({ title: t("split.right"), hint: t("tab.splitDown") }, e); }}
+        onMouseLeave={onTipLeave}
         title={t("tab.splitRight")}
         onClick={() => { if (!disabled) onRight(); }}
       ><Columns2 size={13} aria-hidden /> {t("split.right")}</button>
@@ -513,6 +518,33 @@ export default function App() {
   const [validating, setValidating] = useState(false);
 
   type RobocopDiag = Diag & { severity?: string; rule?: string };
+
+  // ---- Shared hover-preview card (the FolderView/Tree tooltip, everywhere) ----
+  // One app-level hover state + timer; any button/panel-tab can schedule a
+  // rich card (icon, title, lines, hint) that shows after 200ms anchored to
+  // the hovered element, replacing the slow plain native `title` tooltips.
+  type HoverTipData = { x: number; y: number; icon?: ReactNode; title: string; lines?: string[]; hint?: string };
+  const [hoverTip, setHoverTip] = useState<HoverTipData | null>(null);
+  const hoverTipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function scheduleTip(data: Omit<HoverTipData, "x" | "y">, e: React.MouseEvent) {
+    if (hoverTipTimer.current) clearTimeout(hoverTipTimer.current);
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    hoverTipTimer.current = setTimeout(() => {
+      hoverTipTimer.current = null;
+      setHoverTip({ ...data, x: rect.right + 10, y: rect.top });
+    }, 200);
+  }
+  function clearTip() {
+    if (hoverTipTimer.current) { clearTimeout(hoverTipTimer.current); hoverTipTimer.current = null; }
+    setHoverTip(null);
+  }
+  useEffect(() => () => { if (hoverTipTimer.current) clearTimeout(hoverTipTimer.current); }, []);
+  // Any scroll re-anchors the fixed-position card incorrectly: drop it.
+  useEffect(() => {
+    window.addEventListener("scroll", clearTip, true);
+    return () => window.removeEventListener("scroll", clearTip, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [robocopDiags, setRobocopDiags] = useState<{ file: string; diagnostics: RobocopDiag[] }[] | null>(null);
 
   function parseRobocop(out: string, projRoot: string): { file: string; diagnostics: RobocopDiag[] }[] {
@@ -5172,10 +5204,20 @@ export default function App() {
         <span className="diag-right">
           {/* Unique edit-history control: undo/redo buttons + hover menu. */}
           <span className="diag-actions edit-chronicle" data-chronicle="edit-chronicle" data-testid="edit-chronicle" title={t("chronicle.label")}>
-            <button className="diag-btn icon-only" onClick={doUndo} disabled={!file} title={t("tip.undo")} aria-label={t("chronicle.undo")}>
+            <button
+              className="diag-btn icon-only" onClick={doUndo} disabled={!file}
+              onMouseEnter={(e) => scheduleTip({ icon: <Undo2 size={16} aria-hidden />, title: t("chronicle.undo"), hint: "⌘Z" }, e)}
+              onMouseLeave={clearTip}
+              aria-label={t("chronicle.undo")}
+            >
               <Undo2 size={13} aria-hidden />
             </button>
-            <button className="diag-btn icon-only" onClick={doRedo} disabled={!file} title={t("tip.redo")} aria-label={t("chronicle.redo")}>
+            <button
+              className="diag-btn icon-only" onClick={doRedo} disabled={!file}
+              onMouseEnter={(e) => scheduleTip({ icon: <Redo2 size={16} aria-hidden />, title: t("chronicle.redo"), hint: "⇧⌘Z" }, e)}
+              onMouseLeave={clearTip}
+              aria-label={t("chronicle.redo")}
+            >
               <Redo2 size={13} aria-hidden />
             </button>
             <span className="edit-chronicle-menu" role="menu" aria-label={t("chronicle.label")}>
@@ -5195,10 +5237,20 @@ export default function App() {
           {(canRunFile || cursorTest) && (
             <span className="diag-actions">
               {canRunFile && (
-                <button className="diag-btn icon-only" onClick={runCurrentFile} title={t("tip.runFile", { n: file.split("/").pop() ?? file })}><Play size={12} aria-hidden /></button>
+                <button
+                  className="diag-btn icon-only" onClick={runCurrentFile}
+                  onMouseEnter={(e) => scheduleTip({ icon: <Play size={16} aria-hidden />, title: t("tip.runFile", { n: file.split("/").pop() ?? file }), hint: t("cmd.runFile") }, e)}
+                  onMouseLeave={clearTip}
+                  aria-label={t("tip.runFile", { n: file.split("/").pop() ?? file })}
+                ><Play size={12} aria-hidden /></button>
               )}
               {cursorTest && (
-                <button className="diag-btn icon-only" onClick={() => runSingleTest(cursorTest)} title={t("tip.runCursorTest", { n: cursorTest })}><Play size={12} aria-hidden /><FlaskConical size={12} aria-hidden /></button>
+                <button
+                  className="diag-btn icon-only" onClick={() => runSingleTest(cursorTest)}
+                  onMouseEnter={(e) => scheduleTip({ icon: <Play size={16} aria-hidden />, title: t("tip.runCursorTest", { n: cursorTest }), hint: t("cmd.runCursor") }, e)}
+                  onMouseLeave={clearTip}
+                  aria-label={t("tip.runCursorTest", { n: cursorTest })}
+                ><Play size={12} aria-hidden /><FlaskConical size={12} aria-hidden /></button>
               )}
             </span>
           )}
@@ -5207,8 +5259,18 @@ export default function App() {
             disabled={!file}
             onRight={() => { if (file) splitPane("vertical", focusedPane); }}
             onCaret={openSplitMenu}
+            onTip={(data, e) => scheduleTip(data, e)}
+            onTipLeave={clearTip}
           />
-          <span className="diag-save" title={t("tip.autosave")}>
+          <span
+            className="diag-save"
+            onMouseEnter={(e) => scheduleTip({
+              icon: <span className={`dot ${saving ? "saving" : dirty ? "dirty" : "saved"}`} aria-hidden />,
+              title: saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved"),
+              hint: settings.autosave.enabled ? t("tip.autosave") : undefined,
+            }, e)}
+            onMouseLeave={clearTip}
+          >
             <span className={`dot ${saving ? "saving" : dirty ? "dirty" : "saved"}`} aria-hidden />
             {saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}
           </span>
@@ -5493,10 +5555,25 @@ export default function App() {
               onDragEnd={() => { setDragOverZone(null); setDraggingId(null); }}
               className={`docktab${id === active ? " active" : ""}${draggingId === id ? " dragging" : ""}${iconOnly ? " icononly" : ""}`}
               onClick={() => focusPanel(id)}
-              onMouseEnter={() => opts?.onHoverTab?.(id)}
+              onMouseEnter={(e) => {
+                opts?.onHoverTab?.(id);
+                // Expanded docks show the rich hover card; collapsed ones use
+                // the peek flyout (opts.onHoverTab) instead.
+                if (!collapsed) {
+                  scheduleTip({
+                    icon: Icon ? <Icon size={16} strokeWidth={2} /> : null,
+                    title: label,
+                    lines: [
+                      zoneLabel(zone),
+                      ...(id === "problems" && problemsCount > 0 ? [`${problemsCount} ${t("diag.layerIssues")}`] : []),
+                    ],
+                    hint: t("dock.dblHideHint"),
+                  }, e);
+                }
+              }}
+              onMouseLeave={clearTip}
               onFocus={() => opts?.onHoverTab?.(id)}
               onDoubleClick={(e) => { e.stopPropagation(); if (!collapsed) toggleDock(zone); }}
-              title={`${label} — ${t("dock.dblHideHint")}`}
               aria-label={label}
               onContextMenu={(e) => { e.preventDefault(); openDockMenu(id, e.clientX, e.clientY); }}
             >{Icon ? <Icon size={iconOnly ? 17 : 14} strokeWidth={2} aria-hidden="true" className="docktab-ic" /> : null}{!iconOnly && <span className="docktab-label">{label}</span>}{id === "problems" && problemsCount > 0 && <span className="dock-count">{problemsCount}</span>}</button>
@@ -5504,11 +5581,11 @@ export default function App() {
         })}
         </div>
         {collapsed ? (
-          <button className="dock-collapse dock-show" title={dockShowTitle(zone)} onClick={() => toggleDock(zone)}>
+          <button className="dock-collapse dock-show" aria-label={dockShowTitle(zone)} onMouseEnter={(e) => scheduleTip({ title: dockShowTitle(zone), hint: t("dock.dblHideHint") }, e)} onMouseLeave={clearTip} onClick={() => toggleDock(zone)}>
             <ShowIcon size={15} aria-hidden="true" />
           </button>
         ) : (
-          <button className="dock-collapse" title={dockHideTitle(zone)} onClick={() => toggleDock(zone)}>
+          <button className="dock-collapse" aria-label={dockHideTitle(zone)} onMouseEnter={(e) => scheduleTip({ title: dockHideTitle(zone), hint: t("dock.dblHideHint") }, e)} onMouseLeave={clearTip} onClick={() => toggleDock(zone)}>
             <HideIcon size={15} aria-hidden="true" />
           </button>
         )}
@@ -7360,25 +7437,51 @@ export default function App() {
           <button className={lang === "en" ? "on" : ""} onClick={() => setLang("en")} title="English (LTR)">EN</button>
           <button className={lang === "ar" ? "on" : ""} onClick={() => setLang("ar")} title={lang === "ar" ? t("topbar.lang.title.ar") : t("topbar.lang.title")}>عربي</button>
         </span>
-        <button className="icon-btn topbar-icon-btn" onClick={() => setShowAbout(true)} title={lang === "ar" ? "حول EasyRF — المؤلف والترخيص والخصوصية" : "About EasyRF — author, license & privacy"} aria-label={lang === "ar" ? "حول" : "About"}>
+        <button
+          className="icon-btn topbar-icon-btn" onClick={() => setShowAbout(true)}
+          onMouseEnter={(e) => scheduleTip({ icon: <Info size={16} aria-hidden />, title: lang === "ar" ? "حول EasyRF" : "About EasyRF", lines: [lang === "ar" ? "المؤلف والترخيص والخصوصية" : "Author, license & privacy"] }, e)}
+          onMouseLeave={clearTip}
+          aria-label={lang === "ar" ? "حول" : "About"}
+        >
           <Info size={15} aria-hidden />
         </button>
         <button
           className={`icon-btn topbar-icon-btn${zen ? " on" : ""}`}
           onClick={() => toggleZenMode()}
-          title={`${t("cmd.toggleZen")}${settings.shortcuts?.zenMode ? ` (${formatBinding(settings.shortcuts.zenMode)})` : ""} — ${t("zen.exitHint")}`}
+          onMouseEnter={(e) => scheduleTip({
+            icon: <Eye size={16} aria-hidden />,
+            title: t("cmd.toggleZen"),
+            lines: settings.shortcuts?.zenMode ? [formatBinding(settings.shortcuts.zenMode)] : [],
+            hint: t("zen.exitHint"),
+          }, e)}
+          onMouseLeave={clearTip}
           aria-label={t("cmd.toggleZen")}
           aria-pressed={zen}
         >
           <Eye size={15} aria-hidden />
         </button>
-        <button className="icon-btn topbar-icon-btn" onClick={() => openSettings()} title={t("tip.settings")} aria-label={t("tip.settings")}>
+        <button
+          className="icon-btn topbar-icon-btn" onClick={() => openSettings()}
+          onMouseEnter={(e) => scheduleTip({ icon: <SettingsIcon size={16} aria-hidden />, title: t("tip.settings") }, e)}
+          onMouseLeave={clearTip}
+          aria-label={t("tip.settings")}
+        >
           <SettingsIcon size={15} aria-hidden />
         </button>
-        <button className="icon-btn topbar-icon-btn" onClick={() => setShowPalette(true)} title={t("tip.palette")} aria-label={t("tip.palette")}>
+        <button
+          className="icon-btn topbar-icon-btn" onClick={() => setShowPalette(true)}
+          onMouseEnter={(e) => scheduleTip({ icon: <span aria-hidden>⌘K</span>, title: t("tip.palette") }, e)}
+          onMouseLeave={clearTip}
+          aria-label={t("tip.palette")}
+        >
           <span aria-hidden>⌘K</span>
         </button>
-        {root && <button className="icon-btn topbar-icon-btn" onClick={closeProject} title={t("tip.closeProject")} aria-label={t("tip.closeProject")}><X size={14} aria-hidden /></button>}
+        {root && <button
+          className="icon-btn topbar-icon-btn" onClick={closeProject}
+          onMouseEnter={(e) => scheduleTip({ icon: <X size={16} aria-hidden />, title: t("tip.closeProject") }, e)}
+          onMouseLeave={clearTip}
+          aria-label={t("tip.closeProject")}
+        ><X size={14} aria-hidden /></button>}
           </>
         )}
       </div>
@@ -7630,6 +7733,11 @@ export default function App() {
           { label: saving ? t("diag.saving") : dirty ? t("diag.unsaved") : t("diag.saved"), tone: (saving || dirty ? "warn" : "ok") as "warn" | "ok", title: "save state — click to save", onClick: () => save() },
         ]}
       />
+
+      {/* App-level hover-preview card (dock tabs, action buttons, topbar icons) */}
+      {hoverTip && (
+        <HoverPreview x={hoverTip.x} y={hoverTip.y} icon={hoverTip.icon} title={hoverTip.title} lines={hoverTip.lines} hint={hoverTip.hint} />
+      )}
 
       {zen && (
         <button className="zen-exit" onClick={() => exitZen()} title={t("zen.exitHint")}>
