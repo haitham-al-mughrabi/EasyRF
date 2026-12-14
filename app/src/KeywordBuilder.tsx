@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Editor from "@monaco-editor/react";
 import { attachTripleQuoteCompletion } from "./EditorPane";
 import { api, type KwDef, type ProjectConfig, type TreeNode, type VarDef } from "./api";
@@ -55,6 +55,27 @@ function cleanBare(s: string): string {
     .replace(/^[$@&%]/, "")
     .trim()
     .replace(/\s+/g, "_");
+}
+
+/** Split a step assignment (`${x}=`, `@{list}=`, `name`, `name=`) into its
+ *  variable type + bare name. Bare names default to scalar (`$`). */
+function parseAssignToken(s: string): { kind: ArgKind; name: string } {
+  const t = (s ?? "").trim();
+  if (!t) return { kind: "$", name: "" };
+  const noEq = t.endsWith("=") ? t.slice(0, -1).trim() : t;
+  if (!noEq) return { kind: "$", name: "" };
+  const m = noEq.match(/^([$@&%])\{(.*)\}$/);
+  if (m) return { kind: m[1] as ArgKind, name: cleanBare(m[2]) };
+  if (/^[$@&%]/.test(noEq)) return { kind: noEq[0] as ArgKind, name: cleanBare(noEq) };
+  return { kind: "$", name: cleanBare(noEq) };
+}
+
+/** Build a normalized assignment (`${name}=`). Returns "" when empty, so a
+ *  bare `vvv` typed by the user becomes `${vvv}=` on insert. */
+function formatAssign(kind: ArgKind, name: string): string {
+  const n = cleanBare((name ?? "").replace(/=+\s*$/, ""));
+  if (!n) return "";
+  return `${kind}{${n}}=`;
 }
 
 function detectKind(tok: string): ArgKind {
@@ -431,7 +452,9 @@ function parseStepRow(row: string): { assign: string; kw: string; args: StepArgI
 }
 
 function composeStep(assign: string, kw: string, args: StepArgItem[]): string {
-  const a = assign.trim();
+  const raw = assign.trim();
+  // Auto-wrap a bare `vvv` / `vvv=` into `${vvv}=` on insert.
+  const a = raw ? formatAssign(parseAssignToken(raw).kind, parseAssignToken(raw).name) || raw : "";
   const k = kw.trim();
   const g = formatStepArgs(args);
   const head = a ? (/=$/.test(a) ? `${a}    ${k}` : `${a}=    ${k}`) : k;
@@ -547,10 +570,15 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
   const [jsCodeTouched, setJsCodeTouched] = useState(false);
   // ---- step creator ----
   const [stepAssign, setStepAssign] = useState("");
+  const [stepAssignKind, setStepAssignKind] = useState<ArgKind>("$");
   const [stepKw, setStepKw] = useState("");
   const [stepArgs, setStepArgs] = useState<StepArgItem[]>([]);
   const [stepHeader, setStepHeader] = useState("");
   const [editingStep, setEditingStep] = useState(-1);
+  /** Normalized name of the keyword whose args were last auto-loaded into the
+   *  creator. Prevents typing/picking the same keyword from wiping manual edits,
+   *  while still reloading when the keyword actually changes. */
+  const lastAutoKw = useRef("");
   const { t } = useT();
 
   const kws = index?.keywords ?? [];
@@ -962,12 +990,95 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     clearStepCreator();
   }
 
-  function addStep(kw: KwDef) {
-    const suffix = kw.args.length ? "    " + kw.args.join("    ") : "";
-    const line = `${kw.name}${suffix}`;
-    const at = selRow >= 0 && selRow < rows.length ? selRow + 1 : rows.length;
-    setRows((r) => [...r.slice(0, at), line, ...r.slice(at)]);
-    setSelRow(at);
+  /** Robot Framework names are case/space/underscore-insensitive. */
+  function normKwName(s: string): string {
+    return s.trim().toLowerCase().replace(/[\s_]+/g, "");
+  }
+
+  /** Raw `[Arguments]` tokens for a keyword name, searching the workspace
+   *  index first, then the current file and Python-library caches.
+   *  Returns null when the keyword is unknown (keep manual args). */
+  function findKwArgTokens(name: string): string[] | null {
+    const want = name.trim();
+    if (!want) return null;
+    const low = want.toLowerCase();
+    const norm = normKwName(want);
+    const hit = kws.find((k) => k.name.toLowerCase() === low)
+      ?? kws.find((k) => normKwName(k.name) === norm);
+    if (hit) return hit.args ?? [];
+    const fm = fileKwMeta.find((k) => k.name.toLowerCase() === low)
+      ?? fileKwMeta.find((k) => normKwName(k.name) === norm);
+    if (fm) return fm.args ?? [];
+    const py = pyLibKws.find((k) => k.name.toLowerCase() === low)
+      ?? pyLibKws.find((k) => normKwName(k.name) === norm);
+    if (py) return py.args ?? [];
+    return null;
+  }
+
+  /** Load a keyword's args into the step creator. Control / block headers
+   *  (IF/FOR/TRY/…) use the free-form header field instead of structured args. */
+  function loadCreatorArgsForKeyword(kwName: string, opts?: { force?: boolean }) {
+    const trimmed = kwName.trim();
+    if (!trimmed) return;
+    const up = trimmed.toUpperCase();
+    if ([...BLOCK_STARTS, ...BLOCK_MIDS, ...BLOCK_ENDS].includes(up) || RAW_HEADER_KWS.includes(up)) {
+      lastAutoKw.current = normKwName(trimmed);
+      return;
+    }
+    const norm = normKwName(trimmed);
+    if (!opts?.force && lastAutoKw.current === norm) return;
+    const tokens = findKwArgTokens(trimmed);
+    if (tokens == null) return;
+    lastAutoKw.current = norm;
+    if (!tokens.length) {
+      setStepArgs([]);
+      setStepHeader("");
+      return;
+    }
+    setStepArgs(parseStepArgsString(tokens.join("    ")));
+    setStepHeader("");
+  }
+
+  function onStepKwChange(v: string) {
+    setStepKw(v);
+    loadCreatorArgsForKeyword(v);
+  }
+
+  /** Assign name input: keep it bare internally, auto-detect `$`/`@`/`&`/`%`
+   *  when the user pastes a full `${x}=` token. The `${}` + `=` wrapping
+   *  happens on insert via `formatAssign`. */
+  function onAssignNameChange(v: string) {
+    const sig = v.match(/^\s*([$@&%])/)?.[1] as ArgKind | undefined;
+    if (sig) setStepAssignKind(sig);
+    setStepAssign(cleanBare(v.replace(/=+\s*$/, "")));
+  }
+
+  function pickKwIntoCreator(kw: KwDef) {
+    const name = kw.name;
+    const up = name.trim().toUpperCase();
+    lastAutoKw.current = normKwName(name);
+    setStepKw(name);
+    if (RAW_HEADER_KWS.includes(up)) {
+      setStepHeader("");
+      setStepArgs([]);
+      setStepAssign("");
+      setStepAssignKind("$");
+      return;
+    }
+    if ([...BLOCK_STARTS, ...BLOCK_MIDS, ...BLOCK_ENDS].includes(up)) {
+      setStepHeader("");
+      // FOR headers carry loop variables; reuse the signature when known.
+      if (up === "FOR" && kw.args?.length) {
+        setStepArgs(parseStepArgsString(kw.args.join("    ")));
+      } else {
+        setStepArgs([]);
+      }
+      return;
+    }
+    const toks = kw.args ?? [];
+    if (toks.length) setStepArgs(parseStepArgsString(toks.join("    ")));
+    else setStepArgs([]);
+    setStepHeader("");
   }
 
   function addBlankStep() {
@@ -1006,16 +1117,18 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
       const h = stepHeader.trim();
       return h ? `${k}    ${h}` : k;
     }
-    return composeStep(stepAssign, stepKw, stepArgs);
-  }, [stepAssign, stepKw, stepArgs, stepHeader]);
+    return composeStep(formatAssign(stepAssignKind, stepAssign), stepKw, stepArgs);
+  }, [stepAssign, stepAssignKind, stepKw, stepArgs, stepHeader]);
   const creatorActive = editingStep >= 0 || stepKw.trim() !== "" || stepArgs.some((a) => a.value || a.name) || stepAssign.trim() !== "" || stepHeader.trim() !== "";
 
   function clearStepCreator() {
     setStepAssign("");
+    setStepAssignKind("$");
     setStepKw("");
     setStepArgs([]);
     setStepHeader("");
     setEditingStep(-1);
+    lastAutoKw.current = "";
   }
 
   function applyStepCreator() {
@@ -1038,12 +1151,16 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     const row = rows[i] ?? "";
     const p = parseStepRow(row);
     setStepKw(p.kw);
+    lastAutoKw.current = normKwName(p.kw);
     if (RAW_HEADER_KWS.includes(p.kw.trim().toUpperCase())) {
       setStepHeader(headerRest(row));
       setStepArgs([]);
       setStepAssign("");
+      setStepAssignKind("$");
     } else {
-      setStepAssign(p.assign);
+      const pa = parseAssignToken(p.assign);
+      setStepAssign(pa.name);
+      setStepAssignKind(pa.kind);
       setStepArgs(p.args);
       setStepHeader("");
     }
@@ -1053,10 +1170,12 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
 
   function quickFill(kw: string, args = "") {
     setStepKw(kw);
+    lastAutoKw.current = normKwName(kw);
     if (RAW_HEADER_KWS.includes(kw.trim().toUpperCase())) {
       setStepHeader(args);
       setStepArgs([]);
       setStepAssign("");
+      setStepAssignKind("$");
     } else {
       setStepArgs(parseStepArgsString(args));
       setStepHeader("");
@@ -1639,12 +1758,22 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
               <div className="row">
                 {!isStructKw && (
                   <label style={{ fontSize: 12, flex: 1 }}>{t("kw.assignLabel")}
-                    <input value={stepAssign} onChange={(e) => setStepAssign(e.target.value)} placeholder={t("kw.assignPh")} dir="ltr"
-                      style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
+                    <div className="row" style={{ marginTop: 4, gap: 4 }}>
+                      <select value={stepAssignKind} onChange={(e) => setStepAssignKind(e.target.value as ArgKind)} title={t("kw.type")}
+                        style={{ fontFamily: "var(--mono)", fontSize: 12 }}>
+                        <option value="$">$ scalar</option>
+                        <option value="@">@ list</option>
+                        <option value="&">& dict</option>
+                        <option value="%">% env</option>
+                      </select>
+                      <input value={stepAssign} onChange={(e) => onAssignNameChange(e.target.value)} placeholder={t("kw.assignPh")} dir="ltr"
+                        onKeyDown={(e) => { if (e.key === "Enter") applyStepCreator(); }}
+                        style={{ flex: 1, minWidth: 0, fontFamily: "var(--mono)", fontSize: 12 }} />
+                    </div>
                   </label>
                 )}
                 <label style={{ fontSize: 12, flex: 2 }}>{t("kw.kwLabel")}
-                  <input value={stepKw} onChange={(e) => setStepKw(e.target.value)} placeholder={t("kw.kwPh")} dir="ltr" list="kwbuilder-kw-names"
+                  <input value={stepKw} onChange={(e) => onStepKwChange(e.target.value)} placeholder={t("kw.kwPh")} dir="ltr" list="kwbuilder-kw-names"
                     style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
                   <datalist id="kwbuilder-kw-names">
                     {allKeywordNames.map((n) => <option key={n} value={n} />)}
@@ -2021,7 +2150,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                   kws={kws}
                   vars={vars}
                   hasIndex={!!index}
-                  onAddKeyword={addStep}
+                  onAddKeyword={pickKwIntoCreator}
                   onAddVar={addVar}
                   onSetDefaultVar={setDefaultVar}
                   varTargets={varTargets}
