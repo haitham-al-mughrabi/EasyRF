@@ -46,7 +46,7 @@ export default function EvidencePanel({ root, onView }: {
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <ImageIcon size={13} />
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter name…" style={{ width: 160 }} />
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter name…" style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }} />
         <label className="muted" style={{ fontSize: 12 }}>
           <input type="checkbox" checked={onlyImg} onChange={(e) => setOnlyImg(e.target.checked)} /> images only ({imgs})
         </label>
@@ -54,7 +54,7 @@ export default function EvidencePanel({ root, onView }: {
         <button onClick={() => void load()} title="Refresh">↻</button>
       </div>
       {!shown.length && <PanelEmpty id="evidence" title="No evidence files yet — run a suite with screenshots enabled." />}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 8 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(160px, 100%), 1fr))", gap: 8, minWidth: 0 }}>
         {shown.map((rel) => (
           <div key={rel} className="panel-card" style={{ padding: 6 }}>
             <div className="git-path" dir="ltr" style={{ cursor: "pointer", fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}

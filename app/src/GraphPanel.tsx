@@ -113,7 +113,7 @@ export default function GraphPanel({ root, index, onJump, onUsages }: {
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <Network size={13} />
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter keyword / file…" style={{ width: 160 }} />
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter keyword / file…" style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }} />
         <select value={layerFilter} onChange={(e) => setLayerFilter(e.target.value)} title="Filter by layer" style={{ fontSize: 12, maxWidth: 140 }}>
           <option value="all">All layers ({kws.length})</option>
           {layers.map(([l, n]) => <option key={l} value={l}>{l} ({n})</option>)}
@@ -141,7 +141,7 @@ export default function GraphPanel({ root, index, onJump, onUsages }: {
         </>
       ) : (
         <div className="panel-card">
-          <div className="row" style={{ alignItems: "center" }}>
+          <div className="row wrap" style={{ alignItems: "center" }}>
             <button onClick={() => setSel("")} title="Back to list">←</button>
             <b dir="auto" style={{ overflowWrap: "anywhere" }}>{current.name}</b>
             <LayerPill layer={layerOf(current.source)} />

@@ -311,8 +311,8 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
   const changed = (status?.staged.length ?? 0) + (status?.unstaged.length ?? 0) + (status?.untracked.length ?? 0);
 
   return (
-    <div className="git-panel">
-      <div className="git-card git-toolbar">
+    <div className="git-panel" style={{ minWidth: 0, maxWidth: "100%" }}>
+      <div className="git-card git-toolbar" style={{ minWidth: 0, maxWidth: "100%" }}>
         <span className="git-branch-chip" title={t("git.branch")}>⎇ {status?.branch || "…"}</span>
         {(status?.ahead ?? 0) > 0 && <span className="pill">↑{status?.ahead}</span>}
         {(status?.behind ?? 0) > 0 && <span className="pill">↓{status?.behind}</span>}
@@ -331,10 +331,10 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
       {err && <div className="git-card" style={{ color: "var(--red)", fontSize: 12 }}>{err}</div>}
 
       {diff && (
-        <div className="git-card git-diff">
-          <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
-            <strong style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{diff.title ?? (diff.staged ? t("git.stagedDiff") : t("git.unstagedDiff"))}{diff.title ? "" : ` · ${diff.path}`}</strong>
-            <button onClick={() => { setDiff(null); setCommitFiles(null); }}>✕</button>
+        <div className="git-card git-diff" style={{ minWidth: 0, maxWidth: "100%" }}>
+          <div className="row wrap" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+            <strong style={{ fontFamily: "var(--mono)", fontSize: 12, minWidth: 0, flex: "1 1 auto", overflowWrap: "anywhere" }}>{diff.title ?? (diff.staged ? t("git.stagedDiff") : t("git.unstagedDiff"))}{diff.title ? "" : ` · ${diff.path}`}</strong>
+            <button onClick={() => { setDiff(null); setCommitFiles(null); }} style={{ flex: "none" }}>✕</button>
           </div>
           {!!commitFiles?.length && (
             <div style={{ marginBottom: 6 }}>
@@ -368,18 +368,18 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
       <div style={{ flex: 1, minHeight: 0, overflow: "hidden", display: "flex", flexDirection: "column", gap: 10, paddingInlineEnd: 2 }}>
       {gtab === "changes" && (
       <>
-      <div className="git-card git-commit-box" style={{ flex: "none" }}>
-        <div className="row" style={{ marginBottom: 4 }}>
-          <select value={ccType} onChange={(e) => setCcType(e.target.value)} title={t("git.ccTypeHint")} style={{ maxWidth: 110 }}>
+      <div className="git-card git-commit-box" style={{ flex: "none", minWidth: 0, maxWidth: "100%" }}>
+        <div className="row wrap" style={{ marginBottom: 4 }}>
+          <select value={ccType} onChange={(e) => setCcType(e.target.value)} title={t("git.ccTypeHint")} style={{ maxWidth: 110, minWidth: 0, flex: "0 1 auto" }}>
             <option value="">{t("git.ccNone")}</option>
             {["feat", "fix", "docs", "style", "refactor", "test", "chore"].map((k) => <option key={k} value={k}>{k}</option>)}
           </select>
           {ccType !== "" && (
-            <input value={ccScope} onChange={(e) => setCcScope(e.target.value)} placeholder={t("git.ccScopePh")} style={{ width: 110 }} />
+            <input value={ccScope} onChange={(e) => setCcScope(e.target.value)} placeholder={t("git.ccScopePh")} style={{ flex: "0 1 110px", minWidth: 0, maxWidth: "100%" }} />
           )}
         </div>
         <input value={msg} onChange={(e) => setMsg(e.target.value)} placeholder={t("git.commitPh")}
-          style={{ width: "100%" }} disabled={busy}
+          style={{ width: "100%", maxWidth: "100%", minWidth: 0 }} disabled={busy}
           onKeyDown={(e) => { if (e.key === "Enter" && msg.trim()) doCommit(); }} />
         <div className="git-commit-actions">
           <button onClick={aiMessage} disabled={aiBusy || busy} title={t("git.aiMessageHint")}>{aiBusy ? "…" : <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Sparkles size={12} /> {t("git.aiMessage")}</span>}</button>
@@ -398,12 +398,12 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
           </button>
         </div>
         {review && (
-          <div className="git-card" style={{ borderColor: "var(--accent)" }}>
-            <div className="row" style={{ alignItems: "center" }}>
-              <strong style={{ fontSize: 12 }}>{t("git.aiReviewTitle" as any)}</strong>
-              <span style={{ flex: 1 }} />
-              <button onClick={() => { try { void navigator.clipboard.writeText(review).catch(() => copyFallback(review)); } catch { copyFallback(review); } }} title={t("ai.copyAnswer" as any)}>⧉</button>
-              <button onClick={() => setReview("")} title={t("common.close")}>✕</button>
+          <div className="git-card" style={{ borderColor: "var(--accent)", minWidth: 0, maxWidth: "100%" }}>
+            <div className="row wrap" style={{ alignItems: "center" }}>
+              <strong style={{ fontSize: 12, minWidth: 0, flex: "1 1 auto", overflowWrap: "anywhere" }}>{t("git.aiReviewTitle" as any)}</strong>
+              <span style={{ flex: "1 0 auto", minWidth: 8 }} />
+              <button onClick={() => { try { void navigator.clipboard.writeText(review).catch(() => copyFallback(review)); } catch { copyFallback(review); } }} title={t("ai.copyAnswer" as any)} style={{ flex: "none" }}>⧉</button>
+              <button onClick={() => setReview("")} title={t("common.close")} style={{ flex: "none" }}>✕</button>
             </div>
             <div className="ai-text" dir="auto" style={{ whiteSpace: "pre-wrap", fontSize: 12 }}>{review}</div>
           </div>
@@ -470,9 +470,9 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
           ))}
           <button style={{ marginTop: 6 }} disabled={busy} onClick={() => setShowBranch((s) => !s)}>+ {t("git.newBranch")}</button>
           {showBranch && (
-            <div className="row" style={{ marginTop: 6 }}>
+            <div className="row wrap" style={{ marginTop: 6 }}>
               <input value={newBranch} onChange={(e) => setNewBranch(e.target.value)} placeholder={t("git.newBranchPh")}
-                style={{ flex: 1, minWidth: 120 }} autoFocus
+                style={{ flex: "1 1 120px", minWidth: 0, maxWidth: "100%" }} autoFocus
                 onKeyDown={(e) => { if (e.key === "Enter" && newBranch.trim()) { run(() => api.gitCheckout(root, newBranch.trim(), true).then(() => { setNewBranch(""); setShowBranch(false); }), { worktree: true }); } if (e.key === "Escape") setShowBranch(false); }} />
               <button disabled={busy || !newBranch.trim()} onClick={() => run(() => api.gitCheckout(root, newBranch.trim(), true).then(() => { setNewBranch(""); setShowBranch(false); }), { worktree: true })}>{t("common.add")}</button>
             </div>
@@ -487,8 +487,8 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
               {g.date ? <span className="muted" style={{ fontSize: 11 }}>{g.date}</span> : null}
             </div>
           ))}
-          <div className="row" style={{ marginTop: 6 }}>
-            <input value={newTag} onChange={(e) => setNewTag(e.target.value)} placeholder={t("git.newTagPh")} style={{ flex: 1, minWidth: 100, fontSize: 12 }}
+          <div className="row wrap" style={{ marginTop: 6 }}>
+            <input value={newTag} onChange={(e) => setNewTag(e.target.value)} placeholder={t("git.newTagPh")} style={{ flex: "1 1 120px", minWidth: 0, maxWidth: "100%", fontSize: 12 }}
               onKeyDown={(e) => { if (e.key === "Enter" && newTag.trim()) { run(() => api.gitCreateTag(root, newTag.trim()).then(() => setNewTag(""))); } }} />
             <button disabled={busy || !newTag.trim()} onClick={() => run(() => api.gitCreateTag(root, newTag.trim()).then(() => setNewTag("")))} title={t("git.createTagHint")}>+ {t("git.tag")}</button>
           </div>
@@ -512,10 +512,10 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
         </>)}
         {gtab === "history" && (
         <>
-        <div className="git-card" style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
-          <div className="row" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-            <span className="muted git-group-title" style={{ marginBottom: 0 }}>{t("git.history")}{graph && !fileFilter ? ` · ${t("git.graph")}` : ""}{fileFilter ? ` — ${fileFilter}` : ""}</span>
-            <button disabled={busy} title={t("git.uncommitHint")}
+        <div className="git-card" style={{ flex: 1, minHeight: 0, overflowY: "auto", minWidth: 0, maxWidth: "100%" }}>
+          <div className="row wrap" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+            <span className="muted git-group-title" style={{ marginBottom: 0, minWidth: 0, flex: "1 1 auto", overflowWrap: "anywhere" }}>{t("git.history")}{graph && !fileFilter ? ` · ${t("git.graph")}` : ""}{fileFilter ? ` — ${fileFilter}` : ""}</span>
+            <button disabled={busy} title={t("git.uncommitHint")} style={{ flex: "none" }}
               onClick={() => { confirmDestructive(t("git.confirmUncommit"), () => { run(() => api.gitUncommit(root)); }); }}>
               {t("git.uncommit")}
             </button>
@@ -530,7 +530,7 @@ export default function GitPanel({ root, onChanged, ai, fileFilter, onClearFileF
               <button onClick={() => onClearFileFilter?.()}>{t("git.showAllHistory")}</button>
             </span>
           )}
-          <input value={logFilter} onChange={(e) => setLogFilter(e.target.value)} placeholder={t("git.historyFilterPh")} style={{ width: "100%", marginBottom: 6, fontSize: 12 }} />
+          <input value={logFilter} onChange={(e) => setLogFilter(e.target.value)} placeholder={t("git.historyFilterPh")} style={{ width: "100%", maxWidth: "100%", minWidth: 0, marginBottom: 6, fontSize: 12 }} />
           {graph && !fileFilter ? (
             <>
               {!graphCommits.length && <div className="muted">{t("git.noHistory")}</div>}

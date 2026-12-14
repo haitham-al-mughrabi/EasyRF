@@ -69,7 +69,7 @@ export default function OutlinePanel({ file, content, onJump, onRunTest, onUsage
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <span title="Current file outline"><ListTree size={13} /></span>
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter symbols…" style={{ width: 150 }} />
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter symbols…" style={{ flex: "0 1 150px", minWidth: 0, maxWidth: "100%" }} />
         <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} style={{ fontSize: 12 }}>
           <option value="all">All ({tests + kws})</option>
           <option value="test">Tests ({tests})</option>

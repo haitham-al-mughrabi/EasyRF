@@ -761,6 +761,7 @@ button.icon-btn.folderview-btn.on { color: var(--accent); border-color: var(--ac
 .kwrow {
   cursor: grab; padding: 6px 8px; border: 1px solid transparent; border-bottom: 1px solid var(--border);
   border-radius: 6px; font-size: 12px; transition: background 0.12s, border-color 0.12s, transform 0.1s;
+  min-width: 0; max-width: 100%; overflow-wrap: break-word;
 }
 .kwrow:hover { background: var(--panel2); border-color: var(--border); }
 .kwrow:active { transform: scale(0.995); }
@@ -1870,7 +1871,8 @@ kbd { background: var(--panel2); border: 1px solid var(--border-strong); border-
 .res-head-actions button { display: inline-flex; align-items: center; gap: 6px; }
 
 /* Tabs */
-.res-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 0; }
+.res-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 0; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
+.res-tab { flex: none; }
 .res-tab {
   display: inline-flex; align-items: center; gap: 7px;
   border: none; border-bottom: 2px solid transparent; border-radius: 0;
@@ -1913,7 +1915,7 @@ kbd { background: var(--panel2); border: 1px solid var(--border-strong); border-
 .res-detail .log { max-height: 220px; }
 
 /* Summary tab */
-.res-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.res-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; min-width: 0; max-width: 100%; }
 .res-card {
   display: flex; align-items: center; gap: 12px;
   background: var(--bg-soft); border: 1px solid var(--border);
@@ -2263,11 +2265,11 @@ button.icon-btn.sm.danger:hover { background: var(--red-soft); border-color: var
 .dg-code .tok-var { color: var(--green); font-weight: 600; }
 .dg-code .tok-cont { color: var(--faint); }
 /* Generators card: icon header, count pill, filter field, filled chips. */
-.dg-gen { padding: 12px 14px; }
-.dg-gen-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.dg-gen-head strong { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; }
-.dg-gen-head strong svg { color: var(--accent); }
-.dg-filter { width: 190px; flex: none; margin-inline-start: auto; }
+.dg-gen { padding: 12px 14px; min-width: 0; max-width: 100%; }
+.dg-gen-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; min-width: 0; max-width: 100%; flex-wrap: wrap; }
+.dg-gen-head strong { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
+.dg-gen-head strong svg { color: var(--accent); flex: none; }
+.dg-filter { width: 190px; flex: none; margin-inline-start: auto; max-width: 100%; }
 .dg-cats { display: flex; flex-wrap: wrap; gap: 8px; max-height: 150px; overflow-y: auto; padding-bottom: 2px; }
 button.dg-chip {
   border-radius: 999px; padding: 5px 13px; font-size: 12px; white-space: nowrap;
@@ -3361,10 +3363,12 @@ button.mini-btn { font-size: 11px; line-height: 1.5; padding: 3px 10px; min-widt
 [data-theme="light"] button.primary { color: #fff; }
 
 /* ---------- theme picker ---------- */
-.theme-group { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 6px 8px 8px; margin-bottom: 8px; background: var(--panel); min-width: 0; }
-.theme-group-head { display: flex; align-items: center; gap: 8px; width: 100%; background: transparent; border: none; padding: 4px 2px; cursor: pointer; font-size: 12px; font-weight: 700; color: var(--text); text-align: start; }
+.theme-group { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 6px 8px 8px; margin-bottom: 8px; background: var(--panel); min-width: 0; max-width: 100%; overflow-wrap: break-word; }
+.theme-group-head { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 100%; min-width: 0; flex-wrap: wrap; row-gap: 6px; background: transparent; border: none; padding: 4px 2px; cursor: pointer; font-size: 12px; font-weight: 700; color: var(--text); text-align: start; }
 .theme-group-head:hover { color: var(--text); }
 .theme-group-head .pill { flex: none; }
+.theme-group-head > span:first-child { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
+.theme-group-head > button { flex: none; max-width: 100%; white-space: nowrap; min-width: 0; }
 .theme-chev { display: inline-block; transition: transform 0.12s; color: var(--faint); }
 .theme-chev.open { transform: rotate(90deg); color: var(--accent); }
 .theme-group .theme-grid { margin-top: 6px; }
@@ -3545,7 +3549,9 @@ input[type="number"] { direction: ltr; }
 .loading-error { display: flex; gap: 12px; align-items: flex-start; text-align: start; background: var(--red-soft); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px; }
 
 /* ---------- dockable panels ---------- */
-.dockbody { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; padding: 10px 12px; }
+.dockbody { flex: 1; min-height: 0; min-width: 0; max-width: 100%; overflow: auto; overflow-x: clip; display: flex; flex-direction: column; padding: 10px 12px; }
+.dockbody > * { min-width: 0; max-width: 100%; }
+.dockbody .row > *, .sidebody .row > *, .bottombody .row > * { min-width: 0; }
 .dockbody > * { min-height: 0; }
 /* ---------- visible panel header (side docks only) ---------- */
 .dockpanel-head {
@@ -3927,8 +3933,8 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 .setup-log-wrap { margin-top: 8px; }
 .setup-log-head { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text); }
 .wizard-progress { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto; font-size: 13px; font-weight: 600; color: var(--text); }
-.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; padding: 2px; gap: 2px; background: var(--panel2); }
-.seg button { border: none; border-radius: 0; background: transparent; padding: 6px 12px; min-height: 30px; font-size: 13px; line-height: 1.4; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 500; white-space: nowrap; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; padding: 2px; gap: 2px; background: var(--panel2); min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: thin; }
+.seg button { border: none; border-radius: 0; background: transparent; padding: 6px 12px; min-height: 30px; font-size: 13px; line-height: 1.4; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 500; white-space: nowrap; flex: none; }
 .seg button svg { flex: none; }
 .seg button:hover { color: var(--text); background: rgba(148, 163, 184, 0.12); border-color: transparent; }
 .seg button.on { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); border-radius: 999px; }
@@ -3983,9 +3989,26 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 .git-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
 /* ---- generic panel system (shared by all dock panels) ---- */
-.panel { display: flex; flex-direction: column; gap: 10px; padding: 2px; font-size: 12px; min-height: 100%; min-width: 0; }
-.panel-card { background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 10px 12px; }
-.panel-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.panel { display: flex; flex-direction: column; gap: 10px; padding: 2px; font-size: 12px; min-height: 100%; min-width: 0; max-width: 100%; }
+.panel > * { min-width: 0; max-width: 100%; }
+.panel-card { background: var(--bg-soft); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 10px 12px; min-width: 0; max-width: 100%; overflow-wrap: break-word; }
+.panel-card > * { min-width: 0; max-width: 100%; }
+.panel-card > .row { flex-wrap: wrap; row-gap: 6px; }
+.panel-card input, .panel-card select, .panel-card textarea, .panel-card button { max-width: 100%; min-width: 0; }
+.panel-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.panel-toolbar > * { min-width: 0; }
+
+/* ---- Code editor panel (dock) ---- */
+.codeeditor-panel { min-width: 0; max-width: 100%; }
+.codeeditor-panel > * { min-width: 0; max-width: 100%; }
+.codeeditor-tabs { scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+.codeeditor-tabs > button { flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.codeeditor-group { overflow-wrap: break-word; }
+.codeeditor-group-head { align-items: center; }
+.codeeditor-group-head > span:first-child { min-width: 0; }
+.codeeditor-head-actions { margin-inline-start: auto; }
+.codeeditor-panel .checkline { overflow-wrap: break-word; }
+.codeeditor-panel .checkline > span:last-child { overflow-wrap: anywhere; }
 .git-group { margin-bottom: 10px; padding: 2px 0; }
 .git-group:last-child { margin-bottom: 2px; }
 .git-group-title { margin-bottom: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
@@ -4235,7 +4258,7 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 .kanban-editor { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 10px 12px; margin-top: 8px; background: var(--bg-soft); }
 
 /* ---- Notes ---- */
-.notes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-bottom: 8px; min-width: 0; align-content: start; }
+.notes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 10px; margin-bottom: 8px; min-width: 0; max-width: 100%; align-content: start; }
 .note-card { display: grid; gap: 4px; text-align: start; padding: 11px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-soft); cursor: pointer; min-width: 0; max-width: 100%; overflow: hidden; align-content: start; transition: border-color 0.12s, box-shadow 0.15s, transform 0.12s, background 0.12s; }
 .note-card:hover { border-color: var(--accent); box-shadow: var(--shadow); transform: translateY(-1px); }
 .note-card:active { transform: translateY(0); }
@@ -4301,8 +4324,8 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 /* ---------- AI panel: compact header, action grid, card-in-card sections ---------- */
 .ai-panel { min-height: 0; }
 .ai-panel .panel-card { display: flex; flex-direction: column; gap: 6px; }
-.ai-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.ai-actions button { min-height: 30px; font-size: 12.5px; font-weight: 600; justify-content: center; padding: 4px 8px; }
+.ai-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; max-width: 100%; }
+.ai-actions button { min-height: 30px; font-size: 12.5px; font-weight: 600; justify-content: center; padding: 4px 8px; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-temp { display: inline-block; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 999px; padding: 0 6px; margin-inline-start: 6px; vertical-align: 1px; }
 .ai-more { align-self: flex-start; background: none; border: none; color: var(--accent); font-size: 12px; font-weight: 600; padding: 2px 0; }
 .ai-opts-toggle { display: flex; gap: 8px; align-items: center; margin: 0; }
@@ -4450,6 +4473,7 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 
 @container (max-width: 560px) {
   .git-cols { grid-template-columns: 1fr; gap: 8px; }
+  .git-panel { min-width: 0; max-width: 100%; }
   .results-layout { grid-template-columns: 1fr; }
   .api-cols { grid-template-columns: 1fr; }
   .cards { flex-wrap: wrap; }
@@ -4460,22 +4484,51 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
   .res-panel-h { flex-wrap: wrap; }
   .res-slowbar { display: none; }
   .st-name { width: 80px; }
+  .res-cards { grid-template-columns: 1fr 1fr; }
   /* wide data tables keep their columns and scroll inside the card */
   .dg-card { overflow-x: auto; }
   .dg-table { min-width: 560px; }
+  .dg-filter { flex: 1 1 140px !important; min-width: 0 !important; width: auto !important; margin-inline-start: 0; }
+  /* every panel row wraps so title + count + buttons never clip */
+  .panel .row, .dockbody .row, .git-row, .theme-group-head, .git-commit-row, .git-branch { flex-wrap: wrap; }
+  .panel .row > *, .dockbody .row > *, .sidebody .row > *, .bottombody .row > * { min-width: 0; max-width: 100%; }
+  /* inline min-widths (120px inputs, 220px columns) must yield in narrow docks */
+  .panel [style*="min-width"], .dockbody [style*="min-width"], .git-panel [style*="min-width"], .sidebody [style*="min-width"] { min-width: 0 !important; }
+  .panels-grid, .theme-grid, .iconpack-grid, .custom-grid { grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 100%)); }
+  .checkline { flex-wrap: nowrap; min-width: 0; max-width: 100%; }
+  .checkline > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+  /* AI header + commit rows: title shrinks, buttons wrap below */
+  .ai-panel .panel-card > div:first-child { flex-wrap: wrap; }
+  .git-commit-msg { flex-wrap: wrap; }
+  .git-commit-meta { flex-wrap: wrap; }
 }
 @container (max-width: 380px) {
   /* search fields take their own row so action buttons stay tappable */
   .panel-toolbar > input[type="text"],
-  .panel-toolbar > input:not([type]) { flex: 1 1 100%; }
-  .panel-card > .row { flex-wrap: wrap; }
+  .panel-toolbar > input:not([type]),
+  .panel-toolbar > input[style],
+  .panel-toolbar > select[style] { flex: 1 1 100% !important; width: auto !important; max-width: 100% !important; min-width: 0 !important; }
+  .panel-card > .row, .git-card > .row { flex-wrap: wrap; }
+  .panel-card > .row > input[style], .panel-card > .row > select[style],
+  .git-card > .row > input[style], .git-card > .row > select[style] { flex: 1 1 140px !important; width: auto !important; max-width: 100% !important; min-width: 0 !important; }
+  .res-cards { grid-template-columns: 1fr; }
+  .ai-actions { grid-template-columns: 1fr; }
+  .notes-grid { grid-template-columns: 1fr; }
   /* kanban columns shrink so one fits a slim dock with the next peeking */
-  .kanban-col { flex-basis: 232px; width: 232px; }
+  .kanban-col { flex-basis: 232px; width: 232px; max-width: 100%; }
   /* outline rows give the full width to the symbol name in slim docks
      (tags stay one click away in the Tags panel, tooltips keep the detail) */
   .ex-outline-tags { display: none; }
   /* decorative hints only — hidden to save vertical space in slim docks */
   .hide-narrow { display: none !important; }
+  /* code editor: stack header actions under the title, shrink pills */
+  .codeeditor-tabs > button { padding: 4px 10px; font-size: 11.5px; max-width: 180px; }
+  .codeeditor-head-spacer { display: none; }
+  .codeeditor-head-actions { flex-basis: 100%; justify-content: flex-start; }
+  .codeeditor-group-head { row-gap: 4px; }
+  .theme-group-head { gap: 6px; }
+  .panel-card { padding: 8px 10px; }
+  .dockbody { padding: 8px 10px; }
 }
 
 /* Rendered HTML report viewer (log.html / report.html) in the main area */

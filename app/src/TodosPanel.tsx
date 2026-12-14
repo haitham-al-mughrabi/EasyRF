@@ -52,7 +52,7 @@ export default function TodosPanel({ root, onJump }: {
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <ListTodo size={13} />
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter text / file…" style={{ width: 160 }} />
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter text / file…" style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }} />
         <select value={kind} onChange={(e) => setKind(e.target.value)} style={{ fontSize: 12 }}>
           <option value="all">All ({todos.length})</option>
           {kinds.map((k) => <option key={k} value={k}>{k} ({todos.filter((x) => x.kind === k).length})</option>)}

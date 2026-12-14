@@ -556,7 +556,7 @@ export default function SnippetsPanel({ onInsert }: { onInsert: (text: string, s
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
-          placeholder={t("snippets.filterPh")} style={{ width: 180 }} />
+          placeholder={t("snippets.filterPh")} style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }} />
         <select value={cat} onChange={(e) => setCat(e.target.value as any)} title={t("snippets.catHint")}>
           <option value="all">{t("snippets.catAll")} ({SNIPPETS.length + custom.length})</option>
           <option value="mine">★ {t("snippets.customBadge")} ({custom.length})</option>
@@ -625,11 +625,11 @@ export default function SnippetsPanel({ onInsert }: { onInsert: (text: string, s
         </div>
       </details>
       {!shown.length && <PanelEmpty id="snippets" title={t("snippets.empty")} />}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(180px, 100%), 1fr))", gap: 10, minWidth: 0 }}>
         {shown.map((s) => (
-          <div key={s.id} className="panel-card">
-            <div className="row" style={{ alignItems: "center" }}>
-              <b dir="auto">{s.title}</b>
+          <div key={s.id} className="panel-card" style={{ minWidth: 0, maxWidth: "100%" }}>
+            <div className="row wrap" style={{ alignItems: "center" }}>
+              <b dir="auto" style={{ minWidth: 0, overflowWrap: "anywhere" }}>{s.title}</b>
               {s.mine && <span className="pill" style={{ fontSize: 10 }}>{t("snippets.customBadge")}</span>}
               {!s.mine && <span className="pill" style={{ fontSize: 10 }}>{t(CATS.find((c) => c.id === s.cat)?.key as any)}</span>}
               <span style={{ flex: 1 }} />

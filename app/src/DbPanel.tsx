@@ -111,9 +111,9 @@ export default function DbPanel({ onInsert, settings, sessionKey }: {
         <button onClick={() => void copySnippet()} title="Copy the RF snippet">{copied ? "Copied " : "⧉ Copy"}</button>
       </div>
       <div className="panel-card">
-        <div className="row">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Profile name (e.g. staging)" style={{ width: 150 }} />
-          <input value={dsn} onChange={(e) => setDsn(e.target.value)} placeholder="DSN (kept in this machine only)" style={{ flex: 1 }} dir="ltr" />
+        <div className="row wrap">
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Profile name (e.g. staging)" style={{ flex: "0 1 150px", minWidth: 0, maxWidth: "100%" }} />
+          <input value={dsn} onChange={(e) => setDsn(e.target.value)} placeholder="DSN (kept in this machine only)" style={{ flex: "1 1 140px", minWidth: 0 }} dir="ltr" />
           <button onClick={addProfile} disabled={!name.trim()}>Add</button>
         </div>
         {!!profiles.length && (

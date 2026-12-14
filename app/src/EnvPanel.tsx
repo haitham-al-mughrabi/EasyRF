@@ -61,7 +61,7 @@ export default function EnvPanel({ root, onJump }: {
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <SlidersHorizontal size={13} />
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter ${VAR}…" style={{ width: 150 }} />
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter ${VAR}…" style={{ flex: "0 1 150px", minWidth: 0, maxWidth: "100%" }} />
         <span className="muted" style={{ fontSize: 12 }}>{sets.length} sets · {envs.length} envs · {schema?.vars?.length ?? 0} vars</span>
         <span style={{ flex: 1 }} />
         <button onClick={copySnippet} title="Copy --variable args for the first 20 schema vars">{copied ? "Copied " : "⧉ CLI"}</button>
@@ -97,7 +97,7 @@ export default function EnvPanel({ root, onJump }: {
         {vars.slice(0, 200).map((v, i) => (
           <div key={`${v.name}${i}`} className="git-row" style={{ fontSize: 12, alignItems: "center" }}>
             <b dir="ltr" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={v.name}>{v.name}</b>
-            <span className="muted" dir="ltr" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }}>= {v.default || "(empty)"}</span>
+            <span className="muted" dir="ltr" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: "1 1 auto", minWidth: 0 }}>= {v.default || "(empty)"}</span>
             <button onClick={() => onJump(joinRoot(root, schema?.path ?? ""), v.line)} title={`${schema?.path}:${v.line}`}>⌖</button>
           </div>
         ))}

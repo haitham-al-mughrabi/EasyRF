@@ -85,9 +85,9 @@ export default function DocsPanel({ root, onJump }: {
 
   return (
     <div className="panel">
-      <div className="panel-card" style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
-        <div style={{ flex: 1, minWidth: 220 }}>
-          <div className="row" style={{ alignItems: "center" }}>
+      <div className="panel-card" style={{ display: "flex", gap: 24, flexWrap: "wrap", minWidth: 0, maxWidth: "100%" }}>
+        <div style={{ flex: "1 1 160px", minWidth: 0 }}>
+          <div className="row wrap" style={{ alignItems: "center" }}>
             <strong dir="auto">{t("docs.keywords")}</strong>
             <span className="muted" style={{ fontSize: 12 }} dir="ltr">
               {cov.keywords_total - cov.keywords_missing.length}/{cov.keywords_total} · {Math.round(kwPct)}%
@@ -95,8 +95,8 @@ export default function DocsPanel({ root, onJump }: {
           </div>
           <div className="row" style={{ alignItems: "center", marginTop: 4 }}><Bar pct={kwPct} /></div>
         </div>
-        <div style={{ flex: 1, minWidth: 220 }}>
-          <div className="row" style={{ alignItems: "center" }}>
+        <div style={{ flex: "1 1 160px", minWidth: 0 }}>
+          <div className="row wrap" style={{ alignItems: "center" }}>
             <strong dir="auto">{t("docs.tests")}</strong>
             <span className="muted" style={{ fontSize: 12 }} dir="ltr">
               {cov.tests_total - cov.tests_missing.length}/{cov.tests_total} · {Math.round(tPct)}%
@@ -113,7 +113,7 @@ export default function DocsPanel({ root, onJump }: {
           {t("docs.tests")} ({cov.tests_missing.length})
         </button>
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
-          placeholder={t("docs.filterPh")} style={{ width: 180 }} />
+          placeholder={t("docs.filterPh")} style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }} />
         <span style={{ flex: 1 }} />
         <button onClick={() => void exportDocs()} title={t("docs.exportHint")}>⤓ .md</button>
         <button onClick={() => {

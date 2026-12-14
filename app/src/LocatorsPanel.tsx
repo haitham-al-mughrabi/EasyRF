@@ -66,7 +66,7 @@ export default function LocatorsPanel({ root, onJump, onInsert, settings, sessio
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <Crosshair size={13} />
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter name / value / file…" style={{ width: 180 }} />
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter name / value / file…" style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }} />
         <label className="muted" style={{ fontSize: 12 }}>
           <input type="checkbox" checked={onlyBad} onChange={(e) => setOnlyBad(e.target.checked)} /> fragile only{bad ? ` (${bad})` : ""}
         </label>
@@ -75,7 +75,7 @@ export default function LocatorsPanel({ root, onJump, onInsert, settings, sessio
       </div>
       {settings && sessionKey !== undefined && (
         <div className="panel-card">
-          <div className="row" style={{ alignItems: "center" }}>
+          <div className="row wrap" style={{ alignItems: "center" }}>
             <strong style={{ fontSize: 12 }}>✨ {t("locAi.title" as any)}</strong>
             <span style={{ flex: 1 }} />
             <button onClick={() => setShowAi((s) => !s)} title={t("locAi.titleHint" as any)}>
@@ -88,11 +88,11 @@ export default function LocatorsPanel({ root, onJump, onInsert, settings, sessio
       {!locs.length && <PanelEmpty id="locators" title="No locators match." hint={<span>Variables under <span dir="ltr">POM/Locators</span> appear here automatically.</span>} />}
       {locs.slice(0, 300).map((v, i) => (
         <div key={`${v.source}${v.name}${i}`} className={`panel-card${v.problem ? " loc-card-fragile" : ""}`}>
-          <div className="row" style={{ alignItems: "center" }}>
-            <b dir="auto" style={{ fontSize: 12, overflowWrap: "anywhere" }}>{v.name}</b>
+          <div className="row wrap" style={{ alignItems: "center" }}>
+            <b dir="auto" style={{ fontSize: 12, overflowWrap: "anywhere", minWidth: 0, flex: "1 1 auto" }}>{v.name}</b>
             <span className="pill" title="Guessed strategy">{v.strategy}</span>
             {v.problem && <span className="pill" style={{ background: "var(--yellow-soft)", color: "var(--yellow)" }} title={v.problem}>⚠ fragile</span>}
-            <span style={{ flex: 1 }} />
+            <span style={{ flex: "1 0 auto", minWidth: 8 }} />
             <button onClick={() => onInsert(v.name)} title="Insert variable into editor">+ Insert</button>
             <button onClick={() => onJump(joinRoot(root, v.source), v.line)} title={`${v.source}:${v.line}`}>⌖</button>
           </div>

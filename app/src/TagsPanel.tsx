@@ -64,7 +64,7 @@ export default function TagsPanel({ root, onJump, onRunTags, onRunTagsExclude, f
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
-          placeholder={t("tags.filterPh")} style={{ width: 180 }} />
+          placeholder={t("tags.filterPh")} style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }} />
         <span className="muted" style={{ fontSize: 12 }}>
           {t("tags.summary", { t: tags.length, u: total })}
         </span>
@@ -81,17 +81,17 @@ export default function TagsPanel({ root, onJump, onRunTags, onRunTagsExclude, f
       </div>
       {!shown.length && <PanelEmpty id="tags" title={t("tags.empty")} />}
       {shown.map((x) => (
-        <div key={x.tag} className="panel-card">
-          <div className="row" style={{ alignItems: "center" }}>
+        <div key={x.tag} className="panel-card" style={{ minWidth: 0, maxWidth: "100%" }}>
+          <div className="row wrap" style={{ alignItems: "center" }}>
             <input type="checkbox" checked={sel.includes(x.tag)} title={t("tags.selectHint", { n: x.tag })}
               onChange={() => setSel((s) => (s.includes(x.tag) ? s.filter((y) => y !== x.tag) : [...s, x.tag]))} />
             <button className="pill" onClick={() => setOpen(open === x.tag ? null : x.tag)}
               title={t("tags.expandHint")} dir="ltr"
-              style={{ fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
+              style={{ fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}>
               {open === x.tag ? "▾ " : "▸ "}#{x.tag}
             </button>
-            <span className="pill ok" title={t("tags.countHint")}>{x.count}</span>
-            <span style={{ flex: 1 }} />
+            <span className="pill ok" title={t("tags.countHint")} style={{ flex: "none" }}>{x.count}</span>
+            <span style={{ flex: "1 0 auto", minWidth: 8 }} />
             <button onClick={() => onRunTags([x.tag])} title={t("tags.runHint", { n: x.tag })}>▶ {t("tags.run")}</button>
             <button onClick={() => onRunTagsExclude([x.tag])} title={t("tags.excludeHint", { n: x.tag })}>⃠</button>
             <button onClick={() => void copy(`--include ${x.tag}`, x.tag)}

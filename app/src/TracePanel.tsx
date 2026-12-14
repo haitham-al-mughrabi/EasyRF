@@ -66,8 +66,8 @@ export default function TracePanel({ root, onJump }: {
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <Link2 size={13} />
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter requirement…" style={{ width: 150 }} />
-        <input value={pattern} onChange={(e) => setPattern(e.target.value)} title="Requirement prefixes (comma separated)" style={{ width: 170, fontSize: 11 }} dir="ltr" />
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter requirement…" style={{ flex: "0 1 150px", minWidth: 0, maxWidth: "100%" }} />
+        <input value={pattern} onChange={(e) => setPattern(e.target.value)} title="Requirement prefixes (comma separated)" style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%", fontSize: 11 }} dir="ltr" />
         <span className="muted" style={{ fontSize: 12 }}>{reqs.length} req(s) · {otherCount} other tags</span>
         <span style={{ flex: 1 }} />
         <button onClick={exportCsv} disabled={!reqs.length} title="Download requirement → tests CSV">CSV</button>
@@ -76,7 +76,7 @@ export default function TracePanel({ root, onJump }: {
       {!reqs.length && <PanelEmpty id="trace" title="No requirement tags found." hint={<span>Tag tests like <span dir="ltr">[Tags]  REQ-123</span> and they appear here.</span>} />}
       {reqs.slice(0, 200).map((r) => (
         <div key={r.tag} className="panel-card">
-          <div className="row" style={{ alignItems: "center" }}>
+          <div className="row wrap" style={{ alignItems: "center" }}>
             <button className="pill" dir="ltr" onClick={() => setOpen(open === r.tag ? null : r.tag)} title="Expand tests">
               {open === r.tag ? "▾ " : "▸ "}{r.tag}
             </button>

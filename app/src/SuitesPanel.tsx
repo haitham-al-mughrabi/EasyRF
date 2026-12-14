@@ -69,7 +69,7 @@ export default function SuitesPanel({ root, onJump, onRun }: {
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <FlaskConical size={13} />
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter suites / tests…" style={{ width: 170 }} />
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter suites / tests…" style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }} />
         <span className="muted" style={{ fontSize: 12 }}>{suites.length} suites{truncated ? "+" : ""} · {selTests.length || flatTests.length} tests</span>
         <span style={{ flex: 1 }} />
         <button className="primary" disabled={!selSuites.length && !selTests.length}

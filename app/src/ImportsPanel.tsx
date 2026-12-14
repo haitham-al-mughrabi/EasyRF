@@ -86,7 +86,7 @@ export default function ImportsPanel({ root, onJump, onChanged }: {
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
-          placeholder={t("imports.filterPh")} style={{ width: 180 }} />
+          placeholder={t("imports.filterPh")} style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }} />
         <button className={brokenOnly ? "active" : ""} onClick={() => setBrokenOnly(!brokenOnly)}
           title={t("imports.brokenOnlyHint")}>
           {t("imports.brokenOnly")} ({broken})
@@ -103,7 +103,7 @@ export default function ImportsPanel({ root, onJump, onChanged }: {
       {!shown.length && <PanelEmpty id="imports" title={t("imports.empty")} />}
       {shown.map((g) => (
         <div key={g.file} className="panel-card">
-          <div className="row" style={{ alignItems: "center" }}>
+          <div className="row wrap" style={{ alignItems: "center" }}>
             <span className="git-path" dir="ltr" style={{ cursor: "pointer", fontWeight: 600 }}
               onClick={() => onJump(abs(g.file), 1)} title={t("imports.jumpFile", { n: g.file })}>
               {g.file}

@@ -85,14 +85,14 @@ export default function SearchPanel({ root, onJump, onChanged }: {
       </div>
       {mode === "replace" && (
         <>
-          <div className="row" style={{ marginTop: 8 }}>
+          <div className="row wrap" style={{ marginTop: 8 }}>
             <input value={repl} onChange={(e) => setRepl(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") previewReplace(); }}
-              placeholder={t("search.replPh")} style={{ flex: 1, fontFamily: "var(--mono)", fontSize: 12 }} />
-            <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
+              placeholder={t("search.replPh")} style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+            <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center", flex: "none", whiteSpace: "nowrap" }}>
               <input type="checkbox" checked={caseSensitive} onChange={(e) => setCaseSensitive(e.target.checked)} /> {t("search.case")}
             </label>
-            <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
+            <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center", flex: "none", whiteSpace: "nowrap" }}>
               <input type="checkbox" checked={wholeWord} onChange={(e) => setWholeWord(e.target.checked)} /> {t("search.whole")}
             </label>
           </div>

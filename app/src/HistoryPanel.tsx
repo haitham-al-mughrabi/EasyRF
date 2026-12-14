@@ -49,7 +49,7 @@ export default function HistoryPanel({ root, onRerun, onView }: {
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <History size={13} />
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter suites / vars…" style={{ width: 170 }} />
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter suites / vars…" style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }} />
         <span className="muted" style={{ fontSize: 12 }}>{runs.length} run(s)</span>
         <span style={{ flex: 1 }} />
         <button onClick={() => void load()} title="Reload history"><RotateCw size={12} /></button>
@@ -65,20 +65,20 @@ export default function HistoryPanel({ root, onRerun, onView }: {
       {shown.slice(0, 100).map((r, i) => {
         const ok = r.failed === 0 && r.code === 0;
         return (
-          <div key={`${r.ts}-${i}`} className="panel-card">
-            <div className="row" style={{ alignItems: "center" }}>
+          <div key={`${r.ts}-${i}`} className="panel-card" style={{ minWidth: 0, maxWidth: "100%" }}>
+            <div className="row wrap" style={{ alignItems: "center" }}>
               <input type="checkbox" checked={pick.includes(i)} title="Tick two runs to compare"
                 onChange={() => setPick((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i].slice(-2)))} />
               <span className="pill" style={ok ? { background: "var(--green-soft)", color: "var(--green)" } : { background: "var(--red-soft)", color: "var(--red)" }}>
                 {ok ? "✓" : "✗"} {r.passed}/{r.failed}{r.skipped ? `/${r.skipped}` : ""}
               </span>
-              <b dir="ltr" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }} title={(r.suites ?? []).join(", ")}>
+              <b dir="ltr" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: "1 1 auto", minWidth: 0 }} title={(r.suites ?? []).join(", ")}>
                 {(r.suites ?? []).join(", ") || "suites"}
               </b>
               <span className="muted" style={{ fontSize: 11, flex: "none" }}>{fmtDur(r.elapsed_secs)}</span>
             </div>
-            <div className="muted" style={{ fontSize: 11 }}>{new Date(r.ts * 1000).toLocaleString()} · exit {r.code} · {r.log_level}</div>
-            <div className="row" style={{ marginTop: 4 }}>
+            <div className="muted" style={{ fontSize: 11, overflowWrap: "break-word" }}>{new Date(r.ts * 1000).toLocaleString()} · exit {r.code} · {r.log_level}</div>
+            <div className="row wrap" style={{ marginTop: 4 }}>
               <button onClick={() => onRerun(r)} title="Re-run these suites with the same variables">▶ Rerun</button>
               <button onClick={() => onView(r.output_xml)} title={r.output_xml}>View output.xml</button>
             </div>

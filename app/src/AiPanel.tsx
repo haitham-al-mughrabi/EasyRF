@@ -1374,9 +1374,9 @@ export default function AiPanel({ settings, root, currentFile, currentContent, d
   return (
     <div className="panel ai-panel">
       <div className="panel-card">
-        <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+        <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", minWidth: 0, maxWidth: "100%" }}>
           <strong>{t("side.ai")}</strong>
-          <span className="pill">{provider} · {model}</span>
+          <span className="pill" style={{ minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}>{provider} · {model}</span>
           <button
             className={showHistory ? "active" : ""}
             onClick={() => setShowHistory((s) => !s)}

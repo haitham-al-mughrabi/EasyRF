@@ -234,7 +234,7 @@ export default function KanbanPanel({ root, hidden, onHiddenChange }: {
         <strong>{t("kanban.title")}</strong>
         <span className="muted">{t("kanban.count", { n: board.tasks.length })}</span>
         <span style={{ flex: 1 }} />
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("kanban.filterPh")} style={{ width: 150 }} />
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("kanban.filterPh")} style={{ flex: "0 1 150px", minWidth: 0, maxWidth: "100%" }} />
         <button className={overdueOnly ? "active" : ""} onClick={() => setOverdueOnly(!overdueOnly)} title={t("kanban.overdueOnlyHint")}>{t("kanban.overdueOnly")}</button>
         <button onClick={exportBoard} disabled={!board.tasks.length} title={t("kanban.exportHint")}>⤓ .md</button>
         <select value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} title={t("kanban.sortHint")} style={{ fontSize: 12 }}>
@@ -249,7 +249,7 @@ export default function KanbanPanel({ root, hidden, onHiddenChange }: {
           <option value="low">{t("kanban.prio.low")}</option>
           <option value="none">{t("kanban.prio.none")}</option>
         </select>
-        <input value={newCol} onChange={(e) => setNewCol(e.target.value)} placeholder={t("kanban.newColPh")} style={{ width: 160 }}
+        <input value={newCol} onChange={(e) => setNewCol(e.target.value)} placeholder={t("kanban.newColPh")} style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }}
           onKeyDown={(e) => { if (e.key === "Enter") addColumn(); }} />
         <button onClick={addColumn} disabled={!newCol.trim() || board.columns.includes(newCol.trim())}>+ {t("kanban.addCol")}</button>
         {(byCol.get("done") ?? []).length > 0 && !hidden.includes("done") && (

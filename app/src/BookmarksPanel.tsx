@@ -140,9 +140,9 @@ export default function BookmarksPanel({ root, currentFile, onJump }: {
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
-          placeholder={t("bookmarks.filterPh")} style={{ width: 150 }} />
+          placeholder={t("bookmarks.filterPh")} style={{ flex: "0 1 150px", minWidth: 0, maxWidth: "100%" }} />
         <input value={label} onChange={(e) => setLabel(e.target.value)}
-          placeholder={t("bookmarks.labelPh")} style={{ width: 150 }} />
+          placeholder={t("bookmarks.labelPh")} style={{ flex: "0 1 150px", minWidth: 0, maxWidth: "100%" }} />
         <input value={line} onChange={(e) => setLine(e.target.value)} inputMode="numeric"
           placeholder={t("bookmarks.linePh")} dir="ltr" style={{ width: 64, fontFamily: "var(--mono)" }} />
         {editingId ? (

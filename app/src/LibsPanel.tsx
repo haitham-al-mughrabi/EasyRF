@@ -67,13 +67,13 @@ export default function LibsPanel({ root, python, onInsert }: {
       <div className="panel-card panel-toolbar">
       <div className="row wrap" style={{ width: "100%" }}>
         <input value={lib} onChange={(e) => setLib(e.target.value)}
-          placeholder={t("libs.libPh")} dir="ltr" style={{ width: 200, fontFamily: "var(--mono)", fontSize: 12 }}
+          placeholder={t("libs.libPh")} dir="ltr" style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%", fontFamily: "var(--mono)", fontSize: 12 }}
           onKeyDown={(e) => { if (e.key === "Enter") void load(); }} />
         <button className="primary" disabled={busy || !lib.trim()} onClick={() => void load()}>
           {busy ? t("libs.loading") : t("libs.load")}
         </button>
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
-          placeholder={t("libs.filterPh")} style={{ width: 160 }} />
+          placeholder={t("libs.filterPh")} style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }} />
         {spec && <span className="muted" style={{ fontSize: 12 }}>{t("libs.count", { n: spec.keywords.length })}</span>}
       </div>
       <div className="row wrap" style={{ width: "100%" }}>
@@ -93,13 +93,13 @@ export default function LibsPanel({ root, python, onInsert }: {
       {spec && !shown.length && <div className="muted">{t("libs.noMatch")}</div>}
       {shown.map((k) => (
         <div key={k.name} className="card" style={{ marginBottom: 6 }}>
-          <div className="row" style={{ alignItems: "center" }}>
+          <div className="row wrap" style={{ alignItems: "center" }}>
             <button className="pill" onClick={() => setOpen(open === k.name ? null : k.name)}
               title={t("libs.expandHint")} dir="ltr"
-              style={{ fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer" }}>
+              style={{ fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}>
               {open === k.name ? "▾ " : "▸ "}{k.name}
             </button>
-            <span style={{ flex: 1 }} />
+            <span style={{ flex: "1 0 auto", minWidth: 8 }} />
             <button className="primary" onClick={() => onInsert(k.name)} title={t("libs.insertHint", { n: k.name })}>
               + {t("libs.insert")}
             </button>

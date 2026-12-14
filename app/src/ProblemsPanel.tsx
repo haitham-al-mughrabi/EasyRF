@@ -33,7 +33,7 @@ export default function ProblemsPanel({ diagnostics, rfDiags, projectDiags, robo
       <div className="panel-card">
       {diagnostics.map((d, i) => (
         <div key={`cur${i}`} onClick={() => onReveal(d.line)} title={t("tip.jumpToLine", { n: d.line })}
-          style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 5 }}>
+          style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 5, minWidth: 0, maxWidth: "100%", flexWrap: "wrap", overflowWrap: "anywhere" }}>
           <AlertTriangle size={12} style={{ flexShrink: 0 }} /> L{d.line}: {d.message}
           {d.fix && (
             <button onClick={(e) => { e.stopPropagation(); onCreateFixFile(d.fix!); }} title={t("tip.createMissingFile", { n: d.fix })}
@@ -43,7 +43,7 @@ export default function ProblemsPanel({ diagnostics, rfDiags, projectDiags, robo
       ))}
       {rfDiags.map((d, i) => (
         <div key={`rf${i}`} onClick={() => onReveal(d.line)} title={t("tip.jumpToLine", { n: d.line })}
-          style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 5 }}>
+          style={{ color: "var(--yellow)", fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 5, minWidth: 0, maxWidth: "100%", flexWrap: "wrap", overflowWrap: "anywhere" }}>
           <AlertTriangle size={12} style={{ flexShrink: 0 }} /> L{d.line}: {d.message}
         </div>
       ))}
@@ -82,7 +82,7 @@ export default function ProblemsPanel({ diagnostics, rfDiags, projectDiags, robo
                   const color = sev === "E" ? "var(--red)" : sev === "W" ? "var(--yellow)" : sev === "I" ? "var(--accent)" : "var(--muted)";
                   return (
                   <div key={i} onClick={() => onOpenAt(`${root.replace(/\/$/, "")}/${g.file}`, d.line)} title={`${d.rule ? `[${sev || "?"}] ${d.rule} — ` : ""}${t("tip.jumpToLine", { n: d.line })}`}
-                    style={{ color, fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", marginInlineStart: 12, display: "flex", alignItems: "center", gap: 5 }}>
+                    style={{ color, fontFamily: "var(--mono)", fontSize: 12, cursor: "pointer", marginInlineStart: 12, display: "flex", alignItems: "center", gap: 5, minWidth: 0, maxWidth: "100%", flexWrap: "wrap", overflowWrap: "anywhere" }}>
                     <AlertTriangle size={12} style={{ flexShrink: 0 }} />
                     <span className="pill" dir="ltr" style={{ fontSize: 10 }}>{sev || "•"}</span>
                     <span>L{d.line}: {d.message}</span>

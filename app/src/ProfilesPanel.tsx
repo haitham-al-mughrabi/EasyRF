@@ -190,7 +190,7 @@ export default function ProfilesPanel({ root, onRun, queue, onRunQueue, onCancel
       )}
       <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
-          placeholder={t("profiles.filterPh")} style={{ width: 160 }} />
+          placeholder={t("profiles.filterPh")} style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }} />
         <button className="primary" onClick={() => setForm({
           id: "", name: "", suites: "Tests", tests: "", includeTags: "", excludeTags: "", vars: "", updated: Date.now(),
         })}>+ {t("profiles.new")}</button>

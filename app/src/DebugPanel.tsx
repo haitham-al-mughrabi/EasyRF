@@ -67,13 +67,13 @@ export default function DebugPanel({ currentFile, onJump }: {
       </div>
       {!files.length && <div className="muted">No breakpoints. Alt+Click the editor gutter (or F9) to add one — it shows up here.</div>}
       {files.map((f) => (
-        <div key={f} className="panel-card">
-          <div className="row" style={{ alignItems: "center" }}>
-            <b dir="ltr" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1 }} title={f}>
+        <div key={f} className="panel-card" style={{ minWidth: 0, maxWidth: "100%" }}>
+          <div className="row wrap" style={{ alignItems: "center" }}>
+            <b dir="ltr" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: "1 1 auto", minWidth: 0 }} title={f}>
               {f.split(/[/\\]/).slice(-2).join("/")}
             </b>
-            <span className="pill">{bps[f]?.length ?? 0}</span>
-            <button onClick={() => clearFile(f)} title={`Clear breakpoints in ${f}`}>Clear</button>
+            <span className="pill" style={{ flex: "none" }}>{bps[f]?.length ?? 0}</span>
+            <button onClick={() => clearFile(f)} title={`Clear breakpoints in ${f}`} style={{ flex: "none" }}>Clear</button>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 6 }}>
             {(bps[f] ?? []).map((ln) => (

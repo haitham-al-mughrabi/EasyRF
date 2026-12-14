@@ -77,7 +77,7 @@ export default function VarsPanel({ root, onJump, onUsages }: {
     <div className="panel">
       <div className="panel-card panel-toolbar">
         <input value={filter} onChange={(e) => setFilter(e.target.value)}
-          placeholder={t("vars.filterPh")} style={{ width: 180 }} />
+          placeholder={t("vars.filterPh")} style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }} />
         <select value={kind} onChange={(e) => setKind(e.target.value as Kind)} title={t("vars.kindHint")} style={{ fontSize: 12 }}>
           {kinds.map((k) => <option key={k} value={k}>{t(`vars.kind.${k}` as any)}</option>)}
         </select>
@@ -104,13 +104,13 @@ export default function VarsPanel({ root, onJump, onUsages }: {
             {kindOf(v.name) === "scalar" ? "＄" : kindOf(v.name) === "list" ? "☰" : kindOf(v.name) === "dict" ? "▦" : "٪"} {v.name}{secret ? " 🔒" : ""}
           </span>
           {v.value && (
-            <span className="muted" dir="ltr" style={{ fontFamily: "var(--mono)", fontSize: 11, overflowWrap: "anywhere", maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+            <span className="muted" dir="ltr" style={{ fontFamily: "var(--mono)", fontSize: 11, overflowWrap: "anywhere", flex: "0 1 auto", minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
               title={secret && !showSecrets ? "Secret masked — click 🔒 to reveal" : v.value}>
               = {display}
             </span>
           )}
-          <span style={{ flex: 1 }} />
-          <span className="git-path" dir="ltr" style={{ cursor: "pointer" }}
+          <span style={{ flex: "1 0 auto", minWidth: 8 }} />
+          <span className="git-path" dir="ltr" style={{ cursor: "pointer", flex: "0 1 auto", minWidth: 0 }}
             onClick={() => onJump(joinRoot(root, v.source), v.line)}
             title={t("vars.jumpHint", { n: v.source })}>
             {v.source}:{v.line}

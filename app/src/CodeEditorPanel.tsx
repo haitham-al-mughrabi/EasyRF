@@ -37,18 +37,18 @@ export default function CodeEditorPanel({
   };
 
   return (
-    <div className="codeeditor-panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0 }}>
-      <div className="row" style={{ margin: 0 }}>
+    <div className="codeeditor-panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, minWidth: 0, maxWidth: "100%" }}>
+      <div className="row wrap" style={{ margin: 0 }}>
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={lang === "ar" ? "بحث…" : "Search…"}
-          style={{ flex: 1, minWidth: 0, fontSize: 12 }}
+          style={{ flex: "1 1 140px", minWidth: 0, fontSize: 12, maxWidth: "100%" }}
         />
-        {query && <button onClick={() => setQuery("")}>{lang === "ar" ? "مسح" : "Clear"}</button>}
+        {query && <button onClick={() => setQuery("")} style={{ flex: "none" }}>{lang === "ar" ? "مسح" : "Clear"}</button>}
       </div>
       {/* Sub-tabs: one feature group (category) at a time */}
-      <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }} role="tablist" aria-label="Code editor groups">
+      <div className="codeeditor-tabs" style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2, minWidth: 0, maxWidth: "100%" }} role="tablist" aria-label="Code editor groups">
         {CODE_EDITOR_GROUPS.map((g) => {
           const ks = g.items.map((i) => i.key as string);
           const c = onCount(ks);
@@ -79,11 +79,12 @@ export default function CodeEditorPanel({
           );
         })}
       </div>
-      <div key={group.id} className="theme-group" role="tabpanel">
-        <div className="theme-group-head" style={{ cursor: "default" }}>
-          <span style={{ fontWeight: 700 }}>{group.title}</span>
-          <span className="muted">· {on}/{keys.length}</span>
-          <span style={{ flex: 1 }} />
+      <div key={group.id} className="theme-group codeeditor-group" role="tabpanel" style={{ minWidth: 0, maxWidth: "100%" }}>
+        <div className="theme-group-head codeeditor-group-head" style={{ cursor: "default", flexWrap: "wrap", rowGap: 6, minWidth: 0 }}>
+          <span style={{ fontWeight: 700, minWidth: 0, overflowWrap: "anywhere", flex: "1 1 auto" }}>{group.title}</span>
+          <span className="muted" style={{ flex: "none" }}>· {on}/{keys.length}</span>
+          <span className="codeeditor-head-spacer" style={{ flex: "1 1 auto", minWidth: 8 }} />
+          <span className="codeeditor-head-actions" style={{ display: "flex", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
           <button
             onClick={() => {
               setPendingGroupReset({
@@ -92,37 +93,39 @@ export default function CodeEditorPanel({
               });
             }}
             title={(t as any)("settings.resetSectionHint")}
-            style={{ marginInlineEnd: 6 }}
+            style={{ flex: "none", whiteSpace: "nowrap", maxWidth: "100%" }}
           >
             ↺ {(t as any)("settings.resetGroup")}
           </button>
           <button
             onClick={() => setGroup(!allOn)}
             title={allOn ? (lang === "ar" ? "تعطيل المجموعة" : "Disable group") : (lang === "ar" ? "تفعيل المجموعة" : "Enable group")}
+            style={{ flex: "none", whiteSpace: "nowrap", maxWidth: "100%" }}
           >
             {allOn ? (lang === "ar" ? "تعطيل" : "Disable") : (lang === "ar" ? "تفعيل" : "Enable")}
           </button>
+          </span>
         </div>
-        <div className="muted" style={{ fontSize: 12, margin: "2px 0 6px" }}>{group.blurb}</div>
+        <div className="muted" style={{ fontSize: 12, margin: "2px 0 6px", overflowWrap: "break-word", minWidth: 0 }}>{group.blurb}</div>
         {q && items.length === 0 && (
           <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج في هذه المجموعة." : "No matches in this group."}</div>
         )}
-        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
           {items.map((it) => {
             const checked = (editor as any)[it.key] !== false;
             return (
-              <label key={it.key as string} className="checkline" style={{ alignItems: "flex-start", gap: 8, padding: "5px 6px", border: "1px solid var(--border)", borderRadius: 8 }} title={it.doc}>
+              <label key={it.key as string} className="checkline" style={{ alignItems: "flex-start", gap: 8, padding: "5px 6px", border: "1px solid var(--border)", borderRadius: 8, minWidth: 0, maxWidth: "100%" }} title={it.doc}>
                 <input
                   type="checkbox"
                   checked={checked}
                   onChange={(e) => onEditorChange({ [it.key]: e.target.checked } as Partial<EditorSettings>)}
                   style={{ marginTop: 3 }}
                 />
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: "block", fontWeight: 600, fontSize: 13 }}>{it.label}</span>
-                  <span className="muted" style={{ display: "block", fontSize: 12, lineHeight: 1.5 }}>{it.doc}</span>
+                <span style={{ flex: 1, minWidth: 0, maxWidth: "100%" }}>
+                  <span style={{ display: "block", fontWeight: 600, fontSize: 13, overflowWrap: "break-word" }}>{it.label}</span>
+                  <span className="muted" style={{ display: "block", fontSize: 12, lineHeight: 1.5, overflowWrap: "break-word" }}>{it.doc}</span>
                   {it.requires && (
-                    <span style={{ display: "block", fontSize: 11, marginTop: 2, color: "var(--yellow)" }}>⚠ {it.requires}</span>
+                    <span style={{ display: "block", fontSize: 11, marginTop: 2, color: "var(--yellow)", overflowWrap: "break-word" }}>⚠ {it.requires}</span>
                   )}
                   {!checked && (
                     <span className="muted" style={{ display: "block", fontSize: 11 }}>OFF</span>
