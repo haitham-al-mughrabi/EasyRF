@@ -3654,6 +3654,25 @@ button.icon-btn.dockpanel-btn:hover { background: var(--accent-soft); color: var
 .dock-mini-wrap { position: relative; flex: none; display: flex; min-height: 0; }
 .dock-mini-wrap-left, .dock-mini-wrap-right { flex-direction: row; align-items: stretch; }
 .dock-mini { display: flex; min-height: 0; }
+/* Left mini-dock quick rail: New file/folder, Open, Search, Themes, Settings
+   pinned above the panel icons (VS Code-style activity bar actions). */
+.dock-mini-left { flex-direction: column; }
+.mini-quick {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 6px 6px 4px; border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.mini-quick-btn {
+  width: 40px; height: 34px; padding: 0; border: none;
+  background: transparent; color: var(--muted);
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 9px; cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.mini-quick-btn:hover:not(:disabled) { color: var(--text); background: rgba(148, 163, 184, 0.12); }
+.mini-quick-btn:disabled { opacity: 0.4; cursor: default; }
+.mini-quick-sep { height: 1px; background: var(--border); margin: 3px 8px; flex: none; }
+.dock-mini-left > .docktabs.vertical { height: auto; flex: 1; min-height: 0; }
 .dock-mini .docktabs.vertical { height: 100%; }
 .dock-mini-wrap-bottom { align-self: stretch; }
 .dock-mini-bottom { flex: 1; min-width: 0; }

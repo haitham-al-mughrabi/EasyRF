@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { AlertTriangle, AppWindow, Archive, Box, Bot, Check, ChevronDown, ChevronRight, Columns2, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileCode2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, Globe, History, Info, LayoutGrid, MapPin, Moon, Package, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Archive, Box, Bot, Check, ChevronDown, ChevronRight, Columns2, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileCode2, FilePlus2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, Globe, History, Info, LayoutGrid, MapPin, Moon, Package, Palette, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
@@ -1687,12 +1687,20 @@ export default function App() {
   const [menuSubAnchor, setMenuSubAnchor] = useState<null | { top: number; left: number; right: number }>(null);
   // Split dropdown (top-level fixed menu so the header's overflow never clips it).
   const [splitMenu, setSplitMenu] = useState<null | { x: number; y: number }>(null);
+  // Theme picker popover for the left mini-dock quick rail.
+  const [miniThemeMenu, setMiniThemeMenu] = useState<null | { x: number; y: number }>(null);
 
   function closeMenus() {
     setOpenMenu(null);
     setMenuSub(null);
     setMenuSubAnchor(null);
     setSplitMenu(null);
+    setMiniThemeMenu(null);
+  }
+  function openMiniThemeMenu(e: React.MouseEvent) {
+    e.stopPropagation();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setMiniThemeMenu({ x: Math.min(r.right + 8, window.innerWidth - 280), y: Math.min(r.top, window.innerHeight - 440) });
   }
   function openSplitMenu(e: React.MouseEvent) {
     e.stopPropagation();
@@ -1704,11 +1712,12 @@ export default function App() {
 
   // Close topbar dropdowns on Escape (outside clicks hit the veil).
   useEffect(() => {
-    if (!openMenu && !splitMenu) return;
+    if (!openMenu && !splitMenu && !miniThemeMenu) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeMenus(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openMenu, splitMenu]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openMenu, splitMenu, miniThemeMenu]);
 
   function toggleMenu(kind: "project" | "create" | "execute", e: React.MouseEvent) {
     e.stopPropagation();
@@ -5659,6 +5668,59 @@ export default function App() {
         onMouseLeave={() => peekLeave(zone)}
       >
         <div className={`dock-mini dock-mini-${zone}`}>
+          {zone === "left" && (
+            <div className="mini-quick" role="toolbar" aria-label={lang === "ar" ? "إجراءات سريعة" : "Quick actions"}>
+              <button
+                className="mini-quick-btn" disabled={!root}
+                onMouseEnter={(e) => scheduleTip({ icon: <FilePlus2 size={16} aria-hidden />, title: t("cmd.newFile") }, e)}
+                onMouseLeave={clearTip}
+                onClick={() => { if (root) setNewDlg({ kind: "file", dir: root }); }}
+                aria-label={t("cmd.newFile")}
+                title={nativeTip(t("cmd.newFile"))}
+              ><FilePlus2 size={17} aria-hidden /></button>
+              <button
+                className="mini-quick-btn" disabled={!root}
+                onMouseEnter={(e) => scheduleTip({ icon: <FolderPlus size={16} aria-hidden />, title: t("cmd.newFolder") }, e)}
+                onMouseLeave={clearTip}
+                onClick={() => { if (root) setNewDlg({ kind: "folder", dir: root }); }}
+                aria-label={t("cmd.newFolder")}
+                title={nativeTip(t("cmd.newFolder"))}
+              ><FolderPlus size={17} aria-hidden /></button>
+              <button
+                className="mini-quick-btn"
+                onMouseEnter={(e) => scheduleTip({ icon: <FolderOpen size={16} aria-hidden />, title: t("cmd.open") }, e)}
+                onMouseLeave={clearTip}
+                onClick={() => void browseOpen()}
+                aria-label={t("cmd.open")}
+                title={nativeTip(t("cmd.open"))}
+              ><FolderOpen size={17} aria-hidden /></button>
+              <button
+                className="mini-quick-btn"
+                onMouseEnter={(e) => scheduleTip({ icon: <Search size={16} aria-hidden />, title: t("tip.palette"), hint: "⌘K" }, e)}
+                onMouseLeave={clearTip}
+                onClick={() => setShowPalette(true)}
+                aria-label={t("tip.palette")}
+                title={nativeTip(t("tip.palette"))}
+              ><Search size={17} aria-hidden /></button>
+              <div className="mini-quick-sep" aria-hidden="true" />
+              <button
+                className="mini-quick-btn"
+                onMouseEnter={(e) => scheduleTip({ icon: <Palette size={16} aria-hidden />, title: t("settings.tab.appearance"), hint: t("settings.tab.appearance") }, e)}
+                onMouseLeave={clearTip}
+                onClick={openMiniThemeMenu}
+                aria-label={t("settings.tab.appearance")}
+                title={nativeTip(t("settings.tab.appearance"))}
+              ><Palette size={17} aria-hidden /></button>
+              <button
+                className="mini-quick-btn"
+                onMouseEnter={(e) => scheduleTip({ icon: <SettingsIcon size={16} aria-hidden />, title: t("tip.settings") }, e)}
+                onMouseLeave={clearTip}
+                onClick={() => openSettings()}
+                aria-label={t("tip.settings")}
+                title={nativeTip(t("tip.settings"))}
+              ><SettingsIcon size={17} aria-hidden /></button>
+            </div>
+          )}
           {renderDockTabs(zone, {
             collapsed: true,
             forceHorizontal: bottom,
@@ -7778,6 +7840,38 @@ export default function App() {
                 <X size={14} aria-hidden /><span className="menu-label">{t("tab.closeSplit")}</span>
               </button>
             )}
+          </MenuShell>
+        </>
+      )}
+      {miniThemeMenu && (
+        <>
+          <div className="dock-menu-veil" onClick={() => setMiniThemeMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMiniThemeMenu(null); }} />
+          <MenuShell className="dock-menu" style={{ left: miniThemeMenu.x, top: miniThemeMenu.y, minWidth: 240 }}>
+            <div className="dock-menu-head">{t("settings.tab.appearance")}</div>
+            {APP_THEMES.map((th) => {
+              const cur = normalizeAppThemeId(settings.appearance?.theme);
+              const on = cur === th.id;
+              return (
+                <button
+                  key={th.id}
+                  onClick={() => {
+                    updateSettings({ ...settings, appearance: { ...settings.appearance, theme: th.id } });
+                    setMiniThemeMenu(null);
+                  }}
+                >
+                  <span className={`menu-check${on ? "" : " off"}`} aria-hidden="true">
+                    {on ? <Check size={14} strokeWidth={2.5} /> : <Square size={13} />}
+                  </span>
+                  <span className="menu-label">{th.name}</span>
+                  <span style={{ marginInlineStart: "auto", fontSize: 10.5, color: "var(--faint)", textTransform: "capitalize" }}>{th.mode}</span>
+                </button>
+              );
+            })}
+            <div className="dock-sep" />
+            <button onClick={() => { setMiniThemeMenu(null); openSettings("appearance"); }}>
+              <Palette size={14} aria-hidden />
+              <span className="menu-label">{t("tip.settings")}</span>
+            </button>
           </MenuShell>
         </>
       )}
