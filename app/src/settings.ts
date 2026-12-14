@@ -1023,7 +1023,7 @@ export type Settings = {
   performance: PerformanceSettings;
   folderView: FolderViewSettings;
   /** Global UI behavior switches. */
-  ui: { hoverPreviews: boolean };
+  ui: { hoverPreviews: boolean; hoverPreviewDelayMs: number };
   layout: DockLayout;
   shortcuts: ShortcutMap;
   /** Settings schema revision (drives one-time migrations in loadSettings). */
@@ -1054,7 +1054,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifications: { position: "bottom-right", durationMs: 4000, design: "glass" },
   performance: { enabled: true, autoRefresh: true, refreshMs: 2000, historyLen: 60, showInStatusbar: true, includeProjectSize: true, includeProcesses: true, lowOverhead: false },
   folderView: { enabled: true, showPaths: true, showCounts: true, showSubfolders: true, hoverPreview: true, multiSelect: true, allowGrid: true, sorting: true, quickCreate: true, showHidden: true, systemOpen: true, details: true, defaultView: "list", sortKey: "name", sortDesc: false },
-  ui: { hoverPreviews: true },
+  ui: { hoverPreviews: true, hoverPreviewDelayMs: 200 },
   layout: DEFAULT_DOCK_LAYOUT,
   shortcuts: DEFAULT_SHORTCUTS,
   schemaRev: 1,
@@ -1490,7 +1490,10 @@ export function loadSettings(): Settings {
       notifications: sanitizeNotifications((p as any).notifications),
       performance: sanitizePerformance((p as any).performance),
       folderView: sanitizeFolderView((p as any).folderView),
-      ui: { hoverPreviews: bool((p as any).ui?.hoverPreviews, DEFAULT_SETTINGS.ui.hoverPreviews) },
+      ui: {
+        hoverPreviews: bool((p as any).ui?.hoverPreviews, DEFAULT_SETTINGS.ui.hoverPreviews),
+        hoverPreviewDelayMs: num((p as any).ui?.hoverPreviewDelayMs, DEFAULT_SETTINGS.ui.hoverPreviewDelayMs, 0, 2000),
+      },
       layout: sanitizeDockLayout((p as any).layout),
       shortcuts: sanitizeShortcutMap((p as any).shortcuts),
       schemaRev: 1,

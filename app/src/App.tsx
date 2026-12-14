@@ -536,10 +536,11 @@ export default function App() {
     if (!hoverPreviewsOn) return;
     if (hoverTipTimer.current) clearTimeout(hoverTipTimer.current);
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const delay = Math.max(0, Math.min(2000, Math.round(settings.ui?.hoverPreviewDelayMs ?? 200)));
     hoverTipTimer.current = setTimeout(() => {
       hoverTipTimer.current = null;
       setHoverTip({ ...data, x: rect.right + 10, y: rect.top });
-    }, 200);
+    }, delay);
   }
   function clearTip() {
     if (hoverTipTimer.current) { clearTimeout(hoverTipTimer.current); hoverTipTimer.current = null; }
@@ -5128,7 +5129,7 @@ export default function App() {
     return (
       <>
         {tree ? (
-          <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} iconPack={iconPack} hoverPreview={hoverPreviewsOn} onOpen={openFile} onRefresh={refreshTree}
+          <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} iconPack={iconPack} hoverPreview={hoverPreviewsOn} hoverPreviewDelayMs={settings.ui?.hoverPreviewDelayMs ?? 200} onOpen={openFile} onRefresh={refreshTree}
             onOpenFolder={(p) => { if ((settings.folderView?.enabled ?? true)) setFolderView(p); }}
             onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNewLocator={newLocatorHere} onNotify={showToast} onHistory={(p) => {
               setGitFile(p.startsWith(root.replace(/\/$/, "")) ? p.slice(root.replace(/\/$/, "").length).replace(/^[/\\]/, "") : p);
@@ -7593,6 +7594,7 @@ export default function App() {
               root={root}
               iconPack={iconPack}
               options={{ ...(settings.folderView ?? { enabled: true, showPaths: true, showCounts: true, showSubfolders: true, hoverPreview: true, multiSelect: true, allowGrid: true, sorting: true, quickCreate: true, showHidden: true, systemOpen: true, details: true, defaultView: "list" as const, sortKey: "name" as const, sortDesc: false }), hoverPreview: (settings.folderView?.hoverPreview ?? true) && hoverPreviewsOn }}
+              hoverPreviewDelayMs={settings.ui?.hoverPreviewDelayMs ?? 200}
               onClose={() => setFolderView(null)}
               onOpenFile={openFile}
               onNavigate={setFolderView}

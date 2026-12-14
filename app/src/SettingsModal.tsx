@@ -1357,13 +1357,33 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <input
                     type="checkbox"
                     checked={settings.ui?.hoverPreviews !== false}
-                    onChange={(e) => onChange({ ...settings, ui: { hoverPreviews: e.target.checked } })}
+                    onChange={(e) => onChange({ ...settings, ui: { hoverPreviews: e.target.checked, hoverPreviewDelayMs: settings.ui?.hoverPreviewDelayMs ?? 200 } })}
                   />
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>
                   {lang === "ar"
                     ? "بطاقات غنية تظهر عند التحويم على ألسنة اللوحات وأزرار الشريط وصفوف المستكشف وعرض المجلد. عند الإيقاف تُستبدل بالتلميحات البسيطة للنظام."
                     : "Rich hover cards on dock panel tabs, toolbar buttons, explorer rows and the folder view. Off = plain system tooltips instead."}
+                </div>
+                <Field label={lang === "ar" ? "زمن الظهور (مللي ثانية)" : "Show after (ms)"}>
+                  <input
+                    type="number"
+                    min={0}
+                    max={2000}
+                    step={50}
+                    style={{ width: 110, fontFamily: "var(--mono)" }}
+                    value={Number.isFinite(settings.ui?.hoverPreviewDelayMs) ? settings.ui!.hoverPreviewDelayMs : 200}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      if (!Number.isFinite(n)) return;
+                      onChange({ ...settings, ui: { hoverPreviews: settings.ui?.hoverPreviews !== false, hoverPreviewDelayMs: Math.min(2000, Math.max(0, Math.round(n))) } });
+                    }}
+                  />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                  {lang === "ar"
+                    ? "التأخير قبل ظهور البطاقة (0 = فوري، حتى 2000). يطبَّق على جميع البطاقات: اللوحات والأزرار وصفوف المستكشف وعرض المجلد."
+                    : "Delay before a card appears (0 = instant, up to 2000). Applies to all cards: panels, buttons, explorer rows and the folder view."}
                 </div>
               </div>
             )}

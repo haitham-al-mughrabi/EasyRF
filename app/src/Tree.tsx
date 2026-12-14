@@ -69,6 +69,7 @@ export function TreeView({
   revealNonce,
   onOpenFolder,
   hoverPreview = true,
+  hoverPreviewDelayMs = 200,
 }: {
   root: string;
   tree: TreeNode;
@@ -90,6 +91,8 @@ export function TreeView({
   onOpenFolder?: (dir: string) => void;
   /** Master switch for the row hover-preview cards (Settings → UI). */
   hoverPreview?: boolean;
+  /** Card show delay in ms (Settings → UI). */
+  hoverPreviewDelayMs?: number;
 }) {
   const [filter, setFilter] = useState("");
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -116,10 +119,11 @@ export function TreeView({
   function scheduleHover(path: string, isDir: boolean, rect: DOMRect) {
     if (!hoverPreview) return;
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    const delay = Math.max(0, Math.min(2000, Math.round(hoverPreviewDelayMs)));
     hoverTimer.current = setTimeout(() => {
       hoverTimer.current = null;
       setHover({ path, isDir, x: rect.right + 10, y: rect.top });
-    }, 200);
+    }, delay);
   }
   function clearHover() {
     if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null; }

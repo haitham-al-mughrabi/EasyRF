@@ -28,7 +28,7 @@ type ViewMode = "list" | "grid" | "details";
 // Lists one level (dirs first), with breadcrumb navigation, filter, sorting,
 // list/grid layouts, multi-select bulk actions, fast hover previews, and
 // per-entry file operations (open, rename, duplicate, delete, reveal, copy).
-export default function FolderView({ dir, root, iconPack, options, onClose, onOpenFile, onNavigate, onRefreshTree, onRename, onDelete, onBulkDelete, onDuplicate, onNewFile, onNewFolder, onRevealExplorer, onRevealManager, onOpenSystem, onDetails, onCopy, notify }: {
+export default function FolderView({ dir, root, iconPack, options, onClose, onOpenFile, onNavigate, onRefreshTree, onRename, onDelete, onBulkDelete, onDuplicate, onNewFile, onNewFolder, onRevealExplorer, onRevealManager, onOpenSystem, onDetails, onCopy, notify, hoverPreviewDelayMs = 200 }: {
   dir: string;
   root: string;
   iconPack: unknown;
@@ -49,6 +49,8 @@ export default function FolderView({ dir, root, iconPack, options, onClose, onOp
   onDetails: (path: string) => void;
   onCopy: (text: string) => void;
   notify: (msg: string, kind?: "success" | "error" | "info" | "warning") => void;
+  /** Card show delay in ms (Settings → UI). */
+  hoverPreviewDelayMs?: number;
 }) {
   const { t, lang, numerals, calendar } = useT();
   const prefs = { lang, numerals, calendar };
@@ -99,10 +101,11 @@ export default function FolderView({ dir, root, iconPack, options, onClose, onOp
 
   function scheduleHover(path: string, rect: DOMRect) {
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    const delay = Math.max(0, Math.min(2000, Math.round(hoverPreviewDelayMs)));
     hoverTimer.current = setTimeout(() => {
       hoverTimer.current = null;
       setHover({ path, x: rect.right + 10, y: rect.top });
-    }, 200);
+    }, delay);
   }
   function clearHover() {
     if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null; }
