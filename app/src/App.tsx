@@ -163,39 +163,27 @@ const PANEL_CATS: { key: "project" | "run" | "write" | "organize" | "assist"; Ic
   { key: "assist", Icon: Sparkles, ids: ["ai", "widgets", "datagen", "env", "db"] },
 ];
 
-// Split action buttons (shared by the diagbar row and the Tauri topbar via
-// renderDiagbarItems). Primary button immediately splits right; the caret
-// opens a top-level fixed menu (rendered at the app root so it is never
-// clipped by the header's overflow) with Right / Down / Close Split.
-function SplitButtons({ t, disabled, onRight, onCaret, onTip, onTipLeave, tips = true }: {
+// Split control (shared by the diagbar row and the Tauri topbar via
+// renderDiagbarItems). A single "Split" button with no direct action:
+// hovering it opens a top-level fixed menu (rendered at the app root so it
+// is never clipped by the header's overflow) with Right / Down / Close
+// Split — clicking a menu item performs the action.
+function SplitButtons({ t, disabled, onOpenMenu }: {
   t: (key: any, params?: any) => string;
   disabled: boolean;
-  onRight: () => void;
-  onCaret: (e: React.MouseEvent) => void;
-  onTip?: (data: { title: string; hint?: string }, e: React.MouseEvent) => void;
-  onTipLeave?: () => void;
-  /** Rich hover cards enabled; OFF falls back to the native title tooltips. */
-  tips?: boolean;
+  onOpenMenu: (e: React.MouseEvent) => void;
 }) {
   return (
     <span className="diag-split split-hover-wrap">
       <button
         className="diag-btn split-primary"
         disabled={disabled}
-        onMouseEnter={(e) => { if (!disabled && tips && onTip) onTip({ title: t("split.right"), hint: t("tab.splitDown") }, e); }}
-        onMouseLeave={onTipLeave}
-        title={tips ? undefined : t("tab.splitRight")}
-        onClick={() => { if (!disabled) onRight(); }}
-      ><Columns2 size={13} aria-hidden /> {t("split.right")}</button>
-      <button
-        className="diag-btn split-caret"
-        disabled={disabled}
-        title={tips ? undefined : `${t("tab.splitRight")} / ${t("tab.splitDown")}`}
+        title={t("split.label")}
         aria-haspopup="menu"
-        aria-label={t("tab.splitRight")}
-        onClick={(e) => { if (!disabled) onCaret(e); }}
-        onMouseEnter={(e) => { if (!disabled) onCaret(e); }}
-      ><ChevronDown size={12} aria-hidden /></button>
+        aria-label={t("split.label")}
+        onClick={(e) => { if (!disabled) onOpenMenu(e); }}
+        onMouseEnter={(e) => { if (!disabled) onOpenMenu(e); }}
+      ><Columns2 size={13} aria-hidden /> {t("split.label")} <ChevronDown size={12} aria-hidden /></button>
     </span>
   );
 }
@@ -5273,11 +5261,7 @@ export default function App() {
           <SplitButtons
             t={t}
             disabled={!file}
-            tips={hoverPreviewsOn}
-            onRight={() => { if (file) splitPane("vertical", focusedPane); }}
-            onCaret={openSplitMenu}
-            onTip={(data, e) => scheduleTip(data, e)}
-            onTipLeave={clearTip}
+            onOpenMenu={openSplitMenu}
           />
           <span
             className="diag-save"

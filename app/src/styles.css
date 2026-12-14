@@ -1637,10 +1637,10 @@ code.term { font-family: var(--mono); font-size: 11px; direction: ltr; unicode-b
 .edit-chronicle-menu button[role="menuitem"]:hover:not(:disabled) { background: var(--panel2); }
 .edit-chronicle-menu button[role="menuitem"]:disabled { opacity: 0.45; cursor: not-allowed; }
 .edit-chronicle-menu button[role="menuitem"] kbd { margin-inline-start: auto; }
-/* Split: primary click splits right, caret opens the menu. */
-.split-hover-wrap .split-primary { padding-inline-end: 4px; }
-.split-hover-wrap .split-caret { padding: 4px 6px; margin-inline-start: -2px; }
-.split-hover-wrap .split-caret svg { color: var(--faint); }
+/* Split: single "Split" button — hovering it opens the action menu
+   (Right / Down / Close); the chevron signals the dropdown. */
+.split-hover-wrap .split-primary { padding-inline-end: 6px; gap: 7px; }
+.split-hover-wrap .split-primary > svg:last-child { color: var(--faint); margin-inline-start: -2px; }
 /* Keep the long file/signature chips from pushing split + save off-screen. */
 .diag-left .diag-path { max-width: 380px; }
 .diag-pills { scrollbar-width: none; }
