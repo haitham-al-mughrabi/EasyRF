@@ -230,6 +230,12 @@ export type NotificationSettings = {
   /** Auto-dismiss delay in ms (1500–10000). Errors stay 1.5× longer. */
   durationMs: number;
   design: ToastDesign;
+  /** Quiet mode: suppress toast popups (errors can still break through). */
+  quiet: boolean;
+  /** When quiet, errors still show a popup. */
+  quietAllowErrors: boolean;
+  /** Max persisted notification-center entries (20–200). */
+  historyLimit: number;
 };
 /** Toast severity. */
 export type ToastKind = "success" | "error" | "info" | "warning";
@@ -1055,7 +1061,7 @@ export const DEFAULT_SETTINGS: Settings = {
     showStopwatch: true,
     use24Hour: false,
   },
-  notifications: { position: "bottom-right", durationMs: 4000, design: "glass" },
+  notifications: { position: "bottom-right", durationMs: 4000, design: "glass", quiet: false, quietAllowErrors: true, historyLimit: 100 },
   performance: { enabled: true, autoRefresh: true, refreshMs: 2000, historyLen: 60, showInStatusbar: true, includeProjectSize: true, includeProcesses: true, lowOverhead: false },
   folderView: { enabled: true, showPaths: true, showCounts: true, showSubfolders: true, hoverPreview: true, multiSelect: true, allowGrid: true, sorting: true, quickCreate: true, showHidden: true, systemOpen: true, details: true, defaultView: "list", sortKey: "name", sortDesc: false },
   ui: { hoverPreviews: true, hoverPreviewDelayMs: 200 },
@@ -1117,7 +1123,12 @@ export function sanitizeNotifications(raw: unknown): NotificationSettings {
   const design = TOAST_DESIGNS.includes(r.design as ToastDesign)
     ? (r.design as ToastDesign)
     : DEFAULT_SETTINGS.notifications.design;
-  return { position, durationMs, design };
+  const quiet = typeof r.quiet === "boolean" ? r.quiet : DEFAULT_SETTINGS.notifications.quiet;
+  const quietAllowErrors = typeof r.quietAllowErrors === "boolean" ? r.quietAllowErrors : DEFAULT_SETTINGS.notifications.quietAllowErrors;
+  const historyLimit = typeof r.historyLimit === "number" && Number.isFinite(r.historyLimit)
+    ? Math.min(200, Math.max(20, Math.round(r.historyLimit)))
+    : DEFAULT_SETTINGS.notifications.historyLimit;
+  return { position, durationMs, design, quiet, quietAllowErrors, historyLimit };
 }
 
 export function sanitizePerformance(raw: unknown): PerformanceSettings {

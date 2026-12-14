@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { AlertTriangle, AppWindow, Archive, Box, Bot, Check, ChevronDown, ChevronRight, Columns2, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileCode2, FilePlus2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, Globe, History, Info, LayoutGrid, MapPin, Moon, Package, Palette, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Archive, Bell, BellOff, Box, Bot, Check, ChevronDown, ChevronRight, Columns2, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileCode2, FilePlus2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, Globe, History, Info, LayoutGrid, MapPin, Moon, Package, Palette, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
@@ -145,6 +145,7 @@ import FileDetailsDialog, { FileDetailsCard, type DetailRow } from "./FileDetail
 import { I18nProvider, dirFor, makeT } from "./i18n";
 import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, ALL_PANELS, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
 import Toasts from "./Toasts";
+import NotificationsCenter from "./NotificationsCenter";
 import { useToasts } from "./useToasts";
 import { normalizeAppThemeId, themeModeOf, resolveMonacoThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, APP_THEMES, normalizeAccent, accentOverrideVars, isCustomThemeId, buildCustomVars, buildCustomMonaco, sanitizeCustomColors, normalizeTerminalTheme, normalizeTerminalDesign, terminalThemeVars, TERMINAL_THEME_AUTO, normalizeTerminalFontSize } from "./themes";
 import { ICON_PACKS, normalizeIconPack, FileIcon } from "./icons";
@@ -673,7 +674,36 @@ export default function App() {
   // Replaces window.prompt (broken in Tauri webviews): {title, initial, onSubmit}.
   const [promptDlg, setPromptDlg] = useState<{ title: string; initial: string; onSubmit: (v: string) => void } | null>(null);
   const [promptVal, setPromptVal] = useState("");
-  const { toasts, showToast, pushToast, dismissToast } = useToasts(settings.notifications);
+  const { toasts, showToast, pushToast, dismissToast, notifications, unread, quiet, markRead, markAllRead, removeNotification, clearNotifications } = useToasts(settings.notifications);
+  const [showNotifications, setShowNotifications] = useState(false);
+  function toggleQuiet() {
+    const cur = (settings as Settings).notifications?.quiet === true;
+    updateSettings({ ...settings, notifications: { ...settings.notifications, quiet: !cur } });
+    if (cur) showToast(t("notif.quietOff" as any) ?? "Quiet off", "info", { source: "notif" });
+  }
+  function jumpToNotification(item: { source: string }) {
+    const src = String(item.source || "app");
+    if (src === "run" || src === "results" || src === "queue") focusPanel("results");
+    else if (src === "problems" || src === "health" || src === "validate" || src === "diagnostics") focusPanel("problems");
+    else if (src === "git" || src === "history") focusPanel("git");
+    else if (src === "terminal" || src === "env") focusPanel("terminal");
+    setShowNotifications(false);
+  }
+  // Esc closes the notification center (unless a modal/palette is on top).
+  useEffect(() => {
+    if (!showNotifications) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t && typeof t.closest === "function") {
+        if (t.closest(".modal, .palette, .ctx-menu, .dock-menu, input, textarea, select, [contenteditable]")) return;
+      }
+      e.preventDefault();
+      setShowNotifications(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [showNotifications]);
   const {
     layout, hiddenPanels, visibleTabs, setLayout, panelZone,
     focusPanel: focusPanelBase, hidePanel, togglePanelHidden, movePanel, resetLayout,
@@ -1987,8 +2017,8 @@ export default function App() {
           const target = q.file || q.tabs[q.tabs.length - 1] || "";
           if (target) await loadRestored(target, q.id);
         }
-        if (missing > 0) showToast(t("toast.sessionTabsMissing", { n: missing }), "warning");
-        else if (restoredUnsaved > 0) showToast(t("toast.sessionUnsaved", { n: restoredUnsaved }), "info");
+        if (missing > 0) showToast(t("toast.sessionTabsMissing", { n: missing }), "warning", { source: "session" });
+        else if (restoredUnsaved > 0) showToast(t("toast.sessionUnsaved", { n: restoredUnsaved }), "info", { source: "session" });
       } else {
         previewOnlyRef.current.clear();
         setPanes([{ id: "main", tabs: [], ...emptyMainSlot() }]);
@@ -2015,7 +2045,7 @@ export default function App() {
         const unused = await api.findUnused(path);
         const problems = (s.violation_total ?? 0) + unused.length;
         if (problems > 0) {
-          showToast(t("toast.health", { v: s.violation_total, u: unused.length }), "warning");
+          showToast(t("toast.health", { v: s.violation_total, u: unused.length }), "warning", { source: "health" });
         }
       } catch { /* stats optional */ }
     }).catch(() => {});
@@ -4250,6 +4280,15 @@ export default function App() {
       { id: "toggle-zen", title: zen ? t("cmd.exitZen") : t("cmd.toggleZen"), hint: "zen", shortcut: formatBinding(settings.shortcuts?.zenMode ?? ""), run: () => {
         toggleZenMode();
       } },
+      { id: "toggle-quiet", title: t("cmd.toggleQuiet" as any), hint: "notifications", shortcut: formatBinding((settings.shortcuts as any)?.quietMode ?? ""), run: () => {
+        toggleQuiet();
+      } },
+      { id: "open-notif", title: t("cmd.openNotif" as any), hint: "notifications", shortcut: formatBinding((settings.shortcuts as any)?.notifCenter ?? ""), run: () => {
+        setShowNotifications(true);
+      } },
+      { id: "mark-all-read", title: t("cmd.markAllRead" as any), hint: "notifications", run: () => {
+        markAllRead();
+      } },
       { id: "power-align-now", title: "Power: Align RF Cells Now", hint: "align", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.alignCellsNow") as any)?.run?.(); } catch { /* ignore */ } } },
       { id: "power-comment", title: "Power: Toggle Line Comment (Ctrl+/)", hint: "comment", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.toggleComment") as any)?.run?.(); } catch { /* ignore */ } } },
       { id: "power-jump-control", title: "Power: Jump to Matching FOR/IF…END (Ctrl+M)", hint: "jump", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.jumpMatchingControl") as any)?.run?.(); } catch { /* ignore */ } } },
@@ -4675,7 +4714,7 @@ export default function App() {
     ];
     return cmds;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root, file, content, cursorTest, cursorKeyword, focusedPane, recents, lang, themeMode, appThemeId, iconPack, zen, settings.shortcuts]);
+  }, [root, file, content, cursorTest, cursorKeyword, focusedPane, recents, lang, themeMode, appThemeId, iconPack, zen, quiet, settings.shortcuts]);
 
   // ⌘K / Ctrl+K palette, ⌘S save + pro shortcuts (goto test/symbol, align, lenses).
   useEffect(() => {
@@ -4732,6 +4771,8 @@ export default function App() {
         else if (hit("toggleBp")) { e.preventDefault(); actionsRef.current?.toggleBreakpointHere?.(); }
         else if (hit("toggleVim")) { e.preventDefault(); const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, vimMode: !s.editor.vimMode } }); }
         else if (hit("zenMode")) { e.preventDefault(); toggleZenMode(); }
+        else if (hit("quietMode")) { e.preventDefault(); toggleQuiet(); }
+        else if (hit("notifCenter")) { e.preventDefault(); setShowNotifications((s) => !s); }
         else if (hit("toggleLeft")) { e.preventDefault(); toggleDock("left"); }
         else if (hit("toggleRight")) { e.preventDefault(); toggleDock("right"); }
         else if (hit("toggleBottom")) { e.preventDefault(); toggleDock("bottom"); }
@@ -5377,6 +5418,27 @@ export default function App() {
             disabled={!file}
             onOpenMenu={openSplitMenu}
           />
+          <span className="diag-actions">
+            <button
+              className={`diag-btn icon-only${quiet ? " on" : ""}`}
+              onClick={() => setShowNotifications(true)}
+              onMouseEnter={(e) => scheduleTip({
+                icon: quiet ? <BellOff size={16} aria-hidden /> : <Bell size={16} aria-hidden />,
+                title: String(t("notif.center" as any) ?? "Notifications"),
+                lines: unread ? [`${unread} unread`] : [],
+                hint: quiet ? String(t("sb.quietHint" as any) ?? "Quiet mode on") : String(t("sb.notifHint" as any) ?? "Open notifications"),
+              }, e)}
+              onMouseLeave={clearTip}
+              title={nativeTip(`${String(t("notif.center" as any) ?? "Notifications")}${unread ? ` (${unread})` : ""}${quiet ? ` — ${String(t("notif.quietOn" as any) ?? "Quiet on")}` : ""}`)}
+              aria-label={String(t("notif.center" as any) ?? "Notifications")}
+              style={{ position: "relative" }}
+            >
+              {quiet ? <BellOff size={12} aria-hidden /> : <Bell size={12} aria-hidden />}
+              {unread > 0 && (
+                <span className="diag-badge" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>
+              )}
+            </button>
+          </span>
           <span
             className="diag-save"
             title={nativeTip(t("tip.autosave"))}
@@ -7676,6 +7738,25 @@ export default function App() {
           <Eye size={15} aria-hidden />
         </button>
         <button
+          className={`icon-btn topbar-icon-btn${quiet ? " on" : ""}`}
+          onClick={() => setShowNotifications(true)}
+          onMouseEnter={(e) => scheduleTip({
+            icon: quiet ? <BellOff size={16} aria-hidden /> : <Bell size={16} aria-hidden />,
+            title: String(t("notif.center" as any) ?? "Notifications"),
+            lines: unread ? [String(t("notif.filterUnread" as any) ?? "Unread") + `: ${unread}`] : [],
+            hint: quiet ? String(t("sb.quietHint" as any) ?? "Quiet mode on") : String(t("sb.notifHint" as any) ?? "Open notifications"),
+          }, e)}
+          onMouseLeave={clearTip}
+          title={nativeTip(`${String(t("notif.center" as any) ?? "Notifications")}${unread ? ` (${unread})` : ""}${quiet ? ` — ${String(t("notif.quietOn" as any) ?? "Quiet on")}` : ""}`)}
+          aria-label={String(t("notif.center" as any) ?? "Notifications")}
+          style={{ position: "relative" }}
+        >
+          {quiet ? <BellOff size={15} aria-hidden /> : <Bell size={15} aria-hidden />}
+          {unread > 0 && (
+            <span className="topbar-badge" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>
+          )}
+        </button>
+        <button
           className="icon-btn topbar-icon-btn" onClick={() => openSettings()}
           onMouseEnter={(e) => scheduleTip({ icon: <SettingsIcon size={16} aria-hidden />, title: t("tip.settings") }, e)}
           onMouseLeave={clearTip}
@@ -7933,6 +8014,19 @@ export default function App() {
           }] : []),
         ]}
         right={[
+          {
+            label: (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                {quiet ? <BellOff size={12} /> : <Bell size={12} />}
+                {unread > 0 ? (unread > 99 ? "99+" : unread) : (String(t("sb.notif" as any) ?? "Notif"))}
+              </span>
+            ),
+            tone: (quiet ? "warn" : unread > 0 ? "warn" : undefined) as "warn" | undefined,
+            title: quiet
+              ? String(t("sb.quietHint" as any) ?? "Quiet mode on — popups silenced — click to view")
+              : String(t("sb.notifHint" as any) ?? "Open notifications — click to view history"),
+            onClick: () => setShowNotifications(true),
+          },
           ...((settings.editor as any)?.showCursorPosition !== false && file ? [{
             label: <span className="mono">Ln {cursorLine}, Col {cursorCol}</span>,
             title: "cursor position — click to go to line",
@@ -8298,6 +8392,21 @@ export default function App() {
           position={settings.notifications?.position ?? "bottom-right"}
           design={settings.notifications?.design ?? "glass"}
           onDismiss={dismissToast}
+        />
+      )}
+      {showNotifications && (
+        <NotificationsCenter
+          notifications={notifications}
+          unread={unread}
+          quiet={quiet}
+          onToggleQuiet={toggleQuiet}
+          onMarkAllRead={markAllRead}
+          onClear={clearNotifications}
+          onRemove={removeNotification}
+          onMarkRead={markRead}
+          onClose={() => setShowNotifications(false)}
+          onJump={jumpToNotification}
+          onOpenSettings={() => { setShowNotifications(false); openSettings("notifications"); }}
         />
       )}
       {showBuilder && (

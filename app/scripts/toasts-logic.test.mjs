@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 execSync("npx esbuild src/useToasts.ts --bundle --platform=node --format=esm --outfile=/tmp/easyrf-toasts.mjs --log-level=error", { cwd: appDir });
 const m = await import("/tmp/easyrf-toasts.mjs");
-const { cleanToastMessage, toastTimeoutMs, MAX_VISIBLE_TOASTS, MAX_TOAST_MESSAGE_LENGTH } = m;
+const { cleanToastMessage, toastTimeoutMs, isPopupSuppressed, notificationHistoryLimit, MAX_VISIBLE_TOASTS, MAX_TOAST_MESSAGE_LENGTH } = m;
 let n = 0;
 const eq = (a, b, msg) => {
   n++;
@@ -37,12 +37,27 @@ eq(cleanToastMessage("   "), "Something went wrong.", "blank falls back");
 eq(cleanToastMessage("Error:   "), "Something went wrong.", "prefix-only falls back");
 
 // --- timeout policy ---
-const base = { position: "bottom-right", durationMs: 4000, design: "glass" };
+const base = { position: "bottom-right", durationMs: 4000, design: "glass", quiet: false, quietAllowErrors: true, historyLimit: 100 };
 eq(toastTimeoutMs(base, "info"), 4000, "info uses base");
 eq(toastTimeoutMs(base, "success"), 4000, "success uses base");
 eq(toastTimeoutMs(base, "warning"), 4000, "warning uses base");
 eq(toastTimeoutMs(base, "error"), 6000, "error lingers 1.5x");
 eq(toastTimeoutMs({ ...base, durationMs: 1500 }, "error"), 2250, "error scales with base");
 eq(MAX_VISIBLE_TOASTS, 5, "keeps 5 cards (was slice(-4) + new)");
+
+// --- quiet mode: suppress popups, errors break through ---
+eq(isPopupSuppressed(base, "info"), false, "normal mode shows info");
+eq(isPopupSuppressed(base, "error"), false, "normal mode shows error");
+const quiet = { ...base, quiet: true };
+eq(isPopupSuppressed(quiet, "info"), true, "quiet suppresses info");
+eq(isPopupSuppressed(quiet, "success"), true, "quiet suppresses success");
+eq(isPopupSuppressed(quiet, "warning"), true, "quiet suppresses warning");
+eq(isPopupSuppressed(quiet, "error"), false, "errors break through quiet");
+eq(isPopupSuppressed({ ...quiet, quietAllowErrors: false }, "error"), true, "total silence when breakthrough off");
+
+// --- history limit clamp (20–200) ---
+eq(notificationHistoryLimit(base), 100, "default history 100");
+eq(notificationHistoryLimit({ ...base, historyLimit: 5 }), 20, "history clamps to min 20");
+eq(notificationHistoryLimit({ ...base, historyLimit: 9999 }), 200, "history clamps to max 200");
 
 console.log(`toasts-logic: all ${n} assertions passed`);

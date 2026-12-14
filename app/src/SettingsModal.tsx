@@ -136,7 +136,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   const [panelsTab, setPanelsTab] = useState<"left" | "right" | "bottom" | "layout">("left");
   const [statusbarTab, setStatusbarTab] = useState<"clock" | "tools">("clock");
   const [perfTab, setPerfTab] = useState<"sampling" | "indicators">("sampling");
-  const [notifTab, setNotifTab] = useState<"position" | "timing" | "style" | "preview">("position");
+  const [notifTab, setNotifTab] = useState<"behavior" | "position" | "timing" | "style" | "preview">("behavior");
   const set = <K extends Exclude<keyof Settings, "schemaRev">, F extends keyof Settings[K]>(section: K, field: F, value: Settings[K][F]) =>
     onChange({ ...settings, [section]: { ...settings[section], [field]: value } });
   const importRef = useRef<HTMLInputElement | null>(null);
@@ -1590,6 +1590,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 </div>
                 <SubTabs
                   items={[
+                    { id: "behavior", label: t("settings.notifBehavior" as any) },
                     { id: "position", label: t("settings.notifPosition") },
                     { id: "timing", label: t("settings.notifDuration") },
                     { id: "style", label: t("settings.notifDesign") },
@@ -1639,6 +1640,32 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   };
                   return (
                     <>
+                      {notifTab === "behavior" && (
+                      <>
+                      <Field label={t("settings.quiet" as any)} hint={t("settings.quietHint" as any)}>
+                        <input
+                          type="checkbox"
+                          checked={notif.quiet === true}
+                          onChange={(e) => setNotif({ quiet: e.target.checked })}
+                        />
+                      </Field>
+                      <Field label={t("settings.quietAllowErrors" as any)} hint={t("settings.quietAllowErrorsHint" as any)}>
+                        <input
+                          type="checkbox"
+                          checked={notif.quietAllowErrors !== false}
+                          onChange={(e) => setNotif({ quietAllowErrors: e.target.checked })}
+                        />
+                      </Field>
+                      <Field label={t("settings.notifHistory" as any)} hint={t("settings.notifHistoryHint" as any)}>
+                        <input
+                          type="number" min={20} max={200} step={10}
+                          value={notif.historyLimit ?? DEFAULT_SETTINGS.notifications.historyLimit}
+                          onChange={(e) => setNotif({ historyLimit: Number(e.target.value) || DEFAULT_SETTINGS.notifications.historyLimit })}
+                          style={{ maxWidth: 140 }}
+                        />
+                      </Field>
+                      </>
+                      )}
                       {notifTab === "position" && (
                       <>
                       <Field label={t("settings.notifPosition")}>

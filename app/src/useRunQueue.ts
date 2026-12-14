@@ -21,7 +21,7 @@ export default function useRunQueue(opts: {
   tree: TreeNode | null;
   file: string;
   t: (key: any, params?: any) => string;
-  showToast: (msg: string, kind: "success" | "error" | "warning" | "info") => void;
+  showToast: (msg: string, kind: "success" | "error" | "warning" | "info", opts?: { source?: string; title?: string } | string) => void;
   focusPanel: (id: any) => void;
   openRun: () => void;
 }) {
@@ -49,7 +49,7 @@ export default function useRunQueue(opts: {
     if (!root || !target) return;
     try {
       const bps = getBreakpoints(target);
-      if (bps.length) showToast(`Breakpoints at ${bps.slice(0, 5).join(", ")} — running "${testName}" (stop simulated)`, "info");
+      if (bps.length) showToast(`Breakpoints at ${bps.slice(0, 5).join(", ")} — running "${testName}" (stop simulated)`, "info", { source: "run" });
     } catch { /* ignore */ }
     const rel = stripRootPrefix(root, target);
     setRunRequest({ suites: [rel], tests: [testName], vars: [], nonce: Date.now() });
@@ -88,7 +88,7 @@ export default function useRunQueue(opts: {
         setQueueBoth(queueRef.current.map((q) => (q.status === "running" ? { ...q, status: "failed" as const } : q)));
       }
       if (summary) {
-        showToast(t("toast.runDone", { p: summary.passed, f: summary.failed, s: summary.skipped }), "success");
+        showToast(t("toast.runDone", { p: summary.passed, f: summary.failed, s: summary.skipped }), "success", { source: "run" });
         focusPanel("results");
       }
       return;
@@ -102,14 +102,14 @@ export default function useRunQueue(opts: {
     const marked = cur.map((q, i) => (i === idx ? { ...q, status: (failed ? "failed" as const : "done" as const), result: summary } : q));
     if (!summary) {
       setQueueBoth(marked.map((q) => (q.status === "pending" ? { ...q, status: "cancelled" as const } : q)));
-      showToast(t("profiles.queueAborted", { n: item.name }), "warning");
+      showToast(t("profiles.queueAborted", { n: item.name }), "warning", { source: "run" });
       return;
     }
     const next = marked.find((q) => q.status === "pending");
     if (!next) {
       setQueueBoth(marked);
       const fails = marked.filter((q) => q.status === "failed").length;
-      showToast(t("profiles.queueDone", { d: marked.length, f: fails }), "success");
+      showToast(t("profiles.queueDone", { d: marked.length, f: fails }), "success", { source: "run" });
       focusPanel("results");
       return;
     }
@@ -121,7 +121,7 @@ export default function useRunQueue(opts: {
     queueNonceRef.current = null;
     setQueueBoth(queueRef.current.map((q) => (q.status === "pending" || q.status === "running" ? { ...q, status: "cancelled" as const } : q)));
     void api.stopRun().catch(() => {});
-    showToast(t("profiles.queueCancelled"), "warning");
+    showToast(t("profiles.queueCancelled"), "warning", { source: "run" });
   }
 
   function handleRunFinished(s: { passed: number; failed: number; skipped: number } | null, nonce: number) {
@@ -131,7 +131,7 @@ export default function useRunQueue(opts: {
       return;
     }
     if (s) {
-      showToast(t("toast.runDone", { p: s.passed, f: s.failed, s: s.skipped }), "success");
+      showToast(t("toast.runDone", { p: s.passed, f: s.failed, s: s.skipped }), "success", { source: "run" });
       focusPanel("results");
     }
   }
@@ -152,7 +152,7 @@ export default function useRunQueue(opts: {
     matches.sort((a, b) => a.depth - b.depth);
     const hit = matches[0];
     if (!hit) {
-      showToast(t("toast.suiteNotFound", { n: suiteName }), "warning");
+      showToast(t("toast.suiteNotFound", { n: suiteName }), "warning", { source: "run" });
       return;
     }
     setRunRequest({ suites: [hit.rel], tests: [], vars: [], nonce: Date.now() });
@@ -164,13 +164,13 @@ export default function useRunQueue(opts: {
     try {
       const names = await api.failedTests(xml);
       if (!names.length) {
-        showToast(t("toast.noFailed"), "warning");
+        showToast(t("toast.noFailed"), "warning", { source: "run" });
         return;
       }
       setRunRequest({ suites: r.suites.length ? r.suites : ["Tests"], tests: names, vars: r.vars ?? [], nonce: Date.now() });
       openRun();
     } catch (e: any) {
-      showToast(String(e), "error");
+      showToast(String(e), "error", { source: "run" });
     }
   }
 
@@ -183,7 +183,7 @@ export default function useRunQueue(opts: {
   async function rerunFailedInFile() {
     if (!root) return;
     if (!file.endsWith(".robot")) {
-      showToast(t("runner.initial"), "warning");
+      showToast(t("runner.initial"), "warning", { source: "run" });
       return;
     }
     const rel = stripRootPrefix(root, file);
@@ -191,18 +191,18 @@ export default function useRunQueue(opts: {
       const runs = await api.listRuns(root).catch(() => []);
       const latest = runs?.[0];
       if (!latest?.output_xml) {
-        showToast(t("results.empty"), "warning");
+        showToast(t("results.empty"), "warning", { source: "run" });
         return;
       }
       const names = await api.failedTests(latest.output_xml);
       if (!names.length) {
-        showToast(t("toast.noFailed"), "warning");
+        showToast(t("toast.noFailed"), "warning", { source: "run" });
         return;
       }
       setRunRequest({ suites: [rel], tests: names, vars: [], nonce: Date.now() });
       openRun();
     } catch (e: any) {
-      showToast(String(e?.message ?? e), "error");
+      showToast(String(e?.message ?? e), "error", { source: "run" });
     }
   }
 
