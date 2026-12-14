@@ -1692,14 +1692,20 @@ code.term { font-family: var(--mono); font-size: 11px; direction: ltr; unicode-b
   .diag-project { display: none; }
 }
 /* Full-page / wide windows (e.g. macOS fullscreen — a 14" MacBook is only
-   ~1512 CSS px wide, so this must kick in well below 1600px): the caps above
-   only exist to protect the actions on narrow layouts — on wide ones let the
-   context chips grow into the free space so long paths and signatures stay
-   readable instead of truncating early while huge gaps sit empty. */
+   ~1512 CSS px wide, so this must kick in well below 1600px). Two things:
+   1. The centered status zone (flex:1 + justify-center) soaks up ALL free
+      space and parks "layers ok" in the middle of nowhere with a dead gap
+      on each side. Dock it left, right after the file chip, so context
+      clusters together and only one normal gap remains (before the
+      right-pinned actions).
+   2. The chip caps below only exist to protect the actions on narrow
+      layouts — on wide ones let them grow so long paths/signatures stay
+      readable instead of truncating early while space sits empty. */
 @media (min-width: 1280px) {
   .topbar { gap: 10px; }
   .topbar .diag-project { max-width: min(280px, 20vw); }
   .topbar .diag-left .diag-path { max-width: min(560px, 34vw); }
+  .topbar .diag-center.diag-pills { justify-content: flex-start; }
   .topbar .diag-pill.diag-sig { max-width: min(420px, 26vw); }
 }
 
@@ -3721,6 +3727,14 @@ button.icon-btn.dockpanel-btn:hover { background: var(--accent-soft); color: var
 /* Bottom placement (below the panel tabs): divider moves to the top and the
    rail hugs the bottom edge. */
 .mini-quick-bottom { border-bottom: none; border-top: 1px solid var(--border); margin-top: auto; padding: 4px 6px 6px; }
+/* Inside the padded 52px vertical tab bar the rail must not add its own
+   side padding: 52 − bar padding (12) − bar border (1) leaves 39px, so a
+   12px rail padding would leave 27px for 40px buttons and push them out
+   the right edge (clipped by overflow-x). Full-width buttons match the
+   tab buttons above exactly. */
+.docktabs.vertical > .mini-quick { padding-left: 0; padding-right: 0; }
+.docktabs.vertical > .mini-quick .mini-quick-btn { width: 100%; }
+.docktabs.vertical > .mini-quick .mini-quick-sep { margin-inline: 12px; }
 .dock-mini-left > .docktabs.vertical { height: auto; flex: 1; min-height: 0; }
 .dock-mini .docktabs.vertical { height: 100%; }
 .dock-mini-wrap-bottom { align-self: stretch; }
