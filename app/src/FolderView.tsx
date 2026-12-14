@@ -63,7 +63,7 @@ export default function FolderView({ dir, root, iconPack, options, onClose, onOp
   const [sortDesc, setSortDesc] = useState(options.sortDesc);
   const [view, setView] = useState<ViewMode>(options.allowGrid ? (options.defaultView as ViewMode) || "list" : "list");
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [hover, setHover] = useState<{ path: string; x: number; y: number } | null>(null);
+  const [hover, setHover] = useState<{ path: string; x: number; y: number; anchorLeft: number } | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -104,7 +104,7 @@ export default function FolderView({ dir, root, iconPack, options, onClose, onOp
     const delay = Math.max(0, Math.min(2000, Math.round(hoverPreviewDelayMs)));
     hoverTimer.current = setTimeout(() => {
       hoverTimer.current = null;
-      setHover({ path, x: rect.right + 10, y: rect.top });
+      setHover({ path, x: rect.right + 10, y: rect.top, anchorLeft: rect.left });
     }, delay);
   }
   function clearHover() {
@@ -408,6 +408,7 @@ export default function FolderView({ dir, root, iconPack, options, onClose, onOp
         <HoverPreview
           x={hover.x}
           y={hover.y}
+          anchorLeft={hover.anchorLeft}
           icon={hovered.is_dir
             ? <Folder size={20} aria-hidden />
             : <FileIcon packId={iconPack} path={hovered.path} size={20} />}

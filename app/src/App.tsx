@@ -517,17 +517,17 @@ export default function App() {
   // every card app-wide and falls back to the plain native tooltips.
   const hoverPreviewsOn = settings.ui?.hoverPreviews !== false;
   const nativeTip = (label: string) => (hoverPreviewsOn ? undefined : label);
-  type HoverTipData = { x: number; y: number; icon?: ReactNode; title: string; lines?: string[]; hint?: string };
+  type HoverTipData = { x: number; y: number; anchorLeft?: number; icon?: ReactNode; title: string; lines?: string[]; hint?: string };
   const [hoverTip, setHoverTip] = useState<HoverTipData | null>(null);
   const hoverTipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function scheduleTip(data: Omit<HoverTipData, "x" | "y">, e: React.MouseEvent) {
+  function scheduleTip(data: Omit<HoverTipData, "x" | "y" | "anchorLeft">, e: React.MouseEvent) {
     if (!hoverPreviewsOn) return;
     if (hoverTipTimer.current) clearTimeout(hoverTipTimer.current);
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const delay = Math.max(0, Math.min(2000, Math.round(settings.ui?.hoverPreviewDelayMs ?? 200)));
     hoverTipTimer.current = setTimeout(() => {
       hoverTipTimer.current = null;
-      setHoverTip({ ...data, x: rect.right + 10, y: rect.top });
+      setHoverTip({ ...data, x: rect.right + 10, y: rect.top, anchorLeft: rect.left });
     }, delay);
   }
   function clearTip() {
@@ -7807,7 +7807,7 @@ export default function App() {
 
       {/* App-level hover-preview card (dock tabs, action buttons, topbar icons) */}
       {hoverPreviewsOn && hoverTip && (
-        <HoverPreview x={hoverTip.x} y={hoverTip.y} icon={hoverTip.icon} title={hoverTip.title} lines={hoverTip.lines} hint={hoverTip.hint} />
+        <HoverPreview x={hoverTip.x} y={hoverTip.y} anchorLeft={hoverTip.anchorLeft} icon={hoverTip.icon} title={hoverTip.title} lines={hoverTip.lines} hint={hoverTip.hint} />
       )}
 
       {zen && (

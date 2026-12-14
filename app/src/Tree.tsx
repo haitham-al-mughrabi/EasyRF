@@ -114,7 +114,7 @@ export function TreeView({
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const treeRef = useRef<HTMLDivElement | null>(null);
   // Fast hover preview (replaces the slow native title tooltips).
-  const [hover, setHover] = useState<{ path: string; isDir: boolean; x: number; y: number } | null>(null);
+  const [hover, setHover] = useState<{ path: string; isDir: boolean; x: number; y: number; anchorLeft: number } | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   function scheduleHover(path: string, isDir: boolean, rect: DOMRect) {
     if (!hoverPreview) return;
@@ -122,7 +122,7 @@ export function TreeView({
     const delay = Math.max(0, Math.min(2000, Math.round(hoverPreviewDelayMs)));
     hoverTimer.current = setTimeout(() => {
       hoverTimer.current = null;
-      setHover({ path, isDir, x: rect.right + 10, y: rect.top });
+      setHover({ path, isDir, x: rect.right + 10, y: rect.top, anchorLeft: rect.left });
     }, delay);
   }
   function clearHover() {
@@ -909,6 +909,7 @@ export function TreeView({
         <HoverPreview
           x={hover.x}
           y={hover.y}
+          anchorLeft={hover.anchorLeft}
           icon={hover.isDir
             ? <FolderIcon packId={iconPack} path={hover.path} open={false} />
             : <FileIcon packId={iconPack} path={hover.path} />}
