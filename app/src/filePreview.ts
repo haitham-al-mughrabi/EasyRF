@@ -43,6 +43,7 @@ export type PreviewKind =
   | "shell"
   | "dockerfile"
   | "html"
+  | "robot"
   | "image"
   | "pdf"
   | "text";
@@ -240,6 +241,9 @@ export function previewKindFor(path: string): PreviewKind {
     case ".htm":
     case ".xhtml":
       return "html";
+    case ".robot":
+    case ".resource":
+      return "robot";
     case ".png":
     case ".jpg":
     case ".jpeg":
@@ -294,6 +298,7 @@ const TOGGLE_KINDS: ReadonlySet<PreviewKind> = new Set([
   "cmake",
   "shell",
   "dockerfile",
+  "robot",
 ]);
 
 export function hasPreviewToggle(path: string): boolean {

@@ -46,10 +46,8 @@ import ExplorerOutline from "./ExplorerOutline";
 import OutlinePanel from "./OutlinePanel";
 import SuitesPanel from "./SuitesPanel";
 import DebugPanel from "./DebugPanel";
-import LocatorsPanel from "./LocatorsPanel";
 import HistoryPanel from "./HistoryPanel";
 import CoveragePanel from "./CoveragePanel";
-import GraphPanel from "./GraphPanel";
 import EnvPanel from "./EnvPanel";
 import DbPanel from "./DbPanel";
 import TracePanel from "./TracePanel";
@@ -140,7 +138,7 @@ import ImageViewer from "./ImageViewer";
 import { isImageFile } from "./imageUtils";
 import PdfViewer from "./PdfViewer";
 import { previewKindFor, hasPreviewToggle, defaultPreviewOn, isExcelPath, isPdfPath, isDocxPath, isJsoncPath } from "./filePreview";
-import { CsvPreview, JsonPreview, XlsxPreview, DocxPreview, MdPreview, XmlPreview, JsonlPreview, YamlPreview, TomlPreview, IniPreview, LogPreview, SvgPreview, PyVarsPreview, ComposePreview, MakefilePreview, DiffPreview, RequirementsPreview, IgnorePreview, CodeownersPreview, BrewPreview, YarnPreview, GemPreview, GemLockPreview, GraphqlPreview, ProtoPreview, GradlePreview, ManifestPreview, GoModPreview, HtaccessPreview, TfPreview, PodPreview, CmakePreview, ShellPreview, DockerPreview, UnsupportedPreview } from "./DataPreviews";
+import { CsvPreview, JsonPreview, XlsxPreview, DocxPreview, MdPreview, XmlPreview, JsonlPreview, YamlPreview, TomlPreview, IniPreview, LogPreview, SvgPreview, PyVarsPreview, ComposePreview, MakefilePreview, DiffPreview, RequirementsPreview, IgnorePreview, CodeownersPreview, BrewPreview, YarnPreview, GemPreview, GemLockPreview, GraphqlPreview, ProtoPreview, GradlePreview, ManifestPreview, GoModPreview, HtaccessPreview, TfPreview, PodPreview, CmakePreview, ShellPreview, DockerPreview, RobotPreview, UnsupportedPreview } from "./DataPreviews";
 import FileDetailsDialog, { FileDetailsCard, type DetailRow } from "./FileDetails";
 import { I18nProvider, dirFor, makeT } from "./i18n";
 import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, ALL_PANELS, type Settings, type DockLayout, type DockZone, type PanelId } from "./settings";
@@ -162,7 +160,7 @@ import type { LucideIcon } from "lucide-react";
 const PANEL_CATS: { key: "project" | "run" | "write" | "organize" | "assist"; Icon: LucideIcon; ids: PanelId[] }[] = [
   { key: "project", Icon: FolderOpen, ids: ["explorer", "outline", "suites", "search", "git"] },
   { key: "run", Icon: Play, ids: ["results", "history", "terminal", "problems", "stats", "coverage", "profiles", "performance", "debug", "evidence"] },
-  { key: "write", Icon: Pencil, ids: ["keywords", "locators", "graph", "snippets", "vars", "imports", "docs", "libs", "dupes", "health", "codeeditor"] },
+  { key: "write", Icon: Pencil, ids: ["keywords", "snippets", "vars", "imports", "docs", "libs", "dupes", "health", "codeeditor"] },
   { key: "organize", Icon: Archive, ids: ["kanban", "notes", "tags", "trace", "todos", "bookmarks"] },
   { key: "assist", Icon: Sparkles, ids: ["ai", "widgets", "datagen", "env", "db"] },
 ];
@@ -471,6 +469,8 @@ export default function App() {
   const [histFile, setHistFile] = useState<string | null>(null);
   const [histBuffer, setHistBuffer] = useState("");
   const histReq = useRef("");
+  /** Pinned file for the File history dock panel (null = follows active file). */
+  const [fhPinned, setFhPinned] = useState<string | null>(null);
 
   /** Open the per-file history timeline (works for open and closed files). */
   function openFileHistory(abs: string) {
@@ -4032,10 +4032,8 @@ export default function App() {
       { id: "outline", title: (t as any)("cmd.outline") ?? "Open file outline", hint: "panel", run: () => focusPanel("outline") },
       { id: "suites", title: (t as any)("cmd.suites") ?? "Open test explorer", hint: "panel", run: () => focusPanel("suites") },
       { id: "debug", title: (t as any)("cmd.debug") ?? "Open breakpoints", hint: "panel", run: () => focusPanel("debug") },
-      { id: "locators", title: (t as any)("cmd.locators") ?? "Open locator repository", hint: "panel", run: () => focusPanel("locators") },
       { id: "history", title: (t as any)("cmd.history") ?? "Open run history", hint: "panel", run: () => focusPanel("history") },
       { id: "coverage", title: (t as any)("cmd.coverage") ?? "Open dead-code coverage", hint: "panel", run: () => focusPanel("coverage") },
-      { id: "graph", title: (t as any)("cmd.graph") ?? "Open keyword call graph", hint: "panel", run: () => focusPanel("graph") },
       { id: "env", title: (t as any)("cmd.envs") ?? "Open environment matrix", hint: "panel", run: () => focusPanel("env") },
       { id: "db", title: (t as any)("cmd.db") ?? "Open database explorer", hint: "panel", run: () => focusPanel("db") },
       { id: "trace", title: (t as any)("cmd.trace") ?? "Open requirements trace", hint: "panel", run: () => focusPanel("trace") },
@@ -5497,17 +5495,31 @@ export default function App() {
       );
     }
     if (!root) return <div className="muted">{t("git.openProject")}</div>;
-    if (!file) {
+    // Pinned file wins; otherwise the panel follows the active file unless
+    // Settings → Git turned follow off.
+    const panelFile = fhPinned ?? (settings.git.fileHistoryFollow !== false ? file : null);
+    if (!panelFile) {
       return (
         <PanelEmpty id="filehistory"
           title={t("tabs.filehistory")}
-          hint={t("fh.pickHint")} />
+          hint={t("fh.panelEmptyHint")}
+          action={file ? <button className="primary" onClick={() => setFhPinned(file)}>{t("fh.pinCurrent")}</button> : undefined} />
       );
     }
+    // Live buffer when the panel file is open; cached/disk text otherwise.
+    const panelBuffer =
+      panelFile === file
+        ? content
+        : (panesRef.current.find((p) => p.file === panelFile)?.content
+          ?? contentCache.current.get(panelFile)
+          ?? "");
     return (
       <div className="panel" style={{ height: "100%" }}>
-        <FileHistoryView key={file} root={root} absPath={file} buffer={content} theme={editorMonacoId}
-          onRestored={() => void refreshAfterHistory(file)}
+        <FileHistoryView key={panelFile} root={root} absPath={panelFile} buffer={panelBuffer} theme={editorMonacoId}
+          pinned={fhPinned === panelFile}
+          onTogglePin={() => setFhPinned((p) => (p ? null : file))}
+          confirmRestore={settings.git.fileHistoryConfirmRestore !== false}
+          onRestored={() => void refreshAfterHistory(panelFile)}
           onOpenGit={(rel) => { setGitFile(rel); focusPanel("git"); }}
           onNotify={showToast} />
       </div>
@@ -5586,10 +5598,8 @@ export default function App() {
         openRun();
       }} />;
       case "debug": return <DebugPanel currentFile={file} onJump={openAt} />;
-      case "locators": return <LocatorsPanel root={root} onJump={openAt} onInsert={(text) => void onInsert(text)} settings={settings} sessionKey={aiKey} />;
       case "history": return <HistoryPanel root={root} onRerun={(r) => rerunHistory(r)} onView={(xml) => void openFile(xml)} />;
       case "coverage": return <CoveragePanel root={root} onJump={openAt} onRemove={(kind, name, rel) => removeUnused(kind, name, rel)} />;
-      case "graph": return <GraphPanel root={root} index={index} onJump={openAt} onUsages={showUsages} />;
       case "env": return <EnvPanel root={root} onJump={openAt} />;
       case "db": return <DbPanel onInsert={(text) => void onInsert(text)} settings={settings} sessionKey={aiKey} />;
       case "trace": return <TracePanel root={root} onJump={openAt} />;
@@ -7603,6 +7613,19 @@ export default function App() {
           return <ShellPreview text={slot.content} path={slot.file} onEdit={onEdit} onError={onError} onOpen={(rel) => { if (root) void openFile(joinRoot(root, rel)); }} />;
         case "dockerfile":
           return <DockerPreview text={slot.content} path={slot.file} onError={onError} />;
+        case "robot":
+          return (
+            <RobotPreview
+              text={slot.content}
+              path={slot.file}
+              onGotoLine={(ln) => {
+                setHtmlPreview((m) => ({ ...m, [pvKey]: false }));
+                setTimeout(() => reveal(ln, pane), 60);
+              }}
+              onRunTest={slot.file.toLowerCase().endsWith(".robot") ? (name) => runSingleTest(name) : undefined}
+              onError={onError}
+            />
+          );
         default:
           return code;
       }
@@ -8407,6 +8430,7 @@ export default function App() {
           notifications={notifications}
           unread={unread}
           quiet={quiet}
+          design={settings.notifications?.design ?? "glass"}
           onToggleQuiet={toggleQuiet}
           onMarkAllRead={markAllRead}
           onClear={clearNotifications}
@@ -8455,7 +8479,8 @@ export default function App() {
           onClose={() => setHistFile(null)}
           onRestored={() => void refreshAfterHistory(histFile)}
           onOpenGit={(rel) => { setGitFile(rel); focusPanel("git"); }}
-          onNotify={showToast} />
+          onNotify={showToast}
+          confirmRestore={settings.git.fileHistoryConfirmRestore !== false} />
       )}
       {showRepl && (
         <ReplModal root={root} onClose={() => setShowRepl(false)} onRun={(suiteFile) => { setShowRepl(false); runSingleTest("REPL Trial", suiteFile); }} />

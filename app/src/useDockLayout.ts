@@ -98,10 +98,8 @@ export default function useDockLayout(opts: {
       case "outline": return (t as any)("tabs.outline") ?? "Outline";
       case "suites": return (t as any)("tabs.suites") ?? "Suites";
       case "debug": return (t as any)("tabs.debug") ?? "Debug";
-      case "locators": return (t as any)("tabs.locators") ?? "Locators";
       case "history": return (t as any)("tabs.history") ?? "History";
       case "coverage": return (t as any)("tabs.coverage") ?? "Coverage";
-      case "graph": return (t as any)("tabs.graph") ?? "Graph";
       case "env": return (t as any)("tabs.env") ?? "Environments";
       case "db": return (t as any)("tabs.db") ?? "Database";
       case "trace": return (t as any)("tabs.trace") ?? "Traceability";

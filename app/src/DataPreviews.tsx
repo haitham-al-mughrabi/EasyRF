@@ -1,6 +1,6 @@
 // Rich file previews: CSV tables, pretty JSON/JSONL/XML/YAML, XLSX sheets,
-// DOCX documents, Dockerfile/shell outlines, Markdown documents, images,
-// and a graceful fallback for formats with no in-app renderer.
+// DOCX documents, Dockerfile/shell outlines, Robot overviews, Markdown
+// documents, images, and a graceful fallback for formats with no in-app renderer.
 // Binary formats (xlsx/docx) are read as base64 and unzipped in-memory —
 import { useEffect, useMemo, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -66,6 +66,7 @@ import {
   parsePyVariables,
   docxToMarkdown,
   parseMakefile,
+  parseRobotOverview,
   parseMdFrontmatter,
   parseMdLinks,
   type DocxBlock,
@@ -153,19 +154,51 @@ function LoadState({ loading, error }: { loading: boolean; error: string }) {
   );
 }
 
-function TableShell({ note, toggle, children }: {
+function baseNameOf(p?: string): string {
+  if (!p) return "";
+  return p.replace(/\\/g, "/").split("/").pop() ?? p;
+}
+
+function extOf(p?: string): string {
+  if (!p) return "";
+  const base = baseNameOf(p);
+  const i = base.lastIndexOf(".");
+  return i > 0 ? base.slice(i + 1).toLowerCase() : "";
+}
+
+function TableShell({ note, toggle, children, path, wrap, onWrapChange }: {
   note: string;
   toggle?: React.ReactNode;
   children: React.ReactNode;
+  path?: string;
+  wrap?: boolean;
+  onWrapChange?: (v: boolean) => void;
 }) {
+  const { t } = useT();
+  const [innerWrap, setInnerWrap] = useState(false);
+  const wrapped = wrap ?? innerWrap;
+  const setWrapped = onWrapChange ?? setInnerWrap;
+  const base = baseNameOf(path);
+  const ext = extOf(path);
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 6, padding: 8, overflow: "hidden" }}>
+      {path && base ? (
+        <div className="pv-filehead" title={path}>
+          <span className="pv-fileicon" aria-hidden>▦</span>
+          <span className="pv-filename" dir="ltr">{base}</span>
+          {ext ? <span className="pv-ext" dir="ltr">.{ext}</span> : null}
+          <span className="pv-filepath muted" dir="ltr">{path}</span>
+        </div>
+      ) : null}
       <div className="row" style={{ flexWrap: "wrap" }}>
         <span className="muted" style={{ fontSize: 12 }}>{note}</span>
         <span style={{ flex: 1 }} />
+        <label className="pv-wrap-toggle" style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
+          <input type="checkbox" checked={wrapped} onChange={(e) => setWrapped(e.target.checked)} /> {t("preview.wrap")}
+        </label>
         {toggle}
       </div>
-      <div className="pv-table-wrap">{children}</div>
+      <div className={`pv-table-wrap${wrapped ? " wrap" : ""}`}>{children}</div>
     </div>
   );
 }
@@ -368,6 +401,7 @@ export function CsvPreview({ text, path, onEdit, onError }: { text: string; path
   };
   return (
     <TableShell
+      path={path}
       note={`${table.rows.length} × ${cols} · ${t("preview.delimIs", { d: table.delimiter === "\t" ? "⇥" : table.delimiter })}${table.truncated ? ` · ${t("preview.truncated")}` : ""}${saved ? ` · ✓ ${saved}` : ""}`}
       toggle={
         <>
@@ -1103,6 +1137,7 @@ function XlsxGridView({ doc, sheetIdx, setSheetIdx, headerRow, setHeaderRow, pat
 }) {
   const { t } = useT();
   const [filter, setFilter] = useState("");
+  const [wrap, setWrap] = useState(false);
   const [saved, setSaved] = useState("");
   const [copiedMd, copyMd] = useCopied();
   const [copiedCsv, copyCsv] = useCopied();
@@ -1175,6 +1210,12 @@ function XlsxGridView({ doc, sheetIdx, setSheetIdx, headerRow, setHeaderRow, pat
   };
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 6, padding: 8, overflow: "hidden" }}>
+      <div className="pv-filehead" title={path}>
+        <span className="pv-fileicon" aria-hidden>▦</span>
+        <span className="pv-filename" dir="ltr">{baseNameOf(path)}</span>
+        {extOf(path) ? <span className="pv-ext" dir="ltr">.{extOf(path)}</span> : null}
+        <span className="pv-filepath muted" dir="ltr">{path}</span>
+      </div>
       <div className="row" style={{ flexWrap: "wrap" }}>
         {doc.sheets.map((s, i) => (
           <button
@@ -1191,6 +1232,9 @@ function XlsxGridView({ doc, sheetIdx, setSheetIdx, headerRow, setHeaderRow, pat
         <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} style={{ width: 130, fontSize: 12 }} />
         <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
           <input type="checkbox" checked={headerRow} onChange={(e) => setHeaderRow(e.target.checked)} /> {t("preview.headerRow")}
+        </label>
+        <label className="pv-wrap-toggle" style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
+          <input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} /> {t("preview.wrap")}
         </label>
         <button title={t("preview.exportCsvHint")} onClick={() => doExport("csv")}>{t("preview.exportCsv")}</button>
         <button title={t("preview.exportJsonHint")} onClick={() => doExport("json")}>{t("preview.exportJson")}</button>
@@ -1237,7 +1281,7 @@ function XlsxGridView({ doc, sheetIdx, setSheetIdx, headerRow, setHeaderRow, pat
           }}
         >{copiedMd ? t("preview.copied") : t("preview.copyMd")}</button>
       </div>
-      <div className="pv-table-wrap">
+      <div className={`pv-table-wrap${wrap ? " wrap" : ""}`}>
         <table className="pv-table">
           <thead>
             <tr>
@@ -1765,6 +1809,7 @@ export function JsonlPreview({ text, path, onError }: { text: string; path?: str
   };
   return (
     <TableShell
+      path={path}
       note={`${t("preview.jsonlLines", { n: parsed.rows.length })} · ✓ ${parsed.valid}${parsed.invalid ? ` · ✗ ${parsed.invalid}` : ""}${parsed.truncated ? ` · ${t("preview.truncated")}` : ""}${saved ? ` · ✓ ${saved}` : ""}`}
       toggle={
         <>
@@ -2680,6 +2725,9 @@ export function LogPreview({ text, path, onError }: { text: string; path?: strin
   };
   return (
     <TableShell
+      path={path}
+      wrap={wrap}
+      onWrapChange={setWrap}
       note={`${t("preview.logLines", { n: rows.length })} · ✗ ${errors.length}${warns.length ? ` · ⚠ ${warns.length}` : ""}${truncated ? ` · ${t("preview.truncated")}` : ""}`}
       toggle={
         <>
@@ -2690,9 +2738,6 @@ export function LogPreview({ text, path, onError }: { text: string; path?: strin
             <option value="warn">{t("preview.sevWarnings")}</option>
             <option value="problems">{t("preview.sevProblems")}</option>
           </select>
-          <label style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
-            <input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} /> {t("preview.wrap")}
-          </label>
           <button
             title={t("preview.copyErrorsHint")}
             onClick={() => {
@@ -4266,16 +4311,430 @@ export function ImagePreview({ path, nonce }: { path: string; nonce: number }) {
   );
 }
 
+// -------------------------------------------------------------- Robot ----
+
+// Small building blocks for the Robot overview: arg chips, expandable docs,
+// step-count badges and per-row copy buttons. Kept local — only used here.
+function RobotArgChip({ arg, doc }: { arg: string; doc?: { type: string; desc: string } }) {
+  const eq = arg.indexOf("=");
+  const name = eq === -1 ? arg : arg.slice(0, eq);
+  const def = eq === -1 ? "" : arg.slice(eq + 1);
+  const title = doc
+    ? `${name}${doc.type ? ` (${doc.type})` : ""}${doc.desc ? `: ${doc.desc}` : ""}${def !== "" ? ` — default ${def}` : ""}`
+    : arg;
+  return (
+    <code className="pv-rf-arg" dir="ltr" title={title}>
+      {name}
+      {def !== "" && <span className="pv-rf-argdef">={def}</span>}
+    </code>
+  );
+}
+
+/** Per-argument reference parsed out of `[Documentation]` (`name (type): desc`). */
+function RobotArgDocs({ argDocs }: { argDocs: { name: string; type: string; desc: string }[] }) {
+  if (!argDocs.length) return null;
+  return (
+    <div className="pv-rf-argdocs">
+      {argDocs.map((a) => (
+        <div key={a.name} className="pv-rf-argdoc" dir="auto">
+          <code className="pv-rf-argdocname" dir="ltr" title={a.desc || a.name}>{a.name}</code>
+          {!!a.type && <span className="pv-chip pv-rf-argdoctype" dir="ltr">{a.type}</span>}
+          {!!a.desc && <span className="pv-rf-argdocdesc" title={a.desc}>{a.desc}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Normalize `${alert_title}` / `@{X}` → `alert_title` / `X` for doc lookups. */
+function robotVarInner(name: string): string {
+  const m = /^\s*[$@&%]\{([^}]*)\}\s*$/.exec(name);
+  return m ? (m[1] ?? name) : name;
+}
+
+/** Split a recorded call (`Kw  arg  k=v`) into keyword + highlighted args. */
+function RobotCallText({ text }: { text: string }) {
+  const parts = text.split(/  +/).filter(Boolean);
+  const [kw, ...args] = parts;
+  const isCtrl = !!kw && /^(IF|ELSE IF|ELSE|END|FOR|WHILE|TRY|EXCEPT|FINALLY|GROUP|BREAK|CONTINUE|RETURN|VAR)$/i.test(kw);
+  return (
+    <span className="pv-rf-callbody">
+      <span className={isCtrl ? "pv-rf-callkw ctrl" : "pv-rf-callkw"}>{kw}</span>
+      {args.map((a, i) => {
+        const eq = a.indexOf("=");
+        if (eq > 0 && /^[A-Za-z_]/.test(a)) {
+          return (
+            <span key={i} className="pv-rf-callarg">
+              <span className="muted">{a.slice(0, eq)}=</span>
+              {a.slice(eq + 1)}
+            </span>
+          );
+        }
+        return <span key={i} className="pv-rf-callarg">{a}</span>;
+      })}
+    </span>
+  );
+}
+
+function RobotDoc({ doc }: { doc: string }) {
+  const [open, setOpen] = useState(false);
+  const { t } = useT();
+  if (!doc) return null;
+  const LONG = 140;
+  const isLong = doc.length > LONG;
+  const shown = open || !isLong ? doc : `${doc.slice(0, LONG)}…`;
+  return (
+    <div className="pv-rf-doc" dir="auto" title={doc}>
+      {shown}
+      {isLong && (
+        <button className="pv-linklike pv-rf-more" onClick={() => setOpen((v) => !v)}>
+          {open ? t("preview.robotShowLess") : t("preview.robotShowMore")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function RobotSteps({ steps, preview, onGoto }: { steps: number; preview: { text: string; line: number }[]; onGoto?: (line: number) => void }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  if (!steps) return <span className="muted">—</span>;
+  return (
+    <span className="pv-rf-steps">
+      <span className="pv-chip" dir="ltr" title={t("preview.robotColSteps")}>
+        {steps} {steps === 1 ? t("preview.robotStepOne") : t("preview.robotStepsMany")}
+      </span>
+      {!!preview.length && (
+        <>
+          <button className="pv-linklike pv-rf-more" onClick={() => setOpen((v) => !v)}>
+            {open ? t("preview.robotHideCalls") : t("preview.robotShowCalls")}
+          </button>
+          {open && (
+            <span className="pv-rf-calls" dir="ltr">
+              {preview.map((c, i) => (
+                <button
+                  key={`${c.line}:${i}`}
+                  className="pv-rf-call"
+                  title={`${c.text} — ${t("preview.robotGotoLine", { n: c.line })}`}
+                  onClick={() => onGoto?.(c.line)}
+                >
+                  <span className="pv-rf-callline">{c.line}</span>
+                  <RobotCallText text={c.text} />
+                </button>
+              ))}
+            </span>
+          )}
+        </>
+      )}
+    </span>
+  );
+}
+
+function RobotCopyBtn({ text, title }: { text: string; title: string }) {
+  const { t } = useT();
+  const [ok, setOk] = useState(false);
+  return (
+    <button
+      className="pv-rf-copy"
+      title={title}
+      aria-label={title}
+      onClick={(e) => {
+        e.stopPropagation();
+        try {
+          void navigator.clipboard?.writeText(text).then(
+            () => {
+              setOk(true);
+              setTimeout(() => setOk(false), 1200);
+            },
+            () => {},
+          );
+        } catch { /* clipboard unavailable */ }
+      }}
+    >{ok ? t("preview.copied") : "⧉"}</button>
+  );
+}
+
+function RobotMeta({ label, value }: { label: string; value: string }) {
+  if (!value) return null;
+  return (
+    <div className="pv-rf-meta" dir="ltr">
+      <span className="muted">{label}: </span>
+      <code title={value}>{value}</code>
+    </div>
+  );
+}
+
+export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
+  text: string;
+  path: string;
+  onGotoLine?: (line: number) => void;
+  onRunTest?: (name: string) => void;
+  onError?: (msg: string) => void;
+}) {
+  const { t } = useT();
+  const [filter, setFilter] = useState("");
+  const [wrap, setWrap] = useState(false);
+  const [tab, setTab] = useState<"all" | "tests" | "keywords" | "variables" | "imports">("all");
+  const [copiedTests, copyTests] = useCopied();
+  const [copiedKws, copyKws] = useCopied();
+  const info = useMemo(() => parseRobotOverview(text ?? ""), [text]);
+  const base = (path ?? "").replace(/\\/g, "/").split("/").pop() ?? path;
+  const ext = (() => { const i = base.lastIndexOf("."); return i > 0 ? base.slice(i + 1).toLowerCase() : ""; })();
+  const wrapCls = wrap ? " wrap" : "";
+  const q = filter.trim().toLowerCase();
+  const matchQ = (s: string) => !q || s.toLowerCase().includes(q);
+  const tests = info.tests.filter((x) => (tab === "all" || tab === "tests") && matchQ(`${x.name} ${x.tags.join(" ")} ${x.doc}`));
+  const keywords = info.keywords.filter((x) => (tab === "all" || tab === "keywords") && matchQ(`${x.name} ${x.args.join(" ")} ${x.doc} ${x.argDocs.map((a) => `${a.name} ${a.type} ${a.desc}`).join(" ")}`));
+  const variables = info.variables.filter((x) => (tab === "all" || tab === "variables") && matchQ(`${x.name} ${x.value}`));
+  const imports = info.imports.filter((x) => (tab === "all" || tab === "imports") && matchQ(`${x.kind} ${x.path}`));
+  const total = info.tests.length + info.keywords.length + info.variables.length + info.imports.length;
+  if (!text.trim()) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
+  const goto = (line: number) => {
+    if (onGotoLine) onGotoLine(line);
+    else onError?.(t("preview.robotNoGoto"));
+  };
+  const tabDefs = [
+    { id: "all" as const, label: t("preview.robotAll"), n: total },
+    { id: "tests" as const, label: t("preview.robotTests"), n: info.tests.length },
+    { id: "keywords" as const, label: t("preview.robotKeywords"), n: info.keywords.length },
+    { id: "variables" as const, label: t("preview.robotVariables"), n: info.variables.length },
+    { id: "imports" as const, label: t("preview.robotImports"), n: info.imports.length },
+  ];
+  return (
+    <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+      <div className="pv-rf-head">
+        <div className="pv-filehead" title={path}>
+          <span className="pv-fileicon" aria-hidden>▦</span>
+          <strong className="pv-filename" dir="ltr" title={path}>{base}</strong>
+          {ext ? <span className="pv-ext" dir="ltr">.{ext}</span> : null}
+          <span className="pv-filepath muted" dir="ltr">{path}</span>
+        </div>
+        <div className="pv-rf-titlerow2">
+          <span className="muted" dir="ltr">{t("preview.robotLines", { n: info.totalLines })}</span>
+          <span style={{ flex: 1 }} />
+          <label className="pv-wrap-toggle" style={{ fontSize: 12, display: "flex", gap: 4, alignItems: "center" }}>
+            <input type="checkbox" checked={wrap} onChange={(e) => setWrap(e.target.checked)} /> {t("preview.wrap")}
+          </label>
+          <input className="pv-rf-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("preview.csvFilter")} />
+        </div>
+        <div className="pv-rf-toolbar">
+          <span className="seg" role="group" aria-label={base}>
+            {tabDefs.map((d) => (
+              <button key={d.id} className={tab === d.id ? "on" : ""} onClick={() => setTab(d.id)} title={`${d.label} (${d.n})`}>
+                {d.label} <span className="pv-rf-tabcount">{d.n}</span>
+              </button>
+            ))}
+          </span>
+          <span style={{ flex: 1 }} />
+          {info.tests.length > 0 && (
+            <button
+              title={t("preview.robotCopyTestsHint")}
+              onClick={() => copyTests(info.tests.map((x) => x.name).join("\n"))}
+            >{copiedTests ? t("preview.copied") : t("preview.robotCopyTests")}</button>
+          )}
+          {info.keywords.length > 0 && (
+            <button
+              title={t("preview.robotCopyKeywordsHint")}
+              onClick={() => copyKws(info.keywords.map((x) => (x.args.length ? `${x.name}    ${x.args.join("    ")}` : x.name)).join("\n"))}
+            >{copiedKws ? t("preview.copied") : t("preview.robotCopyKeywords")}</button>
+          )}
+        </div>
+      </div>
+      {!tests.length && !keywords.length && !variables.length && !imports.length && (
+        <div className="results-missing" style={{ margin: 0 }}>
+          <div><strong>{q ? t("preview.noMatches") : t("preview.robotEmpty")}</strong></div>
+          <div className="muted">{q ? t("preview.robotEmptyHintFilter") : t("preview.robotEmptyHint")}</div>
+        </div>
+      )}
+      {(tab === "all" || tab === "imports") && imports.length > 0 && (
+        <div>
+          <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>{t("preview.robotImports")} ({imports.length})</div>
+          <div className={`pv-table-wrap pv-rf-grow${wrapCls}`}>
+            <table className="pv-table">
+              <thead>
+                <tr>
+                  <th className="pv-rownum">{t("preview.robotColLine")}</th>
+                  <th>{t("preview.robotColKind")}</th>
+                  <th>{t("preview.robotColPath")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {imports.slice(0, 300).map((m) => (
+                  <tr key={`${m.kind}:${m.path}:${m.line}`}>
+                    <td className="pv-rownum">
+                      <button className="pv-linklike" onClick={() => goto(m.line)} title={t("preview.robotGotoLine", { n: m.line })}>{m.line}</button>
+                    </td>
+                    <td dir="ltr"><span className="pv-chip">{m.kind}</span></td>
+                    <td dir="ltr" title={m.raw}><code>{m.path}</code></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {(tab === "all" || tab === "tests") && tests.length > 0 && (
+        <div>
+          <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>{t("preview.robotTests")} ({tests.length})</div>
+          <div className={`pv-table-wrap pv-rf-grow${wrapCls}`}>
+            <table className="pv-table pv-robot-table">
+              <thead>
+                <tr>
+                  <th className="pv-rownum">{t("preview.robotColLine")}</th>
+                  <th>{t("preview.robotColTest")}</th>
+                  <th className="pv-rf-stepscol">{t("preview.robotColSteps")}</th>
+                  {onRunTest && <th>{t("preview.robotColRun")}</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {tests.slice(0, 500).map((x) => (
+                  <tr key={`${x.name}:${x.line}`}>
+                    <td className="pv-rownum">
+                      <button className="pv-linklike" onClick={() => goto(x.line)} title={t("preview.robotGotoLine", { n: x.line })}>{x.line}</button>
+                    </td>
+                    <td dir="auto" className="pv-rf-main">
+                      <div className="pv-rf-titlerow">
+                        <button className="pv-linklike pv-rf-name" onClick={() => goto(x.line)} title={x.doc || x.name}>{x.name}</button>
+                        <RobotCopyBtn text={x.name} title={t("preview.robotCopyTestName")} />
+                      </div>
+                      {!!x.tags.length && (
+                        <div className="pv-rf-tags">
+                          {x.tags.map((tag) => <span key={tag} className="pv-chip" dir="ltr">{tag}</span>)}
+                        </div>
+                      )}
+                      <RobotDoc doc={x.doc} />
+                      {(x.setup || x.teardown || x.timeout || x.template) && (
+                        <div className="pv-rf-metalist">
+                          <RobotMeta label={t("preview.robotSetup")} value={x.setup} />
+                          <RobotMeta label={t("preview.robotTeardown")} value={x.teardown} />
+                          <RobotMeta label={t("preview.robotTimeout")} value={x.timeout} />
+                          <RobotMeta label={t("preview.robotTemplate")} value={x.template} />
+                        </div>
+                      )}
+                    </td>
+                    <td dir="ltr" className="pv-rf-stepscol"><RobotSteps steps={x.steps} preview={x.stepPreview} onGoto={goto} /></td>
+                    {onRunTest && (
+                      <td>
+                        <button onClick={() => onRunTest(x.name)} title={t("preview.robotRunTest", { n: x.name })} style={{ fontSize: 11 }}>▶</button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {(tab === "all" || tab === "keywords") && keywords.length > 0 && (
+        <div>
+          <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>{t("preview.robotKeywords")} ({keywords.length})</div>
+          <div className={`pv-table-wrap pv-rf-grow${wrapCls}`}>
+            <table className="pv-table pv-robot-table">
+              <thead>
+                <tr>
+                  <th className="pv-rownum">{t("preview.robotColLine")}</th>
+                  <th>{t("preview.robotColKeyword")}</th>
+                  <th className="pv-rf-stepscol">{t("preview.robotColSteps")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {keywords.slice(0, 500).map((x) => {
+                  const call = x.args.length ? `${x.name}    ${x.args.join("    ")}` : x.name;
+                  const docByArg = new Map(x.argDocs.map((a) => [a.name.toLowerCase(), a]));
+                  const orderedDocs = [
+                    ...x.args
+                      .map((a) => docByArg.get(robotVarInner(a.split("=")[0] ?? "").toLowerCase()))
+                      .filter((d): d is { name: string; type: string; desc: string } => !!d),
+                    ...x.argDocs.filter((a) => !x.args.some((arg) => robotVarInner(arg.split("=")[0] ?? "").toLowerCase() === a.name.toLowerCase())),
+                  ];
+                  return (
+                    <tr key={`${x.name}:${x.line}`}>
+                      <td className="pv-rownum">
+                        <button className="pv-linklike" onClick={() => goto(x.line)} title={t("preview.robotGotoLine", { n: x.line })}>{x.line}</button>
+                      </td>
+                      <td dir="auto" className="pv-rf-main">
+                        <div className="pv-rf-titlerow">
+                          <button className="pv-linklike pv-rf-name" onClick={() => goto(x.line)} title={x.doc || x.name}>{x.name}</button>
+                          <RobotCopyBtn text={call} title={t("preview.robotCopyCall")} />
+                        </div>
+                        {!!x.tags.length && (
+                          <div className="pv-rf-tags">
+                            {x.tags.map((tag) => <span key={tag} className="pv-chip" dir="ltr">{tag}</span>)}
+                          </div>
+                        )}
+                        {!!x.args.length && (
+                          <div className="pv-rf-args" dir="ltr" title={x.args.join("    ")}>
+                            <span className="muted pv-rf-argslabel">{t("preview.robotArgs")}:</span>
+                            {x.args.map((a, i) => {
+                              const inner = robotVarInner(a.split("=")[0] ?? "");
+                              return <RobotArgChip key={`${a}:${i}`} arg={a} doc={docByArg.get(inner.toLowerCase())} />;
+                            })}
+                          </div>
+                        )}
+                        <RobotDoc doc={x.doc} />
+                        {!!orderedDocs.length && <RobotArgDocs argDocs={orderedDocs} />}
+                        {!!x.timeout && (
+                          <div className="pv-rf-metalist">
+                            <RobotMeta label={t("preview.robotTimeout")} value={x.timeout} />
+                          </div>
+                        )}
+                      </td>
+                      <td dir="ltr" className="pv-rf-stepscol"><RobotSteps steps={x.steps} preview={x.stepPreview} onGoto={goto} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {(tab === "all" || tab === "variables") && variables.length > 0 && (
+        <div>
+          <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>{t("preview.robotVariables")} ({variables.length})</div>
+          <div className={`pv-table-wrap pv-rf-grow${wrapCls}`}>
+            <table className="pv-table">
+              <thead>
+                <tr>
+                  <th className="pv-rownum">{t("preview.robotColLine")}</th>
+                  <th>{t("preview.robotColName")}</th>
+                  <th>{t("preview.robotColValue")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {variables.slice(0, 500).map((v) => (
+                  <tr key={`${v.name}:${v.line}`}>
+                    <td className="pv-rownum">
+                      <button className="pv-linklike" onClick={() => goto(v.line)} title={t("preview.robotGotoLine", { n: v.line })}>{v.line}</button>
+                    </td>
+                    <td dir="ltr"><code>{v.name}</code></td>
+                    <td dir="ltr" style={{ whiteSpace: "normal", wordBreak: "break-word" }} title={v.value}>{v.value || <span className="muted">—</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // --------------------------------------------------------- unsupported ----
 
 export function UnsupportedPreview({ path, note, onError }: { path: string; note?: string; onError?: (msg: string) => void }) {
   const { t } = useT();
-  const ext = (path.split(".").pop() ?? "").toLowerCase();
+  const base = baseNameOf(path);
+  const ext = extOf(path);
   return (
-    <div className="results-missing" style={{ margin: 16 }}>
-      <div><strong>{t("preview.unsupported", { ext })}</strong></div>
-      <div className="muted">{note ?? t("preview.unsupportedHint")}</div>
-      <div className="src" dir="ltr">{path}</div>
+    <div className="pv-unsupported" style={{ margin: 16 }}>
+      <div className="pv-filehead" title={path}>
+        <span className="pv-fileicon" aria-hidden>▦</span>
+        <strong className="pv-filename" dir="ltr">{base || path}</strong>
+        {ext ? <span className="pv-ext" dir="ltr">.{ext}</span> : null}
+      </div>
+      <div className="pv-unsupported-title">{t("preview.unsupported", { ext })}</div>
+      <div className="muted pv-unsupported-hint">{note ?? t("preview.unsupportedHint")}</div>
+      <div className="pv-filepath muted" dir="ltr" title={path}>{path}</div>
       <div className="row" style={{ marginTop: 8 }}>
         <button className="primary" onClick={() => { void api.openPath(path).catch((e: any) => onError?.(String(e?.message ?? e))); }}>{t("preview.openExternal")}</button>
       </div>

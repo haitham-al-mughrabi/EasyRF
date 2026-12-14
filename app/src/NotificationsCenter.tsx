@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, Bell, BellOff, CheckCheck, CheckCircle2, Info, Trash2, X, XCircle } from "lucide-react";
-import type { ToastKind } from "./settings";
+import { AlertTriangle, Bell, BellOff, BellRing, CheckCheck, CheckCircle2, ChevronDown, Info, Trash2, X, XCircle } from "lucide-react";
+import type { ToastDesign, ToastKind } from "./settings";
 import type { NotificationItem } from "./useToasts";
 import { useT } from "./i18n";
 
@@ -31,10 +31,11 @@ function timeLabel(at: number, lang: string): string {
   }
 }
 
-export default function NotificationsCenter({ notifications, unread, quiet, onToggleQuiet, onMarkAllRead, onClear, onRemove, onMarkRead, onClose, onJump, onOpenSettings }: {
+export default function NotificationsCenter({ notifications, unread, quiet, design, onToggleQuiet, onMarkAllRead, onClear, onRemove, onMarkRead, onClose, onJump, onOpenSettings }: {
   notifications: NotificationItem[];
   unread: number;
   quiet: boolean;
+  design?: ToastDesign;
   onToggleQuiet: () => void;
   onMarkAllRead: () => void;
   onClear: () => void;
@@ -44,6 +45,7 @@ export default function NotificationsCenter({ notifications, unread, quiet, onTo
   onJump?: (item: NotificationItem) => void;
   onOpenSettings?: () => void;
 }) {
+  void design;
   const { t, lang } = useT();
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [kind, setKind] = useState<"all" | ToastKind>("all");
@@ -95,17 +97,20 @@ export default function NotificationsCenter({ notifications, unread, quiet, onTo
         </div>
 
         <div className="notif-filters">
-          <span className="seg" role="group" aria-label="filter">
+          <span className="seg notif-seg" role="group" aria-label="filter">
             <button className={filter === "all" ? "on" : ""} onClick={() => setFilter("all")}>{String(t("notif.filterAll" as any) ?? "All")}</button>
             <button className={filter === "unread" ? "on" : ""} onClick={() => setFilter("unread")}>{String(t("notif.filterUnread" as any) ?? `Unread${unread ? ` (${unread})` : ""}`)}</button>
           </span>
-          <select value={kind} onChange={(e) => setKind(e.target.value as any)} aria-label="kind">
-            <option value="all">{String(t("notif.kindAll" as any) ?? "All kinds")}</option>
-            <option value="success">{String(t("toast.success" as any) ?? "Success")}</option>
-            <option value="error">{String(t("toast.error" as any) ?? "Error")}</option>
-            <option value="warning">{String(t("toast.warning" as any) ?? "Warning")}</option>
-            <option value="info">{String(t("toast.info" as any) ?? "Notice")}</option>
-          </select>
+          <span className="notif-ddl">
+            <select value={kind} onChange={(e) => setKind(e.target.value as any)} aria-label="kind">
+              <option value="all">{String(t("notif.kindAll" as any) ?? "All kinds")}</option>
+              <option value="success">{String(t("toast.success" as any) ?? "Success")}</option>
+              <option value="error">{String(t("toast.error" as any) ?? "Error")}</option>
+              <option value="warning">{String(t("toast.warning" as any) ?? "Warning")}</option>
+              <option value="info">{String(t("toast.info" as any) ?? "Notice")}</option>
+            </select>
+            <ChevronDown size={13} aria-hidden />
+          </span>
         </div>
 
         {quiet && (
@@ -118,31 +123,62 @@ export default function NotificationsCenter({ notifications, unread, quiet, onTo
         <div className="notif-list">
           {!list.length && (
             <div className="notif-empty">
-              <Bell size={18} aria-hidden style={{ opacity: 0.5 }} />
-              <div>{String(t("notif.empty" as any) ?? "No notifications yet.")}</div>
-              <div className="muted" style={{ fontSize: 12 }}>{String(t("notif.emptyHint" as any) ?? "Run tests, validate, or save — results land here.")}</div>
+              <span className="notif-empty-ic" aria-hidden="true">
+                {filter === "unread" || kind !== "all" ? <BellRing size={20} /> : <Bell size={20} />}
+              </span>
+              <div className="notif-empty-title">
+                {filter === "unread"
+                  ? String(t("notif.emptyUnread" as any) ?? "You're all caught up.")
+                  : String(t("notif.empty" as any) ?? "No notifications yet.")}
+              </div>
+              <div className="notif-empty-hint">
+                {filter === "unread" || kind !== "all"
+                  ? String(t("notif.emptyFilteredHint" as any) ?? "Nothing matches these filters — try All.")
+                  : String(t("notif.emptyHint" as any) ?? "Run tests, validate, or save — results land here.")}
+              </div>
+              {(filter !== "all" || kind !== "all") && (
+                <button
+                  className="notif-empty-btn"
+                  onClick={() => { setFilter("all"); setKind("all"); }}
+                >
+                  {String(t("notif.showAll" as any) ?? "Show all")}
+                </button>
+              )}
             </div>
           )}
           {list.map((n) => {
             const Icon = ICONS[n.kind] ?? Info;
             return (
-              <div key={n.id} className={`notif-row toast-${n.kind}${n.read ? " read" : ""}`}>
-                <span className="toast-icon" aria-hidden="true"><Icon size={15} strokeWidth={2.1} /></span>
+              <div
+                key={n.id}
+                className={`notif-row notif-${n.kind}${n.read ? " is-read" : " is-unread"}`}
+                onClick={() => { onMarkRead(n.id); onJump?.(n); }}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => { if (e.key === "Enter") { onMarkRead(n.id); onJump?.(n); } }}
+                title={n.source ? `${n.source} — ${timeLabel(n.at, lang)}` : timeLabel(n.at, lang)}
+              >
+                {!n.read && <span className="notif-dot" aria-hidden />}
+                <span className="notif-row-ic" aria-hidden="true"><Icon size={15} strokeWidth={2.2} /></span>
+                <div className="notif-row-body">
+                  <div className="notif-row-text">
+                    {n.title?.trim() ? <strong>{n.title.trim()}</strong> : null}
+                    {n.title?.trim() ? " — " : null}
+                    {n.message}
+                  </div>
+                  <div className="notif-row-meta">
+                    {n.source && <span>{n.source}</span>}
+                    {n.source && <span aria-hidden>·</span>}
+                    <span>{timeLabel(n.at, lang)}</span>
+                  </div>
+                </div>
                 <button
-                  className="notif-main"
-                  onClick={() => { onMarkRead(n.id); onJump?.(n); }}
-                  title={n.source ? `${n.source} — ${timeLabel(n.at, lang)}` : timeLabel(n.at, lang)}
+                  className="notif-row-x"
+                  onClick={(e) => { e.stopPropagation(); onRemove(n.id); }}
+                  aria-label={String(t("toast.dismiss" as any) ?? "Dismiss")}
+                  title={String(t("toast.dismiss" as any) ?? "Dismiss")}
                 >
-                  <span className="notif-msg">{n.title ? <><b>{n.title}</b> — </> : null}{n.message}</span>
-                  <span className="notif-meta">
-                    {!n.read && <i className="notif-dot" aria-label="unread" />}
-                    <span className="notif-src">{n.source}</span>
-                    <span className="muted">·</span>
-                    <span className="muted">{timeLabel(n.at, lang)}</span>
-                  </span>
-                </button>
-                <button className="toast-close" onClick={() => onRemove(n.id)} aria-label={String(t("toast.dismiss" as any) ?? "Dismiss")}>
-                  <X size={12} strokeWidth={2.4} />
+                  <X size={13} strokeWidth={2.4} />
                 </button>
               </div>
             );

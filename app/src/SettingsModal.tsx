@@ -1085,10 +1085,8 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       case "outline": return (t as any)("tabs.outline") ?? id;
                       case "suites": return (t as any)("tabs.suites") ?? id;
                       case "debug": return (t as any)("tabs.debug") ?? id;
-                      case "locators": return (t as any)("tabs.locators") ?? id;
                       case "history": return (t as any)("tabs.history") ?? id;
                       case "coverage": return (t as any)("tabs.coverage") ?? id;
-                      case "graph": return (t as any)("tabs.graph") ?? id;
                       case "env": return (t as any)("tabs.env") ?? id;
                       case "db": return (t as any)("tabs.db") ?? id;
                       case "trace": return (t as any)("tabs.trace") ?? id;
@@ -1332,6 +1330,14 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <input type="checkbox" checked={settings.git.fileHistory !== false} onChange={(e) => set("git", "fileHistory", e.target.checked)} />
                 </Field>
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.fileHistoryHint")}</div>
+                <Field label={t("settings.fileHistoryFollow")}>
+                  <input type="checkbox" checked={settings.git.fileHistoryFollow !== false} onChange={(e) => set("git", "fileHistoryFollow", e.target.checked)} />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.fileHistoryFollowHint")}</div>
+                <Field label={t("settings.fileHistoryConfirmRestore")}>
+                  <input type="checkbox" checked={settings.git.fileHistoryConfirmRestore !== false} onChange={(e) => set("git", "fileHistoryConfirmRestore", e.target.checked)} />
+                </Field>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.fileHistoryConfirmRestoreHint")}</div>
                 <div className="form-section">
                   <h4>{t("settings.gitIdentity")}</h4>
                   <Field label={t("settings.gitAuthorName")}>

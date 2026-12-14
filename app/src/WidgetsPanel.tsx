@@ -1621,7 +1621,7 @@ export default function WidgetsPanel({ root, settings, onSettings, onFocus, onOp
         {vis("launchpad") && (
         <Card title={<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><LayoutGrid size={13} /> {(t as any)("widgets.launchpad") ?? "Explorer launchpad"}</span>} onHide={hideWidget} hideLabel={t("widgets.hide")} hideId="launchpad">
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-            {(["outline", "suites", "debug", "locators", "history", "coverage", "graph", "env", "db", "trace", "evidence", "todos"] as PanelId[]).map((id) => (
+            {(["outline", "suites", "debug", "history", "coverage", "env", "db", "trace", "evidence", "todos"] as PanelId[]).map((id) => (
               <button key={id} onClick={() => onFocus(id)} style={{ fontSize: 11 }} title={`Open ${id} panel`}>
                 {id}
               </button>

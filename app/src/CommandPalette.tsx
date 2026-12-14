@@ -144,10 +144,8 @@ function cmdGroupOf(id: string): CmdGroup {
     id === "outline" ||
     id === "suites" ||
     id === "debug" ||
-    id === "locators" ||
     id === "history" ||
     id === "coverage" ||
-    id === "graph" ||
     id === "env" ||
     id === "db" ||
     id === "trace" ||

@@ -76,8 +76,8 @@ export type PanelId =
   | "explorer" | "keywords" | "ai"
   | "results" | "search" | "notes" | "kanban" | "terminal" | "git" | "filehistory" | "stats" | "problems"
   | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health" | "libs" | "widgets" | "datagen" | "performance"
-  | "outline" | "suites" | "debug" | "locators"
-  | "history" | "coverage" | "graph" | "env" | "db" | "trace" | "evidence" | "todos"
+  | "outline" | "suites" | "debug"
+  | "history" | "coverage" | "env" | "db" | "trace" | "evidence" | "todos"
   | "codeeditor";
 
 export type DockLayout = {
@@ -97,15 +97,15 @@ export const ALL_PANELS: PanelId[] = [
   "explorer", "keywords", "ai",
   "results", "search", "notes", "kanban", "terminal", "git", "filehistory", "stats", "problems",
   "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance",
-  "outline", "suites", "debug", "locators",
-  "history", "coverage", "graph", "env", "db", "trace", "evidence", "todos",
+  "outline", "suites", "debug",
+  "history", "coverage", "env", "db", "trace", "evidence", "todos",
   "codeeditor",
 ];
 
 export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   zones: {
     left: ["explorer", "outline", "suites"],
-    right: ["keywords", "ai", "debug", "locators", "graph", "codeeditor"],
+    right: ["keywords", "ai", "debug", "codeeditor"],
     bottom: ["results", "search", "notes", "kanban", "terminal", "git", "filehistory", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance", "history", "coverage", "env", "db", "trace", "evidence", "todos"],
   },
   active: { left: "explorer", right: "keywords", bottom: "results" },
@@ -124,8 +124,8 @@ export const LAYOUT_PRESETS: { id: string; zones: Record<DockZone, PanelId[]>; a
     id: "writer",
     zones: {
       left: ["explorer", "outline"],
-      right: ["keywords", "locators", "vars", "snippets", "ai"],
-      bottom: ["problems", "search", "docs", "imports", "graph", "results", "notes", "kanban", "terminal", "git", "filehistory", "stats", "tags", "bookmarks", "profiles", "dupes", "health", "libs", "widgets", "datagen", "performance", "suites", "debug", "history", "coverage", "env", "db", "trace", "evidence", "todos"],
+      right: ["keywords", "vars", "snippets", "ai"],
+      bottom: ["problems", "search", "docs", "imports", "results", "notes", "kanban", "terminal", "git", "filehistory", "stats", "tags", "bookmarks", "profiles", "dupes", "health", "libs", "widgets", "datagen", "performance", "suites", "debug", "history", "coverage", "env", "db", "trace", "evidence", "todos"],
     },
     active: { left: "explorer", right: "keywords", bottom: "problems" },
   },
@@ -134,7 +134,7 @@ export const LAYOUT_PRESETS: { id: string; zones: Record<DockZone, PanelId[]>; a
     zones: {
       left: ["explorer", "suites"],
       right: ["debug", "history", "env", "profiles", "ai"],
-      bottom: ["results", "terminal", "evidence", "coverage", "performance", "problems", "search", "notes", "kanban", "git", "filehistory", "stats", "tags", "bookmarks", "snippets", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "outline", "keywords", "locators", "graph", "db", "trace", "todos"],
+      bottom: ["results", "terminal", "evidence", "coverage", "performance", "problems", "search", "notes", "kanban", "git", "filehistory", "stats", "tags", "bookmarks", "snippets", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "outline", "keywords", "db", "trace", "todos"],
     },
     active: { left: "suites", right: "history", bottom: "results" },
   },
@@ -142,8 +142,8 @@ export const LAYOUT_PRESETS: { id: string; zones: Record<DockZone, PanelId[]>; a
     id: "reviewer",
     zones: {
       left: ["explorer", "trace"],
-      right: ["graph", "coverage", "health", "todos", "git"],
-      bottom: ["problems", "dupes", "docs", "stats", "history", "evidence", "results", "search", "notes", "kanban", "terminal", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "libs", "widgets", "datagen", "performance", "outline", "suites", "debug", "locators", "env", "db", "keywords", "ai", "filehistory"],
+      right: ["coverage", "health", "todos", "git"],
+      bottom: ["problems", "dupes", "docs", "stats", "history", "evidence", "results", "search", "notes", "kanban", "terminal", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "libs", "widgets", "datagen", "performance", "outline", "suites", "debug", "env", "db", "keywords", "ai", "filehistory"],
     },
     active: { left: "trace", right: "coverage", bottom: "problems" },
   },
@@ -982,6 +982,10 @@ export type GitSettings = {
   showTreeBadges: boolean;
   /** Master switch for the file-history timeline (panel + modal + entry buttons). */
   fileHistory: boolean;
+  /** Panel auto-follows the active file. Off = panel stays empty until a file is pinned. */
+  fileHistoryFollow: boolean;
+  /** Ask before restoring a version from the timeline. Off = restore runs immediately. */
+  fileHistoryConfirmRestore: boolean;
   /** Commit author name. "" = git config default. */
   authorName: string;
   /** Commit author email. "" = git config default. */
@@ -995,6 +999,8 @@ export type GitSettings = {
 export const DEFAULT_GIT_SETTINGS: GitSettings = {
   showTreeBadges: true,
   fileHistory: true,
+  fileHistoryFollow: true,
+  fileHistoryConfirmRestore: true,
   authorName: "",
   authorEmail: "",
   defaultBranch: "main",
@@ -1009,6 +1015,8 @@ export function sanitizeGitSettings(raw: unknown): GitSettings {
   return {
     showTreeBadges: typeof r.showTreeBadges === "boolean" ? r.showTreeBadges : DEFAULT_GIT_SETTINGS.showTreeBadges,
     fileHistory: typeof r.fileHistory === "boolean" ? r.fileHistory : DEFAULT_GIT_SETTINGS.fileHistory,
+    fileHistoryFollow: typeof r.fileHistoryFollow === "boolean" ? r.fileHistoryFollow : DEFAULT_GIT_SETTINGS.fileHistoryFollow,
+    fileHistoryConfirmRestore: typeof r.fileHistoryConfirmRestore === "boolean" ? r.fileHistoryConfirmRestore : DEFAULT_GIT_SETTINGS.fileHistoryConfirmRestore,
     authorName: text((r as any).authorName, 100),
     authorEmail: text((r as any).authorEmail, 254),
     defaultBranch: branch || DEFAULT_GIT_SETTINGS.defaultBranch,

@@ -20,11 +20,12 @@ import { confirmNative, copyFallback } from "./dialog";
 import { stripRootPrefix } from "./paths";
 import { languageForFile } from "./EditorPane";
 import { getLocalHistorySnapshot, listLocalHistory, pushLocalHistory } from "./robotEditorPro";
-import { Clock, GitBranch, History, RotateCcw, Search, X } from "lucide-react";
+import { Clock, GitBranch, History, Pin, RotateCcw, Search, X } from "lucide-react";
 
 type Sel =
   | { kind: "commit-content"; c: GitFileCommit; text: string }
   | { kind: "commit-diff"; c: GitFileCommit; text: string }
+  | { kind: "commit-compare"; a: GitFileCommit; b: GitFileCommit; textA: string; textB: string }
   | { kind: "worktree-diff"; text: string }
   | { kind: "local"; idx: number; t: number; text: string };
 
@@ -38,7 +39,7 @@ function fmtTime(t: number) {
   }
 }
 
-export default function FileHistoryView({ root, absPath, buffer, theme, onRestored, onOpenGit, onNotify, onClose }: {
+export default function FileHistoryView({ root, absPath, buffer, theme, onRestored, onOpenGit, onNotify, onClose, confirmRestore, pinned, onTogglePin }: {
   root: string;
   absPath: string;
   /** Current editor buffer (unsaved edits included) for comparisons. */
@@ -50,6 +51,12 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
   onNotify: (msg: string, kind?: "success" | "error" | "info" | "warning") => void;
   /** When set, the view shows a close button and Esc closes (modal mode). */
   onClose?: () => void;
+  /** Ask before restoring a version. Undefined/false-off restores immediately. */
+  confirmRestore?: boolean;
+  /** Panel pin state (meaningful with onTogglePin). */
+  pinned?: boolean;
+  /** When set, a pin button locks the panel to this file. */
+  onTogglePin?: () => void;
 }) {
   const { t } = useT();
   const rel = useMemo(() => (root ? stripRootPrefix(root, absPath) : absPath), [root, absPath]);
@@ -67,6 +74,12 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
+  /** Compare-pair picker: commit hashes, newest-first pick order, max 2. */
+  const [pick, setPick] = useState<string[]>([]);
+  const [cmpBusy, setCmpBusy] = useState(false);
+  /** Save-as flow: version being written to a new path + its target name. */
+  const [saveAs, setSaveAs] = useState<GitFileCommit | null>(null);
+  const [saveName, setSaveName] = useState("");
 
   function reloadLocal() {
     try {
@@ -83,6 +96,9 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
     setNotRepo(false);
     setUntrackedNote(false);
     setSel(null);
+    setPick([]);
+    setSaveAs(null);
+    setSaveName("");
     setWorkDiff(null);
     reloadLocal();
     try {
@@ -130,6 +146,7 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
 
   async function viewContent(c: GitFileCommit) {
     setErr("");
+    setSaveAs(null);
     try {
       const text = await api.gitFileContent(root, rel, c.hash);
       setSel({ kind: "commit-content", c, text });
@@ -141,6 +158,7 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
 
   async function viewDiff(c: GitFileCommit) {
     setErr("");
+    setSaveAs(null);
     try {
       const text = await api.gitFileDiff(root, rel, c.hash);
       setSel({ kind: "commit-diff", c, text });
@@ -150,6 +168,7 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
   }
 
   function viewLocal(idx: number, snapT: number) {
+    setSaveAs(null);
     const text = getLocalHistorySnapshot(absPath, idx);
     if (text == null) {
       onNotify(t("fh.noSnapshot"), "info");
@@ -158,10 +177,108 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
     setSel({ kind: "local", idx, t: snapT, text });
   }
 
+  /** Copy one committed version's full text (binary blobs refuse). */
+  async function copyVersion(c: GitFileCommit) {
+    try {
+      const text = await api.gitFileContent(root, rel, c.hash);
+      copyText(text);
+      onNotify(t("toast.copied"), "success");
+    } catch (e: any) {
+      onNotify(String(e?.message ?? e), "error");
+    }
+  }
+
+  function copyLocal(idx: number) {
+    const text = getLocalHistorySnapshot(absPath, idx);
+    if (text == null) {
+      onNotify(t("fh.noSnapshot"), "info");
+      return;
+    }
+    copyText(text);
+    onNotify(t("toast.copied"), "success");
+  }
+
+  function togglePick(hash: string) {
+    setPick((p) => (p.includes(hash) ? p.filter((h) => h !== hash) : [...p, hash].slice(-2)));
+  }
+
+  // Two picked versions → load both texts and show them side by side
+  // (older left, newer right). Binary/unreadable versions refuse with a
+  // toast and the pick is cleared.
+  useEffect(() => {
+    if (pick.length !== 2 || !commits) return;
+    const [h1, h2] = pick;
+    const c1 = commits.find((c) => c.hash === h1);
+    const c2 = commits.find((c) => c.hash === h2);
+    if (!c1 || !c2) { setPick([]); return; }
+    // commits are newest-first: the later index is the older version.
+    const olderFirst = commits.indexOf(c1) > commits.indexOf(c2);
+    const a = olderFirst ? c1 : c2;
+    const b = olderFirst ? c2 : c1;
+    let alive = true;
+    setCmpBusy(true);
+    void (async () => {
+      try {
+        const [textA, textB] = await Promise.all([
+          api.gitFileContent(root, rel, a.hash),
+          api.gitFileContent(root, rel, b.hash),
+        ]);
+        if (alive) {
+          setSaveAs(null);
+          setSel({ kind: "commit-compare", a, b, textA, textB });
+        }
+      } catch (e: any) {
+        if (alive) {
+          onNotify(String(e?.message ?? e), "error");
+          setPick([]);
+        }
+      } finally {
+        if (alive) setCmpBusy(false);
+      }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pick, commits]);
+
+  /** Default "save as" name: original with the short hash before the ext. */
+  function defaultSaveName(c: GitFileCommit) {
+    const h = c.hash.slice(0, 7);
+    const slash = rel.lastIndexOf("/");
+    const dot = rel.lastIndexOf(".");
+    if (dot > slash) return `${rel.slice(0, dot)}.${h}${rel.slice(dot)}`;
+    return `${rel}.${h}`;
+  }
+
+  function openSaveAs(c: GitFileCommit) {
+    setSaveAs(c);
+    setSaveName(defaultSaveName(c));
+    setSel(null);
+  }
+
+  async function doSaveAs() {
+    if (!saveAs || busy) return;
+    const dest = saveName.trim().replace(/\\/g, "/");
+    if (!dest) return;
+    setBusy(true);
+    try {
+      const msg = await api.gitFileSaveAs(root, rel, saveAs.hash, dest);
+      onRestored();
+      onNotify(msg || t("fh.saved", { n: dest }), "success");
+      setSaveAs(null);
+      setSaveName("");
+    } catch (e: any) {
+      onNotify(String(e?.message ?? e), "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function doRestore(c: GitFileCommit) {
     const short = c.hash.slice(0, 7);
-    const ok = await confirmNative(t("fh.confirmRestore", { n: name, h: short }));
-    if (!ok) return;
+    if (confirmRestore !== false) {
+      const ok = await confirmNative(t("fh.confirmRestore", { n: name, h: short }));
+      if (!ok) return;
+    }
     if (busy) return;
     setBusy(true);
     try {
@@ -208,6 +325,7 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
   const selTitle =
     sel?.kind === "commit-content" ? t("fh.viewAt", { h: sel.c.hash.slice(0, 7) })
     : sel?.kind === "commit-diff" ? t("fh.diffAt", { h: sel.c.hash.slice(0, 7) })
+    : sel?.kind === "commit-compare" ? t("fh.compareTitle", { a: sel.a.hash.slice(0, 7), h: sel.b.hash.slice(0, 7) })
     : sel?.kind === "local" ? t("fh.localAt", { d: fmtTime(sel.t) })
     : sel?.kind === "worktree-diff" ? t("fh.uncommittedDiff")
     : "";
@@ -227,6 +345,13 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
         <button onClick={() => onOpenGit(rel)} title={t("fh.openInGit")}>
           <GitBranch size={12} style={{ verticalAlign: "-2px" }} /> {t("fh.openInGit")}
         </button>
+        {onTogglePin && (
+          <button onClick={onTogglePin} className={pinned ? "active" : ""}
+            title={pinned ? t("fh.unpin") : t("fh.pin")}
+            aria-pressed={!!pinned}>
+            <Pin size={12} style={{ verticalAlign: "-2px" }} />
+          </button>
+        )}
         {onClose && <button onClick={onClose} title={t("common.close")}><X size={13} /></button>}
       </div>
 
@@ -243,6 +368,18 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
       </div>
 
       {err && <div style={{ color: "var(--red)", fontSize: 12, marginBottom: 8 }}>{err}</div>}
+
+      {(pick.length > 0 || cmpBusy) && (
+        <div className="panel-card fh-comparebar">
+          <span className="muted" style={{ fontSize: 12 }}>
+            {cmpBusy ? t("fh.comparing") : pick.length === 1 ? t("fh.compareOne") : `${pick.map((h) => h.slice(0, 7)).join(" ↔ ")}`}
+          </span>
+          <span style={{ flex: 1 }} />
+          <button onClick={() => { setPick([]); setSel((s) => (s?.kind === "commit-compare" ? null : s)); }} title={t("common.clear")}>
+            {t("common.clear")}
+          </button>
+        </div>
+      )}
 
       <div className="fh-body">
         <div className="fh-list">
@@ -261,7 +398,7 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
               <div className="row" style={{ alignItems: "center" }}>
                 <span className="pill bad">{t("fh.uncommitted")}</span>
                 <span style={{ flex: 1 }} />
-                <button onClick={() => setSel({ kind: "worktree-diff", text: workDiff })} title={t("fh.viewUncommitted")}>
+                <button onClick={() => { setSaveAs(null); setSel({ kind: "worktree-diff", text: workDiff }); }} title={t("fh.viewUncommitted")}>
                   {t("fh.viewDiff")}
                 </button>
               </div>
@@ -278,6 +415,8 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
           {!loading && !notRepo && (commits ?? []).length > 0 && shown.map((c) => (
             <div key={c.hash} className="panel-card fh-commit">
               <div className="row" style={{ alignItems: "center" }}>
+                <input type="checkbox" checked={pick.includes(c.hash)} title={t("fh.comparePick")}
+                  onChange={() => togglePick(c.hash)} aria-label={t("fh.comparePick")} />
                 <span className="git-hash" title={c.hash}>{c.hash.slice(0, 7)}</span>
                 <span className="fh-msg" title={`${c.message}\n${c.author} · ${c.date}`}>{c.message || t("fh.emptyMsg")}</span>
               </div>
@@ -295,6 +434,8 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
                 <button onClick={() => void doRestore(c)} disabled={busy} title={t("fh.restoreHint")}>
                   <RotateCcw size={11} style={{ verticalAlign: "-1px" }} /> {t("fh.restore")}
                 </button>
+                <button onClick={() => void copyVersion(c)} title={t("fh.copyText")}>⧉</button>
+                <button onClick={() => openSaveAs(c)} title={t("fh.saveAsHint")}>{t("fh.saveAs")}</button>
                 <button onClick={() => copyText(c.hash)} title={c.hash}>{t("fh.copyHash")}</button>
               </div>
             </div>
@@ -318,6 +459,7 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
                     {s.preview || t("fh.emptySnapshot")}
                   </span>
                   <button onClick={() => viewLocal(i, s.t)} title={t("fh.viewHint")}>{t("fh.view")}</button>
+                  <button onClick={() => copyLocal(i)} title={t("fh.copyText")}>⧉</button>
                 </div>
               ))}
             </div>
@@ -325,8 +467,55 @@ export default function FileHistoryView({ root, absPath, buffer, theme, onRestor
         </div>
 
         <div className="fh-detail">
-          {!sel && <div className="muted fh-empty">{t("fh.pickHint")}</div>}
-          {sel && (sel.kind === "commit-diff" || sel.kind === "worktree-diff") && (
+          {!sel && !saveAs && <div className="muted fh-empty">{t("fh.pickHint")}</div>}
+          {saveAs && (
+            <>
+              <div className="row" style={{ marginBottom: 6, alignItems: "center" }}>
+                <strong style={{ fontSize: 12 }}>{t("fh.saveAsTitle", { h: saveAs.hash.slice(0, 7) })}</strong>
+                <span style={{ flex: 1 }} />
+                <button onClick={() => { setSaveAs(null); setSaveName(""); }} title={t("common.close")}><X size={12} /></button>
+              </div>
+              <div className="muted" style={{ fontSize: 11, marginBottom: 6 }}>{t("fh.saveAsHint")}</div>
+              <div className="row" style={{ marginBottom: 6 }}>
+                <input value={saveName} onChange={(e) => setSaveName(e.target.value)} dir="ltr"
+                  className="mono" style={{ flex: 1, minWidth: 0, fontSize: 12 }}
+                  placeholder={defaultSaveName(saveAs)}
+                  onKeyDown={(e) => { if (e.key === "Enter") void doSaveAs(); }}
+                  autoFocus />
+              </div>
+              <div className="row">
+                <span style={{ flex: 1 }} />
+                <button onClick={() => { setSaveAs(null); setSaveName(""); }}>{t("common.cancel")}</button>
+                <button className="primary" disabled={busy || !saveName.trim()} onClick={() => void doSaveAs()}>
+                  {t("common.save")}
+                </button>
+              </div>
+            </>
+          )}
+          {!saveAs && sel && sel.kind === "commit-compare" && (
+            <>
+              <div className="row" style={{ marginBottom: 6, alignItems: "center" }}>
+                <strong style={{ fontSize: 12 }}>{selTitle}</strong>
+                <span className="muted" style={{ fontSize: 11 }}>{t("fh.compareNote2", { a: sel.a.hash.slice(0, 7), h: sel.b.hash.slice(0, 7) })}</span>
+                <span style={{ flex: 1 }} />
+                <button onClick={() => copyText(sel.textB)} title={t("fh.copyVersion")}>⧉</button>
+                <button onClick={() => { setSel(null); setPick([]); }} title={t("common.close")}><X size={12} /></button>
+              </div>
+              <div className="fh-diffwrap">
+                <DiffEditor
+                  height="100%"
+                  theme={theme}
+                  language={language}
+                  original={sel.textA}
+                  modified={sel.textB}
+                  options={{ readOnly: true, renderSideBySide: false, automaticLayout: true, minimap: { enabled: false } } as any}
+                  beforeMount={() => {}}
+                  onMount={() => {}}
+                />
+              </div>
+            </>
+          )}
+          {!saveAs && sel && (sel.kind === "commit-diff" || sel.kind === "worktree-diff") && (
             <>
               <div className="row" style={{ marginBottom: 6, alignItems: "center" }}>
                 <strong style={{ fontSize: 12 }}>{selTitle}</strong>

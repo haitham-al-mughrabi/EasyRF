@@ -150,6 +150,55 @@ fn reveal_program_args(path: &str, is_dir: bool) -> (String, Vec<String>) {
     }
 }
 
+/// Short basename for user-facing messages (keeps toasts readable instead
+/// of dumping the full absolute path).
+fn display_basename(path: &str) -> String {
+    Path::new(path)
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| path.to_string())
+}
+
+/// Fallback editor when the OS has no default handler for a file type.
+/// macOS `open <file>` exits 1 with kLSApplicationNotFoundErr for unknown
+/// extensions (e.g. `.resource`/`.robot` with no associated app). `open -e`
+/// forces TextEdit, which always exists. Directories never fall back —
+/// `open <dir>` (Finder) always works. Pure for tests.
+fn open_fallback_args(path: &str, is_dir: bool) -> Option<(String, Vec<String>)> {
+    if is_dir {
+        return None;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        return Some(("notepad".to_string(), vec![path.to_string()]));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        return Some(("open".to_string(), vec!["-e".to_string(), path.to_string()]));
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        return Some(("sensible-editor".to_string(), vec![path.to_string()]));
+    }
+}
+
+/// Actionable message when no app can open a file (replaces the cryptic
+/// `opened failed (exit 1): /abs/path` toast).
+fn friendly_open_error(path: &str, exit_code: i32) -> String {
+    let base = display_basename(path);
+    let ext = Path::new(path)
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|e| format!(".{e}"))
+        .unwrap_or_default();
+    if ext.is_empty() {
+        format!("No app can open “{base}” (exit {exit_code}). Reveal it in the file manager or open it inside EasyRF.")
+    } else {
+        format!("No app is associated with “{ext}” files (“{base}”, exit {exit_code}) — opened with the system text editor when possible. Otherwise use Reveal in Finder / open it inside EasyRF.")
+    }
+}
+
 async fn spawn_detached(prog: &str, args: &[String], what: &str, path: &str) -> Result<String, String> {
     let status = tokio::process::Command::new(prog)
         .args(args)
@@ -219,17 +268,40 @@ async fn download_audio(url: String) -> Result<String, String> {
 /// Open a file or folder with the OS default handler (replaces the shell
 /// plugin's `open`, whose default scope rejects plain file paths).
 /// http(s) URLs open in the default browser (e.g. remote audio).
+/// Files with no associated app (notably `.resource`/`.robot` on macOS,
+/// where `open` exits 1 with kLSApplicationNotFoundErr) fall back to the
+/// system text editor instead of surfacing `opened failed (exit 1): …`.
 #[tauri::command]
 async fn open_path(path: String) -> Result<String, String> {
     if is_openable_url(&path) {
         let (prog, args) = open_program_args(&path);
         return spawn_detached(&prog, &args, "opened", &path).await;
     }
-    if !PathBuf::from(&path).exists() {
-        return Err(format!("not found: {path}"));
+    let pb = PathBuf::from(&path);
+    if !pb.exists() {
+        return Err(format!("not found: {}", display_basename(&path)));
     }
+    let is_dir = pb.is_dir();
     let (prog, args) = open_program_args(&path);
-    spawn_detached(&prog, &args, "opened", &path).await
+    let status = tokio::process::Command::new(&prog)
+        .args(&args)
+        .status()
+        .await
+        .map_err(|e| format!("could not launch opener: {e}"))?;
+    if status.success() {
+        return Ok(format!("opened: {path}"));
+    }
+    let code = status.code().unwrap_or(-1);
+    if !is_dir {
+        if let Some((fprog, fargs)) = open_fallback_args(&path, false) {
+            if let Ok(fstatus) = tokio::process::Command::new(&fprog).args(&fargs).status().await {
+                if fstatus.success() {
+                    return Ok(format!("opened with text editor: {}", display_basename(&path)));
+                }
+            }
+        }
+    }
+    Err(friendly_open_error(&path, code))
 }
 
 /// Add the owner/group/other execute bits to a file (shell scripts).
@@ -4954,6 +5026,44 @@ async fn git_file_restore(project_root: String, rel_path: String, hash: String) 
     Ok(format!("restored {p} to {h} ({} bytes, unstaged)", bytes.len()))
 }
 
+/// Write one committed version to a *new* worktree path (byte-exact, so
+/// binary versions work). The destination must be repo-relative and must
+/// not exist yet — overwrites are refused so a version can never silently
+/// clobber unsaved work.
+#[tauri::command]
+async fn git_file_save_as(
+    project_root: String,
+    rel_path: String,
+    hash: String,
+    dest_rel: String,
+) -> Result<String, String> {
+    if !git_in_repo(&project_root) {
+        return Err("not a git repository — initialize it first".into());
+    }
+    let p = validate_rel_path(&rel_path)?;
+    let h = validate_hash(&hash)?;
+    let d = validate_rel_path(&dest_rel)?;
+    if d == p {
+        return Err("destination is the same file — pick a different name".into());
+    }
+    let bytes = git_blob_bytes(&project_root, &h, &p).await?;
+    let dest = PathBuf::from(&project_root).join(&d);
+    if dest.exists() {
+        return Err(format!("already exists: {d}"));
+    }
+    if let Some(parent) = dest.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+    }
+    // Re-check after creating parents (a concurrent save could have won).
+    if dest.exists() {
+        return Err(format!("already exists: {d}"));
+    }
+    std::fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
+    Ok(format!("saved {d} from {h} ({} bytes)", bytes.len()))
+}
+
 #[derive(Debug, Serialize, Clone)]
 struct GitTag {
     name: String,
@@ -8453,7 +8563,7 @@ fn main() {
             git_stash_list, git_stash_push, git_stash_pop, git_stash_drop, git_stash_apply,
             git_amend, git_uncommit, git_revert, git_fetch, git_push_upstream, git_push_tags,
             git_tags, git_create_tag, git_delete_branch, git_file_log,
-            git_file_content, git_file_diff, git_file_restore,
+            git_file_content, git_file_diff, git_file_restore, git_file_save_as,
             git_graph, git_commit_files,
             api_send, create_stub_file, scan_todos, git_show,
             failed_tests, remove_block, resolve_import_file,
@@ -8506,6 +8616,34 @@ mod tests {
         {
             assert!(rargs.iter().any(|a| a == "/select,"));
         }
+    }
+
+    #[test]
+    fn open_fallback_never_uses_shell_and_skips_dirs() {
+        // Regression for `opened failed (exit 1): …/Base64.resource` on macOS:
+        // `open` exits 1 when no app claims `.resource`, so files must have a
+        // text-editor fallback while directories must not.
+        assert!(open_fallback_args("/tmp/dir", true).is_none());
+        let (prog, args) = open_fallback_args("/tmp/Base64.resource", false)
+            .expect("files must have a fallback opener");
+        assert_ne!(prog, "sh");
+        assert_ne!(prog, "cmd");
+        assert!(args.iter().any(|a| a == "/tmp/Base64.resource"));
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(prog, "open");
+            assert_eq!(args, vec!["-e".to_string(), "/tmp/Base64.resource".to_string()]);
+        }
+    }
+
+    #[test]
+    fn open_errors_are_short_and_actionable() {
+        assert_eq!(display_basename("/a/b/Base64.resource"), "Base64.resource");
+        let msg = friendly_open_error("/a/b/Base64.resource", 1);
+        assert!(msg.contains("Base64.resource"), "must name the file: {msg}");
+        assert!(msg.contains(".resource"), "must name the extension: {msg}");
+        assert!(!msg.contains("/a/b/"), "must not leak the full path: {msg}");
+        assert!(!msg.contains("opened failed (exit 1):"), "must not use the cryptic legacy format: {msg}");
     }
 
     #[tokio::test]
@@ -9526,6 +9664,26 @@ mod tests {
         // Invalid inputs are refused, not executed.
         assert!(git_file_content(root.clone(), "../evil.txt".into(), oldest.clone()).await.is_err());
         assert!(git_file_restore(root.clone(), "new.txt".into(), "xyz".into()).await.is_err());
+
+        // Save-as writes the old version to a new path (byte-exact).
+        let msg = git_file_save_as(root.clone(), "new.txt".into(), oldest.clone(), "old-copy.txt".into())
+            .await
+            .unwrap();
+        assert!(msg.contains("old-copy.txt"), "got: {msg:?}");
+        assert_eq!(std::fs::read_to_string(dir.join("old-copy.txt")).unwrap(), "v1\n");
+        // Refuses overwrites, self-saves, and escapes.
+        assert!(git_file_save_as(root.clone(), "new.txt".into(), oldest.clone(), "old-copy.txt".into()).await.is_err());
+        assert!(git_file_save_as(root.clone(), "new.txt".into(), oldest.clone(), "new.txt".into()).await.is_err());
+        assert!(git_file_save_as(root.clone(), "new.txt".into(), oldest.clone(), "../evil.txt".into()).await.is_err());
+        // Binary blobs round-trip byte-exact through save-as.
+        let bin: Vec<u8> = (0u8..=255u8).collect();
+        std::fs::write(dir.join("bin.dat"), &bin).unwrap();
+        git_stage(root.clone(), vec!["bin.dat".into()]).await.unwrap();
+        git_commit(root.clone(), "add binary".into(), None, None).await.unwrap();
+        let bin_log = git_file_log(root.clone(), "bin.dat".into(), None).await.unwrap();
+        assert!(git_file_content(root.clone(), "bin.dat".into(), bin_log[0].hash.clone()).await.is_err());
+        git_file_save_as(root.clone(), "bin.dat".into(), bin_log[0].hash.clone(), "bin-copy.dat".into()).await.unwrap();
+        assert_eq!(std::fs::read(dir.join("bin-copy.dat")).unwrap(), bin);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -4,7 +4,7 @@
 import FileHistoryView from "./FileHistoryView";
 import { useT } from "./i18n";
 
-export default function FileHistoryModal({ root, absPath, buffer, theme, onClose, onRestored, onOpenGit, onNotify }: {
+export default function FileHistoryModal({ root, absPath, buffer, theme, onClose, onRestored, onOpenGit, onNotify, confirmRestore }: {
   root: string;
   absPath: string;
   /** Current editor buffer (unsaved edits included) for comparisons. */
@@ -15,6 +15,8 @@ export default function FileHistoryModal({ root, absPath, buffer, theme, onClose
   onRestored: () => void;
   onOpenGit: (rel: string) => void;
   onNotify: (msg: string, kind?: "success" | "error" | "info" | "warning") => void;
+  /** Ask before restoring a version. Undefined/false-off restores immediately. */
+  confirmRestore?: boolean;
 }) {
   const { t } = useT();
   const name = absPath.split("/").slice(-1)[0] || absPath;
@@ -30,6 +32,7 @@ export default function FileHistoryModal({ root, absPath, buffer, theme, onClose
           onOpenGit={(rel) => { onOpenGit(rel); onClose(); }}
           onNotify={onNotify}
           onClose={onClose}
+          confirmRestore={confirmRestore}
         />
       </div>
     </div>

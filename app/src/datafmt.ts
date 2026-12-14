@@ -4554,5 +4554,397 @@ export function parseDiffStat(text: string): DiffStat {
   return { files: files.slice(0, 500), adds, dels, hunks };
 }
 
+// ---------------------------------------------------------------------------
+// Robot Framework (.robot / .resource): structured overview for Preview.
+// Space- and pipe-separated rows, `...` continuations, [Arguments] /
+// [Documentation] / [Tags] / import statements. Pure + unit-testable.
+// ---------------------------------------------------------------------------
+
+export type RobotImport = { kind: string; path: string; line: number; raw: string };
+export type RobotVariable = { name: string; value: string; line: number };
+export type RobotStepCall = { text: string; line: number };
+export type RobotArgDoc = { name: string; type: string; desc: string };
+export type RobotTest = {
+  name: string;
+  line: number;
+  endLine: number;
+  tags: string[];
+  doc: string;
+  steps: number;
+  setup: string;
+  teardown: string;
+  timeout: string;
+  template: string;
+  stepPreview: RobotStepCall[];
+};
+export type RobotKeyword = {
+  name: string;
+  line: number;
+  endLine: number;
+  args: string[];
+  tags: string[];
+  doc: string;
+  argDocs: RobotArgDoc[];
+  steps: number;
+  timeout: string;
+  stepPreview: RobotStepCall[];
+};
+export type RobotSetting = { key: string; value: string; line: number };
+export type RobotSection = { name: string; line: number };
+export type RobotOverview = {
+  sections: RobotSection[];
+  imports: RobotImport[];
+  settings: RobotSetting[];
+  variables: RobotVariable[];
+  tests: RobotTest[];
+  keywords: RobotKeyword[];
+  totalLines: number;
+  isResource: boolean;
+};
+
+function robotSplitCells(row: string): string[] {
+  const t = row.trim();
+  if (t.startsWith("|")) {
+    // Pipe format: | cell | cell | — `\|` escapes a literal pipe.
+    const inner = t.replace(/^\|/, "").replace(/\|\s*$/, "");
+    const cells: string[] = [];
+    let cur = "";
+    for (let i = 0; i < inner.length; i++) {
+      const c = inner[i];
+      if (c === "\\" && inner[i + 1] === "|") {
+        cur += "|";
+        i++;
+      } else if (c === "|") {
+        cells.push(cur.trim());
+        cur = "";
+      } else {
+        cur += c;
+      }
+    }
+    cells.push(cur.trim());
+    return cells.map((c) => c.trim()).filter((c) => c !== "");
+  }
+  return t.split(/(?: {2,}|\t)/).map((c) => c.trim()).filter((c) => c !== "");
+}
+
+function robotSectionKey(header: string): string {
+  const n = header.toLowerCase();
+  if (n.includes("setting")) return "settings";
+  if (n.includes("variable")) return "variables";
+  if (n.includes("task")) return "tasks";
+  if (n.includes("test")) return "tests";
+  if (n.includes("keyword")) return "keywords";
+  return "comments";
+}
+
+function robotIsHeader(line: string): string | null {
+  const m = /^\s*\*\*\*\s*(.+?)\s*\*{0,3}\s*$/.exec(line);
+  return m ? (m[1] ?? "").trim() : null;
+}
+
+/**
+ * Split a joined `[Documentation]` body into a one-paragraph summary plus a
+ * per-argument reference table. Robot docs conventionally document arguments
+ * as `name (type): description` entries under an `Arguments:` marker (see the
+ * Alertion.resource keyword in the preview screenshots). Returns the summary
+ * and up to 30 parsed entries; unmatched text stays in the summary.
+ */
+export function parseRobotDocSections(full: string): { summary: string; argDocs: RobotArgDoc[] } {
+  const m = /\bArguments?\s*:/i.exec(full);
+  if (!m || m.index == null) return { summary: full, argDocs: [] };
+  const summary = full.slice(0, m.index).trim();
+  const rest = full.slice(m.index + m[0].length).trim();
+  if (!rest) return { summary: summary || full, argDocs: [] };
+  const parts = rest
+    .split(/(?<![\w$@&%{}])(?=[A-Za-z_]\w*\s*(?:\([^)]*\))?\s*:)/g)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 32);
+  const argDocs: RobotArgDoc[] = [];
+  let leading = "";
+  for (const p of parts) {
+    const em = /^([A-Za-z_]\w*)\s*(?:\(([^)]*)\))?\s*:\s*([\s\S]*)$/.exec(p);
+    if (!em || !em[1]) {
+      // Prose between entries: belongs to the summary (before the first
+      // entry) or continues the previous entry's description.
+      if (!argDocs.length) leading += (leading ? " " : "") + p;
+      else argDocs[argDocs.length - 1].desc += ` ${p}`;
+      continue;
+    }
+    argDocs.push({
+      name: em[1].slice(0, 60),
+      type: (em[2] ?? "").trim().slice(0, 24),
+      desc: (em[3] ?? "").replace(/\s+/g, " ").trim().slice(0, 320),
+    });
+    if (argDocs.length >= 30) break;
+  }
+  if (!argDocs.length) return { summary: full, argDocs: [] };
+  return { summary: [summary, leading].filter(Boolean).join(" "), argDocs };
+}
+
+/** Parse .robot / .resource text into sections, imports, vars, tests, keywords. */
+export function parseRobotOverview(text: string): RobotOverview {
+  const lines = text.split(/\r?\n/);
+  const sections: RobotSection[] = [];
+  const imports: RobotImport[] = [];
+  const settings: RobotSetting[] = [];
+  const variables: RobotVariable[] = [];
+  const tests: RobotTest[] = [];
+  const keywords: RobotKeyword[] = [];
+  let current = "";
+  // Pending definition blocks (name + start line + collected body rows).
+  type Pending = {
+    kind: "test" | "keyword";
+    name: string;
+    line: number;
+    args: string[];
+    tags: string[];
+    docParts: string[];
+    steps: number;
+    setup: string;
+    teardown: string;
+    timeout: string;
+    template: string;
+    stepPreview: RobotStepCall[];
+    inArgs: boolean;
+    inDoc: boolean;
+  };
+  let pending: Pending | null = null;
+  let pendingEnd = 1;
+  const flush = (endLine?: number) => {
+    if (!pending) return;
+    const end = endLine ?? pendingEnd;
+    if (pending.kind === "test") {
+      tests.push({
+        name: pending.name,
+        line: pending.line,
+        endLine: Math.max(pending.line, end),
+        tags: pending.tags.slice(0, 20),
+        doc: pending.docParts.join(" ").slice(0, 600),
+        steps: pending.steps,
+        setup: pending.setup.slice(0, 160),
+        teardown: pending.teardown.slice(0, 160),
+        timeout: pending.timeout.slice(0, 60),
+        template: pending.template.slice(0, 160),
+        stepPreview: pending.stepPreview.slice(0, 6),
+      });
+    } else {
+      const { summary, argDocs } = parseRobotDocSections(pending.docParts.join(" "));
+      keywords.push({
+        name: pending.name,
+        line: pending.line,
+        endLine: Math.max(pending.line, end),
+        args: pending.args.slice(0, 30),
+        tags: pending.tags.slice(0, 20),
+        doc: summary.slice(0, 600),
+        argDocs,
+        steps: pending.steps,
+        timeout: pending.timeout.slice(0, 60),
+        stepPreview: pending.stepPreview.slice(0, 6),
+      });
+    }
+    pending = null;
+  };
+
+  const pushVar = (name: string, value: string, line: number) => {
+    if (variables.length < 2000) variables.push({ name: name.slice(0, 120), value: value.slice(0, 160), line });
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const n = i + 1;
+    const raw = lines[i] ?? "";
+    pendingEnd = n;
+    const header = robotIsHeader(raw);
+    if (header != null) {
+      flush(n - 1);
+      if (sections.length < 50) sections.push({ name: header.slice(0, 80) || "Section", line: n });
+      current = robotSectionKey(header);
+      continue;
+    }
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const indented = /^\s/.test(raw);
+    const isCont = /^\s*\.\.\./.test(raw);
+
+    // VAR inline syntax inside tests/keywords bodies.
+    if ((current === "tests" || current === "tasks" || current === "keywords") && !pending) {
+      // fall through to definition detection below; VAR rows are body rows
+    }
+    if ((current === "tests" || current === "tasks" || current === "keywords") && pending) {
+      // A non-indented, non-continuation line starts a NEW definition —
+      // flush the current block and fall through to definition detection
+      // below. Without this, consecutive keywords/tests in the same section
+      // get swallowed as steps of the previous block (merged docs/args).
+      if (!indented && !isCont) {
+        // Column-0 line: a new definition, EXCEPT pipe body rows which also
+        // start at column 0 — those only count as definitions with exactly
+        // one cell (same rule as the definition handler below).
+        const isPipeRow = raw.trim().startsWith("|");
+        const defCells = isPipeRow ? robotSplitCells(raw).map((c) => c.trim()).filter(Boolean) : null;
+        const defName = isPipeRow
+          ? (defCells!.length === 1 ? defCells![0] : "")
+          : trimmed;
+        if (defName && !/^\[/.test(defName) && !defName.startsWith("#")) {
+          flush(n - 1);
+          pending = null;
+          pendingEnd = n;
+          // fall through to the definition-line handler below
+        } else if (!isPipeRow) {
+          // Non-indented [Setting]-like line: just close arg/doc context.
+          pending.inArgs = false;
+          pending.inDoc = false;
+          pendingEnd = n;
+          continue;
+        }
+        // Pipe body row (2+ cells): fall into body handling below with pending intact.
+      }
+      if (pending) {
+      // Body row of the current test/keyword. Pipe rows (`| [Arguments] | ... |`)
+      // put the marker in the first cell, not at column 0 — detect via cells.
+      const stripped = trimmed.replace(/^\s*\.\.\.\s*/, "");
+      const cells = robotSplitCells(stripped);
+      const first = (cells[0] ?? "").trim();
+      const firstLow = first.toLowerCase();
+      // Inline VAR definition: `VAR    ${x}    value`.
+      if (/^VAR$/i.test(first) && cells[1] && /^[$@&%]\{[^}]*\}$/.test(cells[1])) {
+        const vname = cells[1];
+        const vval = cells.slice(2).filter((c) => !/^scope=/i.test(c) && c !== "=" && !c.startsWith("#")).join(" ");
+        pushVar(vname, vval, n);
+        pending.steps += 0; // definition, not a step
+        pendingEnd = n;
+        continue;
+      }
+      const restCells = cells.slice(1).join("  ").trim();
+      const restRaw = stripped.replace(/^\[[^\]]+\]\s*/, "").trim();
+      if (/^\[arguments\]$/i.test(first) && pending.kind === "keyword") {
+        const rest = raw.trim().startsWith("|") ? restCells : stripped.replace(/^\[arguments\]/i, "").trim();
+        if (rest) pending.args.push(...robotSplitCells(rest).filter((c) => !c.startsWith("#")).slice(0, 30));
+        pending.inArgs = true;
+        pending.inDoc = false;
+        pendingEnd = n;
+        continue;
+      }
+      if (/^\[documentation\]$/i.test(first)) {
+        const rest = raw.trim().startsWith("|") ? restCells : stripped.replace(/^\[documentation\]/i, "").trim();
+        if (rest) pending.docParts.push(rest);
+        pending.inDoc = true;
+        pending.inArgs = false;
+        pendingEnd = n;
+        continue;
+      }
+      if (/^\[tags\]$/i.test(first)) {
+        const rest = raw.trim().startsWith("|") ? restCells : stripped.replace(/^\[tags\]/i, "").trim();
+        if (rest) pending.tags.push(...rest.split(/\s+/).map((s) => s.trim()).filter(Boolean).slice(0, 20));
+        pending.inArgs = false;
+        pending.inDoc = false;
+        pendingEnd = n;
+        continue;
+      }
+      if (/^\[(setup|teardown|timeout|template)\]$/i.test(first)) {
+        const key = firstLow.slice(1, -1);
+        const rest = raw.trim().startsWith("|") ? restCells : stripped.replace(/^\[[^\]]+\]/, "").trim();
+        if (key === "setup") pending.setup = rest.slice(0, 160);
+        else if (key === "teardown") pending.teardown = rest.slice(0, 160);
+        else if (key === "timeout") pending.timeout = rest.slice(0, 60);
+        else if (key === "template") pending.template = rest.slice(0, 160);
+        pending.inArgs = false;
+        pending.inDoc = false;
+        pendingEnd = n;
+        continue;
+      }
+      if (/^\[[^\]]+\]$/.test(first) && !isCont) {
+        // Other [Setting] header — ends args/doc continuation.
+        pending.inArgs = false;
+        pending.inDoc = false;
+        pendingEnd = n;
+        continue;
+      }
+      void restRaw;
+      if (isCont && pending.inArgs && pending.kind === "keyword") {
+        pending.args.push(...cells.filter((c) => !c.startsWith("#") && !/^\[[^\]]+\]$/.test(c)).slice(0, 30));
+        pendingEnd = n;
+        continue;
+      }
+      if (isCont && pending.inDoc) {
+        const t = stripped;
+        if (t && !t.startsWith("#")) pending.docParts.push(t);
+        pendingEnd = n;
+        continue;
+      }
+      if (!isCont) {
+        pending.inArgs = false;
+        // A non-setting body row counts as a step (keyword call).
+        if (!/^\[[^\]]+\]$/.test(first) && !/^#/.test(trimmed)) {
+          pending.steps += 1;
+          if (pending.stepPreview.length < 6) {
+            const call = cells.join("  ").slice(0, 120);
+            if (call) pending.stepPreview.push({ text: call, line: n });
+          }
+        }
+      }
+      pendingEnd = n;
+      continue;
+      }
+    }
+
+    // Definition line = column 0, not a continuation, not a setting marker.
+    // Pipe rows only count as definitions with exactly one non-empty cell.
+    if (!indented && !isCont) {
+      if (current === "tests" || current === "tasks") {
+        const cells = robotSplitCells(raw);
+        if (raw.startsWith("|") && cells.length !== 1) continue;
+        const name = raw.startsWith("|") ? (cells[0] ?? "").trim() : trimmed;
+        if (!name || /^\[/.test(name)) continue;
+        flush(n - 1);
+        pending = { kind: "test", name: name.slice(0, 160), line: n, args: [], tags: [], docParts: [], steps: 0, setup: "", teardown: "", timeout: "", template: "", stepPreview: [], inArgs: false, inDoc: false };
+        pendingEnd = n;
+        continue;
+      }
+      if (current === "keywords") {
+        const cells = robotSplitCells(raw);
+        if (raw.trim().startsWith("|") && cells.length !== 1) continue;
+        const name = raw.trim().startsWith("|") ? (cells[0] ?? "").trim() : trimmed;
+        if (!name || /^\[/.test(name)) continue;
+        flush(n - 1);
+        pending = { kind: "keyword", name: name.slice(0, 160), line: n, args: [], tags: [], docParts: [], steps: 0, setup: "", teardown: "", timeout: "", template: "", stepPreview: [], inArgs: false, inDoc: false };
+        pendingEnd = n;
+        continue;
+      }
+    }
+
+    if (current === "variables" && !isCont) {
+      const cells = robotSplitCells(raw);
+      const vname = cells[0] ?? "";
+      if (/^[$@&%]\{[^}]*\}$/.test(vname)) {
+        const vval = cells.slice(1).filter((c) => !c.startsWith("#")).join(" ");
+        pushVar(vname, vval, n);
+      }
+      continue;
+    }
+
+    if (current === "settings" && !isCont) {
+      const cells = robotSplitCells(raw);
+      const key = (cells[0] ?? "").trim();
+      if (!key || key.startsWith("#")) continue;
+      const klow = key.toLowerCase();
+      const val = (cells[1] ?? "").trim();
+      if (["resource", "library", "variables"].includes(klow)) {
+        if (val && !val.startsWith("#") && imports.length < 500) {
+          imports.push({ kind: key, path: val.replace(/^["']|["']$/g, "").slice(0, 300), line: n, raw: raw.trim().slice(0, 200) });
+        }
+        continue;
+      }
+      if (settings.length < 500 && key) {
+        settings.push({ key: key.slice(0, 60), value: cells.slice(1).filter((c) => !c.startsWith("#")).join("  ").slice(0, 200), line: n });
+      }
+      continue;
+    }
+  }
+  flush();
+  const totalLines = lines.length;
+  const isResource = !tests.length && keywords.length >= 0 && sections.some((s) => /keyword|variable/i.test(s.name));
+  return { sections, imports, settings, variables, tests, keywords, totalLines, isResource };
+}
+
 
 
