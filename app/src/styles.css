@@ -205,6 +205,28 @@ button.danger:hover:not(:disabled) { background: var(--red-soft); border-color: 
 .brand-icon.big { width: 46px; height: 46px; border-radius: 11px; box-shadow: 0 4px 24px rgba(107, 155, 255, 0.4); box-shadow: 0 4px 24px color-mix(in srgb, var(--accent) 40%, transparent); }
 .brand span { background: linear-gradient(120deg, var(--accent) 10%, var(--purple) 90%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 10px var(--accent-soft)); }
 .brand.big { font-size: 48px; justify-content: flex-start; letter-spacing: -0.5px; }
+/* One shared control height for every topbar item — logo, project/file chips,
+   status pills and button groups. Without it the generic button min-height
+   (32px) makes the undo/redo/split groups tower over the pill family
+   (project chip, layers/saved pills) sitting next to them. */
+.topbar { --ctl-h: 30px; }
+.topbar .brand { height: var(--ctl-h); }
+.topbar .brand-icon { width: var(--ctl-h); height: var(--ctl-h); border-radius: 8px; }
+.topbar .diag-project,
+.topbar .diag-path,
+.topbar .diag-pill,
+.topbar .diag-save { height: var(--ctl-h); min-height: 0; padding-block: 0; }
+.topbar .diag-actions,
+.topbar .diag-split { height: var(--ctl-h); }
+/* Group buttons stretch to fill the group box so hover highlights reach the
+   top and bottom edges like they do on the pills. */
+.topbar .diag-actions .diag-btn,
+.topbar .diag-split .diag-btn {
+  align-self: stretch; min-height: 0; padding-block: 0;
+  padding-inline: 9px; font-size: 12px; line-height: 1;
+}
+.topbar .diag-btn.icon-only { padding-inline: 7px; }
+.topbar .split-hover-wrap .split-primary { padding-inline-end: 6px; }
 
 .pill {
   font-size: 11px; font-weight: 500; padding: 3px 10px; border-radius: 999px;
@@ -1655,6 +1677,16 @@ code.term { font-family: var(--mono); font-size: 11px; direction: ltr; unicode-b
 @media (max-width: 800px) {
   .diag-pill.diag-counts { display: none; }
   .diag-project { display: none; }
+}
+/* Full-page / very wide windows (e.g. macOS fullscreen): the caps above only
+   exist to protect the actions on narrow layouts — on wide ones let the
+   context chips grow into the free space so long paths and signatures stay
+   readable instead of truncating early. */
+@media (min-width: 1600px) {
+  .diag-project { max-width: 280px; }
+  .diag-left .diag-path { max-width: 640px; }
+  .diag-pill.diag-sig { max-width: 420px; }
+  .topbar { gap: 10px; }
 }
 
 kbd { background: var(--panel2); border: 1px solid var(--border-strong); border-bottom-width: 2px;

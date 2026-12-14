@@ -5547,6 +5547,7 @@ export default function App() {
         onDragOver={(e) => onTabBarDragOver(e, zone)}
         onDrop={(e) => onTabBarDrop(e, zone)}
       >
+        {zone === "left" && vertical && !collapsed && renderQuickRail()}
         <div className="docktab-scroll" role="presentation">
         {tabs.map((id) => {
           const Icon = PANEL_ICONS[id];
@@ -5649,6 +5650,66 @@ export default function App() {
   // Collapsed dock: the icon activity bar stays visible (with a show
   // button). Hovering an icon peeks that panel; clicking a tab activates it
   // and expands the whole side.
+  // Left-side quick actions rail (new file/folder, open project, command
+  // palette, themes popover, settings). Shared by the collapsed mini dock
+  // and the expanded vertical left dock so the buttons are always one
+  // click away on the left edge.
+  function renderQuickRail() {
+    return (
+      <div className="mini-quick" role="toolbar" aria-label={lang === "ar" ? "إجراءات سريعة" : "Quick actions"}>
+        <button
+          className="mini-quick-btn" disabled={!root}
+          onMouseEnter={(e) => scheduleTip({ icon: <FilePlus2 size={16} aria-hidden />, title: t("cmd.newFile") }, e)}
+          onMouseLeave={clearTip}
+          onClick={() => { if (root) setNewDlg({ kind: "file", dir: root }); }}
+          aria-label={t("cmd.newFile")}
+          title={nativeTip(t("cmd.newFile"))}
+        ><FilePlus2 size={17} aria-hidden /></button>
+        <button
+          className="mini-quick-btn" disabled={!root}
+          onMouseEnter={(e) => scheduleTip({ icon: <FolderPlus size={16} aria-hidden />, title: t("cmd.newFolder") }, e)}
+          onMouseLeave={clearTip}
+          onClick={() => { if (root) setNewDlg({ kind: "folder", dir: root }); }}
+          aria-label={t("cmd.newFolder")}
+          title={nativeTip(t("cmd.newFolder"))}
+        ><FolderPlus size={17} aria-hidden /></button>
+        <button
+          className="mini-quick-btn"
+          onMouseEnter={(e) => scheduleTip({ icon: <FolderOpen size={16} aria-hidden />, title: t("cmd.open") }, e)}
+          onMouseLeave={clearTip}
+          onClick={() => void browseOpen()}
+          aria-label={t("cmd.open")}
+          title={nativeTip(t("cmd.open"))}
+        ><FolderOpen size={17} aria-hidden /></button>
+        <button
+          className="mini-quick-btn"
+          onMouseEnter={(e) => scheduleTip({ icon: <Search size={16} aria-hidden />, title: t("tip.palette"), hint: "⌘K" }, e)}
+          onMouseLeave={clearTip}
+          onClick={() => setShowPalette(true)}
+          aria-label={t("tip.palette")}
+          title={nativeTip(t("tip.palette"))}
+        ><Search size={17} aria-hidden /></button>
+        <div className="mini-quick-sep" aria-hidden="true" />
+        <button
+          className="mini-quick-btn"
+          onMouseEnter={(e) => scheduleTip({ icon: <Palette size={16} aria-hidden />, title: t("settings.tab.appearance"), hint: t("settings.tab.appearance") }, e)}
+          onMouseLeave={clearTip}
+          onClick={openMiniThemeMenu}
+          aria-label={t("settings.tab.appearance")}
+          title={nativeTip(t("settings.tab.appearance"))}
+        ><Palette size={17} aria-hidden /></button>
+        <button
+          className="mini-quick-btn"
+          onMouseEnter={(e) => scheduleTip({ icon: <SettingsIcon size={16} aria-hidden />, title: t("tip.settings") }, e)}
+          onMouseLeave={clearTip}
+          onClick={() => openSettings()}
+          aria-label={t("tip.settings")}
+          title={nativeTip(t("tip.settings"))}
+        ><SettingsIcon size={17} aria-hidden /></button>
+      </div>
+    );
+  }
+
   function renderMiniDock(zone: DockZone) {
     const tabs = visibleTabs(zone);
     // Flyout only while actually hovering this dock. (Falling back to the
@@ -5668,59 +5729,7 @@ export default function App() {
         onMouseLeave={() => peekLeave(zone)}
       >
         <div className={`dock-mini dock-mini-${zone}`}>
-          {zone === "left" && (
-            <div className="mini-quick" role="toolbar" aria-label={lang === "ar" ? "إجراءات سريعة" : "Quick actions"}>
-              <button
-                className="mini-quick-btn" disabled={!root}
-                onMouseEnter={(e) => scheduleTip({ icon: <FilePlus2 size={16} aria-hidden />, title: t("cmd.newFile") }, e)}
-                onMouseLeave={clearTip}
-                onClick={() => { if (root) setNewDlg({ kind: "file", dir: root }); }}
-                aria-label={t("cmd.newFile")}
-                title={nativeTip(t("cmd.newFile"))}
-              ><FilePlus2 size={17} aria-hidden /></button>
-              <button
-                className="mini-quick-btn" disabled={!root}
-                onMouseEnter={(e) => scheduleTip({ icon: <FolderPlus size={16} aria-hidden />, title: t("cmd.newFolder") }, e)}
-                onMouseLeave={clearTip}
-                onClick={() => { if (root) setNewDlg({ kind: "folder", dir: root }); }}
-                aria-label={t("cmd.newFolder")}
-                title={nativeTip(t("cmd.newFolder"))}
-              ><FolderPlus size={17} aria-hidden /></button>
-              <button
-                className="mini-quick-btn"
-                onMouseEnter={(e) => scheduleTip({ icon: <FolderOpen size={16} aria-hidden />, title: t("cmd.open") }, e)}
-                onMouseLeave={clearTip}
-                onClick={() => void browseOpen()}
-                aria-label={t("cmd.open")}
-                title={nativeTip(t("cmd.open"))}
-              ><FolderOpen size={17} aria-hidden /></button>
-              <button
-                className="mini-quick-btn"
-                onMouseEnter={(e) => scheduleTip({ icon: <Search size={16} aria-hidden />, title: t("tip.palette"), hint: "⌘K" }, e)}
-                onMouseLeave={clearTip}
-                onClick={() => setShowPalette(true)}
-                aria-label={t("tip.palette")}
-                title={nativeTip(t("tip.palette"))}
-              ><Search size={17} aria-hidden /></button>
-              <div className="mini-quick-sep" aria-hidden="true" />
-              <button
-                className="mini-quick-btn"
-                onMouseEnter={(e) => scheduleTip({ icon: <Palette size={16} aria-hidden />, title: t("settings.tab.appearance"), hint: t("settings.tab.appearance") }, e)}
-                onMouseLeave={clearTip}
-                onClick={openMiniThemeMenu}
-                aria-label={t("settings.tab.appearance")}
-                title={nativeTip(t("settings.tab.appearance"))}
-              ><Palette size={17} aria-hidden /></button>
-              <button
-                className="mini-quick-btn"
-                onMouseEnter={(e) => scheduleTip({ icon: <SettingsIcon size={16} aria-hidden />, title: t("tip.settings") }, e)}
-                onMouseLeave={clearTip}
-                onClick={() => openSettings()}
-                aria-label={t("tip.settings")}
-                title={nativeTip(t("tip.settings"))}
-              ><SettingsIcon size={17} aria-hidden /></button>
-            </div>
-          )}
+          {zone === "left" && renderQuickRail()}
           {renderDockTabs(zone, {
             collapsed: true,
             forceHorizontal: bottom,
