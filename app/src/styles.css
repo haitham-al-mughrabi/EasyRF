@@ -205,28 +205,12 @@ button.danger:hover:not(:disabled) { background: var(--red-soft); border-color: 
 .brand-icon.big { width: 46px; height: 46px; border-radius: 11px; box-shadow: 0 4px 24px rgba(107, 155, 255, 0.4); box-shadow: 0 4px 24px color-mix(in srgb, var(--accent) 40%, transparent); }
 .brand span { background: linear-gradient(120deg, var(--accent) 10%, var(--purple) 90%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 10px var(--accent-soft)); }
 .brand.big { font-size: 48px; justify-content: flex-start; letter-spacing: -0.5px; }
-/* One shared control height for every topbar item — logo, project/file chips,
-   status pills and button groups. Without it the generic button min-height
-   (32px) makes the undo/redo/split groups tower over the pill family
-   (project chip, layers/saved pills) sitting next to them. */
+/* Shared control height for the desktop topbar (see header section below for
+   the enforcement — kept here so the variable is defined next to the brand).
+   All topbar items (logo, chips, pills, button groups) resolve to this. */
 .topbar { --ctl-h: 30px; }
 .topbar .brand { height: var(--ctl-h); }
 .topbar .brand-icon { width: var(--ctl-h); height: var(--ctl-h); border-radius: 8px; }
-.topbar .diag-project,
-.topbar .diag-path,
-.topbar .diag-pill,
-.topbar .diag-save { height: var(--ctl-h); min-height: 0; padding-block: 0; }
-.topbar .diag-actions,
-.topbar .diag-split { height: var(--ctl-h); }
-/* Group buttons stretch to fill the group box so hover highlights reach the
-   top and bottom edges like they do on the pills. */
-.topbar .diag-actions .diag-btn,
-.topbar .diag-split .diag-btn {
-  align-self: stretch; min-height: 0; padding-block: 0;
-  padding-inline: 9px; font-size: 12px; line-height: 1;
-}
-.topbar .diag-btn.icon-only { padding-inline: 7px; }
-.topbar .split-hover-wrap .split-primary { padding-inline-end: 6px; }
 
 .pill {
   font-size: 11px; font-weight: 500; padding: 3px 10px; border-radius: 999px;
@@ -1669,6 +1653,35 @@ code.term { font-family: var(--mono); font-size: 11px; direction: ltr; unicode-b
 .diag-pills::-webkit-scrollbar { display: none; }
 .diag-pill.diag-sig { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diag-pill.diag-counts { flex: none; }
+/* ---------- topbar equal-height row (desktop/Tauri header) ----------
+   Without this the generic `button { min-height: 32px }` makes the
+   undo/redo + Split groups (~36px with their wrapper) tower over the pill
+   family (project chip, file chip, layers/saved pills at ~22px). Every
+   direct control resolves to one shared height so the row reads as one
+   baseline. Placed here (after the base pill/chip rules) so it wins. */
+.topbar .diag-project,
+.topbar .diag-path,
+.topbar .diag-pill,
+.topbar .diag-save {
+  height: var(--ctl-h, 30px); min-height: 0; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding-block: 0; line-height: 1; vertical-align: middle;
+}
+.topbar .diag-actions,
+.topbar .diag-split {
+  height: var(--ctl-h, 30px); min-height: 0; box-sizing: border-box;
+  display: inline-flex; align-items: stretch;
+}
+/* Group buttons fill the group box so hover reaches the top/bottom edges. */
+.topbar .diag-actions .diag-btn,
+.topbar .diag-split .diag-btn {
+  align-self: stretch; min-height: 0; height: auto; box-sizing: border-box;
+  display: inline-flex; align-items: center;
+  padding-block: 0; padding-inline: 9px; font-size: 12px; line-height: 1;
+}
+.topbar .diag-actions .diag-btn.icon-only,
+.topbar .diag-split .diag-btn.icon-only { padding-inline: 7px; }
+.topbar .split-hover-wrap .split-primary { padding-inline-end: 6px; }
 @media (max-width: 1100px) {
   .diag-project { max-width: 120px; }
   .diag-left .diag-path { max-width: 220px; }
@@ -1678,15 +1691,16 @@ code.term { font-family: var(--mono); font-size: 11px; direction: ltr; unicode-b
   .diag-pill.diag-counts { display: none; }
   .diag-project { display: none; }
 }
-/* Full-page / very wide windows (e.g. macOS fullscreen): the caps above only
-   exist to protect the actions on narrow layouts — on wide ones let the
+/* Full-page / wide windows (e.g. macOS fullscreen — a 14" MacBook is only
+   ~1512 CSS px wide, so this must kick in well below 1600px): the caps above
+   only exist to protect the actions on narrow layouts — on wide ones let the
    context chips grow into the free space so long paths and signatures stay
-   readable instead of truncating early. */
-@media (min-width: 1600px) {
-  .diag-project { max-width: 280px; }
-  .diag-left .diag-path { max-width: 640px; }
-  .diag-pill.diag-sig { max-width: 420px; }
+   readable instead of truncating early while huge gaps sit empty. */
+@media (min-width: 1280px) {
   .topbar { gap: 10px; }
+  .topbar .diag-project { max-width: min(280px, 20vw); }
+  .topbar .diag-left .diag-path { max-width: min(560px, 34vw); }
+  .topbar .diag-pill.diag-sig { max-width: min(420px, 26vw); }
 }
 
 kbd { background: var(--panel2); border: 1px solid var(--border-strong); border-bottom-width: 2px;
@@ -3704,6 +3718,9 @@ button.icon-btn.dockpanel-btn:hover { background: var(--accent-soft); color: var
 .mini-quick-btn:hover:not(:disabled) { color: var(--text); background: rgba(148, 163, 184, 0.12); }
 .mini-quick-btn:disabled { opacity: 0.4; cursor: default; }
 .mini-quick-sep { height: 1px; background: var(--border); margin: 3px 8px; flex: none; }
+/* Bottom placement (below the panel tabs): divider moves to the top and the
+   rail hugs the bottom edge. */
+.mini-quick-bottom { border-bottom: none; border-top: 1px solid var(--border); margin-top: auto; padding: 4px 6px 6px; }
 .dock-mini-left > .docktabs.vertical { height: auto; flex: 1; min-height: 0; }
 .dock-mini .docktabs.vertical { height: 100%; }
 .dock-mini-wrap-bottom { align-self: stretch; }
@@ -5213,3 +5230,24 @@ html[data-term-design="neon"] .term-pane.busy, .term-root[data-term-design="neon
 .term-tab.unread .term-tab-name { color: var(--text); font-weight: 700; }
 .term-dot.unread { background: var(--term-accent, var(--accent)); box-shadow: 0 0 6px rgba(107, 155, 255, 0.8); animation: term-pulse 1.1s ease-in-out infinite; }
 .term-dot.unread.fail { background: var(--red); box-shadow: 0 0 6px rgba(248, 113, 113, 0.8); }
+
+/* ---- File history timeline (FileHistoryModal) ---- */
+.fh-modal { width: 980px; max-width: 96vw; height: 82vh; display: flex; flex-direction: column; }
+.fh-body { flex: 1; min-height: 0; display: flex; gap: 10px; }
+.fh-list { flex: 0 0 340px; min-width: 260px; max-width: 420px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-inline-end: 2px; }
+.fh-detail { flex: 1; min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; padding: 8px; background: var(--panel); overflow: hidden; }
+.fh-commit .fh-msg { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.fh-meta { font-size: 11px; margin-top: 2px; }
+.fh-rename { color: var(--accent); font-family: var(--mono); font-size: 10px; }
+.fh-actions { margin-top: 6px; flex-wrap: wrap; }
+.fh-note { border-style: dashed; }
+.fh-work { border-color: var(--yellow); }
+.fh-local { margin-top: 4px; }
+.fh-local-row { align-items: baseline; }
+.fh-empty { margin: auto; text-align: center; max-width: 320px; }
+.fh-pre { flex: 1; overflow: auto; margin: 0; white-space: pre-wrap; word-break: break-word; }
+.fh-diffwrap { flex: 1; min-height: 0; }
+@media (max-width: 760px) {
+  .fh-body { flex-direction: column; }
+  .fh-list { flex: none; max-width: none; max-height: 38%; }
+}

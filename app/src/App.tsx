@@ -129,6 +129,7 @@ import { buildKeywordCellSuggestions, buildVariableTailSuggestions, buildJsFallb
 import NewFileDialog, { ConfirmDialog, GenerateSizedFileDialog, type NewFileKind } from "./FileDialogs";
 import GridView from "./GridView";
 import DiffModal from "./DiffModal";
+import FileHistoryModal from "./FileHistoryModal";
 import ReplModal from "./ReplModal";
 import MergeModal from "./MergeModal";
 import NotebookModal from "./NotebookModal";
@@ -427,6 +428,51 @@ export default function App() {
   const [gitBadges, setGitBadges] = useState<{ staged: string[]; unstaged: string[]; untracked: string[] } | null>(null);
   const [gitBranch, setGitBranch] = useState("");
   const [gitFile, setGitFile] = useState<string | null>(null);
+  // File-history timeline modal (absolute path + buffer snapshot for diffs).
+  const [histFile, setHistFile] = useState<string | null>(null);
+  const [histBuffer, setHistBuffer] = useState("");
+
+  /** Open the per-file history timeline (works for open and closed files). */
+  function openFileHistory(abs: string) {
+    if (!abs) return;
+    const open = panesRef.current.find((p) => p.file === abs);
+    const cached = contentCache.current.get(abs);
+    if (open) {
+      setHistBuffer(open.content);
+    } else if (cached !== undefined) {
+      setHistBuffer(cached);
+    } else {
+      setHistBuffer("");
+      // Best effort: closed files compare against their disk text.
+      void api.readFile(abs).then((text) => {
+        contentCache.current.set(abs, text);
+        setHistFile((cur) => {
+          if (cur === abs) setHistBuffer(text);
+          return cur;
+        });
+      }).catch(() => { /* binary / unreadable: versions still viewable */ });
+    }
+    setHistFile(abs);
+  }
+
+  /** Tree + badges + editor refresh after history init/restore. */
+  async function refreshAfterHistory(abs: string) {
+    await refreshTree();
+    void refreshGitBadges();
+    const open = panesRef.current.find((p) => p.file === abs);
+    try {
+      const opened = await api.openFileFull(abs, root || undefined);
+      cachePut(abs, opened.content);
+      if (open) {
+        applyFreshText(abs, opened.content, true);
+        if (abs === file) setDiagnostics(opened.diagnostics);
+      }
+      setHistFile((cur) => {
+        if (cur === abs) setHistBuffer(opened.content);
+        return cur;
+      });
+    } catch { /* deleted / binary: tree + badges are enough */ }
+  }
   // Bumped on every successful save so panels like Health re-check.
   const [saveSeq, setSaveSeq] = useState(0);
   const [statsNonce, setStatsNonce] = useState(0);
@@ -5547,7 +5593,6 @@ export default function App() {
         onDragOver={(e) => onTabBarDragOver(e, zone)}
         onDrop={(e) => onTabBarDrop(e, zone)}
       >
-        {zone === "left" && vertical && !collapsed && renderQuickRail()}
         <div className="docktab-scroll" role="presentation">
         {tabs.map((id) => {
           const Icon = PANEL_ICONS[id];
@@ -5593,6 +5638,7 @@ export default function App() {
           );
         })}
         </div>
+        {zone === "left" && vertical && !collapsed && renderQuickRail("bottom")}
         {collapsed ? (
           <button className="dock-collapse dock-show" aria-label={dockShowTitle(zone)} title={nativeTip(dockShowTitle(zone))} onMouseEnter={(e) => scheduleTip({ title: dockShowTitle(zone), hint: t("dock.dblHideHint") }, e)} onMouseLeave={clearTip} onClick={() => toggleDock(zone)}>
             <ShowIcon size={15} aria-hidden="true" />
@@ -5653,10 +5699,11 @@ export default function App() {
   // Left-side quick actions rail (new file/folder, open project, command
   // palette, themes popover, settings). Shared by the collapsed mini dock
   // and the expanded vertical left dock so the buttons are always one
-  // click away on the left edge.
-  function renderQuickRail() {
+  // click away on the left edge. `at` pins it to the top (default) or the
+  // bottom of the rail.
+  function renderQuickRail(at: "top" | "bottom" = "top") {
     return (
-      <div className="mini-quick" role="toolbar" aria-label={lang === "ar" ? "إجراءات سريعة" : "Quick actions"}>
+      <div className={`mini-quick${at === "bottom" ? " mini-quick-bottom" : ""}`} role="toolbar" aria-label={lang === "ar" ? "إجراءات سريعة" : "Quick actions"}>
         <button
           className="mini-quick-btn" disabled={!root}
           onMouseEnter={(e) => scheduleTip({ icon: <FilePlus2 size={16} aria-hidden />, title: t("cmd.newFile") }, e)}
@@ -5729,7 +5776,6 @@ export default function App() {
         onMouseLeave={() => peekLeave(zone)}
       >
         <div className={`dock-mini dock-mini-${zone}`}>
-          {zone === "left" && renderQuickRail()}
           {renderDockTabs(zone, {
             collapsed: true,
             forceHorizontal: bottom,
@@ -5737,6 +5783,7 @@ export default function App() {
             previewId: peekId ?? undefined,
             onHoverTab: (id) => peekEnter(zone, id),
           })}
+          {zone === "left" && renderQuickRail("bottom")}
         </div>
         {peeking && peekId && (
           <div
