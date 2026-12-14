@@ -1435,15 +1435,16 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                         </div>
                         <Field label={lang === "ar" ? "التخطيط الافتراضي" : "Default layout"}>
                           <span className="seg" role="group">
-                            <button className={fv.defaultView !== "grid" ? "on" : ""} onClick={() => setFv({ defaultView: "list" })}>☰ {lang === "ar" ? "قائمة" : "List"}</button>
+                            <button className={fv.defaultView === "list" ? "on" : ""} onClick={() => setFv({ defaultView: "list" })}>☰ {lang === "ar" ? "قائمة" : "List"}</button>
                             <button className={fv.defaultView === "grid" ? "on" : ""} onClick={() => setFv({ defaultView: "grid" })}>▦ {lang === "ar" ? "شبكي" : "Grid"}</button>
+                            <button className={fv.defaultView === "details" ? "on" : ""} onClick={() => setFv({ defaultView: "details" })}>⊞ {lang === "ar" ? "تفاصيل" : "Details"}</button>
                           </span>
                         </Field>
                         {row("showPaths", "Path column", "عمود المسار", "Root-relative path in every row.", "المسار النسبي للجذر في كل صف.")}
                         {row("showCounts", "Counts", "العدادات", "Badges, totals and “N items” labels.", "الشارات والمجاميع وتسميات «N عناصر».")}
                         {row("showSubfolders", "Subfolder chips", "رقائق المجلدات", "Clickable subfolders under each folder row.", "مجلدات فرعية قابلة للنقر تحت كل صف مجلد.")}
                         {row("sorting", "Sort control", "التحكم بالترتيب", "Name / size / date sorting.", "الترتيب بالاسم / الحجم / التاريخ.")}
-                        {row("allowGrid", "Grid layout", "العرض الشبكي", "Allow switching between list and grid.", "السماح بالتبديل بين القائمة والشبكة.")}
+                        {row("allowGrid", "Layout switcher", "مبدّل العرض", "Allow switching between list, grid and details layouts.", "السماح بالتبديل بين عرض القائمة والشبكة والتفاصيل.")}
                         {row("hoverPreview", "Hover previews", "معاينات التحويم", "Fast cards after 200ms. Off = native tooltips.", "بطاقات سريعةة بعد 200ms. إيقاف = تلميحات النظام.")}
                       </div>
                       )}

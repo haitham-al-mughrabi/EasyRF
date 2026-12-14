@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowUp, ClipboardCopy, Copy, ExternalLink, FilePlus2,
   Files, Folder, FolderPlus, FolderSymlink, Info, LayoutGrid, List, Pencil,
-  RefreshCw, Search, Trash2, X,
+  RefreshCw, Search, Table2, Trash2, X,
 } from "lucide-react";
 import { stripRootPrefix } from "./paths";
 import type { FolderViewSettings } from "./settings";
@@ -21,6 +21,8 @@ export function fmtSize(n: number): string {
 }
 
 type SortKey = "name" | "size" | "modified";
+/** Layout modes: classic rows, cards, or a sortable-feel details table. */
+type ViewMode = "list" | "grid" | "details";
 
 // Folder manager view: opened by double-clicking a folder in the explorer.
 // Lists one level (dirs first), with breadcrumb navigation, filter, sorting,
@@ -57,7 +59,7 @@ export default function FolderView({ dir, root, iconPack, options, onClose, onOp
   const [filter, setFilter] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>(options.sortKey);
   const [sortDesc, setSortDesc] = useState(options.sortDesc);
-  const [grid, setGrid] = useState(options.defaultView === "grid" && options.allowGrid);
+  const [view, setView] = useState<ViewMode>(options.allowGrid ? (options.defaultView as ViewMode) || "list" : "list");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [hover, setHover] = useState<{ path: string; x: number; y: number } | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -147,7 +149,7 @@ export default function FolderView({ dir, root, iconPack, options, onClose, onOp
   const sortLabel = sortKey === "name" ? (ar ? "الاسم" : "Name") : sortKey === "size" ? (ar ? "الحجم" : "Size") : (ar ? "التاريخ" : "Date");
 
   return (
-    <div className="folderview">
+    <div className={`folderview view-${view}${options.multiSelect ? " multiselect" : ""}${options.showPaths ? " paths" : ""}`}>
       <div className="folderview-head">
         <button className="cta-ghost sm folderview-back" onClick={onClose} title={ar ? "رجوع للمحرر (Esc)" : "Back to editor (Esc)"}>
           <ArrowLeft size={15} aria-hidden />
@@ -179,13 +181,23 @@ export default function FolderView({ dir, root, iconPack, options, onClose, onOp
           </span>
           )}
           {options.allowGrid && (
-          <button
-            className={`icon-btn folderview-btn${grid ? " on" : ""}`}
-            title={grid ? (ar ? "عرض قائمة" : "List view") : (ar ? "عرض شبكي" : "Grid view")}
-            onClick={() => setGrid((g) => !g)}
-          >
-            {grid ? <List size={15} aria-hidden /> : <LayoutGrid size={15} aria-hidden />}
-          </button>
+          <span className="seg seg-sm folderview-viewseg" role="group" aria-label={ar ? "العرض" : "Layout"}>
+            <button
+              className={view === "list" ? "on" : ""}
+              title={ar ? "عرض قائمة" : "List view"}
+              onClick={() => setView("list")}
+            ><List size={14} aria-hidden /></button>
+            <button
+              className={view === "grid" ? "on" : ""}
+              title={ar ? "عرض شبكي" : "Grid view"}
+              onClick={() => setView("grid")}
+            ><LayoutGrid size={14} aria-hidden /></button>
+            <button
+              className={view === "details" ? "on" : ""}
+              title={ar ? "عرض التفاصيل" : "Details view"}
+              onClick={() => setView("details")}
+            ><Table2 size={14} aria-hidden /></button>
+          </span>
           )}
           {parent && (
             <button className="icon-btn folderview-btn" title={ar ? "مجلد أب" : "Parent folder"} onClick={() => onNavigate(parent)}>
@@ -262,8 +274,24 @@ export default function FolderView({ dir, root, iconPack, options, onClose, onOp
           )}
       </div>
 
+      {/* Body wrapper: carries the responsive --fv-cols for the details view.
+          Container queries cannot style the container (.folderview) itself,
+          so the tier overrides must live on a descendant. */}
+      <div className="folderview-body">
+      {view === "details" && !loading && !error && shown.length > 0 && (
+        <div className="folderview-cols muted" aria-hidden="true">
+          {options.multiSelect && <span className="folderview-cols-check" />}
+          <span className="folderview-cols-ic" />
+          <span className="folderview-cols-name">{ar ? "الاسم" : "Name"}</span>
+          {options.showPaths && <span className="folderview-cols-path">{ar ? "المسار" : "Path"}</span>}
+          <span className="folderview-cols-size">{ar ? "الحجم" : "Size"}</span>
+          <span className="folderview-cols-mod">{ar ? "آخر تعديل" : "Modified"}</span>
+          <span className="folderview-cols-actions" />
+        </div>
+      )}
+
       <div
-        className={`folderview-list${grid && options.allowGrid ? " grid" : ""}`}
+        className={`folderview-list view-${view}`}
         onScrollCapture={clearHover}
       >
         {error && <div className="folderview-error" dir="auto">{error}</div>}
@@ -321,53 +349,56 @@ export default function FolderView({ dir, root, iconPack, options, onClose, onOp
               )}
             </span>
             {options.showPaths && <span className="folderview-row-path" dir="ltr" title={e.path}>{relOf(e.path)}</span>}
+            <span className="folderview-row-size" title={ar ? "الحجم" : "Size"}>{e.is_dir ? "—" : fmtSize(e.size)}</span>
+            <span className="folderview-row-mod" title={ar ? "آخر تعديل" : "Modified"}>{e.modified ? formatDateTime(new Date(e.modified * 1000), prefs) : "—"}</span>
             {options.showCounts && e.is_dir && (
               <span className="count-badge" title={ar ? "العناصر بالداخل" : "Items inside"}>{e.child_count}</span>
             )}
             <span className="folderview-row-actions" onClick={(ev) => ev.stopPropagation()} onDoubleClick={(ev) => ev.stopPropagation()}>
               {options.quickCreate && e.is_dir && (
                 <>
-                  <button title={ar ? "ملف جديد هنا" : "New file here"} onClick={() => onNewFile(e.path)}>
+                  <button className="act-create" title={ar ? "ملف جديد هنا" : "New file here"} onClick={() => onNewFile(e.path)}>
                     <FilePlus2 size={14} aria-hidden />
                   </button>
-                  <button title={ar ? "مجلد جديد هنا" : "New folder here"} onClick={() => onNewFolder(e.path)}>
+                  <button className="act-create" title={ar ? "مجلد جديد هنا" : "New folder here"} onClick={() => onNewFolder(e.path)}>
                     <FolderPlus size={14} aria-hidden />
                   </button>
                 </>
               )}
-              <button title={ar ? "إعادة تسمية" : "Rename"} onClick={() => onRename(e.path)}>
+              <button className="act-rename" title={ar ? "إعادة تسمية" : "Rename"} onClick={() => onRename(e.path)}>
                 <Pencil size={14} aria-hidden />
               </button>
               {!e.is_dir && (
-                <button title={ar ? "تكرار" : "Duplicate"} onClick={() => onDuplicate(e.path)}>
+                <button className="act-dup" title={ar ? "تكرار" : "Duplicate"} onClick={() => onDuplicate(e.path)}>
                   <Files size={14} aria-hidden />
                 </button>
               )}
-              <button title={ar ? "نسخ المسار الكامل" : "Copy full path"} onClick={() => copyAbs(e.path)}>
+              <button className="act-copyabs" title={ar ? "نسخ المسار الكامل" : "Copy full path"} onClick={() => copyAbs(e.path)}>
                 <Copy size={14} aria-hidden />
               </button>
-              <button title={ar ? "نسخ المسار من الجذر" : "Copy path from root"} onClick={() => copyRel(e.path)}>
+              <button className="act-copyrel" title={ar ? "نسخ المسار من الجذر" : "Copy path from root"} onClick={() => copyRel(e.path)}>
                 <ClipboardCopy size={14} aria-hidden />
               </button>
               {options.systemOpen && (
-                <button title={ar ? "فتح بتطبيق النظام" : "Open with system app"} onClick={() => onOpenSystem(e.path)}>
+                <button className="act-system" title={ar ? "فتح بتطبيق النظام" : "Open with system app"} onClick={() => onOpenSystem(e.path)}>
                   <ExternalLink size={14} aria-hidden />
                 </button>
               )}
               {options.details && (
-                <button title={ar ? "التفاصيل" : "Details"} onClick={() => onDetails(e.path)}>
+                <button className="act-details" title={ar ? "التفاصيل" : "Details"} onClick={() => onDetails(e.path)}>
                   <Info size={14} aria-hidden />
                 </button>
               )}
-              <button title={t("tab.revealExplorer")} onClick={() => onRevealExplorer(e.path)}>
+              <button className="act-reveal" title={t("tab.revealExplorer")} onClick={() => onRevealExplorer(e.path)}>
                 <Search size={14} aria-hidden />
               </button>
-              <button className="danger" title={ar ? "حذف" : "Delete"} onClick={() => onDelete(e.path)}>
+              <button className="danger act-delete" title={ar ? "حذف" : "Delete"} onClick={() => onDelete(e.path)}>
                 <Trash2 size={14} aria-hidden />
               </button>
             </span>
           </div>
         ))}
+      </div>
       </div>
 
       {hovered && hover && options.hoverPreview && (

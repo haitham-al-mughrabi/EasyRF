@@ -284,7 +284,7 @@ export type FolderViewSettings = {
   /** "Details" row action (opens the file details dialog). */
   details: boolean;
   /** Preferred layout. */
-  defaultView: "list" | "grid";
+  defaultView: "list" | "grid" | "details";
   /** Preferred sort key. */
   sortKey: "name" | "size" | "modified";
   /** Preferred sort direction. */
@@ -1134,7 +1134,8 @@ export function sanitizeFolderView(raw: unknown): FolderViewSettings {
   const r = (raw ?? {}) as Partial<FolderViewSettings>;
   const d = DEFAULT_SETTINGS.folderView;
   const bool = (v: unknown, fb: boolean) => (typeof v === "boolean" ? v : fb);
-  const view = (r as any).defaultView === "grid" ? "grid" : "list";
+  const rawView = (r as any).defaultView;
+  const view: FolderViewSettings["defaultView"] = rawView === "grid" || rawView === "details" ? rawView : "list";
   const sortKey = (r as any).sortKey === "size" || (r as any).sortKey === "modified" ? (r as any).sortKey : "name";
   return {
     enabled: bool((r as any).enabled, d.enabled),

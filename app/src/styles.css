@@ -477,7 +477,7 @@ button.icon-btn.folderview-btn { min-width: 32px; min-height: 30px; }
   font-family: var(--mono); font-size: 11px; color: var(--faint);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.folderview-list.grid .folderview-row-path, .folderview-list.grid .count-badge { display: none; }
+.folderview-list.grid .folderview-row-path, .folderview-list.grid .count-badge, .folderview-list.view-grid .folderview-row-path, .folderview-list.view-grid .count-badge { display: none; }
 .folderview-list.grid .folderview-chips button { max-width: 100%; }
 .folderview-row-actions { flex: none; display: flex; align-items: center; gap: 1px; opacity: 0; }
 .folderview-row:hover .folderview-row-actions, .folderview-row:focus-within .folderview-row-actions { opacity: 1; }
@@ -504,21 +504,95 @@ button.icon-btn.folderview-btn.on { color: var(--accent); border-color: var(--ac
 @media (max-width: 700px) {
   .folderview-check { display: inline-flex; }
 }
-/* Folder view: grid layout */
-.folderview-list.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; align-content: start; }
-.folderview-list.grid .folderview-row {
+/* Extra per-row detail columns: hidden by default, shown only in details view */
+.folderview-row-size, .folderview-row-mod { display: none; font-family: var(--mono); font-size: 11px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Folder view: grid (cards) layout */
+.folderview-list.view-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; align-content: start; }
+.folderview-list.view-grid .folderview-row {
   flex-direction: column; align-items: flex-start; gap: 8px;
   padding: 14px 12px; background: var(--panel2); border: 1px solid var(--border); border-radius: 14px;
+  min-width: 0;
 }
-.folderview-list.grid .folderview-row:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--shadow); }
-.folderview-list.grid .folderview-row-ic { width: 40px; height: 40px; border-radius: 12px; }
-.folderview-list.grid .folderview-row-tx { width: 100%; }
-.folderview-list.grid .folderview-row-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.folderview-list.grid .folderview-check { display: inline-flex; position: absolute; }
-.folderview-list.grid .folderview-row { position: relative; }
-.folderview-list.grid .folderview-check { top: 8px; inset-inline-end: 8px; }
-.folderview-list.grid .folderview-row-actions { opacity: 1; width: 100%; border-top: 1px solid var(--border); padding-top: 6px; }
-.folderview-list.grid .folderview-row-actions button { padding: 5px; }
+.folderview-list.view-grid .folderview-row:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--shadow); }
+.folderview-list.view-grid .folderview-row-ic { width: 40px; height: 40px; border-radius: 12px; }
+.folderview-list.view-grid .folderview-row-tx { width: 100%; }
+.folderview-list.view-grid .folderview-row-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; }
+.folderview-list.view-grid .folderview-chips { max-width: 100%; }
+.folderview-list.view-grid .folderview-chips button { max-width: 100%; }
+.folderview-list.view-grid .folderview-check { display: inline-flex; position: absolute; }
+.folderview-list.view-grid .folderview-row { position: relative; }
+.folderview-list.view-grid .folderview-check { top: 8px; inset-inline-end: 8px; }
+/* Card action bar: 10 icon buttons easily outgrow a ~180px card — wrap them
+   instead of overflowing the card edge (the old clipped-buttons bug). */
+.folderview-list.view-grid .folderview-row-actions { opacity: 1; width: 100%; min-width: 0; border-top: 1px solid var(--border); padding-top: 6px; flex-wrap: wrap; row-gap: 2px; }
+.folderview-list.view-grid .folderview-row-actions button { padding: 4px; }
+/* Folder view: details (table) layout — aligned columns + header row. */
+.folderview { container-type: inline-size; }
+/* Body wrapper hosts the details column template so @container tier
+   overrides can target a DESCENDANT (a query never styles the container
+   element itself, which silently dropped every tier override before). */
+.folderview-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+/* Actions track is FIXED width (not content-based): rows hold 9 buttons,
+   the header holds none — an auto track would resolve differently in each
+   and permanently skew the shared fr columns. */
+.folderview.view-details { --fv-cols: 32px minmax(140px, 1.4fr) 62px 118px 228px; }
+.folderview.view-details.paths { --fv-cols: 32px minmax(140px, 1.4fr) minmax(90px, 1fr) 62px 118px 228px; }
+.folderview.view-details.multiselect { --fv-cols: 18px 32px minmax(140px, 1.4fr) 62px 118px 228px; }
+.folderview.view-details.multiselect.paths { --fv-cols: 18px 32px minmax(140px, 1.4fr) minmax(90px, 1fr) 62px 118px 228px; }
+.folderview-cols, .folderview-list.view-details .folderview-row {
+  display: grid; grid-template-columns: var(--fv-cols);
+  gap: 4px 10px; align-items: center; min-width: 0;
+}
+.folderview-cols { padding: 6px 27px 4px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--faint); }
+.folderview-cols .folderview-cols-check { width: 14px; }
+.folderview-list.view-details .folderview-row { padding-block: 7px; }
+.folderview-list.view-details { gap: 1px; }
+.folderview-list.view-details .folderview-row-name { white-space: nowrap; }
+.folderview-list.view-details .folderview-row-meta { display: none; }
+.folderview-list.view-details .folderview-chips, .folderview-list.view-details .count-badge { display: none; }
+.folderview-list.view-details .folderview-row-size, .folderview-list.view-details .folderview-row-mod { display: block; }
+/* Table rows always show their checkbox so columns line up with the header
+   (a hover-only checkbox would shift every column by one track). */
+.folderview.multiselect .folderview-list.view-details .folderview-check { display: inline-flex; }
+.folderview-list.view-details .folderview-row-actions { flex-wrap: wrap; opacity: 1; }
+.folderview-list.view-details .folderview-row-size { text-align: end; }
+/* Responsive: container queries follow the pane width (not the viewport).
+   All tier overrides hang off .folderview-body (a descendant of the
+   container) — the container itself is unreachable from its own query. */
+@container (max-width: 760px) {
+  /* Tight panes keep the primary actions only; the rest stay in the hover
+     menu paths (list rows) / remain available in other views. */
+  .folderview .act-copyabs, .folderview .act-copyrel, .folderview .act-system,
+  .folderview .act-details, .folderview .act-reveal { display: none; }
+  .folderview.multiselect.paths .folderview-body { --fv-cols: 18px 32px minmax(140px, 1.4fr) minmax(90px, 1fr) 62px 118px 132px; }
+  .folderview.multiselect:not(.paths) .folderview-body { --fv-cols: 18px 32px minmax(140px, 1.4fr) 62px 118px 132px; }
+  .folderview:not(.multiselect).paths .folderview-body { --fv-cols: 32px minmax(140px, 1.4fr) minmax(90px, 1fr) 62px 118px 132px; }
+  .folderview:not(.multiselect):not(.paths) .folderview-body { --fv-cols: 32px minmax(140px, 1.4fr) 62px 118px 132px; }
+}
+@container (max-width: 620px) {
+  .folderview .folderview-cols-path, .folderview .folderview-row-path { display: none; }
+  .folderview.multiselect.paths .folderview-body { --fv-cols: 18px 32px minmax(140px, 1.4fr) 62px 118px 132px; }
+  .folderview.multiselect:not(.paths) .folderview-body { --fv-cols: 18px 32px minmax(140px, 1.4fr) 62px 118px 132px; }
+  .folderview:not(.multiselect).paths .folderview-body { --fv-cols: 32px minmax(140px, 1.4fr) 62px 118px 132px; }
+  .folderview:not(.multiselect):not(.paths) .folderview-body { --fv-cols: 32px minmax(140px, 1.4fr) 62px 118px 132px; }
+  .folderview-list.view-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
+}
+@container (max-width: 460px) {
+  /* Same-or-later specificity than the base show rules (source order wins ties). */
+  .folderview.view-details .folderview-cols-size, .folderview.view-details .folderview-cols-mod,
+  .folderview.view-details .folderview-row-size, .folderview.view-details .folderview-row-mod { display: none; }
+  /* Full 4-combo matrix at (0,4,0): at these widths the 620px tier ALSO
+     matches, and its (0,4,0) templates would otherwise win the cascade. */
+  .folderview.multiselect.paths .folderview-body { --fv-cols: 18px 32px minmax(60px, 1fr) 110px; }
+  .folderview.multiselect:not(.paths) .folderview-body { --fv-cols: 18px 32px minmax(60px, 1fr) 110px; }
+  .folderview:not(.multiselect).paths .folderview-body { --fv-cols: 32px minmax(60px, 1fr) 110px; }
+  .folderview:not(.multiselect):not(.paths) .folderview-body { --fv-cols: 32px minmax(60px, 1fr) 110px; }
+}
+@container (max-width: 380px) {
+  .folderview-list.view-grid { grid-template-columns: 1fr; }
+}
+/* Legacy class kept working alongside the new view-* names */
+.folderview-list.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; align-content: start; }
 /* Fast hover preview card (replaces slow native tooltips) */
 .hover-preview {
   position: fixed; z-index: 200;
