@@ -4376,14 +4376,15 @@ function RobotCallText({ text }: { text: string }) {
   );
 }
 
-function RobotDoc({ doc, docName, docType, docDescription, itemName }: { doc: string; docName?: string; docType?: string; docDescription?: string; itemName?: string }) {
+function RobotDoc({ doc, docName, docType, docModule, docDescription, itemName }: { doc: string; docName?: string; docType?: string; docModule?: string; docDescription?: string; itemName?: string }) {
   const [open, setOpen] = useState(false);
   const { t } = useT();
   const type = (docType ?? "").trim();
   const name = (docName ?? "").trim();
+  const mod = (docModule ?? "").trim();
   const desc = (docDescription ?? "").trim();
   const summary = (doc ?? "").trim();
-  if (!summary && !desc && !type && !name) return null;
+  if (!summary && !desc && !type && !name && !mod) return null;
   const showName = !!name && name.toLowerCase() !== (itemName ?? "").trim().toLowerCase();
   const LONG = 140;
   const descLong = desc.length > LONG;
@@ -4391,13 +4392,22 @@ function RobotDoc({ doc, docName, docType, docDescription, itemName }: { doc: st
   const sumLong = summary.length > LONG;
   const shownSum = open || !sumLong ? summary : `${summary.slice(0, LONG)}…`;
   const isLong = descLong || sumLong;
-  const fullTitle = [name ? `Name: ${name}` : "", type ? `Type: ${type}` : "", desc || summary].filter(Boolean).join("\n");
+  const fullTitle = [name ? `Name: ${name}` : "", mod ? `Module: ${mod}` : "", type ? `Type: ${type}` : "", desc || summary].filter(Boolean).join("\n");
   return (
     <div className="pv-rf-docwrap" dir="auto" title={fullTitle}>
-      {!!type && (
-        <span className="pv-chip pv-rf-doctype" data-tone={docTypeTone(type)} dir="ltr" title={`Type: ${type}`}>
-          {type}
-        </span>
+      {(!!type || !!mod) && (
+        <div className="pv-rf-badges" dir="ltr">
+          {!!type && (
+            <span className="pv-chip pv-rf-doctype" data-tone={docTypeTone(type)} title={`Type: ${type}`}>
+              {type}
+            </span>
+          )}
+          {!!mod && (
+            <span className="pv-chip pv-rf-module" title={`Module: ${mod}`}>
+              {mod}
+            </span>
+          )}
+        </div>
       )}
       {showName && (
         <div className="pv-rf-docname" dir="auto">
@@ -4526,8 +4536,8 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
   const wrapCls = wrap ? " wrap" : "";
   const q = filter.trim().toLowerCase();
   const matchQ = (s: string) => !q || s.toLowerCase().includes(q);
-  const tests = info.tests.filter((x) => (tab === "all" || tab === "tests") && matchQ(`${x.name} ${x.tags.join(" ")} ${x.doc} ${x.docName ?? ""} ${x.docType ?? ""} ${x.docDescription ?? ""}`));
-  const keywords = info.keywords.filter((x) => (tab === "all" || tab === "keywords") && matchQ(`${x.name} ${x.args.join(" ")} ${x.doc} ${x.docName ?? ""} ${x.docType ?? ""} ${x.docDescription ?? ""} ${x.argDocs.map((a) => `${a.name} ${a.type} ${a.desc}`).join(" ")}`));
+  const tests = info.tests.filter((x) => (tab === "all" || tab === "tests") && matchQ(`${x.name} ${x.tags.join(" ")} ${x.doc} ${x.docName ?? ""} ${x.docType ?? ""} ${(x as any).docModule ?? ""} ${x.docDescription ?? ""}`));
+  const keywords = info.keywords.filter((x) => (tab === "all" || tab === "keywords") && matchQ(`${x.name} ${x.args.join(" ")} ${x.doc} ${x.docName ?? ""} ${x.docType ?? ""} ${(x as any).docModule ?? ""} ${x.docDescription ?? ""} ${x.argDocs.map((a) => `${a.name} ${a.type} ${a.desc}`).join(" ")}`));
   const variables = info.variables.filter((x) => (tab === "all" || tab === "variables") && matchQ(`${x.name} ${x.value}`));
   const imports = info.imports.filter((x) => (tab === "all" || tab === "imports") && matchQ(`${x.kind} ${x.path}`));
   const total = info.tests.length + info.keywords.length + info.variables.length + info.imports.length;
@@ -4645,7 +4655,7 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
                           {x.tags.map((tag) => <span key={tag} className="pv-chip" dir="ltr">{tag}</span>)}
                         </div>
                       )}
-                      <RobotDoc doc={x.doc} docName={(x as any).docName} docType={(x as any).docType} docDescription={(x as any).docDescription} itemName={x.name} />
+                      <RobotDoc doc={x.doc} docName={(x as any).docName} docType={(x as any).docType} docModule={(x as any).docModule} docDescription={(x as any).docDescription} itemName={x.name} />
                       {(x.setup || x.teardown || x.timeout || x.template) && (
                         <div className="pv-rf-metalist">
                           <RobotMeta label={t("preview.robotSetup")} value={x.setup} />
@@ -4714,7 +4724,7 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
                             })}
                           </div>
                         )}
-                        <RobotDoc doc={x.doc} docName={(x as any).docName} docType={(x as any).docType} docDescription={(x as any).docDescription} itemName={x.name} />
+                        <RobotDoc doc={x.doc} docName={(x as any).docName} docType={(x as any).docType} docModule={(x as any).docModule} docDescription={(x as any).docDescription} itemName={x.name} />
                         {!!orderedDocs.length && <RobotArgDocs argDocs={orderedDocs} />}
                         {!!x.timeout && (
                           <div className="pv-rf-metalist">

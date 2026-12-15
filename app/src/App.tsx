@@ -2662,6 +2662,10 @@ export default function App() {
   }
 
   async function openFileInPane(path: string, paneId: string, focus = false) {
+    // Folder manager is an exclusive center view: opening any file must
+    // dismiss it, otherwise the file opens in a background tab while the
+    // folder stays on screen (top bar + tree show the file, center doesn't).
+    setFolderView(null);
     const timer = saveTimers.current[paneId];
     if (timer) { clearTimeout(timer); delete saveTimers.current[paneId]; }
     clearPaneError(paneId);
@@ -7926,7 +7930,7 @@ export default function App() {
             onMouseLeave={() => scheduleAutoCollapse("left")}
           >
             {renderDockTabs("left")}
-            <div className="dockbody">{renderDockBody("left")}</div>
+            <div className="sidebody">{renderDockBody("left")}</div>
             <div className="dock-resizer-v end" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "left")} />
           </div>
         )}

@@ -4572,6 +4572,7 @@ export type RobotTest = {
   doc: string;
   docName: string;
   docType: string;
+  docModule: string;
   docDescription: string;
   steps: number;
   setup: string;
@@ -4589,6 +4590,7 @@ export type RobotKeyword = {
   doc: string;
   docName: string;
   docType: string;
+  docModule: string;
   docDescription: string;
   argDocs: RobotArgDoc[];
   steps: number;
@@ -4701,14 +4703,16 @@ export function cleanRobotDocType(raw: string): string {
 export type RobotStructuredDoc = {
   name: string;
   type: string;
+  module: string;
   description: string;
   summary: string;
   argDocs: RobotArgDoc[];
 };
 
 /**
- * Split a joined `[Documentation]` body into structured `Name:` / `Type:` /
- * `Description:` fields plus a free-text summary and the per-argument table.
+ * Split a joined `[Documentation]` body into structured `Name:` / `Module:` /
+ * `Type:` / `Description:` fields plus a free-text summary and the
+ * per-argument table.
  * Markers are matched case-insensitively in any order; values run until the
  * next marker (or the `Arguments:` section). Unmarked leading prose becomes
  * the summary. Returns empty strings for absent fields.
@@ -4721,7 +4725,7 @@ export function parseRobotStructuredDoc(full: string): RobotStructuredDoc {
     let head = src;
     const mArg = /\bArguments?\s*:/i.exec(src);
     if (mArg && mArg.index != null) head = src.slice(0, mArg.index);
-    const fieldRe = /\b(Name|Type|Description)\s*:/gi;
+    const fieldRe = /\b(Name|Module|Type|Description)\s*:/gi;
     const markers: { key: string; index: number; end: number }[] = [];
     let m: RegExpExecArray | null;
     fieldRe.lastIndex = 0;
@@ -4735,10 +4739,11 @@ export function parseRobotStructuredDoc(full: string): RobotStructuredDoc {
       // No structured fields — fall back to the plain summary parser
       // (it already strips the Arguments: section correctly).
       const { summary } = parseRobotDocSections(src);
-      return { name: "", type: "", description: "", summary, argDocs };
+      return { name: "", type: "", module: "", description: "", summary, argDocs };
     }
     let name = "";
     let type = "";
+    let module = "";
     let description = "";
     const leading = head.slice(0, markers[0].index).trim().replace(/\s+/g, " ").trim();
     for (let i = 0; i < markers.length; i++) {
@@ -4749,6 +4754,9 @@ export function parseRobotStructuredDoc(full: string): RobotStructuredDoc {
       if (cur.key === "name") {
         if (!name) name = value.slice(0, 160);
         else name += ` ${value}`.slice(0, 160);
+      } else if (cur.key === "module") {
+        if (!module) module = value.slice(0, 80);
+        else module += ` ${value}`.slice(0, 80);
       } else if (cur.key === "type") {
         const clean = cleanRobotDocType(value);
         if (clean && !type) type = clean;
@@ -4757,13 +4765,13 @@ export function parseRobotStructuredDoc(full: string): RobotStructuredDoc {
         else description = `${description} ${value}`.slice(0, 600);
       }
     }
-    return { name, type, description, summary: leading, argDocs };
+    return { name, type, module, description, summary: leading, argDocs };
   } catch {
     try {
       const { summary, argDocs } = parseRobotDocSections(src);
-      return { name: "", type: "", description: "", summary, argDocs };
+      return { name: "", type: "", module: "", description: "", summary, argDocs };
     } catch {
-      return { name: "", type: "", description: "", summary: src.slice(0, 600), argDocs: [] };
+      return { name: "", type: "", module: "", description: "", summary: src.slice(0, 600), argDocs: [] };
     }
   }
 }
@@ -4813,6 +4821,7 @@ export function parseRobotOverview(text: string): RobotOverview {
         doc: structured.summary.slice(0, 600),
         docName: structured.name,
         docType: structured.type,
+        docModule: structured.module,
         docDescription: structured.description.slice(0, 600),
         steps: pending.steps,
         setup: pending.setup.slice(0, 160),
@@ -4831,6 +4840,7 @@ export function parseRobotOverview(text: string): RobotOverview {
         doc: structured.summary.slice(0, 600),
         docName: structured.name,
         docType: structured.type,
+        docModule: structured.module,
         docDescription: structured.description.slice(0, 600),
         argDocs: structured.argDocs,
         steps: pending.steps,
