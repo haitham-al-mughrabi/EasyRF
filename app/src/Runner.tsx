@@ -509,7 +509,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
     ];
     const runCmd = cmdParts.join("").replace(/\n\s*\n/g, "\n");
     return [
-      "name: EasyRF Robot Tests",
+      "name: Robo-H Robot Tests",
       "",
       "on:",
       "  push:",

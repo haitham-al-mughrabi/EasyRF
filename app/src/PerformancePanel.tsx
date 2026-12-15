@@ -693,7 +693,7 @@ export default function PerformancePanel({ root, settings, onSettings, editor, r
       {includeProcs && procs && (
         <>
           <div style={{ fontSize: 12, display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
-            <span className="pill" title="EasyRF">app {fmtBytes(procGroups.app?.memBytes ?? sys?.appMem ?? null)}</span>
+            <span className="pill" title="Robo-H">app {fmtBytes(procGroups.app?.memBytes ?? sys?.appMem ?? null)}</span>
             <span className="pill" title="python interpreters">python {procGroups.python.n}× · {fmtBytes(procGroups.python.mem)}</span>
             <span className="pill" title="robot runs">robot {procGroups.robot.n}× · {fmtBytes(procGroups.robot.mem)}</span>
             <span className="pill" title="pabot parallel runs">pabot {procGroups.pabot.n}× · {fmtBytes(procGroups.pabot.mem)}</span>

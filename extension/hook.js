@@ -1,4 +1,4 @@
-/* EasyRF Locator Bridge — page-context hook (MAIN world, document_start).
+/* Robo-H Locator Bridge — page-context hook (MAIN world, document_start).
  *
  * Runs before any page script. Transparently wraps addEventListener and
  * stamps each subscribed element with `data-easyrf-listen="<types>"` plus a

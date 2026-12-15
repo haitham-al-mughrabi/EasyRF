@@ -131,12 +131,15 @@ export default function useDockLayout(opts: {
   // Right-click anywhere without its own menu → panel show/hide menu.
   // Skips events already handled (dock tabs, tree, editor tabs, veils) and
   // native-menu surfaces (inputs, monaco, modals, palette, toasts).
+  // Work area (center editor) is excluded — right-click there must never
+  // pop the Panels menu over the work area.
   useEffect(() => {
     const onMenu = (e: MouseEvent) => {
       if (e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
       if (!t || typeof t.closest !== "function") return;
       if (t.closest("input, textarea, select, [contenteditable], .monaco-editor, .monaco-menu, .modal, .palette, .dock-menu, .dock-menu-veil, .toast-card, .ctx-menu, .ctx-veil, .ctx-sub-floating")) return;
+      if (t.closest(".center, .split-container, .split-pane, .empty-editor, .folderview-wrap, .folderview")) return;
       e.preventDefault();
       setDockMenu(null);
       setTabMenu(null);

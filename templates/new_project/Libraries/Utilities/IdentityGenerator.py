@@ -594,7 +594,7 @@ class IdentityGenerator:
         return " ".join(masked)
 
     @keyword("Generate TOTP URI")
-    def generate_totp_uri(self, account: str, issuer: str = "EasyRF",
+    def generate_totp_uri(self, account: str, issuer: str = "Robo-H",
                           secret: str = None, digits: int = 6,
                           period: int = 30) -> str:
         """
@@ -603,7 +603,7 @@ class IdentityGenerator:
 
         Args:
             account: Account name (e.g. user email).
-            issuer: Provider name (default EasyRF).
+            issuer: Provider name (default Robo-H).
             secret: Base32 secret (random when omitted).
             digits: Code digits 6 or 8 (default 6).
             period: Time step seconds (default 30).

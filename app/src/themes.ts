@@ -45,7 +45,7 @@ const APP_THEMES_RAW: AppTheme[] = [
     id: "midnight",
     name: "Midnight",
     mode: "dark",
-    blurb: "EasyRF default · deep navy, indigo accent",
+    blurb: "Robo-H default · deep navy, indigo accent",
     vars: {
       "--bg": "#0a0e14",
       "--bg-soft": "#0d1219",
@@ -472,7 +472,7 @@ const APP_THEMES_RAW: AppTheme[] = [
     id: "daybreak",
     name: "Daybreak",
     mode: "light",
-    blurb: "EasyRF default light · soft indigo paper",
+    blurb: "Robo-H default light · soft indigo paper",
     vars: {
       "--bg": "#f4f6fb",
       "--bg-soft": "#eceff6",

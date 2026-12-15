@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "EasyRF Locator Bridge",
+  "name": "Robo-H Locator Bridge",
   "version": "1.7.3",
-  "description": "Connects the open page to the EasyRF desktop app (Locator Builder): collect DOM candidates, test locators live, and generate XPath via Browser AI or EasyRF AI.",
+  "description": "Connects the open page to the Robo-H desktop app (Locator Builder): collect DOM candidates, test locators live, and generate XPath via Browser AI or Robo-H AI.",
   "action": {
     "default_popup": "popup.html",
-    "default_title": "EasyRF Locator Bridge",
+    "default_title": "Robo-H Locator Bridge",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",

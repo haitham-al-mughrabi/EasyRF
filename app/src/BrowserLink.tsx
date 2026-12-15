@@ -16,7 +16,7 @@ import { AlertTriangle, Expand, HardDriveDownload, Lightbulb, X } from "lucide-r
  * - Starts/stops the local WebSocket bridge, polls connected browsers/tabs.
  * - Tests the current selector live (count + highlight) in the chosen tab.
  * - Click-to-pick elements, deterministic XPath/CSS suggestions.
- * - Generates resilient locators via Browser AI (isolated + MAIN fallback) or EasyRF AI.
+ * - Generates resilient locators via Browser AI (isolated + MAIN fallback) or Robo-H AI.
  */
 export default function BrowserLink({ settings, sessionKey, selector, onUse, fileLocators, namePrefix, onQuickSave, projectRoot, contextName, onOpenFile }: {
   settings: Settings;

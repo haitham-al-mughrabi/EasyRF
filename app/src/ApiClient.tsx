@@ -502,7 +502,7 @@ export default function ApiClient({ root, variables }: {
     }
     const doc = {
       openapi: "3.0.0",
-      info: { title: c.name, version: "1.0.0", description: `Exported from EasyRF on ${new Date().toISOString()}` },
+      info: { title: c.name, version: "1.0.0", description: `Exported from Robo-H on ${new Date().toISOString()}` },
       paths,
     };
     const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
@@ -795,7 +795,7 @@ export default function ApiClient({ root, variables }: {
       },
       timings: { send: 0, wait: Math.max(0, (resp.timings?.ttfb_ms ?? resp.elapsed_ms)), receive: 0 },
     };
-    return JSON.stringify({ log: { version: "1.2", creator: { name: "EasyRF", version: "1.0" }, entries: [entry] } }, null, 2);
+    return JSON.stringify({ log: { version: "1.2", creator: { name: "Robo-H", version: "1.0" }, entries: [entry] } }, null, 2);
   }
 
   function downloadHar() {

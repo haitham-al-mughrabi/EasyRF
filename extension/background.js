@@ -1,4 +1,4 @@
-/* EasyRF Locator Bridge — background service worker (MV3).
+/* Robo-H Locator Bridge — background service worker (MV3).
  * Holds ONE WebSocket to the desktop app (ws://127.0.0.1:PORT) per browser
  * profile and routes App <-> active-tab content-script messages.
  * This gives multi-browser + multi-tab support: each open tab is addressable
@@ -147,7 +147,7 @@ async function pushTabs() {
 
 // Backoff so a stopped app doesn't spam chrome://extensions → Errors:
 // each failed attempt waits longer (3s → 30s max), reset on success.
-// NOTE: while the EasyRF bridge is stopped, Chrome still logs one
+// NOTE: while the Robo-H bridge is stopped, Chrome still logs one
 // net::ERR_CONNECTION_REFUSED per attempt on the Errors page — that entry is
 // harmless/historical. Start the bridge, wait for ● Connected, then Clear all.
 let backoffMs = 3000;
@@ -212,7 +212,7 @@ async function rescanAndConnect() {
   connectingSince = 0;
   const found = await scanForBridge();
   status = found == null
-    ? { connected: false, lastError: "no bridge on 64231–64240 — open the Locator Builder in EasyRF (it auto-starts the bridge)" }
+    ? { connected: false, lastError: "no bridge on 64231–64240 — open the Locator Builder in Robo-H (it auto-starts the bridge)" }
     : { connected: false, lastError: `bridge found on :${found} — connecting…` };
   void logEvent("scan", found == null ? "no bridge on 64231-64240" : `adopted :${found}`);
   void connect();
@@ -242,7 +242,7 @@ async function connect() {
   ws.onclose = (ev) => {
     connectingSince = 0;
     const wasOpen = helloSent;
-    status = { connected: false, lastError: "disconnected — is EasyRF running with the bridge started?" };
+    status = { connected: false, lastError: "disconnected — is Robo-H running with the bridge started?" };
     ws = null;
     void logEvent("close", `code=${ev?.code} clean=${ev?.wasClean} hadHello=${wasOpen} port=${port} round=${failedRounds + 1}`);
     failedRounds++;
@@ -254,7 +254,7 @@ async function connect() {
     }
   };
   ws.onerror = () => {
-    status = { connected: false, lastError: `cannot reach ws://127.0.0.1:${port} — start the bridge in EasyRF` };
+    status = { connected: false, lastError: `cannot reach ws://127.0.0.1:${port} — start the bridge in Robo-H` };
   };
   ws.onmessage = (ev) => {
     let msg = null;
@@ -348,7 +348,7 @@ async function tabCapabilities(tabId) {
   return data;
 }
 
-/** App-pushed UI theme (EasyRF Settings → Appearance): stored for the popup
+/** App-pushed UI theme (Robo-H Settings → Appearance): stored for the popup
  *  and broadcast to every tab so page badges match the app accent. */
 async function applyThemePush(theme) {
   try {
@@ -365,9 +365,9 @@ async function applyThemePush(theme) {
   } catch {}
 }
 
-/* ---- Dynamic toolbar icon: canonical EasyRF mark tinted with the theme accent ----
+/* ---- Dynamic toolbar icon: canonical Robo-H mark tinted with the theme accent ----
  * Same vector as the desktop app (app/src/appIcon.ts): rounded-square accent
- * gradient + white crosshair. Rasterized per size via OffscreenCanvas and
+ * gradient + white visor-bot. Rasterized per size via OffscreenCanvas and
  * applied with action.setIcon. All failures fall back to the manifest icons. */
 function isIconHex(s) {
   return typeof s === "string" && /^#[0-9a-fA-F]{6}$/.test(s.trim());
@@ -382,14 +382,20 @@ function darkenIconHex(hex, amount) {
 function extensionIconSvg(accent, deep) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">` +
     `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
-    `<stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${deep}"/></linearGradient>` +
-    `<linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">` +
-    `<stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>` +
+    `<stop offset="0" stop-color="${accent}"/><stop offset="0.55" stop-color="${accent}"/><stop offset="1" stop-color="${deep}"/></linearGradient></defs>` +
     `<rect x="4" y="4" width="120" height="120" rx="30" fill="url(#g)"/>` +
-    `<rect x="4" y="4" width="120" height="120" rx="30" fill="url(#gloss)"/>` +
-    `<g stroke="#ffffff" stroke-width="10" fill="none" stroke-linecap="round">` +
-    `<circle cx="64" cy="64" r="24"/><path d="M64 10v20M64 98v20M10 64h20M98 64h20"/>` +
-    `</g><circle cx="64" cy="64" r="7.5" fill="#ffffff"/></svg>`;
+    `<rect x="60.5" y="20" width="7" height="16" rx="3.5" fill="#ffffff"/>` +
+    `<circle cx="64" cy="17" r="6.5" fill="#ffffff"/>` +
+    `<circle cx="64" cy="17" r="2.8" fill="${deep}"/>` +
+    `<rect x="24" y="62" width="10" height="22" rx="5" fill="#ffffff"/>` +
+    `<rect x="94" y="62" width="10" height="22" rx="5" fill="#ffffff"/>` +
+    `<rect x="34" y="40" width="60" height="58" rx="18" fill="#ffffff"/>` +
+    `<rect x="43" y="58" width="42" height="20" rx="10" fill="${deep}"/>` +
+    `<circle cx="55" cy="68" r="5.5" fill="#ffffff"/>` +
+    `<circle cx="73" cy="68" r="5.5" fill="#ffffff"/>` +
+    `<g stroke="${deep}" stroke-width="5" stroke-linecap="round" fill="none">` +
+    `<path d="M54 82v8M74 82v8M54 86h20"/>` +
+    `</g></svg>`;
 }
 let lastExtensionIconAccent = "";
 async function rasterizeExtensionSvg(svg, size) {

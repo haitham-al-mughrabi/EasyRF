@@ -1,9 +1,9 @@
-# Terms of Use — EasyRF
+# Terms of Use — Robo-H
 
 **Last updated: December 2026.**
 **Contact: Haitham Al Mughrabi <haitham.m.almughrabi@gmail.com>.**
 
-## 1. What EasyRF is
+## 1. What Robo-H is
 
 A desktop workspace for authoring and running Robot Framework suites with
 a layer-guarded page-object layout. You are responsible for what your
@@ -11,7 +11,7 @@ tests do.
 
 ## 2. Acceptable use
 
-Use EasyRF only on systems you own or are authorized to test. Do not use
+Use Robo-H only on systems you own or are authorized to test. Do not use
 it to attack, disrupt, scrape in violation of terms, or bypass access
 controls of systems you do not own.
 
@@ -29,12 +29,12 @@ running. Back up data.
 ## 5. Liability
 
 To the maximum extent permitted by law, Haitham Al Mughrabi is not liable
-for damages arising from your use of EasyRF, including test outcomes.
+for damages arising from your use of Robo-H, including test outcomes.
 
 ## 6. License & trademark
 
 Use of the app is under `LICENSE` (proprietary, all rights reserved);
-the EasyRF name/logo rules are in `TRADEMARK.md`.
+the Robo-H name/logo rules are in `TRADEMARK.md`.
 
 ## 7. Changes
 

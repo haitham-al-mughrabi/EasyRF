@@ -4,7 +4,7 @@
 export async function confirmNative(message: string, title?: string): Promise<boolean> {
   try {
     const mod: any = await import("@tauri-apps/plugin-dialog").catch(() => null);
-    if (mod?.confirm) return await mod.confirm(message, { title: title ?? "EasyRF" });
+    if (mod?.confirm) return await mod.confirm(message, { title: title ?? "Robo-H" });
   } catch { /* fall through */ }
   try {
     return window.confirm(message);
@@ -17,7 +17,7 @@ export async function alertNative(message: string, title?: string): Promise<void
   try {
     const mod: any = await import("@tauri-apps/plugin-dialog").catch(() => null);
     if (mod?.message) {
-      await mod.message(message, { title: title ?? "EasyRF" });
+      await mod.message(message, { title: title ?? "Robo-H" });
       return;
     }
   } catch { /* fall through */ }

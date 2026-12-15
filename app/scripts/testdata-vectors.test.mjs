@@ -92,7 +92,7 @@ throws(() => t.decodeUlid("nope"), "ulid bad throws");
 // --- TOTP URI (exact string)
 eq(t.generateTotpUri("user@example.com", "Acme", "JBSWY3DPEHPK3PXP", 6, 30),
   "otpauth://totp/Acme:user%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Acme&digits=6&period=30", "totp uri");
-ok(t.generateTotpUri("a@b.co").startsWith("otpauth://totp/EasyRF:a%40b.co?secret="), "totp uri defaults");
+ok(t.generateTotpUri("a@b.co").startsWith("otpauth://totp/Robo-H:a%40b.co?secret="), "totp uri defaults");
 throws(() => t.generateTotpUri("", "X"), "totp empty account throws");
 
 // --- Gravatar (independent MD5 via node:crypto)

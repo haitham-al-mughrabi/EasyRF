@@ -646,7 +646,7 @@ export default function AiPanel({ settings, root, currentFile, currentContent, d
     const rid = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
     streamIdRef.current = rid;
     const custom = settings.ai.systemPrompt.trim().slice(0, 2000);
-    const sys = "You are a Robot Framework expert helping inside the EasyRF IDE. Be concise. Answer with concrete .robot/.py snippets when useful."
+    const sys = "You are a Robot Framework expert helping inside the Robo-H IDE. Be concise. Answer with concrete .robot/.py snippets when useful."
       + (custom ? `\n\nAdditional user instructions (follow them): ${custom}` : "");
     const built = buildPrompt(userText, extra);
     const fullPrompt = built.prompt;

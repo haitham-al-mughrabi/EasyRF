@@ -184,7 +184,7 @@ function slugify(name: string) {
 }
 
 function readmeFor(name: string, description: string, author: string, template: TemplateId) {
-  const desc = description.trim() || "Robot Framework automation project scaffolded with EasyRF.";
+  const desc = description.trim() || "Robot Framework automation project scaffolded with Robo-H.";
   const pomLayout = `- \`POM/Keywords/UI/{Generic,Pages,Modules}\` — single-action page keywords composed into modules
 - \`POM/Keywords/API/{Calls,Actions}\` — single API calls composed into actions
 - \`POM/Keywords/DB\` — database commands and composed actions
@@ -482,7 +482,7 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
     <div className="modal-back">
       <div className="modal wizard-modal wizard-v2">
         <div className="wizard-head">
-          <img src="/app-icon.png" alt="EasyRF" />
+          <img src="/app-icon.png" alt="Robo-H" />
           <div>
             <h3>{t("wizard.new")}</h3>
             <div style={{ fontSize: 12, color: "var(--muted)" }}>
@@ -710,7 +710,7 @@ export default function ProjectWizard({ onClose, onCreated, initialTemplate }: {
                   {gitInit && (
                     <>
                       <div className="row" style={{ marginTop: 6 }}>
-                        <label style={{ fontSize: 12, flex: 1 }}>{t("wizard.author")} <input value={gitAuthor} onChange={(e) => setGitAuthor(e.target.value)} placeholder={author || "git config / EasyRF"} style={{ width: "100%" }} /></label>
+                        <label style={{ fontSize: 12, flex: 1 }}>{t("wizard.author")} <input value={gitAuthor} onChange={(e) => setGitAuthor(e.target.value)} placeholder={author || "git config / Robo-H"} style={{ width: "100%" }} /></label>
                         <label style={{ fontSize: 12, flex: 1 }}>{t("wizard.email")} <input value={gitEmail} onChange={(e) => setGitEmail(e.target.value)} placeholder="you@example.com" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} /></label>
                       </div>
                       <label style={{ fontSize: 12 }}>{t("wizard.remoteLabel")} <span className="muted">({t("wizard.remoteNote")})</span></label>

@@ -3,12 +3,13 @@ import type { RecentProject } from "./settings";
 import { useT } from "./i18n";
 import { formatDateTime } from "./format";
 import {
-  ArrowRight, Clock3, Folder, FolderOpen, FolderPlus, Sparkles, Trash2, X,
+  ArrowRight, Clock3, Folder, FolderOpen, FolderPlus, Info, Sparkles, Trash2, X,
 } from "lucide-react";
+import { BRAND } from "./branding";
 import { TEMPLATE_ORDER, TEMPLATE_ICONS, TEMPLATE_TITLE_KEYS, TEMPLATE_DESC_KEYS, type TemplateId } from "./ProjectWizard";
 import LegalPage, { LEGAL_DOCS, legalDocBlurb, legalDocIcon, type LegalDocId } from "./LegalPage";
 
-export default function Welcome({ recents, onOpen, onBrowse, onBrowseNew, onNew, onRemove, onClear }: {
+export default function Welcome({ recents, onOpen, onBrowse, onBrowseNew, onNew, onRemove, onClear, onAbout }: {
   recents: RecentProject[];
   onOpen: (path: string) => void;
   onBrowse: () => void;
@@ -35,6 +36,24 @@ export default function Welcome({ recents, onOpen, onBrowse, onBrowseNew, onNew,
       </div>
 
       <div className="welcome-page">
+        {/* ── Brand header (full-width: logo left, version + about right) ── */}
+        <header className="welcome-top" data-tauri-drag-region>
+          <div className="welcome-brand" aria-label="Robo-H">
+            <img className="brand-icon" src="/app-icon.png" alt="Robo-H" />
+            <span className="brand">Robo<span>-H</span></span>
+            <span className="welcome-ver" title={BRAND.tagline}>v{BRAND.version}</span>
+          </div>
+          <div className="welcome-top-actions">
+            <span className="welcome-tagpill">{BRAND.tagline}</span>
+            {onAbout && (
+              <button className="welcome-about" onClick={onAbout} title={ar ? "حول Robo-H" : "About Robo-H"}>
+                <Info size={13} aria-hidden />
+                <span>{ar ? "حول" : "About"}</span>
+              </button>
+            )}
+          </div>
+        </header>
+
         {/* ── Hero ─────────────────────────────── */}
         <section className="hero">
           <div className="hero-main">

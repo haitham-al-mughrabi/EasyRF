@@ -4572,7 +4572,7 @@ export function generateTrafficFine(country?: Country): TrafficFine {
 }
 
 // --------------------------------------- wave ports: verified check-digit identifiers
-// TypeScript ports of the Python template generators (EasyRF data-generator
+// TypeScript ports of the Python template generators (Robo-H data-generator
 // waves). Every check-digit algorithm is pinned by the same canonical vectors
 // as the Python suite (see app/scripts/testdata-vectors.test.mjs).
 // Random parts always use int()/pick() so the panel seed contract holds.
@@ -4833,7 +4833,7 @@ export function validateUlidValue(u: string): boolean {
 
 const B32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 /** otpauth:// TOTP URI for authenticator apps (docs: label issuer:account). */
-export function generateTotpUri(account: string, issuer = "EasyRF", secret?: string, digits: 6 | 8 = 6, period = 30): string {
+export function generateTotpUri(account: string, issuer = "Robo-H", secret?: string, digits: 6 | 8 = 6, period = 30): string {
   const name = account.trim();
   const provider = issuer.trim();
   if (!name || !provider) throw new Error("account and issuer must not be empty.");
@@ -8190,7 +8190,7 @@ export function generateStudyPlan(): Paired {
 }
 
 // ============================================================ wave 18: QA / Agile pack
-// Test-case IDs, sprints, bugs, deployments — the domain EasyRF itself serves.
+// Test-case IDs, sprints, bugs, deployments — the domain Robo-H itself serves.
 // Lives mostly in a new "qa" panel category + a few sprinkles elsewhere.
 
 export function generateTestCaseId(): string { return `TC-${Array.from({ length: 4 }, () => int(0, 9)).join("")}`; }

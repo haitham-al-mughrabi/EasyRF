@@ -664,7 +664,7 @@ export type EditorSettings = {
   occurrencesHighlight: boolean;
   /** Lightbulb widget (master UI for ALL quickfixes). Off hides 💡 even if fixes are on. */
   lightbulb: boolean;
-  /** Right-click context menu (Monaco + EasyRF-Pro actions). */
+  /** Right-click context menu (Monaco + Robo-H-Pro actions). */
   contextMenu: boolean;
   /** Copy as rich text with syntax colors. Plain text when off. */
   copyWithSyntaxHighlighting: boolean;

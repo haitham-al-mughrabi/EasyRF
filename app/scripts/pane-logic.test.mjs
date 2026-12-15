@@ -15,6 +15,9 @@ eq(t, { kind: "split", dir: "vertical", first: { kind: "pane", pane: "main" }, s
 t = insertSplit(t, "p2", "p3", "horizontal");
 eq(collectPanes(t), ["main", "p2", "p3"], "order");
 eq(t.second.dir, "horizontal", "mixed-dir");
+let b = insertSplit(null, "main", "p2", "vertical", true);
+eq(b, { kind: "split", dir: "vertical", first: { kind: "pane", pane: "p2" }, second: { kind: "pane", pane: "main" } }, "insert-before-empty");
+eq(collectPanes(insertSplit(t, "p2", "p0", "vertical", true)), ["main", "p0", "p2", "p3"], "insert-before-order");
 eq(removeSplit(t, "p2") && collectPanes(removeSplit(t, "p2")), ["main", "p3"], "remove-collapse");
 eq(removeSplit(leaf("a"), "a"), null, "remove-last");
 eq(collectPanes(normalizeTree(t, ["main", "p3", "p9"])).sort(), ["main", "p3", "p9"], "normalize");

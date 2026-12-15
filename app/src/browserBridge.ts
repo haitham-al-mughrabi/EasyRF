@@ -37,7 +37,7 @@ export function saveBridgePort(p: number) {
 }
 
 /** Theme snapshot pushed to the extension so the popup + page badges match
- *  EasyRF Settings → Appearance (any theme, custom colors, accent, icon pack). */
+ *  Robo-H Settings → Appearance (any theme, custom colors, accent, icon pack). */
 export type UiThemePush = {
   vars: Record<string, string>;
   mode: "dark" | "light";
@@ -269,7 +269,7 @@ function parseLocatorJson(raw: string, key: "xpath" | "css"): { locator: string;
 }
 
 /**
- * EasyRF-AI path (mirrors the extension's Browser-AI retry loop, but the
+ * Robo-H-AI path (mirrors the extension's Browser-AI retry loop, but the
  * model is the one configured in Settings):
  *   DOM candidates (extension) -> aiAsk -> eval in page -> retry with feedback.
  */

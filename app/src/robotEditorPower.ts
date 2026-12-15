@@ -1,4 +1,4 @@
-// Power editing upgrades for EasyRF code editor.
+// Power editing upgrades for Robo-H code editor.
 // Every feature is gated by its own settings key (see settings.ts +
 // codeEditorConfig.ts functional groups (navigate, select-cursor, lines-text, ...). When OFF the action is a no-op and the
 // keybinding is skipped, so disabling in Settings truly turns it off.

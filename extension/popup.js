@@ -10,7 +10,7 @@ function escapeHtml(s) {
 /* ---- popup locale: mirrors the app (Settings → Language), incl. RTL ---- */
 const STR = {
   en: {
-    sub: "Links this browser to the EasyRF desktop app.",
+    sub: "Links this browser to the Robo-H desktop app.",
     tabStatus: "Status", tabTest: "Test", tabTabs: "Tabs",
   inspectBtn: "Inspect", inspectTitle: "Open the floating inspector in the active tab",
     pillConn: (p) => `Connected · :${p}`, pillNot: "Not connected", pillWait: "Connecting…",
@@ -32,7 +32,7 @@ const STR = {
     skipped: (n) => ` · ${n} restricted frame(s) skipped`
   },
   ar: {
-    sub: "يربط هذا المتصفح بتطبيق EasyRF لسطح المكتب.",
+    sub: "يربط هذا المتصفح بتطبيق Robo-H لسطح المكتب.",
     tabStatus: "الحالة", tabTest: "اختبار", tabTabs: "التبويبات",
   inspectBtn: "فحص", inspectTitle: "فتح لوحة الفحص العائمة في التبويب النشط",
     pillConn: (p) => `متصل · :${p}`, pillNot: "غير متصل", pillWait: "جارٍ الاتصال…",
@@ -77,7 +77,7 @@ function applyLocale() {
   document.getElementById("inspectBtn").title = t("inspectTitle");
 }
 
-/* ---- app-mirroring UI state (pushed from EasyRF Settings → Appearance) ---- */
+/* ---- app-mirroring UI state (pushed from Robo-H Settings → Appearance) ---- */
 let UI = {
   stroke: 2,
   glyphs: { logo: "#6b9bff", test: "#6b9bff", tabs: "#6b9bff", history: "#6b9bff" },

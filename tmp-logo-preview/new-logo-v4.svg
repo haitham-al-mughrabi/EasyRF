@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- V4: Flat H-target — target ring + H monogram center -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#2F66F0"/>
+  <g stroke="#ffffff" fill="none" stroke-linecap="round">
+    <circle cx="64" cy="64" r="27" stroke-width="10"/>
+    <g stroke-width="10">
+      <path d="M13 64h18M97 64h18M64 13v18M64 97v18"/>
+    </g>
+    <g stroke-width="8" stroke-linejoin="round">
+      <path d="M54 55v18M74 55v18M54 64h20"/>
+    </g>
+  </g>
+</svg>

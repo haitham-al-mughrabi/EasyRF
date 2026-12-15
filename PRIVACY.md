@@ -1,18 +1,18 @@
-# Privacy Policy — EasyRF
+# Privacy Policy — Robo-H
 
 **Last updated: December 2026.**
 **Contact: Haitham Al Mughrabi <haitham.m.almughrabi@gmail.com>.**
 
 ## 1. Local-first
 
-EasyRF is a desktop app. Your projects, files, settings, run history,
+Robo-H is a desktop app. Your projects, files, settings, run history,
 and reports stay on your computer. We do not operate servers that collect
 your content and we do not sell personal data — there is nothing to sell
 because nothing is uploaded.
 
 ## 2. No telemetry by default
 
-EasyRF does not include analytics, tracking pixels, or crash reporting
+Robo-H does not include analytics, tracking pixels, or crash reporting
 that phones home. If a future version adds optional diagnostics, it will
 be opt-in and disclosed here.
 
@@ -29,7 +29,7 @@ The app connects to the network only when you ask it to:
 ## 4. Data you share with us
 
 If you email haitham.m.almughrabi@gmail.com (bug reports, licensing),
-we use your message only to respond and improve EasyRF. We never share
+we use your message only to respond and improve Robo-H. We never share
 it with third parties for marketing.
 
 ## 5. Security
@@ -40,7 +40,7 @@ your project — treat them like any other secret.
 
 ## 6. Children
 
-EasyRF is a professional developer tool, not directed at children under 13.
+Robo-H is a professional developer tool, not directed at children under 13.
 
 ## 7. Changes
 

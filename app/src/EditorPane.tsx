@@ -367,7 +367,7 @@ function EditorPaneComp({ file, content, theme, settings, paneId, fontSize, mini
           renderLineHighlightOnlyWhenFocus: effLineHlFocusOnly,
           hideCursorInOverviewRuler: effHideCursorRuler,
           ...(effRulers.length ? { rulers: effRulers } : {}),
-          // Always off: right-click is served by EasyRF's grouped custom menu
+          // Always off: right-click is served by Robo-H's grouped custom menu
           // (Navigate / Refactor / Run / Cells …), which honors the Context
           // menu setting in App. The native menu can't nest submenus.
           contextmenu: false,

@@ -193,9 +193,9 @@ fn friendly_open_error(path: &str, exit_code: i32) -> String {
         .map(|e| format!(".{e}"))
         .unwrap_or_default();
     if ext.is_empty() {
-        format!("No app can open “{base}” (exit {exit_code}). Reveal it in the file manager or open it inside EasyRF.")
+        format!("No app can open “{base}” (exit {exit_code}). Reveal it in the file manager or open it inside Robo-H.")
     } else {
-        format!("No app is associated with “{ext}” files (“{base}”, exit {exit_code}) — opened with the system text editor when possible. Otherwise use Reveal in Finder / open it inside EasyRF.")
+        format!("No app is associated with “{ext}” files (“{base}”, exit {exit_code}) — opened with the system text editor when possible. Otherwise use Reveal in Finder / open it inside Robo-H.")
     }
 }
 
@@ -649,7 +649,7 @@ fn validate_project(project_root: String) -> Result<Vec<FileDiags>, String> {
 
 fn resolve_import_stmt(source: &str, hint: Option<&str>) -> Result<(String, String), String> {
     // source may be absolute; rebase to root-rel using project-root heuristic:
-    // prefer the EasyRF marker (robot.toml/easyrf.toml), fall back to the
+    // prefer the Robo-H marker (robot.toml/easyrf.toml), fall back to the
     // broader RF marker (.git/robot.args) so plain checkouts still resolve.
     // `to_root_import` additionally salvages POM/Libraries/... anchors when
     // no marker is found (absolute drag from outside the project).
@@ -1072,7 +1072,7 @@ fn build_valid_png(size: u64, embed: &[u8]) -> Result<Vec<u8>, String> {
             return Ok(out);
         }
         if r >= 14 {
-            let (kw, text_len) = if r >= 19 { (&b"EasyRF"[..], r - 19) } else { (&b"E"[..], r - 14) };
+            let (kw, text_len) = if r >= 19 { (&b"Robo-H"[..], r - 19) } else { (&b"E"[..], r - 14) };
             let mut td = Vec::with_capacity(kw.len() + 1 + text_len);
             td.extend_from_slice(kw);
             td.push(0);
@@ -1263,7 +1263,7 @@ fn draw_text_png(size: u64, text: &[u8]) -> Result<Vec<u8>, String> {
         png_chunk(b"IHDR", &ihdr, &mut out);
         png_chunk(b"IDAT", &z, &mut out);
         if r >= 14 {
-            let (kw, text_len) = if r >= 19 { (&b"EasyRF"[..], r - 19) } else { (&b"E"[..], r - 14) };
+            let (kw, text_len) = if r >= 19 { (&b"Robo-H"[..], r - 19) } else { (&b"E"[..], r - 14) };
             let mut td = Vec::with_capacity(kw.len() + 1 + text_len);
             td.extend_from_slice(kw);
             td.push(0);
@@ -1754,8 +1754,8 @@ fn find_project_root(p: &Path) -> Option<PathBuf> {    let mut cur = if p.is_fil
 }
 
 /// Files/dirs that mark a Robot Framework project root when walking up from
-/// a file. Broader than `find_project_root` (which locates the EasyRF
-/// template tree): plain RF checkouts often carry no EasyRF config files,
+/// a file. Broader than `find_project_root` (which locates the Robo-H
+/// template tree): plain RF checkouts often carry no Robo-H config files,
 /// and `.git` covers those.
 fn is_rf_project_marker(dir: &Path) -> bool {
     dir.join("robot.toml").exists()
@@ -3196,7 +3196,7 @@ async fn open_new_window(
             .insert(label.clone(), target);
     }
     tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App("index.html".into()))
-        .title("EasyRF")
+        .title("Robo-H")
         .inner_size(1400.0, 900.0)
         .build()
         .map_err(|e| e.to_string())?;
@@ -3943,8 +3943,8 @@ async fn git_init(
     let who_name = author.unwrap_or_default();
     let who_email = email.unwrap_or_default();
     let (cname, cemail) = (
-        if who_name.trim().is_empty() { "EasyRF".to_string() } else { who_name.trim().to_string() },
-        if who_email.trim().is_empty() { "easyrf@local".to_string() } else { who_email.trim().to_string() },
+        if who_name.trim().is_empty() { "Robo-H".to_string() } else { who_name.trim().to_string() },
+        if who_email.trim().is_empty() { "roboh@local".to_string() } else { who_email.trim().to_string() },
     );
     // Empty repo / nothing to commit is fine (e.g. global excludes).
     match run_git(
@@ -3956,7 +3956,7 @@ async fn git_init(
             &format!("user.email={cemail}"),
             "commit",
             "-m",
-            "Initial commit from EasyRF template",
+            "Initial commit from Robo-H template",
             "--quiet",
         ],
     )
@@ -4211,8 +4211,8 @@ async fn git_commit(project_root: String, message: String, author: Option<String
     if msg.is_empty() {
         return Err("commit message is empty".into());
     }
-    let who = author.map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).unwrap_or_else(|| "EasyRF".to_string());
-    let mail = email.map(|e| e.trim().to_string()).filter(|e| !e.is_empty()).unwrap_or_else(|| "easyrf@local".to_string());
+    let who = author.map(|a| a.trim().to_string()).filter(|a| !a.is_empty()).unwrap_or_else(|| "Robo-H".to_string());
+    let mail = email.map(|e| e.trim().to_string()).filter(|e| !e.is_empty()).unwrap_or_else(|| "roboh@local".to_string());
     run_git(
         &project_root,
         &["-c", &format!("user.name={who}"), "-c", &format!("user.email={mail}"), "commit", "-m", msg],
@@ -4357,7 +4357,7 @@ async fn git_stash_drop(project_root: String, index: Option<usize>) -> Result<St
 #[tauri::command]
 async fn git_amend(project_root: String, message: Option<String>) -> Result<String, String> {
     let msg = message.map(|m| m.trim().to_string()).filter(|m| !m.is_empty());
-    let mut args = vec!["-c", "user.name=EasyRF", "-c", "user.email=easyrf@local", "commit", "--amend"];
+    let mut args = vec!["-c", "user.name=Robo-H", "-c", "user.email=roboh@local", "commit", "--amend"];
     let owned;
     if let Some(m) = msg.as_ref() {
         args.push("-m");
@@ -5293,7 +5293,7 @@ fn resolve_import_path_with_root(
             return Some(cand);
         }
     }
-    // 2) explicitly known project root (EasyRF root-relative convention).
+    // 2) explicitly known project root (Robo-H root-relative convention).
     if let Some(r) = project_root.filter(|r| r.is_dir()) {
         let cand = r.join(&rel);
         if cand.exists() {
@@ -5996,7 +5996,7 @@ fn classify_process(name: &str, cmd: &str, pid: u32) -> String {
     "other".to_string()
 }
 
-/// Live process list for the Performance panel: the EasyRF app itself plus
+/// Live process list for the Performance panel: the Robo-H app itself plus
 /// everything related to running/templating RF work — python, robot,
 /// pabot, robotidy/robocop, node (webview helpers), git, ollama — plus the
 /// top other consumers so unknown hogs are still visible. Capped at 60 rows,
@@ -8462,7 +8462,7 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
     )?;
 
     // ---- Help ----
-    let help_about = menu_item(app, "help-about", "About EasyRF", None)?;
+    let help_about = menu_item(app, "help-about", "About Robo-H", None)?;
     let help_shortcuts = menu_item(app, "help-shortcuts", "Keyboard Shortcuts", None)?;
     let help_docs_robot = menu_item(app, "help-docs-robot", "Robot Framework Docs", None)?;
     let help_docs_browser = menu_item(app, "help-docs-browser", "Browser Library Docs", None)?;
@@ -8481,11 +8481,11 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
 
     #[cfg(target_os = "macos")]
     {
-        let about = menu_item(app, "about", "About EasyRF", None)?;
+        let about = menu_item(app, "about", "About Robo-H", None)?;
         let settings = menu_item(app, "settings", "Settings…", Some("CmdOrCtrl+,"))?;
         let app_menu = Submenu::with_items(
             app,
-            "EasyRF",
+            "Robo-H",
             true,
             &[
                 &about,
@@ -8571,7 +8571,7 @@ fn main() {
             bridge::bridge_start, bridge::bridge_status, bridge::bridge_stop, bridge::bridge_request
         ])
         .run(tauri::generate_context!())
-        .expect("error while running EasyRF");
+        .expect("error while running Robo-H");
 }
 
 #[cfg(test)]
@@ -10028,7 +10028,7 @@ mod tests {
     fn find_rf_project_root_detects_git_and_args_markers() {
         let dir = std::env::temp_dir().join(format!("easyrf-root-markers-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        // .git dir marks a plain RF checkout without EasyRF config files.
+        // .git dir marks a plain RF checkout without Robo-H config files.
         std::fs::create_dir_all(dir.join("sub").join("deep")).unwrap();
         std::fs::create_dir_all(dir.join(".git")).unwrap();
         let deep = dir.join("sub").join("deep").join("a.resource");

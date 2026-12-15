@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- V6: Bold R-stroke — single-weight geometric R, flat blue -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#2F66F0"/>
+  <g stroke="#ffffff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M46 32v64"/>
+    <path d="M46 34h22a17 17 0 0 1 0 34H46"/>
+    <path d="M62 68l22 28"/>
+  </g>
+</svg>

@@ -52,7 +52,7 @@ export default function AboutModal({ onClose }: { onClose: () => void }) {
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
-        aria-label={ar ? "حول EasyRF" : "About EasyRF"}
+        aria-label={ar ? "حول Robo-H" : "About Robo-H"}
       >
         {/* ── Hero ── */}
         <div className="about-hero">
@@ -64,11 +64,11 @@ export default function AboutModal({ onClose }: { onClose: () => void }) {
           <img
             className="about-logo"
             src="/app-icon.png"
-            alt="EasyRF"
+            alt="Robo-H"
             onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
           />
           <div className="about-name">
-            Easy<span>RF</span>
+            Robo<span>-H</span>
             <span className="about-ver">v{BRAND.version}</span>
           </div>
           <p className="about-tag">
@@ -108,8 +108,8 @@ export default function AboutModal({ onClose }: { onClose: () => void }) {
             <div className="about-cards">
               <p className="about-desc">
                 {ar
-                  ? "EasyRF بيئة عمل سطح مكتب لكتابة وتشغيل مجموعات Robot Framework بهيكلية Page-Object منضبطة الطبقات (Generic ← Pages ← Modules و Calls ← Actions)، مع استيرادات نسبية للجذر وفهرسة تلقائية وتحقق عند كل حفظ."
-                  : "EasyRF is a desktop workspace for authoring and running Robot Framework suites with a layer-guarded page-object layout (Generic → Pages → Modules and Calls → Actions), root-relative imports, auto-indexing, and validation on every save."}
+                  ? "Robo-H بيئة عمل سطح مكتب لكتابة وتشغيل مجموعات Robot Framework بهيكلية Page-Object منضبطة الطبقات (Generic ← Pages ← Modules و Calls ← Actions)، مع استيرادات نسبية للجذر وفهرسة تلقائية وتحقق عند كل حفظ."
+                  : "Robo-H is a desktop workspace for authoring and running Robot Framework suites with a layer-guarded page-object layout (Generic → Pages → Modules and Calls → Actions), root-relative imports, auto-indexing, and validation on every save."}
               </p>
               <div className="about-fact-grid">
                 <div className="about-fact">
@@ -130,8 +130,8 @@ export default function AboutModal({ onClose }: { onClose: () => void }) {
                 <div>© {BRAND.copyrightYear} {BRAND.author}. {ar ? "جميع الحقوق محفوظة." : "All rights reserved."}</div>
                 <div className="muted">
                   {ar
-                    ? "اسم EasyRF والشعار والأيقونة علامات تجارية مملوكةة للمؤلف — راجع صفحة العلامة."
-                    : "The EasyRF name, logo, and app icon are trademarks of the author — see the Trademark page."}
+                    ? "اسم Robo-H والشعار والأيقونة علامات تجارية مملوكةة للمؤلف — راجع صفحة العلامة."
+                    : "The Robo-H name, logo, and app icon are trademarks of the author — see the Trademark page."}
                 </div>
               </div>
               <p className="muted about-note">

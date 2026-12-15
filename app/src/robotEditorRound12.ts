@@ -1,4 +1,4 @@
-// Round-12 editor upgrades for EasyRF code editor.
+// Round-12 editor upgrades for Robo-H code editor.
 // Every new feature is gated by its own settings key (see settings.ts +
 // codeEditorConfig.ts functional groups (navigate, select-cursor, lines-text, ...). When OFF the
 // feature is a no-op, so disabling in Settings truly turns it off.

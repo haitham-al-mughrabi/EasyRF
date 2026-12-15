@@ -1,4 +1,4 @@
-// Dynamic app icon: the EasyRF mark re-tinted with the effective theme accent.
+// Dynamic app icon: the Robo-H mark re-tinted with the effective theme accent.
 //
 // Surfaces covered:
 // - Browser tab favicon (`<link rel="icon">` SVG + PNG, `apple-touch-icon`).
@@ -45,8 +45,8 @@ export function normalizeIconHex(v: unknown, fallback = FALLBACK_DARK): string {
 }
 
 /**
- * Canonical EasyRF mark as SVG: rounded-square accent gradient + white
- * crosshair (mirrors the Locator Bridge logo). Tinted by `accent`.
+ * Canonical Robo-H mark as SVG: rounded-square accent gradient + white
+ * visor-bot (V2: robot head, visor eyes, H chin). Tinted by `accent`.
  * Pure — covered by appicon-logic.test.mjs.
  */
 export function appIconSvg(accentRaw: string, deepRaw?: string): string {
@@ -55,17 +55,21 @@ export function appIconSvg(accentRaw: string, deepRaw?: string): string {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">` +
     `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
-    `<stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${deep}"/>` +
-    `</linearGradient><linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">` +
-    `<stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>` +
+    `<stop offset="0" stop-color="${accent}"/><stop offset="0.55" stop-color="${accent}"/><stop offset="1" stop-color="${deep}"/>` +
     `</linearGradient></defs>` +
     `<rect x="4" y="4" width="120" height="120" rx="30" fill="url(#g)"/>` +
-    `<rect x="4" y="4" width="120" height="120" rx="30" fill="url(#gloss)"/>` +
-    `<g stroke="#ffffff" stroke-width="10" fill="none" stroke-linecap="round">` +
-    `<circle cx="64" cy="64" r="24"/>` +
-    `<path d="M64 10v20M64 98v20M10 64h20M98 64h20"/>` +
-    `</g><circle cx="64" cy="64" r="7.5" fill="#ffffff"/>` +
-    `</svg>`
+    `<rect x="60.5" y="20" width="7" height="16" rx="3.5" fill="#ffffff"/>` +
+    `<circle cx="64" cy="17" r="6.5" fill="#ffffff"/>` +
+    `<circle cx="64" cy="17" r="2.8" fill="${deep}"/>` +
+    `<rect x="24" y="62" width="10" height="22" rx="5" fill="#ffffff"/>` +
+    `<rect x="94" y="62" width="10" height="22" rx="5" fill="#ffffff"/>` +
+    `<rect x="34" y="40" width="60" height="58" rx="18" fill="#ffffff"/>` +
+    `<rect x="43" y="58" width="42" height="20" rx="10" fill="${deep}"/>` +
+    `<circle cx="55" cy="68" r="5.5" fill="#ffffff"/>` +
+    `<circle cx="73" cy="68" r="5.5" fill="#ffffff"/>` +
+    `<g stroke="${deep}" stroke-width="5" stroke-linecap="round" fill="none">` +
+    `<path d="M54 82v8M74 82v8M54 86h20"/>` +
+    `</g></svg>`
   );
 }
 

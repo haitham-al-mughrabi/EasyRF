@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Copy, Diamond, ExternalLink, FlaskConical, Play } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, Copy, Diamond, ExternalLink, FlaskConical, GripHorizontal, Play, Search } from "lucide-react";
 import { useT } from "./i18n";
 
 export type ExplorerSymbol = {
@@ -12,6 +12,23 @@ export type ExplorerSymbol = {
 };
 
 const LS_KEY = "easyrf.explorer.outline.v1";
+const LS_H_KEY = "easyrf.explorer.outline.h";
+const DEFAULT_H = 264;
+const MIN_H = 140;
+const MAX_H = 640;
+
+function clampH(v: number): number {
+  if (!Number.isFinite(v)) return DEFAULT_H;
+  return Math.min(MAX_H, Math.max(MIN_H, Math.round(v)));
+}
+
+function loadH(): number {
+  try {
+    const raw = localStorage.getItem(LS_H_KEY);
+    if (raw == null) return DEFAULT_H;
+    return clampH(Number(raw));
+  } catch { return DEFAULT_H; }
+}
 
 // Explorer outline: the bottom block of the file tree for the open file.
 // Groups (Tests / Keywords) with counts, a filter, collapse toggle,
@@ -34,6 +51,38 @@ export default function ExplorerOutline({ outline, isRobot, cursorLine, onReveal
     try { return localStorage.getItem(LS_KEY) !== "0"; } catch { return true; }
   });
   const [filter, setFilter] = useState("");
+  const [boxH, setBoxH] = useState<number>(() => loadH());
+  const dragRef = useRef<{ startY: number; startH: number } | null>(null);
+
+  function onResizerDown(e: React.PointerEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    dragRef.current = { startY: e.clientY, startH: boxH };
+    document.body.classList.add("docking-h");
+    const move = (ev: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      // Outline sits at the bottom: dragging up grows it.
+      setBoxH(clampH(d.startH + (d.startY - ev.clientY)));
+    };
+    const up = () => {
+      dragRef.current = null;
+      document.body.classList.remove("docking-h");
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointercancel", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up, { once: true });
+    window.addEventListener("pointercancel", up, { once: true });
+  }
+
+  // Persist after drag settles (avoids writing on every pixel).
+  useEffect(() => {
+    const id = setTimeout(() => {
+      try { localStorage.setItem(LS_H_KEY, String(clampH(boxH))); } catch { /* ignore */ }
+    }, 150);
+    return () => clearTimeout(id);
+  }, [boxH]);
 
   function toggle() {
     setOpen((v) => {
@@ -106,7 +155,7 @@ export default function ExplorerOutline({ outline, isRobot, cursorLine, onReveal
           <span title={k.kind === "test" ? t("tip.duplicateTest", { n: k.name }) : t("tip.duplicateKeyword", { n: k.name })}
             onClick={(e) => { e.stopPropagation(); (k.kind === "test" ? onDuplicateTest : onDuplicateKw)(k.name); }}><Copy size={12} /></span>
           {k.kind === "kw" && (
-            <span title={t("common.findUsages")} onClick={(e) => { e.stopPropagation(); onUsages(k.name); }} style={{ fontSize: 12, lineHeight: 1 }}>⌕</span>
+            <span title={t("common.findUsages")} onClick={(e) => { e.stopPropagation(); onUsages(k.name); }} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 24, minHeight: 24, padding: 3 }}><Search size={14} /></span>
           )}
         </span>
       </div>
@@ -114,7 +163,16 @@ export default function ExplorerOutline({ outline, isRobot, cursorLine, onReveal
   }
 
   return (
-    <div className="ex-outline">
+    <div className="ex-outline" style={open ? { height: boxH } : undefined}>
+      <div
+        className="ex-outline-resizer"
+        title="Drag to resize outline height · double-click to reset"
+        onPointerDown={onResizerDown}
+        onDoubleClick={() => setBoxH(DEFAULT_H)}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <GripHorizontal size={14} />
+      </div>
       <div className="ex-outline-head" onClick={toggle} title={open ? "Collapse outline" : "Expand outline"}>
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         <span className="ex-outline-title">{t("explorer.outline")}</span>

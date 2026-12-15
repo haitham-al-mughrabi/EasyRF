@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { AlertTriangle, AppWindow, Archive, Bell, BellOff, Box, Bot, Check, ChevronDown, ChevronRight, Columns2, Copy, Crosshair, Diamond, ExternalLink, Eye, FileCode, FileCode2, FilePlus2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, Globe, History, Info, LayoutGrid, MapPin, Moon, Package, Palette, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Archive, Bell, BellOff, Box, Bot, Check, ChevronDown, ChevronRight, Columns2, Copy, Crosshair, Diamond, Eye, FileCode, FileCode2, FilePlus2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, Globe, History, Info, LayoutGrid, MapPin, Moon, Package, Palette, PanelBottom, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRight, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
@@ -137,6 +137,8 @@ import TodoModal from "./TodoModal";
 import ImageViewer from "./ImageViewer";
 import { isImageFile } from "./imageUtils";
 import PdfViewer from "./PdfViewer";
+import { CodeViewControls } from "./CodeViewControls";
+import { ensureAllEditorFonts, loadEditorFont } from "./editorFonts";
 import { previewKindFor, hasPreviewToggle, defaultPreviewOn, isExcelPath, isPdfPath, isDocxPath, isJsoncPath } from "./filePreview";
 import { CsvPreview, JsonPreview, XlsxPreview, DocxPreview, MdPreview, XmlPreview, JsonlPreview, YamlPreview, TomlPreview, IniPreview, LogPreview, SvgPreview, PyVarsPreview, ComposePreview, MakefilePreview, DiffPreview, RequirementsPreview, IgnorePreview, CodeownersPreview, BrewPreview, YarnPreview, GemPreview, GemLockPreview, GraphqlPreview, ProtoPreview, GradlePreview, ManifestPreview, GoModPreview, HtaccessPreview, TfPreview, PodPreview, CmakePreview, ShellPreview, DockerPreview, RobotPreview, UnsupportedPreview } from "./DataPreviews";
 import FileDetailsDialog, { FileDetailsCard, type DetailRow } from "./FileDetails";
@@ -214,10 +216,13 @@ export default function App() {
   // since it has no native menu.
   const isTauri = typeof window !== "undefined" && !!((window as any).__TAURI_INTERNALS__ ?? (window as any).__TAURI__);
 
-  // Maximized / fullscreen windows hide the macOS traffic lights, so the
-  // 76px titlebar reservation becomes dead space before the logo. Track the
-  // window state and flag it on <html> (see the [data-winmax] topbar rule);
-  // the logo then shifts left and the row uses the freed space.
+  // Fullscreen hides the macOS traffic lights, so the 76px titlebar
+  // reservation becomes dead space. Track fullscreen and flag it on <html>
+  // (see the [data-winmax] topbar rule) so the header row uses the freed
+  // space.
+  // NOTE: macOS zoom/maximize keeps the traffic lights visible with
+  // Overlay titleBarStyle — only true fullscreen (and non-mac platforms,
+  // which have no traffic lights) may drop the reservation.
   useEffect(() => {
     if (!isTauri) return;
     let alive = true;
@@ -225,12 +230,17 @@ export default function App() {
     const sync = async () => {
       try {
         const w = getCurrentWindow();
-        const [max, full] = await Promise.all([
-          w.isMaximized().catch(() => false),
-          w.isFullscreen().catch(() => false),
-        ]);
+        const full = await w.isFullscreen().catch(() => false);
+        // Overlay titleBarStyle: traffic lights stay put on macOS even when
+        // zoomed/maximized — only true fullscreen hides them. Other
+        // platforms have no traffic lights, so they never need the reserve.
+        let isMac = false;
+        try {
+          const probe = (navigator as any)?.platform ?? (navigator as any)?.userAgent ?? "";
+          isMac = /mac/i.test(String(probe));
+        } catch { isMac = false; }
         if (!alive) return;
-        if (max || full) document.documentElement.dataset.winmax = "1";
+        if (full || !isMac) document.documentElement.dataset.winmax = "1";
         else delete document.documentElement.dataset.winmax;
       } catch { /* browser preview: keep the default padding */ }
     };
@@ -249,6 +259,16 @@ export default function App() {
       try { unlisten?.(); } catch { /* ignore */ }
     };
   }, [isTauri]);
+
+  // Warm bundled editor webfonts at startup so the toolbar font picker
+  // switches instantly, then load the saved font + remeasure Monaco.
+  useEffect(() => {
+    try { ensureAllEditorFonts(); } catch { /* ignore */ }
+    try {
+      const saved = settingsRef.current?.editor?.fontFamily;
+      if (saved && saved.trim()) void loadEditorFont(saved, monacoRef.current).catch(() => {});
+    } catch { /* ignore */ }
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = appThemeId;
@@ -539,7 +559,7 @@ export default function App() {
   }
   const [showSettings, setShowSettings] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
-  // Native macOS "About EasyRF" menu entry (see macos_menu in main.rs)
+  // Native macOS "About Robo-H" menu entry (see macos_menu in main.rs)
   // opens the designed in-app About dialog instead of the system panel.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -2846,13 +2866,13 @@ export default function App() {
   // Insert a fresh empty pane right after `afterId` (or at the end) and
   // hang it in the split tree next to its anchor in direction `dir`.
   // Returns the new id; the caller opens into it via openFileInPane.
-  function addPane(afterId?: string, dir: SplitDir = "vertical"): string {
+  function addPane(afterId?: string, dir: SplitDir = "vertical", before = false): string {
     const id = newPaneId();
     const anchor = afterId ?? panesRef.current[panesRef.current.length - 1]?.id ?? "main";
     setPanes((prev) => {
       const at = afterId ? prev.findIndex((p) => p.id === afterId) : prev.length - 1;
-      const pos = at < 0 ? prev.length : at + 1;
-      const anchorPane = prev[Math.max(0, Math.min(pos - 1, prev.length - 1))];
+      const pos = at < 0 ? prev.length : before ? at : at + 1;
+      const anchorPane = prev[Math.max(0, Math.min(pos - (before ? 0 : 1), prev.length - 1))];
       const entry: EditorPane = { id, tabs: [], file: "", content: "", saved: "", ...(anchorPane ? { parentId: anchorPane.id } : {}) };
       return [...prev.slice(0, pos), entry, ...prev.slice(pos)];
     });
@@ -2862,9 +2882,11 @@ export default function App() {
       // dropping the insert — an untracked pane would be invisible while
       // still owning tabs.
       if (prev && !containsPane(prev, anchor)) {
-        return { kind: "split", dir, first: prev, second: leaf(id) };
+        return before
+          ? { kind: "split", dir, first: leaf(id), second: prev }
+          : { kind: "split", dir, first: prev, second: leaf(id) };
       }
-      return insertSplit(prev, anchor, id, dir);
+      return insertSplit(prev, anchor, id, dir, before);
     });
     return id;
   }
@@ -2873,10 +2895,11 @@ export default function App() {
   // focuses it — it never duplicates the current file. The new view lands
   // on the "No file open" page (Search files / palette / Close split) so the
   // user picks what goes there: the other pane is untouched.
-  function splitPane(direction: "vertical" | "horizontal", from?: string) {
+  // `before` lands the new pane left/above instead of right/below.
+  function splitPane(direction: "vertical" | "horizontal", from?: string, before = false) {
     const fromId = from ?? focusedIdRef.current;
     if (!panesRef.current.some((p) => p.id === fromId)) return;
-    const id = addPane(fromId, direction);
+    const id = addPane(fromId, direction, before);
     setFocusedPane(id);
   }
 
@@ -4519,6 +4542,7 @@ export default function App() {
       } },
       { id: "dup-test", title: t("cmd.dupTest"), hint: cursorTest ?? "test", run: () => { if (cursorTest) void duplicateTest(cursorTest); else showToast("No test under cursor", "info"); } },
       { id: "dup-kw", title: t("cmd.dupKw"), hint: cursorKeyword ?? "keyword", run: () => { if (cursorKeyword) void duplicateKeyword(cursorKeyword); else showToast("No keyword under cursor", "info"); } },
+      { id: "split-left", title: t("cmd.splitLeft"), hint: "editor", run: () => { if (file) splitPane("vertical", focusedPane, true); } },
       { id: "split-right", title: t("cmd.splitRight"), hint: "editor", run: () => { if (file) splitPane("vertical", focusedPane); } },
       { id: "split-down", title: t("cmd.splitDown"), hint: "editor", run: () => { if (file) splitPane("horizontal", focusedPane); } },
       { id: "close-split", title: t("cmd.closeSplit"), hint: "editor", run: () => closeSplit() },
@@ -4708,7 +4732,7 @@ export default function App() {
       })),
       { id: "lang", title: lang === "en" ? t("topbar.lang.title") : t("topbar.lang.title.ar"), hint: lang === "en" ? "عربي" : "EN", run: () => setLang(lang === "en" ? "ar" : "en") },
       { id: "settings", title: t("cmd.settings"), run: () => openSettings() },
-      { id: "about", title: lang === "ar" ? "حول EasyRF… — المؤلف والترخيص والخصوصية" : "About EasyRF… — author, license & privacy", hint: "about", run: () => setShowAbout(true) },
+      { id: "about", title: lang === "ar" ? "حول Robo-H… — المؤلف والترخيص والخصوصية" : "About Robo-H… — author, license & privacy", hint: "about", run: () => setShowAbout(true) },
       { id: "open-docs-robot", title: t("cmd.openDocsRobot"), hint: "docs", run: () => { void api.openPath("https://robotframework.org").catch((e: unknown) => showToast(String(e), "error")); } },
       { id: "open-docs-browser", title: t("cmd.openDocsBrowser"), hint: "docs", run: () => { void api.openPath("https://marketsquare.github.io/robotframework-browser/Browser.html").catch((e: unknown) => showToast(String(e), "error")); } },
       ...recents.map((r) => ({
@@ -5257,23 +5281,25 @@ export default function App() {
   // ---- dockable panels (explorer / tools can live in left, right or bottom) ----
   function renderExplorer() {
     return (
-      <>
-        {tree ? (
-          <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} iconPack={iconPack} hoverPreview={hoverPreviewsOn} hoverPreviewDelayMs={settings.ui?.hoverPreviewDelayMs ?? 200} onOpen={openFile} onRefresh={refreshTree}
-            onOpenFolder={(p) => { if ((settings.folderView?.enabled ?? true)) setFolderView(p); }}
-            onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNewLocator={newLocatorHere} onNotify={showToast} onHistory={(p) => {
-              if (settings.git.fileHistory !== false) {
-                openFileHistory(p);
-                return;
-              }
-              // Feature off: fall back to the Git panel's filtered log.
-              setGitFile(p.startsWith(root.replace(/\/$/, "")) ? p.slice(root.replace(/\/$/, "").length).replace(/^[/\\]/, "") : p);
-              focusPanel("git");
-            }}
-            revealPath={revealPath} revealNonce={revealNonce} />
-        ) : (
-          <div style={{ color: "var(--muted)", padding: 8 }}>{t("explorer.openHint")}</div>
-        )}
+      <div className="explorer-body">
+        <div className="explorer-tree-wrap">
+          {tree ? (
+            <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} iconPack={iconPack} hoverPreview={hoverPreviewsOn} hoverPreviewDelayMs={settings.ui?.hoverPreviewDelayMs ?? 200} onOpen={openFile} onRefresh={refreshTree}
+              onOpenFolder={(p) => { if ((settings.folderView?.enabled ?? true)) setFolderView(p); }}
+              onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNewLocator={newLocatorHere} onNotify={showToast} onHistory={(p) => {
+                if (settings.git.fileHistory !== false) {
+                  openFileHistory(p);
+                  return;
+                }
+                // Feature off: fall back to the Git panel's filtered log.
+                setGitFile(p.startsWith(root.replace(/\/$/, "")) ? p.slice(root.replace(/\/$/, "").length).replace(/^[/\\]/, "") : p);
+                focusPanel("git");
+              }}
+              revealPath={revealPath} revealNonce={revealNonce} />
+          ) : (
+            <div style={{ color: "var(--muted)", padding: 8 }}>{t("explorer.openHint")}</div>
+          )}
+        </div>
         {outline.length > 0 && (
           <ExplorerOutline
             outline={outline}
@@ -5288,7 +5314,7 @@ export default function App() {
             onOpenPanel={() => focusPanel("outline")}
           />
         )}
-      </>
+      </div>
     );
   }
 
@@ -5311,6 +5337,39 @@ export default function App() {
     }
   }
 
+  // Dock show/hide moved to the header (beside undo/redo): left / bottom /
+  // right toggles. The per-dock collapse buttons in the tab bars are removed.
+  function renderLayoutControls() {
+    const zones = [
+      { zone: "left" as const, Icon: PanelLeft },
+      { zone: "bottom" as const, Icon: PanelBottom },
+      { zone: "right" as const, Icon: PanelRight },
+    ];
+    return (
+      <span className="diag-actions layout-controls" role="toolbar" aria-label={t("dock.panels")}>
+        {zones.map(({ zone, Icon }) => {
+          const visible = !layout.hidden[zone];
+          const title = visible ? dockHideTitle(zone) : dockShowTitle(zone);
+          return (
+            <button
+              key={zone}
+              className={`diag-btn icon-only${visible ? " on" : ""}`}
+              onClick={() => toggleDock(zone)}
+              disabled={!root}
+              onMouseEnter={(e) => scheduleTip({ icon: <Icon size={16} aria-hidden />, title, hint: zoneLabel(zone) }, e)}
+              onMouseLeave={clearTip}
+              title={nativeTip(title)}
+              aria-label={title}
+              aria-pressed={visible}
+            >
+              <Icon size={13} aria-hidden />
+            </button>
+          );
+        })}
+      </span>
+    );
+  }
+
   // Editor status row: LEFT file context · MIDDLE status pills (uses free
   // space, centered) · RIGHT edit + run + split + save. Rendered inside the
   // topbar in Tauri mode, or as the diagbar row in browser mode.
@@ -5325,9 +5384,9 @@ export default function App() {
           </span>
         </span>
         <span className="diag-pills diag-center">
-          {diagnostics.length === 0
-            ? <span className="diag-pill ok"><span className="dot" aria-hidden />{t("diag.layersOk")}</span>
-            : <button className="diag-pill warn" onClick={() => focusPanel("problems")} title={t("diag.layerIssues")}><AlertTriangle size={12} aria-hidden /> {diagnostics.length} {t("diag.layerIssues")}</button>}
+          {diagnostics.length > 0 && (
+            <button className="diag-pill warn" onClick={() => focusPanel("problems")} title={t("diag.layerIssues")}><AlertTriangle size={12} aria-hidden /> {diagnostics.length} {t("diag.layerIssues")}</button>
+          )}
           {settings.editor.spellcheck && spellCount > 0 && isRobotFile(file) && (
             <button className="diag-pill warn" onClick={() => focusPanel("problems")} title="Possible typos in comments/docs — hover a dotted word for fixes"><Pencil size={12} aria-hidden /> {spellCount} spell</button>
           )}
@@ -5383,6 +5442,7 @@ export default function App() {
               </button>
             </span>
           </span>
+          {renderLayoutControls()}
           {/* File history timeline: per-file git history + local snapshots. */}
           {settings.git.fileHistory !== false && (
           <span className="diag-actions">
@@ -5424,40 +5484,6 @@ export default function App() {
             disabled={!file}
             onOpenMenu={openSplitMenu}
           />
-          <span className="diag-actions">
-            <button
-              className={`diag-btn icon-only${quiet ? " on" : ""}`}
-              onClick={() => setShowNotifications(true)}
-              onMouseEnter={(e) => scheduleTip({
-                icon: quiet ? <BellOff size={16} aria-hidden /> : <Bell size={16} aria-hidden />,
-                title: String(t("notif.center" as any) ?? "Notifications"),
-                lines: unread ? [`${unread} unread`] : [],
-                hint: quiet ? String(t("sb.quietHint" as any) ?? "Quiet mode on") : String(t("sb.notifHint" as any) ?? "Open notifications"),
-              }, e)}
-              onMouseLeave={clearTip}
-              title={nativeTip(`${String(t("notif.center" as any) ?? "Notifications")}${unread ? ` (${unread})` : ""}${quiet ? ` — ${String(t("notif.quietOn" as any) ?? "Quiet on")}` : ""}`)}
-              aria-label={String(t("notif.center" as any) ?? "Notifications")}
-              style={{ position: "relative" }}
-            >
-              {quiet ? <BellOff size={12} aria-hidden /> : <Bell size={12} aria-hidden />}
-              {unread > 0 && (
-                <span className="diag-badge" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>
-              )}
-            </button>
-          </span>
-          <span
-            className="diag-save"
-            title={nativeTip(t("tip.autosave"))}
-            onMouseEnter={(e) => scheduleTip({
-              icon: <span className={`dot ${saving ? "saving" : dirty ? "dirty" : "saved"}`} aria-hidden />,
-              title: saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved"),
-              hint: settings.autosave.enabled ? t("tip.autosave") : undefined,
-            }, e)}
-            onMouseLeave={clearTip}
-          >
-            <span className={`dot ${saving ? "saving" : dirty ? "dirty" : "saved"}`} aria-hidden />
-            {saving ? t("diag.saving") : dirty ? (settings.autosave.enabled ? t("diag.unsavedAutosave") : t("diag.unsaved")) : t("diag.saved")}
-          </span>
         </span>
       </>
     );
@@ -5746,11 +5772,8 @@ export default function App() {
     const collapsed = opts?.collapsed === true;
     const vertical = opts?.forceVertical ? true : opts?.forceHorizontal ? false : orientOf(zone) === "vertical";
     const iconOnly = vertical || iconsOnlyOf(zone) || collapsed;
-    // Hide = collapse to the icon bar; Show = expand back. Same icon-button
-    // style on every dock so the control is easy to spot (a text chevron
-    // gets lost at the end of the crowded bottom strip).
-    const HideIcon = zone === "left" ? PanelLeftClose : zone === "right" ? PanelRightClose : PanelBottomClose;
-    const ShowIcon = zone === "left" ? PanelLeftOpen : zone === "right" ? PanelRightOpen : PanelBottomOpen;
+    // Dock show/hide lives in the header now (beside undo/redo) — no
+    // collapse buttons in the tab bars.
     return (
       <div
         className={`docktabs docktabbar${vertical ? " vertical" : ""}${iconOnly && !vertical ? " icononly" : ""}${dragOverZone === zone ? " drop-hint" : ""}`}
@@ -5793,14 +5816,12 @@ export default function App() {
                       zoneLabel(zone),
                       ...(id === "problems" && problemsCount > 0 ? [`${problemsCount} ${t("diag.layerIssues")}`] : []),
                     ],
-                    hint: t("dock.dblHideHint"),
                   }, e);
                 }
               }}
               onMouseLeave={clearTip}
               onFocus={() => opts?.onHoverTab?.(id)}
-              onDoubleClick={(e) => { e.stopPropagation(); if (!collapsed) toggleDock(zone); }}
-              title={nativeTip(`${label} — ${t("dock.dblHideHint")}`)}
+              title={nativeTip(label)}
               aria-label={label}
               onContextMenu={(e) => { e.preventDefault(); openDockMenu(id, e.clientX, e.clientY); }}
             >{Icon ? <Icon size={iconOnly ? 17 : 14} strokeWidth={2} aria-hidden="true" className="docktab-ic" /> : null}{!iconOnly && <span className="docktab-label">{label}</span>}{id === "problems" && problemsCount > 0 && <span className="dock-count">{problemsCount}</span>}</button>
@@ -5808,15 +5829,6 @@ export default function App() {
         })}
         </div>
         {zone === "left" && vertical && !collapsed && renderQuickRail("bottom")}
-        {collapsed ? (
-          <button className="dock-collapse dock-show" aria-label={dockShowTitle(zone)} title={nativeTip(dockShowTitle(zone))} onMouseEnter={(e) => scheduleTip({ title: dockShowTitle(zone), hint: t("dock.dblHideHint") }, e)} onMouseLeave={clearTip} onClick={() => toggleDock(zone)}>
-            <ShowIcon size={15} aria-hidden="true" />
-          </button>
-        ) : (
-          <button className="dock-collapse" aria-label={dockHideTitle(zone)} title={nativeTip(dockHideTitle(zone))} onMouseEnter={(e) => scheduleTip({ title: dockHideTitle(zone), hint: t("dock.dblHideHint") }, e)} onMouseLeave={clearTip} onClick={() => toggleDock(zone)}>
-            <HideIcon size={15} aria-hidden="true" />
-          </button>
-        )}
       </div>
     );
   }
@@ -5970,6 +5982,13 @@ export default function App() {
   function handleEditorMount(e: any, mon: any, paneId: string) {
     editorsRef.current[paneId] = e;
     if (!monacoRef.current) monacoRef.current = mon;
+    try { (window as any).__easyrfMonaco = mon; } catch { /* ignore */ }
+    // If the saved editor font is a webfont that arrived after Monaco
+    // measured, remeasure now so glyph widths are exact.
+    try {
+      const saved = settingsRef.current?.editor?.fontFamily;
+      if (saved && saved.trim()) void loadEditorFont(saved, mon).catch(() => {});
+    } catch { /* ignore */ }
     // Capture every editor action (App + RF features + Pro) for the grouped
     // right-click menu — Monaco's addAction API can't nest, so the custom
     // EditorContextMenu renders the submenus from these descriptors.
@@ -7361,7 +7380,10 @@ export default function App() {
         <div className="editorwrap">
           <div className="empty-editor">
             <div className="empty-card">
-              <span className="empty-ic" aria-hidden><FileText size={22} /></span>
+              <div className="empty-brand" aria-label="Robo-H">
+                <img className="brand-icon big" src="/app-icon.png" alt="Robo-H" />
+                <span className="brand big">Robo<span>-H</span></span>
+              </div>
               <div className="empty-title">{t("empty.title")}</div>
               <div className="empty-hint">{t("empty.hint")}</div>
               <div className="row empty-actions">
@@ -7396,7 +7418,6 @@ export default function App() {
             </span>
             <span style={{ flex: 1 }} />
             <button onClick={() => setPreviewNonce((m) => ({ ...m, [previewKey(pane, slot.file)]: (m[previewKey(pane, slot.file)] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
-            <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
           </div>
           <PdfViewer key={`${pane}:${slot.file}:${previewNonce[previewKey(pane, slot.file)] ?? 0}`} path={slot.file} nonce={previewNonce[previewKey(pane, slot.file)] ?? 0} onError={(m) => showToast(m, "error")} />
         </div>
@@ -7419,7 +7440,6 @@ export default function App() {
             </span>
             <span style={{ flex: 1 }} />
             <button onClick={() => setPreviewNonce((m) => ({ ...m, [previewKey(pane, slot.file)]: (m[previewKey(pane, slot.file)] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
-            <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
           </div>
           <DocxPreview key={`${pane}:${slot.file}:${previewNonce[previewKey(pane, slot.file)] ?? 0}`} path={slot.file} onError={(m) => showToast(m, "error")} />
         </div>
@@ -7443,7 +7463,6 @@ export default function App() {
             </span>
             <span style={{ flex: 1 }} />
             <button onClick={() => setPreviewNonce((m) => ({ ...m, [previewKey(pane, slot.file)]: (m[previewKey(pane, slot.file)] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
-            <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
           </div>
           <XlsxPreview key={`${pane}:${slot.file}:${previewNonce[previewKey(pane, slot.file)] ?? 0}`} path={slot.file} onError={(m) => showToast(m, "error")} />
         </div>
@@ -7642,7 +7661,24 @@ export default function App() {
           {preview && isHtml && (
             <button onClick={() => setPreviewNonce((m) => ({ ...m, [previewKey(pane, slot.file)]: (m[previewKey(pane, slot.file)] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
           )}
-          <button onClick={() => { void api.openPath(slot.file).catch((e: any) => showToast(String(e), "error")); }} title={t("viewer.openBrowser")} style={{ display: "inline-flex", alignItems: "center" }}><ExternalLink size={12} /></button>
+          {!preview && (
+            <CodeViewControls
+              fontSize={settings.editor.fontSize}
+              fontFamily={settings.editor.fontFamily ?? ""}
+              wordWrap={settings.editor.wordWrap}
+              minimap={settings.editor.minimap}
+              onFontSize={(n) => updateSettings({ ...settings, editor: { ...settings.editor, fontSize: n } })}
+              onFontFamily={(v) => {
+                updateSettings({ ...settings, editor: { ...settings.editor, fontFamily: v } });
+                // Webfont may arrive after Monaco measured glyphs — remeasure
+                // so widths/cursor snap to the real font, not the fallback.
+                void loadEditorFont(v, monacoRef.current).catch(() => {});
+              }}
+              onToggleWrap={() => updateSettings({ ...settings, editor: { ...settings.editor, wordWrap: !settings.editor.wordWrap } })}
+              onToggleMinimap={() => updateSettings({ ...settings, editor: { ...settings.editor, minimap: !settings.editor.minimap } })}
+              t={t}
+            />
+          )}
         </div>
         {preview ? showPreviewBody() : code}
       </div>
@@ -7672,8 +7708,9 @@ export default function App() {
             <span className="menu-label">{isPinned(m.path) ? t("tab.unpin") : t("tab.pin")}</span>
           </button>
           <div className="dock-sep" />
-          <button onClick={() => { setTabMenu(null); splitPane("vertical", m.pane); }}>{t("tab.splitRight")}</button>
-          <button onClick={() => { setTabMenu(null); splitPane("horizontal", m.pane); }}>{t("tab.splitDown")}</button>
+          <button onClick={() => { setTabMenu(null); splitPane("vertical", m.pane, true); }}><PanelLeft size={14} aria-hidden="true" /><span className="menu-label">{t("tab.splitLeft")}</span></button>
+          <button onClick={() => { setTabMenu(null); splitPane("vertical", m.pane); }}><Columns2 size={14} aria-hidden="true" /><span className="menu-label">{t("tab.splitRight")}</span></button>
+          <button onClick={() => { setTabMenu(null); splitPane("horizontal", m.pane); }}><Rows2 size={14} aria-hidden="true" /><span className="menu-label">{t("tab.splitDown")}</span></button>
           <button onClick={() => { setTabMenu(null); void moveToOtherPane(m.path, m.pane); }}>{t("tab.moveToOther")}</button>
           {(() => {
              const full = splitTree ? collectPanes(splitTree) : panes.map((q) => q.id);
@@ -7712,15 +7749,29 @@ export default function App() {
   return (
     <I18nProvider value={{ lang, t, numerals: settings.locale.numerals, calendar: settings.locale.calendar }}>
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-      <div className="topbar" data-tauri-drag-region>
-        <img className="brand-icon" src="/app-icon.png" alt="EasyRF" />
-        <div className="brand">Easy<span>RF</span></div>
-        {isTauri && root ? (
-          <span className="diag-project" title={root}>
-            <Folder size={12} aria-hidden />
-            <span className="diag-project-tx">{root.split("/").filter(Boolean).pop() ?? root}</span>
-          </span>
-        ) : null}
+      <div
+        className={`topbar${!root ? " is-welcome" : ""}`}
+        data-tauri-drag-region
+        onMouseDown={(e) => {
+          // Imperative fallback for window dragging: the declarative
+          // data-tauri-drag-region needs the start-dragging capability and a
+          // non-interactive grab point. Skip anything clickable so buttons,
+          // inputs and menus keep working; skip the 2nd click of a
+          // double-click so it doesn't fight the maximize toggle below.
+          if (!isTauri || e.button !== 0 || e.detail > 1) return;
+          const t = e.target as HTMLElement | null;
+          if (t?.closest?.("button, input, select, textarea, a, [contenteditable='true'], [data-no-drag]")) return;
+          try { void getCurrentWindow().startDragging().catch(() => {}); } catch { /* ignore */ }
+        }}
+        onDoubleClick={(e) => {
+          // Standard desktop behavior: double-click an empty header spot
+          // toggles zoom/maximize (and gets you out of a stuck zoomed state).
+          if (!isTauri) return;
+          const t = e.target as HTMLElement | null;
+          if (t?.closest?.("button, input, select, textarea, a, [contenteditable='true'], [data-no-drag]")) return;
+          try { void getCurrentWindow().toggleMaximize().catch(() => {}); } catch { /* ignore */ }
+        }}
+      >
         {isTauri && root ? renderDiagbarItems() : null}
         {!isTauri && (
           <>
@@ -7745,9 +7796,9 @@ export default function App() {
         </span>
         <button
           className="icon-btn topbar-icon-btn" onClick={() => setShowAbout(true)}
-          onMouseEnter={(e) => scheduleTip({ icon: <Info size={16} aria-hidden />, title: lang === "ar" ? "حول EasyRF" : "About EasyRF", lines: [lang === "ar" ? "المؤلف والترخيص والخصوصية" : "Author, license & privacy"] }, e)}
+          onMouseEnter={(e) => scheduleTip({ icon: <Info size={16} aria-hidden />, title: lang === "ar" ? "حول Robo-H" : "About Robo-H", lines: [lang === "ar" ? "المؤلف والترخيص والخصوصية" : "Author, license & privacy"] }, e)}
           onMouseLeave={clearTip}
-          title={nativeTip(lang === "ar" ? "حول EasyRF — المؤلف والترخيص والخصوصية" : "About EasyRF — author, license & privacy")}
+          title={nativeTip(lang === "ar" ? "حول Robo-H — المؤلف والترخيص والخصوصية" : "About Robo-H — author, license & privacy")}
           aria-label={lang === "ar" ? "حول" : "About"}
         >
           <Info size={15} aria-hidden />
@@ -7767,25 +7818,6 @@ export default function App() {
           aria-pressed={zen}
         >
           <Eye size={15} aria-hidden />
-        </button>
-        <button
-          className={`icon-btn topbar-icon-btn${quiet ? " on" : ""}`}
-          onClick={() => setShowNotifications(true)}
-          onMouseEnter={(e) => scheduleTip({
-            icon: quiet ? <BellOff size={16} aria-hidden /> : <Bell size={16} aria-hidden />,
-            title: String(t("notif.center" as any) ?? "Notifications"),
-            lines: unread ? [String(t("notif.filterUnread" as any) ?? "Unread") + `: ${unread}`] : [],
-            hint: quiet ? String(t("sb.quietHint" as any) ?? "Quiet mode on") : String(t("sb.notifHint" as any) ?? "Open notifications"),
-          }, e)}
-          onMouseLeave={clearTip}
-          title={nativeTip(`${String(t("notif.center" as any) ?? "Notifications")}${unread ? ` (${unread})` : ""}${quiet ? ` — ${String(t("notif.quietOn" as any) ?? "Quiet on")}` : ""}`)}
-          aria-label={String(t("notif.center" as any) ?? "Notifications")}
-          style={{ position: "relative" }}
-        >
-          {quiet ? <BellOff size={15} aria-hidden /> : <Bell size={15} aria-hidden />}
-          {unread > 0 && (
-            <span className="topbar-badge" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>
-          )}
         </button>
         <button
           className="icon-btn topbar-icon-btn" onClick={() => openSettings()}
@@ -7867,13 +7899,11 @@ export default function App() {
         </div>
       ) : (
       <div className="workbench">
-        {visibleTabs("left").length > 0 && (layout.hidden.left ? (
-          renderMiniDock("left")
-        ) : (
+        {visibleTabs("left").length > 0 && !layout.hidden.left && (
           <div
-            className={`explorer dock-resizable${orientOf("left") === "vertical" ? " dock-vertical" : ""}`}
+            className="explorer dock-resizable"
             data-dock="left"
-            data-orient={orientOf("left")}
+            data-orient="horizontal"
             style={{ width: layout.sizes.left }}
             onDragOver={(e) => onDockDragOver(e, "left")}
             onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
@@ -7881,11 +7911,11 @@ export default function App() {
             onMouseEnter={() => cancelAutoCollapse("left")}
             onMouseLeave={() => scheduleAutoCollapse("left")}
           >
-            {renderDockTabs("left")}
+            {renderDockTabs("left", { forceHorizontal: true })}
             <div className="dockbody">{renderDockBody("left")}</div>
             <div className="dock-resizer-v end" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "left")} />
           </div>
-        ))}
+        )}
 
         <div className="center">
           {!isTauri && (
@@ -7952,9 +7982,7 @@ export default function App() {
               dir="auto"
             >{tabDragLabel()}</div>
           )}
-          {visibleTabs("bottom").length > 0 && (layout.hidden.bottom ? (
-          renderMiniDock("bottom")
-          ) : (
+          {visibleTabs("bottom").length > 0 && !layout.hidden.bottom && (
           <div
             className={`bottom dock-resizable${orientOf("bottom") === "vertical" ? " dock-vertical" : ""}`}
             data-dock="bottom"
@@ -7972,12 +8000,10 @@ export default function App() {
               {renderDockBody("bottom")}
             </div>
           </div>
-          ))}
+          )}
         </div>
 
-        {visibleTabs("right").length > 0 && (layout.hidden.right ? (
-        renderMiniDock("right")
-        ) : (
+        {visibleTabs("right").length > 0 && !layout.hidden.right && (
         <div
           className={`side dock-resizable${orientOf("right") === "vertical" ? " dock-vertical dock-vertical-right" : ""}`}
           data-dock="right"
@@ -8006,7 +8032,7 @@ export default function App() {
           )}
           <div className="dock-resizer-v start" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "right")} />
         </div>
-        ))}
+        )}
       </div>
       )}
 
@@ -8101,7 +8127,10 @@ export default function App() {
             className="dock-menu"
             style={{ left: splitMenu.x, top: splitMenu.y, minWidth: 250 }}
           >
-            <div className="dock-menu-head">{t("split.right")} / {t("split.down")}</div>
+            <div className="dock-menu-head">{t("split.left")} / {t("split.right")} / {t("split.down")}</div>
+            <button onClick={() => { setSplitMenu(null); if (file) splitPane("vertical", focusedPane, true); }}>
+              <PanelLeft size={14} aria-hidden /><span className="menu-label">{t("tab.splitLeft")}</span>
+            </button>
             <button onClick={() => { setSplitMenu(null); if (file) splitPane("vertical", focusedPane); }}>
               <Columns2 size={14} aria-hidden /><span className="menu-label">{t("tab.splitRight")}</span>
             </button>

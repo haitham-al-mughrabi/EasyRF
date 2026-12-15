@@ -1,4 +1,4 @@
-# EasyRF project configuration (managed by the app's Env panel; safe to edit).
+# Robo-H project configuration (managed by the app's Env panel; safe to edit).
 # Each [envs.<name>] is a full run preset: switching env in the app applies
 # its suites, tags, vars, python, log level, output dir and parallelism.
 [python]

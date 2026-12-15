@@ -1,4 +1,4 @@
-//! Local WebSocket bridge for the EasyRF Locator browser extension.
+//! Local WebSocket bridge for the Robo-H Locator browser extension.
 //!
 //! The desktop app listens on 127.0.0.1:<port> (default 64231). Every browser
 //! tab with the extension installed opens its own WebSocket (via the

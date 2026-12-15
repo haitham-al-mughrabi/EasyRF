@@ -21,7 +21,7 @@ export default function LoadingScreen({ title, subtitle, stages, error, onRetry,
     <div className="loading-screen">
       <div className="loading-card">
         <div className="loading-head">
-          <img className="brand-icon big" src="/app-icon.png" alt="EasyRF" style={{ width: 44, height: 44 }} />
+          <img className="brand-icon big" src="/app-icon.png" alt="Robo-H" style={{ width: 44, height: 44 }} />
           <div className="loading-head-tx">
             <div className="loading-title">{title}</div>
             {subtitle && <div className="loading-sub" title={subtitle} dir="auto">{subtitle}</div>}

@@ -37,7 +37,7 @@ export function legalDocBlurb(id: LegalDocId, ar: boolean): string {
     if (id === "license") return "رخصة خاصة — جميع الحقوق محفوظةة";
     if (id === "privacy") return "محلي أولًا، بلا تتبع";
     if (id === "terms") return "قواعد الاستخدام المقبول";
-    if (id === "trademark") return "قواعد اسم EasyRF والشعار";
+    if (id === "trademark") return "قواعد اسم Robo-H والشعار";
     return "المكتبات مفتوحة المصدر التي يقوم عليها التطبيق";
   }
   if (id === "about") return "Author, contact & copyright";
@@ -133,11 +133,11 @@ export default function LegalPage({ doc, onNavigate, onBack }: {
                 <div className="legal-about-hero">
                   <img
                     src="/app-icon.png"
-                    alt="EasyRF"
+                    alt="Robo-H"
                     onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                   />
                   <div>
-                    <strong className="legal-about-name">Easy<span>RF</span></strong>
+                    <strong className="legal-about-name">Robo<span>-H</span></strong>
                     <div className="muted">v{BRAND.version} · {ar ? "Windows / macOS / Linux" : "Windows / macOS / Linux"}</div>
                   </div>
                   <span className="pill ok">{ar ? "جميع الحقوق محفوظةة" : "All rights reserved"}</span>
@@ -166,8 +166,8 @@ export default function LegalPage({ doc, onNavigate, onBack }: {
                   <div>© {BRAND.copyrightYear} {BRAND.author}. {ar ? "جميع الحقوق محفوظةة." : "All rights reserved."}</div>
                   <div className="muted">
                     {ar
-                      ? "اسم EasyRF والشعار والأيقونة علامات تجارية مملوكةة للمؤلف — راجع صفحة العلامة التجارية."
-                      : "The EasyRF name, logo, and app icon are trademarks of the author — see the Trademark page."}
+                      ? "اسم Robo-H والشعار والأيقونة علامات تجارية مملوكةة للمؤلف — راجع صفحة العلامة التجارية."
+                      : "The Robo-H name, logo, and app icon are trademarks of the author — see the Trademark page."}
                   </div>
                 </div>
                 <div className="legal-about-actions">

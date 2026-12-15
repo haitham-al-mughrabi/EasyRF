@@ -162,7 +162,7 @@ export const LIBRARY_NAMES: { name: string; doc: string }[] = [
   { name: "Remote", doc: "XML-RPC remote library interface." },
   { name: "Telnet", doc: "Telnet connections." },
   { name: "Screenshot", doc: "Desktop screenshots (use Browser Take Screenshot for web)." },
-  { name: "Browser", doc: "Playwright web automation (EasyRF default)." },
+  { name: "Browser", doc: "Playwright web automation (Robo-H default)." },
   { name: "SeleniumLibrary", doc: "Selenium WebDriver automation." },
   { name: "RequestsLibrary", doc: "HTTP API testing." },
   { name: "JSONLibrary", doc: "JSON parsing and validation." },
@@ -494,7 +494,7 @@ export const BUILTIN_KEYWORDS: { name: string; doc: string }[] = [
   { name: "Run And Return Rc And Output", doc: "Run and return rc + output." },
 ];
 
-// Browser (Playwright) library — the default UI library in EasyRF templates.
+// Browser (Playwright) library — the default UI library in Robo-H templates.
 export const BROWSER_KEYWORDS: { name: string; doc: string }[] = [
   { name: "New Browser", doc: "Create a browser: New Browser  chromium  headless=True" },
   { name: "New Context", doc: "Create a browser context." },

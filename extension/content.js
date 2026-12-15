@@ -1,4 +1,4 @@
-/* EasyRF Locator Bridge — page worker.
+/* Robo-H Locator Bridge — page worker.
  *
  * Runs in two modes from this single file:
  *  - ISOLATED (content_scripts): full DOM work + chrome.runtime messaging.
@@ -25,15 +25,15 @@
   let pageLang = "en";
   const PAGE_STR = {
     en: {
-      picking: "EasyRF picker: click any element · Esc cancels",
-      pickingMany: (n) => `EasyRF picker: ${n} picked · click more, Esc done`,
-      matches: (n, extra) => `EasyRF: ${n} match${n === 1 ? "" : "es"}${extra || ""}`,
+      picking: "Robo-H picker: click any element · Esc cancels",
+      pickingMany: (n) => `Robo-H picker: ${n} picked · click more, Esc done`,
+      matches: (n, extra) => `Robo-H: ${n} match${n === 1 ? "" : "es"}${extra || ""}`,
       skipped: (n) => ` (${n} restricted frame${n === 1 ? "" : "s"} skipped)`
     },
     ar: {
-      picking: "منتقي EasyRF: انقر أي عنصر · Esc للإلغاء",
-      pickingMany: (n) => `منتقي EasyRF: تم التقاط ${n} · انقر المزيد، Esc للإنهاء`,
-      matches: (n, extra) => `EasyRF: ${n} تطابق${extra || ""}`,
+      picking: "منتقي Robo-H: انقر أي عنصر · Esc للإلغاء",
+      pickingMany: (n) => `منتقي Robo-H: تم التقاط ${n} · انقر المزيد، Esc للإنهاء`,
+      matches: (n, extra) => `Robo-H: ${n} تطابق${extra || ""}`,
       skipped: (n) => ` (تم تخطي ${n} من الأطر المقيدة)`
     }
   };
@@ -550,7 +550,7 @@
   /* ---------- action recording: click/input/select journal ---------- */
   function recBadgeText() {
     const n = recording?.events.length ?? 0;
-    return (pageLang === "ar" ? `تسجيل EasyRF: ${n} · Esc للإنهاء` : `EasyRF recording: ${n} · Esc stops`);
+    return (pageLang === "ar" ? `تسجيل Robo-H: ${n} · Esc للإنهاء` : `Robo-H recording: ${n} · Esc stops`);
   }
   function recPaint() {
     try { if (recording?.badge) recording.badge.textContent = recBadgeText(); } catch {}
@@ -805,7 +805,7 @@
 
   const INSP_STR = {
     en: {
-      title: "EasyRF Inspector", hover: "Hover", freeze: "Freeze", xpath: "XPath", css: "CSS",
+      title: "Robo-H Inspector", hover: "Hover", freeze: "Freeze", xpath: "XPath", css: "CSS",
       ai: "✨ AI", aiBusy: "AI…", layers: "Layers (click to select)", element: "Element",
       locators: "Locators", listeners: "listeners", attrs: "attributes",
       copy: "copy", copied: "✓", hide: "hide", show: "inspect", min: "–", close: "✕",
@@ -813,7 +813,7 @@
       capCount: (n) => `${n} listeners captured since page load`
     },
     ar: {
-      title: "فاحص EasyRF", hover: "تحويم", freeze: "تثبيت", xpath: "XPath", css: "CSS",
+      title: "فاحص Robo-H", hover: "تحويم", freeze: "تثبيت", xpath: "XPath", css: "CSS",
       ai: "✨ ذكاء", aiBusy: "…ذكاء", layers: "الطبقات (انقر للاختيار)", element: "العنصر",
       locators: "المحددات", listeners: "مستمعات", attrs: "خصائص",
       copy: "نسخ", copied: "✓", hide: "إخفاء", show: "فحص", min: "–", close: "✕",

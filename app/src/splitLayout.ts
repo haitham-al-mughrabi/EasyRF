@@ -28,25 +28,32 @@ export function containsPane(n: SplitNode | null, id: string): boolean {
 
 /**
  * Insert `newPane` next to `anchor` in direction `dir`.
- * The anchor keeps its position (left/top); the new pane lands right/bottom.
+ * The anchor keeps its position (left/top) and the new pane lands
+ * right/bottom — unless `before` is set, which lands the new pane
+ * left/top of the anchor (used by "Split left").
  */
 export function insertSplit(
   tree: SplitNode | null,
   anchor: string,
   newPane: string,
   dir: SplitDir,
+  before = false,
 ): SplitNode {
   if (newPane === anchor) return tree ?? leaf(anchor);
-  if (!tree) return { kind: "split", dir, first: leaf(anchor), second: leaf(newPane) };
+  if (!tree) return before
+    ? { kind: "split", dir, first: leaf(newPane), second: leaf(anchor) }
+    : { kind: "split", dir, first: leaf(anchor), second: leaf(newPane) };
   if (tree.kind === "pane") {
     if (tree.pane === anchor) {
-      return { kind: "split", dir, first: leaf(anchor), second: leaf(newPane) };
+      return before
+        ? { kind: "split", dir, first: leaf(newPane), second: leaf(anchor) }
+        : { kind: "split", dir, first: leaf(anchor), second: leaf(newPane) };
     }
     return tree;
   }
-  const first = insertSplit(tree.first, anchor, newPane, dir);
+  const first = insertSplit(tree.first, anchor, newPane, dir, before);
   if (first !== tree.first) return { ...tree, first };
-  const second = insertSplit(tree.second, anchor, newPane, dir);
+  const second = insertSplit(tree.second, anchor, newPane, dir, before);
   if (second !== tree.second) return { ...tree, second };
   return tree;
 }

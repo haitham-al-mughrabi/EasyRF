@@ -384,7 +384,7 @@ export default function Results({ root, refreshKey, onRerun, onRerunFailed, onRe
     const total = flat.length;
     const fails = flat.filter((x) => isFail(x.test)).length;
     const skips = flat.filter((x) => isSkip(x.test)).length;
-    const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="EasyRF" tests="${total}" failures="${fails}" skipped="${skips}">\n${cases.join("\n")}\n</testsuite>`;
+    const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="Robo-H" tests="${total}" failures="${fails}" skipped="${skips}">\n${cases.join("\n")}\n</testsuite>`;
     const blob = new Blob([doc], { type: "text/xml" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);

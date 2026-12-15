@@ -1,4 +1,4 @@
-# EasyRF project configuration (managed by the app's Env panel; safe to edit).
+# Robo-H project configuration (managed by the app's Env panel; safe to edit).
 [python]
 # Blank = auto-detect (project .venv first, then PATH).
 path = ""

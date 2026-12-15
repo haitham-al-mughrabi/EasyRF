@@ -1,4 +1,4 @@
-# EasyRF
+# Robo-H
 
 Cross-platform (Windows/Linux/macOS) Robot Framework workspace app (Tauri v2 + React).
 Template source of truth: `/Users/TKM-h.almughrabi-c/Downloads/musaned_trainings_automation`.
@@ -17,8 +17,8 @@ Main library: **Browser** (not Selenium).
 - Privacy: see [`PRIVACY.md`](./PRIVACY.md).
 - Terms: see [`TERMS.md`](./TERMS.md).
 - Trademark: see [`TRADEMARK.md`](./TRADEMARK.md).
-- In-app: open **About EasyRF** (top-bar ⓘ button, welcome-screen footer,
-  or ⌘K → "About EasyRF…") for the author, license, privacy, terms,
+- In-app: open **About Robo-H** (top-bar ⓘ button, welcome-screen footer,
+  or ⌘K → "About Robo-H…") for the author, license, privacy, terms,
   trademark, and third-party credits — works offline in English and Arabic.
 
 ## Layout

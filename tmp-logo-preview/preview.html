@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Robo-H logo redesign — preview (not applied)</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; margin: 0; background: #f2f4f9; color: #111; }
+  header { padding: 24px 32px; background: white; border-bottom: 1px solid #e3e6ee; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 6px 0 0; color: #555; }
+  .badge { display:inline-block; font-size:12px; font-weight:700; background:#fff4d6; border:1px solid #e8c877; color:#7a5c00; padding:3px 10px; border-radius:999px; margin-top:10px;}
+  main { padding: 28px 32px; display:grid; gap:20px; max-width: 980px; }
+  .cards { display:grid; grid-template-columns: repeat(auto-fit,minmax(280px,1fr)); gap:20px; }
+  .card { background:white; border:1px solid #e3e6ee; border-radius:16px; padding:20px; }
+  .card h2 { margin:0 0 4px; font-size:16px; }
+  .card p { margin:0 0 14px; color:#555; font-size:13px; line-height:1.5;}
+  .hero { background: linear-gradient(135deg,#eef3ff,#e6ecff); border-radius:12px; display:flex; align-items:center; justify-content:center; padding:28px; }
+  .hero img { width:128px; height:128px; }
+  .row { display:flex; align-items:end; gap:16px; margin-top:16px; background:#f7f8fc; border-radius:10px; padding:14px; }
+  .row div { text-align:center; font-size:11px; color:#666; }
+  .dark { background:#111827; border-radius:10px; padding:14px; display:flex; gap:16px; align-items:center; margin-top:12px;}
+  .topbar { background:#1e1e2a; color:white; border-radius:10px; padding:10px 14px; display:flex; align-items:center; gap:10px; margin-top:12px; font-size:14px;}
+  code { font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Robo-H — logo redesign preview</h1>
+  <p>Concept: friendly <b>robot mark + H mouth</b> · palette: keep blue. Nothing has been applied — current app still uses <code>/app/public/app-icon.svg</code>.</p>
+  <span class="badge">PREVIEW ONLY — NOT APPLIED</span>
+</header>
+<main>
+<div class="cards">
+  <div class="card">
+    <h2>V1 — Robo-H Head (recommended)</h2>
+    <p>White robot head, two eyes + <b>H-shaped mouth</b>. Antenna nods to automation. Thick shapes stay legible at 16px. Same blue family as current icon, slightly deeper for contrast.</p>
+    <div class="hero"><img src="./new-logo-v1.svg" alt="V1"/></div>
+    <div class="row">
+      <div><img src="./new-logo-v1.svg" width="64" height="64"/><br/>64</div>
+      <div><img src="./new-logo-v1.svg" width="32" height="32"/><br/>32</div>
+      <div><img src="./new-logo-v1.svg" width="16" height="16"/><br/>16</div>
+    </div>
+    <div class="topbar"><img src="./new-logo-v1.svg" width="22" height="22"/> Robo<span style="opacity:.6">-H</span> <span style="opacity:.5;font-size:12px">— top-bar at 22px</span></div>
+    <div class="dark"><img src="./new-logo-v1.svg" width="32" height="32"/><span style="color:#ddd;font-size:13px">on dark</span></div>
+  </div>
+  <div class="card">
+    <h2>V2 — Visor bot (alternative)</h2>
+    <p>Same silhouette but single visor. More “pro / lab” feel, slightly less cute. H moved to chin.</p>
+    <div class="hero"><img src="./new-logo-v2.svg" alt="V2"/></div>
+    <div class="row">
+      <div><img src="./new-logo-v2.svg" width="64" height="64"/><br/>64</div>
+      <div><img src="./new-logo-v2.svg" width="32" height="32"/><br/>32</div>
+      <div><img src="./new-logo-v2.svg" width="16" height="16"/><br/>16</div>
+    </div>
+    <div class="topbar"><img src="./new-logo-v2.svg" width="22" height="22"/> Robo<span style="opacity:.6">-H</span> <span style="opacity:.5;font-size:12px">— top-bar at 22px</span></div>
+  </div>
+  <div class="card">
+    <h2>Current (for comparison)</h2>
+    <p>Blue squircle + white crosshair/target. Kept here so you can compare.</p>
+    <div class="hero"><img src="./current.svg" alt="current"/></div>
+    <div class="row">
+      <div><img src="./current.svg" width="64" height="64"/><br/>64</div>
+      <div><img src="./current.svg" width="32" height="32"/><br/>32</div>
+      <div><img src="./current.svg" width="16" height="16"/><br/>16</div>
+    </div>
+  </div>
+</div>
+<p style="color:#555;font-size:13px">Reply with <b>V1</b> / <b>V2</b> / <b>tweaks</b> and I’ll apply it to <code>app/public/app-icon.svg + .png + favicon + Tauri icons</code>. No files outside <code>tmp-logo-preview/</code> were changed.</p>
+</main>
+</body>
+</html>

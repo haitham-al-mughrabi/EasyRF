@@ -1,12 +1,20 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Search } from "lucide-react";
 import { CODE_EDITOR_GROUPS } from "./codeEditorConfig";
 import type { EditorSettings } from "./settings";
 import { sectionDefaults } from "./settings";
 import { useT } from "./i18n";
+import {
+  CodeCategorySelect,
+  CodeFeatureCard,
+  countOn,
+  groupCounts,
+  matchGroups,
+} from "./codeEditorUI";
 
 // Dock panel for code-editor feature switches (same store as
-// Settings → Code editor). Tabs = feature groups (categories), each with
-// per-feature enable/disable, live on/total counts and a group toggle.
+// Settings → Code editor). Dropdown picks one category at a time;
+// search looks across ALL categories.
 export default function CodeEditorPanel({
   editor,
   onEditorChange,
@@ -19,123 +27,200 @@ export default function CodeEditorPanel({
   const [query, setQuery] = useState("");
   const [pendingGroupReset, setPendingGroupReset] = useState<null | { title: string; items: string[] }>(null);
 
-  const onCount = (keys: string[]) => keys.filter((k) => (editor as any)[k] !== false).length;
+  const counts = useMemo(() => groupCounts(editor as any), [editor]);
   const group = CODE_EDITOR_GROUPS.find((g) => g.id === groupId) ?? CODE_EDITOR_GROUPS[0];
-  if (!group) return <div className="muted">No editor groups.</div>;
-  const q = query.trim().toLowerCase();
-  const items = q
-    ? group.items.filter((it) => `${it.label} ${it.doc} ${it.key}`.toLowerCase().includes(q))
-    : group.items;
-  const keys = group.items.map((i) => i.key as string);
-  const on = onCount(keys);
-  const allOn = on === keys.length;
+  const searching = query.trim().length > 0;
+  const matches = useMemo(() => matchGroups(query), [query]);
+  const totalMatches = matches.reduce((n, m) => n + m.items.length, 0);
 
-  const setGroup = (value: boolean) => {
+  if (!group) return <div className="muted">No editor groups.</div>;
+  const keys = group.items.map((i) => i.key as string);
+  const on = counts[group.id]?.on ?? countOn(editor as any, keys);
+  const allOn = on === keys.length;
+  const allOff = on === 0;
+
+  const setGroupKeys = (g: typeof group, value: boolean) => {
     const next: any = {};
-    for (const it of group.items) next[it.key as string] = value;
+    for (const it of g.items) next[it.key as string] = value;
     onEditorChange(next);
   };
 
+  const onText = lang === "ar" ? "مفعّل" : "ON";
+  const offText = "OFF";
+  const resetLabel = (t as any)("settings.resetGroup") ?? (lang === "ar" ? "إعادة" : "Reset");
+  const enableLabel = lang === "ar" ? "تفعيل" : "Enable";
+  const disableLabel = lang === "ar" ? "تعطيل" : "Disable";
+
+  const openReset = (g: typeof group) => {
+    setPendingGroupReset({
+      title: g.title,
+      items: g.items.map((it) => `${it.label} (${it.key as string})`),
+    });
+  };
+
   return (
-    <div className="codeeditor-panel" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, minWidth: 0, maxWidth: "100%" }}>
-      <div className="row wrap" style={{ margin: 0 }}>
+    <div className="codeeditor-panel ce" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, minWidth: 0, maxWidth: "100%" }}>
+      {/* Global search — across all categories, not just the open one */}
+      <div className="ce-search">
+        <span className="ce-search-ic" aria-hidden>
+          <Search size={16} />
+        </span>
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={lang === "ar" ? "بحث…" : "Search…"}
-          style={{ flex: "1 1 140px", minWidth: 0, fontSize: 12, maxWidth: "100%" }}
+          placeholder={lang === "ar" ? "بحث في كل الفئات…" : "Search all categories…"}
+          aria-label={lang === "ar" ? "بحث في كل الفئات" : "Search all categories"}
         />
-        {query && <button onClick={() => setQuery("")} style={{ flex: "none" }}>{lang === "ar" ? "مسح" : "Clear"}</button>}
-      </div>
-      {/* Sub-tabs: one feature group (category) at a time */}
-      <div className="codeeditor-tabs" style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2, minWidth: 0, maxWidth: "100%" }} role="tablist" aria-label="Code editor groups">
-        {CODE_EDITOR_GROUPS.map((g) => {
-          const ks = g.items.map((i) => i.key as string);
-          const c = onCount(ks);
-          const active = g.id === group.id;
-          return (
-            <button
-              key={g.id}
-              role="tab"
-              aria-selected={active}
-              onClick={() => setGroupId(g.id)}
-              title={`${g.title} · ${c}/${ks.length} on\n${g.blurb}`}
-              style={{
-                minHeight: 28,
-                padding: "5px 12px",
-                borderRadius: 999,
-                fontSize: 12,
-                lineHeight: 1.4,
-                border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
-                background: active ? "var(--accent-soft, var(--panel))" : "transparent",
-                fontWeight: active ? 700 : 500,
-                opacity: c === 0 ? 0.55 : 1,
-                whiteSpace: "nowrap",
-                flex: "none",
-              }}
-            >
-              {g.title} · {c}/{ks.length}
-            </button>
-          );
-        })}
-      </div>
-      <div key={group.id} className="theme-group codeeditor-group" role="tabpanel" style={{ minWidth: 0, maxWidth: "100%" }}>
-        <div className="theme-group-head codeeditor-group-head" style={{ cursor: "default", flexWrap: "wrap", rowGap: 6, minWidth: 0 }}>
-          <span style={{ fontWeight: 700, minWidth: 0, overflowWrap: "anywhere", flex: "1 1 auto" }}>{group.title}</span>
-          <span className="muted" style={{ flex: "none" }}>· {on}/{keys.length}</span>
-          <span className="codeeditor-head-spacer" style={{ flex: "1 1 auto", minWidth: 8 }} />
-          <span className="codeeditor-head-actions" style={{ display: "flex", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
-          <button
-            onClick={() => {
-              setPendingGroupReset({
-                title: group.title,
-                items: group.items.map((it) => `${it.label} (${it.key as string})`),
-              });
-            }}
-            title={(t as any)("settings.resetSectionHint")}
-            style={{ flex: "none", whiteSpace: "nowrap", maxWidth: "100%" }}
-          >
-            ↺ {(t as any)("settings.resetGroup")}
+        {query && (
+          <button className="ce-clear" onClick={() => setQuery("")} title={lang === "ar" ? "مسح" : "Clear"}>
+            ✕
           </button>
-          <button
-            onClick={() => setGroup(!allOn)}
-            title={allOn ? (lang === "ar" ? "تعطيل المجموعة" : "Disable group") : (lang === "ar" ? "تفعيل المجموعة" : "Enable group")}
-            style={{ flex: "none", whiteSpace: "nowrap", maxWidth: "100%" }}
-          >
-            {allOn ? (lang === "ar" ? "تعطيل" : "Disable") : (lang === "ar" ? "تفعيل" : "Enable")}
-          </button>
-          </span>
-        </div>
-        <div className="muted" style={{ fontSize: 12, margin: "2px 0 6px", overflowWrap: "break-word", minWidth: 0 }}>{group.blurb}</div>
-        {q && items.length === 0 && (
-          <div className="muted" style={{ fontSize: 12 }}>{lang === "ar" ? "لا نتائج في هذه المجموعة." : "No matches in this group."}</div>
         )}
-        <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-          {items.map((it) => {
-            const checked = (editor as any)[it.key] !== false;
+      </div>
+
+      {/* Two rows: category dropdown on top, group actions share the row below */}
+      <div className="ce-bar" role="toolbar" aria-label={lang === "ar" ? "الفئة وإجراءاتها" : "Category and actions"}>
+        <CodeCategorySelect
+          value={group.id}
+          onChange={setGroupId}
+          counts={counts}
+          label={lang === "ar" ? "فئة ميزات المحرر" : "Code editor category"}
+        />
+        <div className="ce-actions">
+          <button
+            className="btn-sm"
+            onClick={() => openReset(group)}
+            title={`${(t as any)("settings.resetSectionHint") ?? ""}\n${group.title}`}
+          >
+            ↺ <span className="ce-btn-txt">{resetLabel}</span>
+          </button>
+          <button
+            className="btn-sm"
+            onClick={() => setGroupKeys(group, true)}
+            disabled={allOn}
+            title={lang === "ar" ? "تفعيل كل عناصر هذه الفئة" : "Enable every switch in this category"}
+          >
+            ✓ <span className="ce-btn-txt">{enableLabel}</span>
+          </button>
+          <button
+            className="btn-sm"
+            onClick={() => setGroupKeys(group, false)}
+            disabled={allOff}
+            title={lang === "ar" ? "تعطيل كل عناصر هذه الفئة" : "Disable every switch in this category"}
+          >
+            ✕ <span className="ce-btn-txt">{disableLabel}</span>
+          </button>
+        </div>
+      </div>
+
+      {searching ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+          <div className="ce-result-summary">
+            <span>
+              {lang === "ar"
+                ? `${totalMatches} نتيجة في ${matches.length} فئات`
+                : `${totalMatches} match${totalMatches === 1 ? "" : "es"} in ${matches.length} categor${matches.length === 1 ? "y" : "ies"}`}
+            </span>
+            <span style={{ flex: 1 }} />
+            {totalMatches > 0 && (
+              <>
+                <button
+                  className="btn-sm"
+                  onClick={() => {
+                    const next: any = {};
+                    for (const m of matches) for (const it of m.items) next[it.key as string] = true;
+                    onEditorChange(next);
+                  }}
+                >
+                  ✓ {enableLabel}
+                </button>
+                <button
+                  className="btn-sm"
+                  onClick={() => {
+                    const next: any = {};
+                    for (const m of matches) for (const it of m.items) next[it.key as string] = false;
+                    onEditorChange(next);
+                  }}
+                >
+                  ✕ {disableLabel}
+                </button>
+              </>
+            )}
+          </div>
+          {matches.length === 0 && (
+            <div className="ce-empty">
+              {lang === "ar" ? "لا نتائج في أي فئة." : "No matches in any category."}
+            </div>
+          )}
+          {matches.map(({ group: g, items }) => {
+            const gkeys = g.items.map((i) => i.key as string);
+            const gon = counts[g.id]?.on ?? countOn(editor as any, gkeys);
             return (
-              <label key={it.key as string} className="checkline" style={{ alignItems: "flex-start", gap: 8, padding: "5px 6px", border: "1px solid var(--border)", borderRadius: 8, minWidth: 0, maxWidth: "100%" }} title={it.doc}>
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={(e) => onEditorChange({ [it.key]: e.target.checked } as Partial<EditorSettings>)}
-                  style={{ marginTop: 3 }}
-                />
-                <span style={{ flex: 1, minWidth: 0, maxWidth: "100%" }}>
-                  <span style={{ display: "block", fontWeight: 600, fontSize: 13, overflowWrap: "break-word" }}>{it.label}</span>
-                  <span className="muted" style={{ display: "block", fontSize: 12, lineHeight: 1.5, overflowWrap: "break-word" }}>{it.doc}</span>
-                  {it.requires && (
-                    <span style={{ display: "block", fontSize: 11, marginTop: 2, color: "var(--yellow)", overflowWrap: "break-word" }}>⚠ {it.requires}</span>
-                  )}
-                  {!checked && (
-                    <span className="muted" style={{ display: "block", fontSize: 11 }}>OFF</span>
-                  )}
-                </span>
-              </label>
+              <div key={g.id} className="ce-result">
+                <div className="ce-result-head">
+                  <button className="ce-result-title" onClick={() => { setGroupId(g.id); }} title={g.blurb}>
+                    {g.title}
+                  </button>
+                  <span className="pill">
+                    {items.length}/{g.items.length} · {gon}/{gkeys.length} {onText}
+                  </span>
+                  <span style={{ flex: 1 }} />
+                  <button className="btn-sm" onClick={() => setGroupId(g.id)} title={g.blurb}>
+                    {lang === "ar" ? "فتح" : "Open"}
+                  </button>
+                </div>
+                <div className="ce-list">
+                  {items.map((it) => {
+                    const checked = (editor as any)[it.key] !== false;
+                    return (
+                      <CodeFeatureCard
+                        key={it.key as string}
+                        item={it}
+                        checked={checked}
+                        query={query}
+                        onText={onText}
+                        offText={offText}
+                        onToggle={(next) => onEditorChange({ [it.key]: next } as Partial<EditorSettings>)}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
             );
           })}
         </div>
-      </div>
+      ) : (
+        <div key={group.id} className="theme-group ce-group" role="tabpanel" style={{ minWidth: 0, maxWidth: "100%" }}>
+          <div className="ce-meta">
+            <div className="ce-meta-top">
+              <span className="ce-meta-title">{group.title}</span>
+              <span className="pill">
+                {on}/{keys.length} {onText}
+              </span>
+            </div>
+            <div className="ce-prog" aria-hidden>
+              <i style={{ width: `${keys.length ? Math.round((on / keys.length) * 100) : 0}%` }} />
+            </div>
+            <div className="muted ce-blurb">{group.blurb}</div>
+          </div>
+          <div className="ce-list">
+            {group.items.map((it) => {
+              const checked = (editor as any)[it.key] !== false;
+              return (
+                <CodeFeatureCard
+                  key={it.key as string}
+                  item={it}
+                  checked={checked}
+                  query=""
+                  onText={onText}
+                  offText={offText}
+                  onToggle={(next) => onEditorChange({ [it.key]: next } as Partial<EditorSettings>)}
+                />
+              );
+            })}
+          </div>
+        </div>
+      )}
       {pendingGroupReset && (
         <div className="modal-back" style={{ zIndex: 60 }} onClick={() => setPendingGroupReset(null)}>
           <div className="modal reset-modal" onClick={(e) => e.stopPropagation()}>

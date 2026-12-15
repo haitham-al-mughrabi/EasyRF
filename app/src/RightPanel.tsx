@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { KwDef, VarDef } from "./api";
 import { useT } from "./i18n";
-import { FileText, Folder, Package, Wrench } from "lucide-react";
+import { Crosshair, FileText, Folder, Package, Search, Wrench } from "lucide-react";
 import { resolveRooted } from "./paths";
 import { beginPanelDrag, consumePanelDrop, endPanelDrag } from "./panelDrop";
 
@@ -217,8 +217,8 @@ export default function RightPanel({ projectRoot, index, importedSources, onRelo
           )}
           <div className="row kw-detail-actions">
             <button className="primary" onClick={() => insert(selInsertText, selected.source)} title={t("tip.rowInsert")}>+ {t("snippets.insert")}</button>
-            <button onClick={() => goto(selected.source, selected.line)} title={t("common.jumpToDef")}>⌖ {t("kw.goDef")}</button>
-            <button onClick={() => onUsages(selected.label)} title={t("common.findUsages")}>⌕ {t("kw.findUses")}</button>
+            <button onClick={() => goto(selected.source, selected.line)} title={t("common.jumpToDef")} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Crosshair size={14} /> {t("kw.goDef")}</button>
+            <button onClick={() => onUsages(selected.label)} title={t("common.findUsages")} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Search size={14} /> {t("kw.findUses")}</button>
             {(selected.kind === "kw" ? onRename : onRenameVar) && (
               <button onClick={() => (selected.kind === "kw" ? onRename : onRenameVar!)(selected.label)} title={t("common.renameAcross")}>✎ {t("kw.renameKw")}</button>
             )}

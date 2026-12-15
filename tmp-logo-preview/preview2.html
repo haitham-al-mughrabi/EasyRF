@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Robo-H logo v2 — flat minimal target (not applied)</title>
+<style>
+  body { font-family: -apple-system, system-ui, sans-serif; margin:0; background:#f2f4f9; color:#111; }
+  header { padding:24px 32px; background:white; border-bottom:1px solid #e3e6ee; }
+  header h1 { margin:0; font-size:20px; } header p { margin:6px 0 0; color:#555; }
+  .badge { display:inline-block; font-size:12px; font-weight:700; background:#fff4d6; border:1px solid #e8c877; color:#7a5c00; padding:3px 10px; border-radius:999px; margin-top:10px;}
+  main { padding:28px 32px; display:grid; gap:20px; max-width:1000px; }
+  .cards { display:grid; grid-template-columns: repeat(auto-fit,minmax(280px,1fr)); gap:20px; }
+  .card { background:white; border:1px solid #e3e6ee; border-radius:16px; padding:20px; }
+  .card h2 { margin:0 0 4px; font-size:16px; } .card p { margin:0 0 14px; color:#555; font-size:13px; line-height:1.5;}
+  .hero { background:linear-gradient(135deg,#eef3ff,#e6ecff); border-radius:12px; display:flex; align-items:center; justify-content:center; padding:28px;}
+  .hero img { width:128px; height:128px; }
+  .row { display:flex; align-items:end; gap:16px; margin-top:16px; background:#f7f8fc; border-radius:10px; padding:14px;}
+  .row div { text-align:center; font-size:11px; color:#666; }
+  .topbar { background:#1e1e2a; color:white; border-radius:10px; padding:10px 14px; display:flex; align-items:center; gap:10px; margin-top:12px; font-size:14px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>Robo-H — round 2 preview (flat minimal target)</h1>
+  <p>No robot. Flat solid blue <code>#2F66F0</code>, no gloss. Nothing applied — current app still uses <code>app/public/app-icon.svg</code>.</p>
+  <span class="badge">PREVIEW ONLY — NOT APPLIED</span>
+</header>
+<main>
+<div class="cards">
+  <div class="card">
+    <h2>V3 — Minimal target (recommended)</h2>
+    <p>Same language as current, cleaned up: even 10px strokes, balanced gaps, <b>square</b> center = test-node / automation. Most timeless, best at 16px.</p>
+    <div class="hero"><img src="./new-logo-v3.svg" alt="V3"/></div>
+    <div class="row">
+      <div><img src="./new-logo-v3.svg" width="64" height="64"/><br/>64</div>
+      <div><img src="./new-logo-v3.svg" width="32" height="32"/><br/>32</div>
+      <div><img src="./new-logo-v3.svg" width="16" height="16"/><br/>16</div>
+    </div>
+    <div class="topbar"><img src="./new-logo-v3.svg" width="22" height="22"/> Robo<span style="opacity:.6">-H</span></div>
+  </div>
+  <div class="card">
+    <h2>V4 — H-target</h2>
+    <p>Target ring + <b>H monogram</b> center. Ties mark to Robo-<b>H</b> name. Slightly more distinctive, slightly busier at 16px.</p>
+    <div class="hero"><img src="./new-logo-v4.svg" alt="V4"/></div>
+    <div class="row">
+      <div><img src="./new-logo-v4.svg" width="64" height="64"/><br/>64</div>
+      <div><img src="./new-logo-v4.svg" width="32" height="32"/><br/>32</div>
+      <div><img src="./new-logo-v4.svg" width="16" height="16"/><br/>16</div>
+    </div>
+    <div class="topbar"><img src="./new-logo-v4.svg" width="22" height="22"/> Robo<span style="opacity:.6">-H</span></div>
+  </div>
+  <div class="card">
+    <h2>Current</h2>
+    <p>Gradient + gloss + circle dot. For comparison.</p>
+    <div class="hero"><img src="./current.svg" alt="current"/></div>
+    <div class="row">
+      <div><img src="./current.svg" width="64" height="64"/><br/>64</div>
+      <div><img src="./current.svg" width="32" height="32"/><br/>32</div>
+      <div><img src="./current.svg" width="16" height="16"/><br/>16</div>
+    </div>
+  </div>
+</div>
+<p style="color:#555;font-size:13px">Reply <b>V3 / V4 / tweaks</b>. On approval I’ll apply to <code>app/public/app-icon.svg + .png + favicon + Tauri icons</code>.</p>
+</main>
+</body>
+</html>

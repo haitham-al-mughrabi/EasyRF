@@ -3770,7 +3770,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
           print(paneId, t("term.aiNeedKey"));
           return;
         }
-        const sys = "You are a Robot Framework expert helping inside the EasyRF IDE. Be concise.";
+        const sys = "You are a Robot Framework expert helping inside the Robo-H IDE. Be concise.";
         const answer = await api.aiAsk(aiBackendFor(s.ai.provider), s.ai.endpoint, s.ai.model, key, sys, prompt);
         const lines = String(answer ?? "").split("\n");
         print(paneId, ...lines.slice(0, 80));
@@ -8842,7 +8842,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         const html = [
           "<!doctype html>",
           '<html lang="en"><head><meta charset="utf-8">',
-          `<title>${rel.replace(/[<>&"]/g, "")} — EasyRF transcript</title>`,
+          `<title>${rel.replace(/[<>&"]/g, "")} — Robo-H transcript</title>`,
           "<style>body{background:#0b0e14;color:#dbe4f3;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;margin:16px;overflow-wrap:anywhere} a{color:inherit}</style>",
           "</head><body>",
           lines.map((ln) => ansiToHtml(ln, termLightBg)).join("\n"),
@@ -11957,7 +11957,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     }
     if (head === "joke") {
       try {
-        const r = await api.apiSend("GET", "https://icanhazdadjoke.com/", [["Accept", "text/plain"], ["User-Agent", "EasyRF terminal"]], [], undefined, 15);
+        const r = await api.apiSend("GET", "https://icanhazdadjoke.com/", [["Accept", "text/plain"], ["User-Agent", "Robo-H terminal"]], [], undefined, 15);
         print(paneId, (r.body ?? "").trim() || t("term.noResults", { n: "joke" }));
       } catch (e: any) {
         print(paneId, String(e));
