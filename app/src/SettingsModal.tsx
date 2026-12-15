@@ -289,8 +289,13 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   <input type="checkbox" checked={settings.editor.wordWrap} onChange={(e) => set("editor", "wordWrap", e.target.checked)} />
                 </Field>
                 <Field label="Font family">
-                  <input value={settings.editor.fontFamily ?? ""} onChange={(e) => set("editor", "fontFamily" as any, e.target.value as any)}
-                    placeholder="JetBrains Mono, Fira Code, monospace" style={{ fontFamily: "var(--mono)", fontSize: 12 }} />
+                  <input value={settings.editor.fontFamily ?? ""} list="easyrf-editor-fonts" onChange={(e) => set("editor", "fontFamily" as any, e.target.value as any)}
+                    placeholder="'JetBrains Mono', monospace" style={{ fontFamily: settings.editor.fontFamily?.trim() ? settings.editor.fontFamily : "var(--mono)", fontSize: 12 }} />
+                  <datalist id="easyrf-editor-fonts">
+                    {EDITOR_FONT_CHOICES.filter((c) => c.stack).map((c) => (
+                      <option key={c.id} value={c.stack}>{c.label}</option>
+                    ))}
+                  </datalist>
                 </Field>
                 <Field label="Line height">
                   <input type="number" min={14} max={40} value={settings.editor.lineHeight ?? 20}
