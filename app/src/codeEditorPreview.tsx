@@ -131,25 +131,55 @@ export function CodeEditorPreview({ groupId, editor }: { groupId: string; editor
       );
     }
     case "hover": {
+      const docOn = on(ed, "docPreview");
       return (
         <Box title="Hover + signature + inlay demo">
-          <CodeLine n={1}>{"*** Test Cases ***"}</CodeLine>
+          <CodeLine n={1}>{"*** Keywords ***"}</CodeLine>
           <CodeLine n={2} hl>
-            {"    Login Test"}
+            {"    Health Check Service Is Up By API"}
           </CodeLine>
           <CodeLine n={3}>
-            {"        My Keyword    ${USER}    Click  css=.btn"}
+            {"        [Documentation]    Name: Health Check Service Is Up By API"}
             {on(ed, "inlayHints") && on(ed, "inlayVariables") ? <span style={{ opacity: 0.6 }}>{"  = Alice"}</span> : null}
             {on(ed, "inlayHints") && on(ed, "inlayArgs") ? <span style={{ opacity: 0.6 }}>{"  message"}</span> : null}
           </CodeLine>
+          <CodeLine n={4}>{"        ...    Type: [API-Action Keyword]"}</CodeLine>
+          <CodeLine n={5}>{"        ...    Description: Composed health check built from single-action Calls"}</CodeLine>
           {on(ed, "hover") ? (
             <div style={{ marginTop: 6, border: "1px solid var(--border)", borderRadius: 6, padding: 6, background: "var(--panel)" }}>
-              <div style={{ fontWeight: 700 }}>My Keyword</div>
-              <Dim>Python · Keyword · pages.resource:42 · Ctrl+Click to jump</Dim>
-              <div style={{ marginTop: 4 }}>Logs in with user. Arguments shown here.</div>
+              <div style={{ fontWeight: 700 }}>Health Check Service Is Up By API</div>
+              <Dim>Robot · Keyword · Health.resource:8 · Ctrl+Click to jump</Dim>
+              {docOn ? (
+                <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      padding: "1px 8px",
+                      borderRadius: 999,
+                      background: "rgba(251,146,60,0.16)",
+                      color: "#fb923c",
+                      border: "1px solid rgba(251,146,60,0.45)",
+                    }}
+                  >
+                    API-Action Keyword
+                  </span>
+                  <div style={{ fontSize: 12 }}>Composed health check built from single-action Calls</div>
+                  <Dim>
+                    <span style={{ fontSize: 11 }}>Doc preview: Name/Type/Description rendered as badge + body.</span>
+                  </Dim>
+                </div>
+              ) : (
+                <div style={{ marginTop: 4, fontSize: 12 }}>
+                  Name: Health Check Service Is Up By API Type: [API-Action Keyword] Description: Composed health check…
+                  <div style={{ marginTop: 2 }}>
+                    <Dim>
+                      <span style={{ fontSize: 11 }}>Doc preview OFF: raw [Documentation] text.</span>
+                    </Dim>
+                  </div>
+                </div>
+              )}
               <div style={{ marginTop: 4, fontSize: 11, color: "var(--muted)" }}>
-                {on(ed, "docPreview") ? "Doc preview: markdown rendered" : "Doc preview OFF: raw text"}
-                {" · "}
                 {on(ed, "tagLens") ? "Tag counts ON" : "Tag counts OFF"}
                 {" · "}
                 {on(ed, "locatorLens") ? "Locator hint ON" : "Locator hint OFF"}

@@ -215,15 +215,51 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
             in_doc = false;
         } else if let Some(k) = current.as_mut() {
             let t = line.trim().trim_start_matches("...").trim();
-            if t.to_lowercase().starts_with("type:") {
-                k.doc_type = Some(t.to_string());
+            let low = t.to_lowercase();
+            // Structured [Documentation] fields (Name:/Type:/Description:) are
+            // common in project templates. Type becomes `doc_type` (cleaned
+            // for display), Description becomes the doc body, and Name is
+            // redundant with the keyword title so it is skipped.
+            if low.starts_with("type:") {
+                let value = t[5..].trim();
+                let clean = clean_doc_type_value(value);
+                if !clean.is_empty() {
+                    k.doc_type = Some(clean);
+                }
                 in_args = false;
                 in_doc = false;
-            } else if t.to_lowercase().starts_with("[documentation]") {
-                let rest = t["[documentation]".len()..].trim();
-                k.doc = rest.chars().take(300).collect();
+            } else if low.starts_with("name:") {
                 in_args = false;
                 in_doc = true;
+            } else if low.starts_with("description:") {
+                let value = t["description:".len()..].trim();
+                push_doc_text(k, value);
+                in_args = false;
+                in_doc = true;
+            } else if low.starts_with("[documentation]") {
+                let rest = t["[documentation]".len()..].trim();
+                let rest_low = rest.to_lowercase();
+                if rest_low.starts_with("type:") {
+                    let value = rest["type:".len()..].trim();
+                    let clean = clean_doc_type_value(value);
+                    if !clean.is_empty() {
+                        k.doc_type = Some(clean);
+                    }
+                    in_args = false;
+                    in_doc = false;
+                } else if rest_low.starts_with("name:") {
+                    in_args = false;
+                    in_doc = true;
+                } else if rest_low.starts_with("description:") {
+                    let value = rest["description:".len()..].trim();
+                    k.doc = value.chars().take(300).collect();
+                    in_args = false;
+                    in_doc = true;
+                } else {
+                    k.doc = rest.chars().take(300).collect();
+                    in_args = false;
+                    in_doc = true;
+                }
             } else if t.to_lowercase().starts_with("[arguments]") {
                 let rest = t["[arguments]".len()..].trim();
                 // Cell-aware split: multi-word defaults and pipe rows stay intact;
@@ -245,13 +281,30 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
                         .filter(|c| !c.is_empty()),
                 );
             } else if in_doc && is_continuation {
-                if !k.doc.is_empty() {
-                    k.doc.push(' ');
-                }
-                k.doc.push_str(t);
-                if k.doc.len() > 300 {
-                    k.doc = format!("{}…", k.doc.chars().take(300).collect::<String>());
+                let clow = t.to_lowercase();
+                if clow.starts_with("type:") {
+                    let value = t[5..].trim();
+                    let clean = clean_doc_type_value(value);
+                    if !clean.is_empty() {
+                        k.doc_type = Some(clean);
+                    }
+                    in_args = false;
                     in_doc = false;
+                } else if clow.starts_with("name:") {
+                    in_args = false;
+                } else if clow.starts_with("description:") {
+                    let value = t["description:".len()..].trim();
+                    push_doc_text(k, value);
+                    in_args = false;
+                    in_doc = true;
+                    if k.doc.len() > 300 {
+                        in_doc = false;
+                    }
+                } else {
+                    push_doc_text(k, t);
+                    if k.doc.len() > 300 {
+                        in_doc = false;
+                    }
                 }
             } else if !is_continuation {
                 in_args = false;
@@ -262,6 +315,31 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
         out.push(k);
     }
     out
+}
+
+/// Strip surrounding `[]`/`()` from a `Type:` value for display.
+fn clean_doc_type_value(raw: &str) -> String {
+    let mut s = raw.trim();
+    if s.len() >= 2
+        && ((s.starts_with('[') && s.ends_with(']')) || (s.starts_with('(') && s.ends_with(')')))
+    {
+        s = s[1..s.len() - 1].trim();
+    }
+    s.chars().take(80).collect()
+}
+
+fn push_doc_text(k: &mut Keyword, text: &str) {
+    let t = text.trim();
+    if t.is_empty() {
+        return;
+    }
+    if !k.doc.is_empty() {
+        k.doc.push(' ');
+    }
+    k.doc.push_str(t);
+    if k.doc.len() > 300 {
+        k.doc = format!("{}…", k.doc.chars().take(300).collect::<String>());
+    }
 }
 
 /// Variable definitions from a `*** Variables ***` section

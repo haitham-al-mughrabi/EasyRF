@@ -333,10 +333,67 @@ export function syncUnicodeDecorations(mon: any, editors: { ed: any; file: strin
   } catch { /* ignore */ }
 }
 
-/** Render [Documentation] with line breaks as markdown for hover. */
+/** Render [Documentation] with line breaks as markdown for hover.
+ *  Structured `Name:` / `Type:` / `Description:` fields (see the project
+ *  templates) are reformatted so the hover reads nicely instead of showing
+ *  one long `Name: X Type: [Y] Description: Z` line: the type becomes an
+ *  inline-code badge and the description becomes the body. */
 export function docPreviewMarkdown(doc: string): string {
   try {
-    return String(doc ?? "").replace(/\\n/g, "\n").slice(0, 800);
+    const raw = String(doc ?? "").replace(/\\n/g, "\n");
+    if (!raw.trim()) return "";
+    // Fast path: no structured fields.
+    if (!/\b(Name|Type|Description)\s*:/i.test(raw)) return raw.slice(0, 800);
+    let head = raw;
+    const mArg = /\bArguments?\s*:/i.exec(raw);
+    if (mArg && mArg.index != null) head = raw.slice(0, mArg.index);
+    const fieldRe = /\b(Name|Type|Description)\s*:/gi;
+    const markers: { key: string; index: number; end: number }[] = [];
+    let m: RegExpExecArray | null;
+    fieldRe.lastIndex = 0;
+    while ((m = fieldRe.exec(head))) {
+      markers.push({ key: (m[1] ?? "").toLowerCase(), index: m.index, end: m.index + m[0].length });
+      if (markers.length >= 10) break;
+      if (m.index === fieldRe.lastIndex) fieldRe.lastIndex++;
+    }
+    if (!markers.length) return raw.slice(0, 800);
+    let name = "";
+    let type = "";
+    let description = "";
+    const leading = head.slice(0, markers[0].index).trim().replace(/\s+/g, " ").trim();
+    for (let i = 0; i < markers.length; i++) {
+      const cur = markers[i];
+      const nextIdx = i + 1 < markers.length ? markers[i + 1].index : head.length;
+      const value = head.slice(cur.end, nextIdx).trim().replace(/\s+/g, " ").trim();
+      if (!value) continue;
+      if (cur.key === "name" && !name) name = value.slice(0, 160);
+      else if (cur.key === "type" && !type) {
+        let s = value.replace(/^type\s*:\s*/i, "").trim();
+        if (s.length >= 2 && ((s.startsWith("[") && s.endsWith("]")) || (s.startsWith("(") && s.endsWith(")")))) s = s.slice(1, -1).trim();
+        type = s.slice(0, 80);
+      } else if (cur.key === "description" && !description) description = value.slice(0, 600);
+    }
+    if (!name && !type && !description) return raw.slice(0, 800);
+    const out: string[] = [];
+    if (name) out.push(`**Name:** ${name}`);
+    if (type) out.push(`**Type:** \`${type}\``);
+    if (description) {
+      if (out.length) out.push("");
+      out.push(description);
+    }
+    if (leading) {
+      if (out.length) out.push("");
+      out.push(leading);
+    }
+    // Keep any trailing Arguments: section raw (already markdown-friendly).
+    if (mArg && mArg.index != null) {
+      const tail = raw.slice(mArg.index).trim();
+      if (tail) {
+        if (out.length) out.push("");
+        out.push(tail.slice(0, 300));
+      }
+    }
+    return out.join("\n\n").slice(0, 800) || raw.slice(0, 800);
   } catch {
     return "";
   }

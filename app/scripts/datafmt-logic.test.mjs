@@ -203,4 +203,18 @@ const ok = (c, msg) => { n++; if (!c) { console.error("FAIL", msg); process.exit
   ok(tf.blocks.length === 1 && tf.blocks[0].labels.join(",") === "aws_x,y", "terraform");
 }
 
+// --- structured [Documentation] fields (Name:/Type:/Description:)
+{
+  const s1 = f.parseRobotStructuredDoc("Name: Health Check Service Is Up By API Type: [API-Action Keyword] Description: Composed health check built from single-action Calls");
+  eq(s1.name, "Health Check Service Is Up By API", "structured name");
+  eq(s1.type, "API-Action Keyword", "structured type strips brackets");
+  eq(s1.description, "Composed health check built from single-action Calls", "structured description");
+  const s2 = f.parseRobotStructuredDoc("Just a plain doc");
+  eq(s2.summary, "Just a plain doc", "structured fallback summary");
+  eq(f.cleanRobotDocType("Type: [ Generic Keyword ]"), "Generic Keyword", "clean type");
+  const ov = f.parseRobotOverview("*** Keywords ***\nHealth Check Service Is Up By API\n    [Documentation]    Name: Health Check Service Is Up By API\n    ...    Type: [API-Action Keyword]\n    ...    Description: Composed health check built from single-action Calls\n    No Operation\n");
+  ok(ov.keywords.length === 1 && ov.keywords[0].docType === "API-Action Keyword", "overview docType");
+  ok(ov.keywords[0].docDescription.includes("Composed health"), "overview docDescription");
+}
+
 console.log(`datafmt-vectors: ${n} assertions, ${process.exitCode ? "FAILURES" : "all passing"}`);

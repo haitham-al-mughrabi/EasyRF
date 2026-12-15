@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { AlertTriangle, AppWindow, Archive, Bell, BellOff, Box, Bot, Check, ChevronDown, ChevronRight, Columns2, Copy, Crosshair, Diamond, Eye, FileCode, FileCode2, FilePlus2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, Globe, History, Info, LayoutGrid, MapPin, Moon, Package, Palette, PanelBottom, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRight, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Archive, Bell, BellOff, Box, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, Columns2, Copy, Crosshair, Diamond, Eye, FileCode, FileCode2, FilePlus2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, Globe, History, Info, LayoutGrid, MapPin, Moon, Package, Palette, PanelBottom, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRight, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
@@ -5660,6 +5660,20 @@ export default function App() {
     return z === "left" ? t("dock.left") : z === "right" ? t("dock.right") : t("dock.bottom");
   }
 
+  // Reorder a panel icon within its own dock (swap with the previous/next
+  // tab). Used by the tab right-click menu so order never depends on
+  // drag-and-drop alone.
+  function movePanelOrder(id: PanelId, dir: -1 | 1) {
+    const z = panelZone(id);
+    const order = [...layout.zones[z]];
+    const i = order.indexOf(id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= order.length) return;
+    [order[i], order[j]] = [order[j] as PanelId, order[i] as PanelId];
+    setLayout({ ...layout, zones: { ...layout.zones, [z]: order } });
+    setDockMenu(null);
+  }
+
   // Panel body with a visible header in every dock. The full-width bar
   // (grip to drag the panel to another dock, title, move-to menu, hide)
   // uses the bottom dock's width instead of leaving it blank.
@@ -7901,9 +7915,9 @@ export default function App() {
       <div className="workbench">
         {visibleTabs("left").length > 0 && !layout.hidden.left && (
           <div
-            className="explorer dock-resizable"
+            className={`explorer dock-resizable${orientOf("left") === "vertical" ? " dock-vertical" : ""}`}
             data-dock="left"
-            data-orient="horizontal"
+            data-orient={orientOf("left")}
             style={{ width: layout.sizes.left }}
             onDragOver={(e) => onDockDragOver(e, "left")}
             onDragLeave={(e) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDragOverZone(null); }}
@@ -7911,7 +7925,7 @@ export default function App() {
             onMouseEnter={() => cancelAutoCollapse("left")}
             onMouseLeave={() => scheduleAutoCollapse("left")}
           >
-            {renderDockTabs("left", { forceHorizontal: true })}
+            {renderDockTabs("left")}
             <div className="dockbody">{renderDockBody("left")}</div>
             <div className="dock-resizer-v end" title={t("dock.resize")} onPointerDown={(e) => onResizerDown(e, "left")} />
           </div>
@@ -8197,6 +8211,26 @@ export default function App() {
             {(["left", "right", "bottom"] as DockZone[]).filter((z) => z !== panelZone(dockMenu.id)).map((z) => (
               <button key={z} onClick={() => movePanel(dockMenu.id, z)}>{zoneLabel(z)}</button>
             ))}
+            {(() => {
+              const z = panelZone(dockMenu.id);
+              const order = layout.zones[z];
+              const idx = order.indexOf(dockMenu.id);
+              const prevLabel = lang === "ar" ? "السابق" : "Previous";
+              const nextLabel = lang === "ar" ? "التالي" : "Next";
+              return (
+                <>
+                  <div className="dock-menu-head">{lang === "ar" ? "الترتيب" : "Order"}</div>
+                  <button disabled={idx <= 0} onClick={() => movePanelOrder(dockMenu.id, -1)} title={prevLabel} aria-label={prevLabel}>
+                    <span className="flip-rtl" aria-hidden="true"><ChevronLeft size={14} /></span>
+                    <span className="menu-label">{prevLabel}</span>
+                  </button>
+                  <button disabled={idx < 0 || idx >= order.length - 1} onClick={() => movePanelOrder(dockMenu.id, 1)} title={nextLabel} aria-label={nextLabel}>
+                    <span className="flip-rtl" aria-hidden="true"><ChevronRight size={14} /></span>
+                    <span className="menu-label">{nextLabel}</span>
+                  </button>
+                </>
+              );
+            })()}
             <button onClick={() => { hidePanel(dockMenu.id); setDockMenu(null); }}>{t("dock.hidePanel")}</button>
             <button onClick={() => {
               const z = panelZone(dockMenu.id);
@@ -8284,8 +8318,14 @@ export default function App() {
                 return (
                   <>
                     {hits.map((id) => (
-                      <button key={id} onClick={() => togglePanelHidden(id)} title={panelTitle(id)}>
-                        <span className={`menu-check${hiddenPanels.has(id) ? " off" : ""}`} aria-hidden="true">
+                      <button key={id} onClick={() => { focusPanel(id); setAnyMenu(null); }} title={`${panelTitle(id)} — ${zoneLabel(panelZone(id))}`}>
+                        <span
+                          role="checkbox"
+                          aria-checked={!hiddenPanels.has(id)}
+                          aria-label={`${panelTitle(id)} — ${t("settings.panelsVisible")}`}
+                          className={`menu-check${hiddenPanels.has(id) ? " off" : ""}`}
+                          onClick={(e) => { e.stopPropagation(); togglePanelHidden(id); }}
+                        >
                           {hiddenPanels.has(id) ? <Square size={13} /> : <Check size={14} strokeWidth={2.5} />}
                         </span>
                         {(() => { const Icon = PANEL_ICONS[id]; return Icon ? <Icon size={15} aria-hidden="true" style={{ flex: "none", opacity: hiddenPanels.has(id) ? 0.45 : 1 }} /> : null; })()}
@@ -8316,8 +8356,14 @@ export default function App() {
                           </span>
                         </button>
                         {open && cat.ids.map((id) => (
-                          <button key={id} onClick={() => togglePanelHidden(id)} title={panelTitle(id)}>
-                            <span className={`menu-check${hiddenPanels.has(id) ? " off" : ""}`} aria-hidden="true">
+                          <button key={id} onClick={() => { focusPanel(id); setAnyMenu(null); }} title={`${panelTitle(id)} — ${zoneLabel(panelZone(id))}`}>
+                            <span
+                              role="checkbox"
+                              aria-checked={!hiddenPanels.has(id)}
+                              aria-label={`${panelTitle(id)} — ${t("settings.panelsVisible")}`}
+                              className={`menu-check${hiddenPanels.has(id) ? " off" : ""}`}
+                              onClick={(e) => { e.stopPropagation(); togglePanelHidden(id); }}
+                            >
                               {hiddenPanels.has(id) ? <Square size={13} /> : <Check size={14} strokeWidth={2.5} />}
                             </span>
                             {(() => { const Icon = PANEL_ICONS[id]; return Icon ? <Icon size={15} aria-hidden="true" style={{ flex: "none", opacity: hiddenPanels.has(id) ? 0.45 : 1 }} /> : null; })()}

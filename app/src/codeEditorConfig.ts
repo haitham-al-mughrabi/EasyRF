@@ -48,7 +48,7 @@ export const CODE_EDITOR_GROUPS: CodeEditorGroup[] = [
       { key: "inlayHints", label: "Inlay hints (master)", doc: "Master for inline `= value` and `arg name` hints. When OFF, both sub-hints below are hidden even if enabled." },
       { key: "inlayVariables", label: "Inlay: variable values", doc: "Shows `${VAR} -> = value` from the workspace index. Skips the definition line itself and long/circular values. Needs Inlay hints ON.", requires: "Needs Inlay hints" },
       { key: "inlayArgs", label: "Inlay: expected arg names", doc: "Shows expected argument names after a known keyword (e.g. `Log  message -> message`). Needs Inlay hints ON + workspace index.", requires: "Needs Inlay hints" },
-      { key: "docPreview", label: "Markdown doc preview", doc: "Renders [Documentation] \\n breaks as markdown in hover. When OFF, raw text is shown. Needs Hover." , requires: "Needs Hover" },
+      { key: "docPreview", label: "Structured doc preview", doc: "Renders [Documentation] as markdown in hover + Preview: Name:/Type:/Description: fields become a type badge + description body instead of one long line. When OFF, raw text is shown. Needs Hover." , requires: "Needs Hover" },
       { key: "tagLens", label: "Tag hover counts", doc: "Hovering a [Tags] row shows usage counts per tag in this file. Needs Hover.", requires: "Needs Hover" },
       { key: "locatorLens", label: "Locator hover + lens", doc: "Hovering Click/Fill Text/... rows shows the selector and hints to test it in the Browser panel. Also enables the ◎ CodeLens. Needs Hover + CodeLens for the lens part.", requires: "Needs Hover" },
     ],

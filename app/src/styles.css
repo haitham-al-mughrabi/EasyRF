@@ -4873,7 +4873,7 @@ body.docking-h, body.docking-h * { cursor: row-resize !important; user-select: n
 .code-controls-font { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
 .code-controls-font select {
   border: 0; background: transparent; color: var(--text);
-  font-size: 12px; max-width: 130px; padding: 2px 0; cursor: pointer;
+  font-size: 12px; max-width: 150px; padding: 2px 0; cursor: pointer;
 }
 .code-controls-font select:focus-visible,
 .code-controls-btn:focus-visible,
@@ -5014,6 +5014,19 @@ details.pv-json-details > summary::marker { color: var(--muted); }
 .pv-rf-arg { display: inline-block; border: 1px solid var(--border); background: var(--bg-soft); border-radius: 6px; padding: 1px 7px; font-size: 11px; font-family: var(--mono); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pv-rf-argdef { color: var(--muted); }
 .pv-rf-doc { color: var(--muted); font-size: 12px; line-height: 1.55; margin: 3px 0 1px; overflow-wrap: anywhere; }
+.pv-rf-docwrap { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 4px 0 2px; min-width: 0; }
+.pv-rf-doctype { font-weight: 700; font-size: 11px; }
+.pv-rf-doctype[data-tone="generic"] { background: rgba(107,155,255,0.16); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.pv-rf-doctype[data-tone="single"] { background: rgba(52,211,153,0.14); color: #34d399; border-color: rgba(52,211,153,0.4); }
+.pv-rf-doctype[data-tone="module"] { background: rgba(167,139,250,0.16); color: #a78bfa; border-color: rgba(167,139,250,0.45); }
+.pv-rf-doctype[data-tone="api-action"] { background: rgba(251,146,60,0.16); color: #fb923c; border-color: rgba(251,146,60,0.45); }
+.pv-rf-doctype[data-tone="page"] { background: rgba(56,189,248,0.14); color: #38bdf8; border-color: rgba(56,189,248,0.4); }
+.pv-rf-doctype[data-tone="provision"] { background: rgba(250,204,21,0.14); color: #eab308; border-color: rgba(250,204,21,0.4); }
+.pv-rf-doctype[data-tone="db"] { background: rgba(244,114,182,0.14); color: #f472b6; border-color: rgba(244,114,182,0.4); }
+.pv-rf-doctype[data-tone="default"] { background: var(--bg-soft); color: var(--muted); }
+.pv-rf-docname { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.pv-rf-docname b { color: var(--text); font-weight: 600; }
+.pv-rf-docdesc { font-size: 12px; line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }
 .pv-rf-more { font-size: 11px; margin-inline-start: 6px; }
 .pv-rf-metalist { display: flex; flex-direction: column; gap: 2px; margin-top: 5px; }
 .pv-rf-meta { font-size: 11px; color: var(--muted); }

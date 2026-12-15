@@ -4376,16 +4376,45 @@ function RobotCallText({ text }: { text: string }) {
   );
 }
 
-function RobotDoc({ doc }: { doc: string }) {
+function RobotDoc({ doc, docName, docType, docDescription, itemName }: { doc: string; docName?: string; docType?: string; docDescription?: string; itemName?: string }) {
   const [open, setOpen] = useState(false);
   const { t } = useT();
-  if (!doc) return null;
+  const type = (docType ?? "").trim();
+  const name = (docName ?? "").trim();
+  const desc = (docDescription ?? "").trim();
+  const summary = (doc ?? "").trim();
+  if (!summary && !desc && !type && !name) return null;
+  const showName = !!name && name.toLowerCase() !== (itemName ?? "").trim().toLowerCase();
   const LONG = 140;
-  const isLong = doc.length > LONG;
-  const shown = open || !isLong ? doc : `${doc.slice(0, LONG)}…`;
+  const descLong = desc.length > LONG;
+  const shownDesc = open || !descLong ? desc : `${desc.slice(0, LONG)}…`;
+  const sumLong = summary.length > LONG;
+  const shownSum = open || !sumLong ? summary : `${summary.slice(0, LONG)}…`;
+  const isLong = descLong || sumLong;
+  const fullTitle = [name ? `Name: ${name}` : "", type ? `Type: ${type}` : "", desc || summary].filter(Boolean).join("\n");
   return (
-    <div className="pv-rf-doc" dir="auto" title={doc}>
-      {shown}
+    <div className="pv-rf-docwrap" dir="auto" title={fullTitle}>
+      {!!type && (
+        <span className="pv-chip pv-rf-doctype" data-tone={docTypeTone(type)} dir="ltr" title={`Type: ${type}`}>
+          {type}
+        </span>
+      )}
+      {showName && (
+        <div className="pv-rf-docname" dir="auto">
+          <span className="muted">Name: </span>
+          <b dir="auto">{name}</b>
+        </div>
+      )}
+      {!!shownDesc && (
+        <div className="pv-rf-docdesc" dir="auto">
+          {shownDesc}
+        </div>
+      )}
+      {!!shownSum && shownSum !== shownDesc && (
+        <div className="pv-rf-doc" dir="auto">
+          {shownSum}
+        </div>
+      )}
       {isLong && (
         <button className="pv-linklike pv-rf-more" onClick={() => setOpen((v) => !v)}>
           {open ? t("preview.robotShowLess") : t("preview.robotShowMore")}
@@ -4393,6 +4422,20 @@ function RobotDoc({ doc }: { doc: string }) {
       )}
     </div>
   );
+}
+
+/** Color-code a structured `Type:` value by keyword layer. */
+function docTypeTone(type: string): string {
+  const s = String(type ?? "").toLowerCase();
+  if (!s) return "default";
+  if (s.includes("generic")) return "generic";
+  if (s.includes("module")) return "module";
+  if (s.includes("api-action") || (s.includes("api") && s.includes("action"))) return "api-action";
+  if (s.includes("single-action")) return "single";
+  if (s.includes("provision")) return "provision";
+  if (s.includes("db")) return "db";
+  if (s.includes("page")) return "page";
+  return "default";
 }
 
 function RobotSteps({ steps, preview, onGoto }: { steps: number; preview: { text: string; line: number }[]; onGoto?: (line: number) => void }) {
@@ -4483,8 +4526,8 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
   const wrapCls = wrap ? " wrap" : "";
   const q = filter.trim().toLowerCase();
   const matchQ = (s: string) => !q || s.toLowerCase().includes(q);
-  const tests = info.tests.filter((x) => (tab === "all" || tab === "tests") && matchQ(`${x.name} ${x.tags.join(" ")} ${x.doc}`));
-  const keywords = info.keywords.filter((x) => (tab === "all" || tab === "keywords") && matchQ(`${x.name} ${x.args.join(" ")} ${x.doc} ${x.argDocs.map((a) => `${a.name} ${a.type} ${a.desc}`).join(" ")}`));
+  const tests = info.tests.filter((x) => (tab === "all" || tab === "tests") && matchQ(`${x.name} ${x.tags.join(" ")} ${x.doc} ${x.docName ?? ""} ${x.docType ?? ""} ${x.docDescription ?? ""}`));
+  const keywords = info.keywords.filter((x) => (tab === "all" || tab === "keywords") && matchQ(`${x.name} ${x.args.join(" ")} ${x.doc} ${x.docName ?? ""} ${x.docType ?? ""} ${x.docDescription ?? ""} ${x.argDocs.map((a) => `${a.name} ${a.type} ${a.desc}`).join(" ")}`));
   const variables = info.variables.filter((x) => (tab === "all" || tab === "variables") && matchQ(`${x.name} ${x.value}`));
   const imports = info.imports.filter((x) => (tab === "all" || tab === "imports") && matchQ(`${x.kind} ${x.path}`));
   const total = info.tests.length + info.keywords.length + info.variables.length + info.imports.length;
@@ -4594,7 +4637,7 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
                     </td>
                     <td dir="auto" className="pv-rf-main">
                       <div className="pv-rf-titlerow">
-                        <button className="pv-linklike pv-rf-name" onClick={() => goto(x.line)} title={x.doc || x.name}>{x.name}</button>
+                        <button className="pv-linklike pv-rf-name" onClick={() => goto(x.line)} title={(x as any).docDescription || x.doc || x.name}>{x.name}</button>
                         <RobotCopyBtn text={x.name} title={t("preview.robotCopyTestName")} />
                       </div>
                       {!!x.tags.length && (
@@ -4602,7 +4645,7 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
                           {x.tags.map((tag) => <span key={tag} className="pv-chip" dir="ltr">{tag}</span>)}
                         </div>
                       )}
-                      <RobotDoc doc={x.doc} />
+                      <RobotDoc doc={x.doc} docName={(x as any).docName} docType={(x as any).docType} docDescription={(x as any).docDescription} itemName={x.name} />
                       {(x.setup || x.teardown || x.timeout || x.template) && (
                         <div className="pv-rf-metalist">
                           <RobotMeta label={t("preview.robotSetup")} value={x.setup} />
@@ -4654,7 +4697,7 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
                       </td>
                       <td dir="auto" className="pv-rf-main">
                         <div className="pv-rf-titlerow">
-                          <button className="pv-linklike pv-rf-name" onClick={() => goto(x.line)} title={x.doc || x.name}>{x.name}</button>
+                          <button className="pv-linklike pv-rf-name" onClick={() => goto(x.line)} title={(x as any).docDescription || x.doc || x.name}>{x.name}</button>
                           <RobotCopyBtn text={call} title={t("preview.robotCopyCall")} />
                         </div>
                         {!!x.tags.length && (
@@ -4671,7 +4714,7 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
                             })}
                           </div>
                         )}
-                        <RobotDoc doc={x.doc} />
+                        <RobotDoc doc={x.doc} docName={(x as any).docName} docType={(x as any).docType} docDescription={(x as any).docDescription} itemName={x.name} />
                         {!!orderedDocs.length && <RobotArgDocs argDocs={orderedDocs} />}
                         {!!x.timeout && (
                           <div className="pv-rf-metalist">

@@ -4570,6 +4570,9 @@ export type RobotTest = {
   endLine: number;
   tags: string[];
   doc: string;
+  docName: string;
+  docType: string;
+  docDescription: string;
   steps: number;
   setup: string;
   teardown: string;
@@ -4584,6 +4587,9 @@ export type RobotKeyword = {
   args: string[];
   tags: string[];
   doc: string;
+  docName: string;
+  docType: string;
+  docDescription: string;
   argDocs: RobotArgDoc[];
   steps: number;
   timeout: string;
@@ -4682,6 +4688,86 @@ export function parseRobotDocSections(full: string): { summary: string; argDocs:
   return { summary: [summary, leading].filter(Boolean).join(" "), argDocs };
 }
 
+/** Strip a `Type:` prefix and surrounding `[]`/`()` from a doc Type value. */
+export function cleanRobotDocType(raw: string): string {
+  let s = String(raw ?? "").trim();
+  s = s.replace(/^type\s*:\s*/i, "").trim();
+  if (s.length >= 2 && ((s.startsWith("[") && s.endsWith("]")) || (s.startsWith("(") && s.endsWith(")")))) {
+    s = s.slice(1, -1).trim();
+  }
+  return s.slice(0, 80);
+}
+
+export type RobotStructuredDoc = {
+  name: string;
+  type: string;
+  description: string;
+  summary: string;
+  argDocs: RobotArgDoc[];
+};
+
+/**
+ * Split a joined `[Documentation]` body into structured `Name:` / `Type:` /
+ * `Description:` fields plus a free-text summary and the per-argument table.
+ * Markers are matched case-insensitively in any order; values run until the
+ * next marker (or the `Arguments:` section). Unmarked leading prose becomes
+ * the summary. Returns empty strings for absent fields.
+ */
+export function parseRobotStructuredDoc(full: string): RobotStructuredDoc {
+  const src = String(full ?? "");
+  try {
+    // Arguments: section belongs to argDocs — keep it out of the head scan
+    // so `Foo: bar` argument entries are never mistaken for Name/Type.
+    let head = src;
+    const mArg = /\bArguments?\s*:/i.exec(src);
+    if (mArg && mArg.index != null) head = src.slice(0, mArg.index);
+    const fieldRe = /\b(Name|Type|Description)\s*:/gi;
+    const markers: { key: string; index: number; end: number }[] = [];
+    let m: RegExpExecArray | null;
+    fieldRe.lastIndex = 0;
+    while ((m = fieldRe.exec(head))) {
+      markers.push({ key: (m[1] ?? "").toLowerCase(), index: m.index, end: m.index + m[0].length });
+      if (markers.length >= 10) break;
+      if (m.index === fieldRe.lastIndex) fieldRe.lastIndex++;
+    }
+    const { argDocs } = parseRobotDocSections(src);
+    if (!markers.length) {
+      // No structured fields — fall back to the plain summary parser
+      // (it already strips the Arguments: section correctly).
+      const { summary } = parseRobotDocSections(src);
+      return { name: "", type: "", description: "", summary, argDocs };
+    }
+    let name = "";
+    let type = "";
+    let description = "";
+    const leading = head.slice(0, markers[0].index).trim().replace(/\s+/g, " ").trim();
+    for (let i = 0; i < markers.length; i++) {
+      const cur = markers[i];
+      const nextIdx = i + 1 < markers.length ? markers[i + 1].index : head.length;
+      const value = head.slice(cur.end, nextIdx).trim().replace(/\s+/g, " ").trim();
+      if (!value) continue;
+      if (cur.key === "name") {
+        if (!name) name = value.slice(0, 160);
+        else name += ` ${value}`.slice(0, 160);
+      } else if (cur.key === "type") {
+        const clean = cleanRobotDocType(value);
+        if (clean && !type) type = clean;
+      } else if (cur.key === "description") {
+        if (!description) description = value.slice(0, 600);
+        else description = `${description} ${value}`.slice(0, 600);
+      }
+    }
+    return { name, type, description, summary: leading, argDocs };
+  } catch {
+    try {
+      const { summary, argDocs } = parseRobotDocSections(src);
+      return { name: "", type: "", description: "", summary, argDocs };
+    } catch {
+      return { name: "", type: "", description: "", summary: src.slice(0, 600), argDocs: [] };
+    }
+  }
+}
+
 /** Parse .robot / .resource text into sections, imports, vars, tests, keywords. */
 export function parseRobotOverview(text: string): RobotOverview {
   const lines = text.split(/\r?\n/);
@@ -4714,13 +4800,20 @@ export function parseRobotOverview(text: string): RobotOverview {
   const flush = (endLine?: number) => {
     if (!pending) return;
     const end = endLine ?? pendingEnd;
+    const structured = parseRobotStructuredDoc(pending.docParts.join(" "));
+    // `doc` stays the free-text summary for backwards compatibility
+    // (search, titles, exports); Name/Type/Description ride alongside so
+    // previews can render them as a badge + description instead of raw text.
     if (pending.kind === "test") {
       tests.push({
         name: pending.name,
         line: pending.line,
         endLine: Math.max(pending.line, end),
         tags: pending.tags.slice(0, 20),
-        doc: pending.docParts.join(" ").slice(0, 600),
+        doc: structured.summary.slice(0, 600),
+        docName: structured.name,
+        docType: structured.type,
+        docDescription: structured.description.slice(0, 600),
         steps: pending.steps,
         setup: pending.setup.slice(0, 160),
         teardown: pending.teardown.slice(0, 160),
@@ -4729,15 +4822,17 @@ export function parseRobotOverview(text: string): RobotOverview {
         stepPreview: pending.stepPreview.slice(0, 6),
       });
     } else {
-      const { summary, argDocs } = parseRobotDocSections(pending.docParts.join(" "));
       keywords.push({
         name: pending.name,
         line: pending.line,
         endLine: Math.max(pending.line, end),
         args: pending.args.slice(0, 30),
         tags: pending.tags.slice(0, 20),
-        doc: summary.slice(0, 600),
-        argDocs,
+        doc: structured.summary.slice(0, 600),
+        docName: structured.name,
+        docType: structured.type,
+        docDescription: structured.description.slice(0, 600),
+        argDocs: structured.argDocs,
         steps: pending.steps,
         timeout: pending.timeout.slice(0, 60),
         stepPreview: pending.stepPreview.slice(0, 6),
