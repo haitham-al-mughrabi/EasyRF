@@ -203,7 +203,7 @@ const ok = (c, msg) => { n++; if (!c) { console.error("FAIL", msg); process.exit
   ok(tf.blocks.length === 1 && tf.blocks[0].labels.join(",") === "aws_x,y", "terraform");
 }
 
-// --- structured [Documentation] fields (Name:/Type:/Description:)
+// --- structured [Documentation] fields (Name:/Module:/Type:/Description:)
 {
   const s1 = f.parseRobotStructuredDoc("Name: Health Check Service Is Up By API Type: [API-Action Keyword] Description: Composed health check built from single-action Calls");
   eq(s1.name, "Health Check Service Is Up By API", "structured name");
@@ -212,9 +212,17 @@ const ok = (c, msg) => { n++; if (!c) { console.error("FAIL", msg); process.exit
   const s2 = f.parseRobotStructuredDoc("Just a plain doc");
   eq(s2.summary, "Just a plain doc", "structured fallback summary");
   eq(f.cleanRobotDocType("Type: [ Generic Keyword ]"), "Generic Keyword", "clean type");
+  const s3 = f.parseRobotStructuredDoc("Name: Login As Training Provider Module: Login Type: [Module-Keyword] Arguments:    ${training_provider_credentials}");
+  eq(s3.name, "Login As Training Provider", "structured name with module");
+  eq(s3.module, "Login", "structured module");
+  eq(s3.type, "Module-Keyword", "structured module type");
   const ov = f.parseRobotOverview("*** Keywords ***\nHealth Check Service Is Up By API\n    [Documentation]    Name: Health Check Service Is Up By API\n    ...    Type: [API-Action Keyword]\n    ...    Description: Composed health check built from single-action Calls\n    No Operation\n");
   ok(ov.keywords.length === 1 && ov.keywords[0].docType === "API-Action Keyword", "overview docType");
   ok(ov.keywords[0].docDescription.includes("Composed health"), "overview docDescription");
+  const ov2 = f.parseRobotOverview("*** Keywords ***\nLogin As Training Provider\n    [Documentation]\n    ...    Name: Login As Training Provider\n    ...    Module: Login\n    ...    Type: [Module-Keyword]\n    No Operation\n");
+  ok(ov2.keywords.length === 1 && ov2.keywords[0].docType === "Module-Keyword", "overview module type");
+  eq(ov2.keywords[0].docModule, "Login", "overview docModule");
+  eq(ov2.keywords[0].docName, "Login As Training Provider", "overview docName");
 }
 
 console.log(`datafmt-vectors: ${n} assertions, ${process.exitCode ? "FAILURES" : "all passing"}`);

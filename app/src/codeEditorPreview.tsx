@@ -136,42 +136,56 @@ export function CodeEditorPreview({ groupId, editor }: { groupId: string; editor
         <Box title="Hover + signature + inlay demo">
           <CodeLine n={1}>{"*** Keywords ***"}</CodeLine>
           <CodeLine n={2} hl>
-            {"    Health Check Service Is Up By API"}
+            {"    Login As Training Provider"}
           </CodeLine>
           <CodeLine n={3}>
-            {"        [Documentation]    Name: Health Check Service Is Up By API"}
+            {"        [Documentation]    Name: Login As Training Provider"}
             {on(ed, "inlayHints") && on(ed, "inlayVariables") ? <span style={{ opacity: 0.6 }}>{"  = Alice"}</span> : null}
             {on(ed, "inlayHints") && on(ed, "inlayArgs") ? <span style={{ opacity: 0.6 }}>{"  message"}</span> : null}
           </CodeLine>
-          <CodeLine n={4}>{"        ...    Type: [API-Action Keyword]"}</CodeLine>
-          <CodeLine n={5}>{"        ...    Description: Composed health check built from single-action Calls"}</CodeLine>
+          <CodeLine n={4}>{"        ...    Module: Login"}</CodeLine>
+          <CodeLine n={5}>{"        ...    Type: [Module-Keyword]"}</CodeLine>
           {on(ed, "hover") ? (
             <div style={{ marginTop: 6, border: "1px solid var(--border)", borderRadius: 6, padding: 6, background: "var(--panel)" }}>
-              <div style={{ fontWeight: 700 }}>Health Check Service Is Up By API</div>
-              <Dim>Robot · Keyword · Health.resource:8 · Ctrl+Click to jump</Dim>
+              <div style={{ fontWeight: 700 }}>Login As Training Provider</div>
+              <Dim>Robot · Keyword · Login.resource:7 · Ctrl+Click to jump</Dim>
               {docOn ? (
                 <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
-                  <span
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 700,
-                      padding: "1px 8px",
-                      borderRadius: 999,
-                      background: "rgba(251,146,60,0.16)",
-                      color: "#fb923c",
-                      border: "1px solid rgba(251,146,60,0.45)",
-                    }}
-                  >
-                    API-Action Keyword
-                  </span>
-                  <div style={{ fontSize: 12 }}>Composed health check built from single-action Calls</div>
+                  <div style={{ display: "flex", gap: 4 }}>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        padding: "1px 8px",
+                        borderRadius: 999,
+                        background: "rgba(167,139,250,0.16)",
+                        color: "#a78bfa",
+                        border: "1px solid rgba(167,139,250,0.45)",
+                      }}
+                    >
+                      Module-Keyword
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 600,
+                        padding: "1px 8px",
+                        borderRadius: 999,
+                        background: "var(--bg-soft)",
+                        color: "var(--muted)",
+                        border: "1px solid var(--border)",
+                      }}
+                    >
+                      Login
+                    </span>
+                  </div>
                   <Dim>
-                    <span style={{ fontSize: 11 }}>Doc preview: Name/Type/Description rendered as badge + body.</span>
+                    <span style={{ fontSize: 11 }}>Doc preview: Name (hidden — same as title) + Module/Type as badges.</span>
                   </Dim>
                 </div>
               ) : (
                 <div style={{ marginTop: 4, fontSize: 12 }}>
-                  Name: Health Check Service Is Up By API Type: [API-Action Keyword] Description: Composed health check…
+                  Name: Login As Training Provider Module: Login Type: [Module-Keyword]
                   <div style={{ marginTop: 2 }}>
                     <Dim>
                       <span style={{ fontSize: 11 }}>Doc preview OFF: raw [Documentation] text.</span>

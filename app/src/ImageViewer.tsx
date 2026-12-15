@@ -73,7 +73,7 @@ export default function ImageViewer({ path, onRevealExplorer, onClose, onError }
           {dims ? `${dims.w} × ${dims.h}px` : "…"}
           {size != null ? ` · ${humanSize(size)}` : ""}
         </span>
-        <span style={{ flex: 1 }} />
+        <span className="html-togglebar-spacer" aria-hidden />
         <button className="icon-btn" onClick={() => setShowDetails(true)} title={t("details.title")} aria-label={t("details.title")}><Info size={14} aria-hidden /></button>
         <button className="icon-btn" onClick={load} title={t("viewer.reload")} aria-label={t("viewer.reload")}><RotateCw size={14} aria-hidden /></button>
         <button className="icon-btn" onClick={onRevealExplorer} title={t("tab.revealExplorer")} aria-label={t("tab.revealExplorer")}><Search size={14} aria-hidden /></button>

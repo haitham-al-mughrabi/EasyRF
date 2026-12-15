@@ -9,6 +9,7 @@ import { computeFlaky } from "./robotEditorGitLens";
 
 import { useT } from "./i18n";
 import { FlaskConical, Folder, Timer, Zap } from "lucide-react";
+import { LineMdLoadingLoop } from "./lineMdIcons";
 import { copyFallback } from "./dialog";
 import { joinRoot, stripRootPrefix } from "./paths";
 
@@ -797,7 +798,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
         <button onClick={downloadCi} title="Download easyrf-tests.yml workflow">.yml</button>
         <button onClick={() => run(true)} disabled={!root || !suites.length || busy} title={t("tip.runnerValidate")}>{t("runner.validate")}</button>
         <button onClick={() => { setTraceOnce(true); void run(false); }} disabled={!root || !suites.length || busy} title="Run once with --loglevel TRACE for deep debugging (report + log show keywords)">TRACE</button>
-        <button className="primary" onClick={() => run(false)} disabled={!root || !suites.length || busy}>{busy ? t("runner.running") : t("runner.run")}</button>
+        <button className="primary" onClick={() => run(false)} disabled={!root || !suites.length || busy}>{busy ? (<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><LineMdLoadingLoop size={13} title={t("runner.running")} />{t("runner.running")}</span>) : t("runner.run")}</button>
         {busy && <button onClick={stop} title={t("tip.runnerStop")}>{t("runner.stop")}</button>}
         {busy && startedAt != null && (
           <span className="pill" dir="ltr" title={t("runner.elapsedHint")} style={{ fontFamily: "var(--mono)", display: "inline-flex", alignItems: "center", gap: 4 }}><Timer size={12} /> {fmtElapsed(now - startedAt)}</span>

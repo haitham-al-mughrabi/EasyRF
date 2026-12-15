@@ -562,6 +562,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
   const [jsTimeout, setJsTimeout] = useState("");
   const [jsArgMode, setJsArgMode] = useState<"list" | "dict">("list");
   const [jsVarFilter, setJsVarFilter] = useState("");
+  const [jsSnippetFilter, setJsSnippetFilter] = useState("");
   const [libCopied, setLibCopied] = useState("");
   const [pyLibKws, setPyLibKws] = useState<{ name: string; args: string[]; doc: string; line: number }[]>([]);
   const [pyLibLoading, setPyLibLoading] = useState(false);
@@ -755,30 +756,475 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
   const scaffoldJsCode = (): string =>
     `(elements, arg) => {\n    return document.documentElement.scrollHeight > document.documentElement.clientHeight;\n}`;
 
-  const JS_SNIPPETS: { key: string; code: string }[] = [
+  const JS_SNIPPETS: { key: string; code: string; cat: string; desc: string }[] = [
+    // ---- Scroll & Page ----
     {
       key: "scroll",
+      cat: "Scroll & Page",
+      desc: "true when the page can scroll",
       code: `(elements, arg) => {\n    return document.documentElement.scrollHeight > document.documentElement.clientHeight;\n}`,
     },
     {
+      key: "scrollIntoView",
+      cat: "Scroll & Page",
+      desc: "scroll element into the center of the viewport",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.scrollIntoView({block: "center"});\n    return true;\n}`,
+    },
+    {
+      key: "scrollToTop",
+      cat: "Scroll & Page",
+      desc: "scroll the page back to the top",
+      code: `(elements, arg) => {\n    window.scrollTo({top: 0, behavior: "smooth"});\n    return true;\n}`,
+    },
+    {
+      key: "scrollToBottom",
+      cat: "Scroll & Page",
+      desc: "scroll the page to the very bottom",
+      code: `(elements, arg) => {\n    window.scrollTo({top: document.documentElement.scrollHeight, behavior: "smooth"});\n    return true;\n}`,
+    },
+    {
+      key: "scrollBy",
+      cat: "Scroll & Page",
+      desc: "scroll by dx/dy — arg {x, y} or [x, y]",
+      code: `(elements, arg) => {\n    let dx = 0, dy = 100;\n    if (Array.isArray(arg)) { dx = arg[0] || 0; dy = arg[1] ?? 100; }\n    else if (arg && typeof arg === "object") { dx = arg.x || arg.dx || 0; dy = arg.y ?? arg.dy ?? 100; }\n    else if (typeof arg === "number") { dy = arg; }\n    window.scrollBy(dx, dy);\n    return {x: window.scrollX, y: window.scrollY};\n}`,
+    },
+    {
+      key: "scrollPos",
+      cat: "Scroll & Page",
+      desc: "current scroll position + max scroll",
+      code: `(elements, arg) => {\n    const doc = document.documentElement;\n    return {x: window.scrollX, y: window.scrollY, maxY: doc.scrollHeight - doc.clientHeight};\n}`,
+    },
+    {
+      key: "pageInfo",
+      cat: "Scroll & Page",
+      desc: "title, url, readyState, viewport size",
+      code: `(elements, arg) => {\n    return {title: document.title, url: location.href, readyState: document.readyState, w: window.innerWidth, h: window.innerHeight};\n}`,
+    },
+    // ---- Click & Interaction ----
+    {
       key: "click",
+      cat: "Click & Mouse",
+      desc: "native click on the first element",
       code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.click();\n    return true;\n}`,
     },
     {
+      key: "clickDispatch",
+      cat: "Click & Mouse",
+      desc: "framework-friendly click via MouseEvent",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true}));\n    return true;\n}`,
+    },
+    {
+      key: "dblclick",
+      cat: "Click & Mouse",
+      desc: "double-click via MouseEvent",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.dispatchEvent(new MouseEvent("dblclick", {bubbles: true, cancelable: true}));\n    return true;\n}`,
+    },
+    {
+      key: "hover",
+      cat: "Click & Mouse",
+      desc: "hover (mouseover + mouseenter)",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.dispatchEvent(new MouseEvent("mouseover", {bubbles: true}));\n    el.dispatchEvent(new MouseEvent("mouseenter", {bubbles: false}));\n    return true;\n}`,
+    },
+    {
+      key: "focus",
+      cat: "Click & Mouse",
+      desc: "focus the element, verify activeElement",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.focus();\n    return document.activeElement === el;\n}`,
+    },
+    {
+      key: "submit",
+      cat: "Click & Mouse",
+      desc: "submit the enclosing form",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const form = el.tagName === "FORM" ? el : el.closest("form");\n    if (!form) return false;\n    if (form.requestSubmit) form.requestSubmit(); else form.submit();\n    return true;\n}`,
+    },
+    // ---- Text & Content ----
+    {
       key: "text",
+      cat: "Text & Content",
+      desc: "rendered text of the first element",
       code: `(elements, arg) => {\n    const el = elements[0];\n    return el ? el.innerText : null;\n}`,
     },
     {
+      key: "textContent",
+      cat: "Text & Content",
+      desc: "raw textContent (includes hidden)",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    return el ? el.textContent : null;\n}`,
+    },
+    {
+      key: "innerHTML",
+      cat: "Text & Content",
+      desc: "innerHTML of the first element",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    return el ? el.innerHTML : null;\n}`,
+    },
+    {
+      key: "valueGet",
+      cat: "Text & Content",
+      desc: "input value of the first element",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    return el ? el.value ?? null : null;\n}`,
+    },
+    {
+      key: "count",
+      cat: "Text & Content",
+      desc: "how many elements matched the selector",
+      code: `(elements, arg) => {\n    return elements.length;\n}`,
+    },
+    {
+      key: "exists",
+      cat: "Text & Content",
+      desc: "true when at least one element matched",
+      code: `(elements, arg) => {\n    return elements.length > 0;\n}`,
+    },
+    {
+      key: "allTexts",
+      cat: "Text & Content",
+      desc: "innerText of every matched element",
+      code: `(elements, arg) => {\n    return elements.map((el) => el.innerText);\n}`,
+    },
+    // ---- Attributes & Style ----
+    {
       key: "attr",
+      cat: "Attributes & Style",
+      desc: "get attribute — arg name or {name}",
       code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return null;\n    const name = typeof arg === "object" && arg !== null ? arg.name || "value" : "value";\n    return el.getAttribute(name);\n}`,
     },
     {
-      key: "form",
-      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const value = typeof arg === "object" && arg !== null ? arg.value || "" : arg || "";\n    el.focus();\n    el.value = value;\n    el.dispatchEvent(new Event("input", {bubbles: true}));\n    return true;\n}`,
+      key: "attrSet",
+      cat: "Attributes & Style",
+      desc: "set attribute — arg {name, value}",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const o = (arg && typeof arg === "object") ? arg : {};\n    const name = o.name || (Array.isArray(arg) ? arg[0] : arg) || "data-x";\n    const value = o.value ?? (Array.isArray(arg) ? arg[1] : "") ?? "";\n    el.setAttribute(name, value);\n    return true;\n}`,
     },
     {
-      key: "scrollIntoView",
-      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.scrollIntoView({block: "center"});\n    return true;\n}`,
+      key: "attrRemove",
+      cat: "Attributes & Style",
+      desc: "remove attribute — arg name",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const name = (arg && typeof arg === "object") ? arg.name || arg[0] : arg;\n    if (!name) return false;\n    el.removeAttribute(name);\n    return true;\n}`,
+    },
+    {
+      key: "hasAttr",
+      cat: "Attributes & Style",
+      desc: "true when the element has the attribute",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const name = (arg && typeof arg === "object") ? arg.name || arg[0] : arg;\n    if (!name) return false;\n    return el.hasAttribute(name);\n}`,
+    },
+    {
+      key: "allAttrs",
+      cat: "Attributes & Style",
+      desc: "all attributes as {name: value}",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return null;\n    const out = {};\n    for (const a of el.attributes) out[a.name] = a.value;\n    return out;\n}`,
+    },
+    {
+      key: "hasClass",
+      cat: "Attributes & Style",
+      desc: "true when element has the CSS class",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const cls = (arg && typeof arg === "object") ? arg.name || arg.class || arg[0] : arg;\n    if (!cls) return false;\n    return el.classList.contains(cls);\n}`,
+    },
+    {
+      key: "toggleClass",
+      cat: "Attributes & Style",
+      desc: "toggle CSS class — arg class name",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const cls = (arg && typeof arg === "object") ? arg.name || arg.class || arg[0] : arg;\n    if (!cls) return false;\n    return el.classList.toggle(cls);\n}`,
+    },
+    {
+      key: "styleGet",
+      cat: "Attributes & Style",
+      desc: "computed style property — arg property",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return null;\n    const prop = (arg && typeof arg === "object") ? arg.name || arg.prop || arg[0] : arg;\n    if (!prop) return null;\n    return getComputedStyle(el)[prop];\n}`,
+    },
+    {
+      key: "styleSet",
+      cat: "Attributes & Style",
+      desc: "set inline style — arg {prop, value}",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const o = (arg && typeof arg === "object") ? arg : {};\n    const prop = o.prop || o.name || (Array.isArray(arg) ? arg[0] : null);\n    const value = o.value ?? (Array.isArray(arg) ? arg[1] : "");\n    if (!prop) return false;\n    el.style[prop] = value;\n    return true;\n}`,
+    },
+    // ---- Forms ----
+    {
+      key: "form",
+      cat: "Forms",
+      desc: "fill input + fire input/change events",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const value = typeof arg === "object" && arg !== null ? arg.value || "" : arg || "";\n    el.focus();\n    el.value = value;\n    el.dispatchEvent(new Event("input", {bubbles: true}));\n    el.dispatchEvent(new Event("change", {bubbles: true}));\n    return true;\n}`,
+    },
+    {
+      key: "formClear",
+      cat: "Forms",
+      desc: "clear input + fire input/change events",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.focus();\n    el.value = "";\n    el.dispatchEvent(new Event("input", {bubbles: true}));\n    el.dispatchEvent(new Event("change", {bubbles: true}));\n    return true;\n}`,
+    },
+    {
+      key: "checkSet",
+      cat: "Forms",
+      desc: "set checkbox/radio — arg true/false",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const want = (arg && typeof arg === "object") ? (arg.checked ?? arg.value ?? arg[0]) : arg;\n    el.checked = want === true || want === "true" || want === 1 || want === "1";\n    el.dispatchEvent(new Event("change", {bubbles: true}));\n    el.dispatchEvent(new Event("click", {bubbles: true}));\n    return el.checked;\n}`,
+    },
+    {
+      key: "selectGet",
+      cat: "Forms",
+      desc: "selected value/text of a <select>",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return null;\n    const opt = el.selectedOptions ? el.selectedOptions[0] : null;\n    return {value: el.value, text: opt ? opt.text : null};\n}`,
+    },
+    {
+      key: "selectSet",
+      cat: "Forms",
+      desc: "select option by value — arg value",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const want = (arg && typeof arg === "object") ? (arg.value ?? arg[0]) : arg;\n    el.value = want;\n    el.dispatchEvent(new Event("input", {bubbles: true}));\n    el.dispatchEvent(new Event("change", {bubbles: true}));\n    return el.value === String(want);\n}`,
+    },
+    // ---- Query & Find ----
+    {
+      key: "xpathOne",
+      cat: "Query & Find",
+      desc: "find by XPath in arg[0] (project pattern)",
+      code: `(elements, arg) => {\n    const xp = Array.isArray(arg) ? arg[0] : (arg && typeof arg === "object" ? arg.xpath || arg[0] : arg);\n    if (!xp) return null;\n    const q = document.evaluate(xp, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);\n    const el = q.singleNodeValue;\n    return el ? el.innerText : null;\n}`,
+    },
+    {
+      key: "queryCount",
+      cat: "Query & Find",
+      desc: "count matches for CSS selector in arg",
+      code: `(elements, arg) => {\n    const sel = (arg && typeof arg === "object") ? arg.selector || arg[0] : arg;\n    if (!sel) return elements.length;\n    return document.querySelectorAll(sel).length;\n}`,
+    },
+    {
+      key: "findByText",
+      cat: "Query & Find",
+      desc: "first element containing text in arg",
+      code: `(elements, arg) => {\n    const want = (arg && typeof arg === "object") ? arg.text || arg[0] : arg;\n    if (!want) return null;\n    const all = Array.from(document.querySelectorAll("button, a, span, div, li, td"));\n    const hit = all.find((el) => (el.innerText || "").includes(want));\n    if (hit) hit.scrollIntoView({block: "center"});\n    return hit ? hit.innerText : null;\n}`,
+    },
+    // ---- State & Geometry ----
+    {
+      key: "isVisible",
+      cat: "State & Geometry",
+      desc: "true when the element is rendered",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const r = el.getBoundingClientRect();\n    const cs = getComputedStyle(el);\n    return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none";\n}`,
+    },
+    {
+      key: "isEnabled",
+      cat: "State & Geometry",
+      desc: "true when not disabled/readonly",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    return !el.disabled && !el.readOnly;\n}`,
+    },
+    {
+      key: "rect",
+      cat: "State & Geometry",
+      desc: "bounding rect {x, y, w, h}",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return null;\n    const r = el.getBoundingClientRect();\n    return {x: r.x, y: r.y, w: r.width, h: r.height};\n}`,
+    },
+    // ---- Storage ----
+    {
+      key: "localGet",
+      cat: "Storage",
+      desc: "localStorage value — arg key",
+      code: `(elements, arg) => {\n    const k = (arg && typeof arg === "object") ? arg.key || arg[0] : arg;\n    if (!k) return null;\n    return localStorage.getItem(k);\n}`,
+    },
+    {
+      key: "localSet",
+      cat: "Storage",
+      desc: "localStorage set — arg {key, value}",
+      code: `(elements, arg) => {\n    const o = (arg && typeof arg === "object") ? arg : {};\n    const k = o.key || (Array.isArray(arg) ? arg[0] : null);\n    const v = o.value ?? (Array.isArray(arg) ? arg[1] : "");\n    if (!k) return false;\n    localStorage.setItem(k, v);\n    return true;\n}`,
+    },
+    {
+      key: "sessionGet",
+      cat: "Storage",
+      desc: "sessionStorage value — arg key",
+      code: `(elements, arg) => {\n    const k = (arg && typeof arg === "object") ? arg.key || arg[0] : arg;\n    if (!k) return null;\n    return sessionStorage.getItem(k);\n}`,
+    },
+    // ---- Built-ins & Helpers (JS equivalents of BuiltIn-style utilities) ----
+    {
+      key: "logMsg",
+      cat: "Built-ins & Helpers",
+      desc: "console.log(arg) and return it — like BuiltIn Log",
+      code: `(elements, arg) => {\n    console.log(arg);\n    return arg ?? null;\n}`,
+    },
+    {
+      key: "sleep",
+      cat: "Built-ins & Helpers",
+      desc: "pause ms — needs Execute Async — like BuiltIn Sleep",
+      code: `(elements, arg) => {\n    const ms = typeof arg === "number" ? arg : Number((arg && arg.ms) || arg || 1000);\n    return new Promise((res) => setTimeout(() => res(true), ms));\n}`,
+    },
+    {
+      key: "assertText",
+      cat: "Built-ins & Helpers",
+      desc: "element text contains arg — like Should Contain",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const want = (arg && typeof arg === "object") ? arg.text ?? arg[0] : arg;\n    return (el.innerText || "").includes(String(want ?? ""));\n}`,
+    },
+    {
+      key: "assertTitle",
+      cat: "Built-ins & Helpers",
+      desc: "page title contains arg — like Title Should Contain",
+      code: `(elements, arg) => {\n    const want = (arg && typeof arg === "object") ? arg.text ?? arg[0] : arg;\n    return document.title.includes(String(want ?? ""));\n}`,
+    },
+    {
+      key: "reload",
+      cat: "Built-ins & Helpers",
+      desc: "reload the page — like BuiltIn Reload Page",
+      code: `(elements, arg) => {\n    location.reload();\n    return true;\n}`,
+    },
+    {
+      key: "goBack",
+      cat: "Built-ins & Helpers",
+      desc: "browser back — like Go Back",
+      code: `(elements, arg) => {\n    history.back();\n    return true;\n}`,
+    },
+    {
+      key: "goForward",
+      cat: "Built-ins & Helpers",
+      desc: "browser forward — like Go Forward",
+      code: `(elements, arg) => {\n    history.forward();\n    return true;\n}`,
+    },
+    {
+      key: "cookieGet",
+      cat: "Built-ins & Helpers",
+      desc: "all cookies as string — like Get Cookies",
+      code: `(elements, arg) => {\n    return document.cookie;\n}`,
+    },
+    {
+      key: "now",
+      cat: "Built-ins & Helpers",
+      desc: "current timestamp ISO — like Get Time",
+      code: `(elements, arg) => {\n    return new Date().toISOString();\n}`,
+    },
+    // ---- XPath extras ----
+    {
+      key: "xpathCount",
+      cat: "Query & Find",
+      desc: "count XPath matches — arg xpath",
+      code: `(elements, arg) => {\n    const xp = Array.isArray(arg) ? arg[0] : (arg && typeof arg === "object" ? arg.xpath || arg[0] : arg);\n    if (!xp) return 0;\n    const r = document.evaluate(xp, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n    return r.snapshotLength;\n}`,
+    },
+    {
+      key: "xpathTexts",
+      cat: "Query & Find",
+      desc: "texts of all XPath matches — arg xpath",
+      code: `(elements, arg) => {\n    const xp = Array.isArray(arg) ? arg[0] : (arg && typeof arg === "object" ? arg.xpath || arg[0] : arg);\n    if (!xp) return [];\n    const r = document.evaluate(xp, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);\n    const out = [];\n    for (let i = 0; i < r.snapshotLength; i++) { const n = r.snapshotItem(i); out.push(n.innerText || n.textContent); }\n    return out;\n}`,
+    },
+    {
+      key: "xpathAttr",
+      cat: "Query & Find",
+      desc: "attr of XPath hit — arg {xpath, name}",
+      code: `(elements, arg) => {\n    const o = (arg && typeof arg === "object") ? arg : {};\n    const xp = o.xpath || (Array.isArray(arg) ? arg[0] : arg);\n    const name = o.name || (Array.isArray(arg) ? arg[1] : "value");\n    if (!xp || !name) return null;\n    const q = document.evaluate(xp, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);\n    const el = q.singleNodeValue;\n    return el ? el.getAttribute(name) : null;\n}`,
+    },
+    {
+      key: "highlight",
+      cat: "Query & Find",
+      desc: "red outline for 1.5s — debug locator",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const prev = el.style.outline;\n    el.style.outline = "3px solid red";\n    setTimeout(() => { el.style.outline = prev; }, 1500);\n    return true;\n}`,
+    },
+    // ---- Locate then click ----
+    {
+      key: "xpathClick",
+      cat: "Locate & Click",
+      desc: "find by XPath then scroll + click",
+      code: `(elements, arg) => {\n    const xp = Array.isArray(arg) ? arg[0] : (arg && typeof arg === "object" ? arg.xpath || arg[0] : arg);\n    if (!xp) return false;\n    const q = document.evaluate(xp, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);\n    const el = q.singleNodeValue;\n    if (!el) return false;\n    el.scrollIntoView({block: "center"});\n    el.click();\n    return true;\n}`,
+    },
+    {
+      key: "textClick",
+      cat: "Locate & Click",
+      desc: "find button/link by text then click",
+      code: `(elements, arg) => {\n    const want = (arg && typeof arg === "object") ? arg.text ?? arg[0] : arg;\n    if (!want) return false;\n    const all = Array.from(document.querySelectorAll("button, a, input[type=button], input[type=submit], [role=button]"));\n    const hit = all.find((el) => ((el.innerText || el.value) || "").includes(String(want)));\n    if (!hit) return false;\n    hit.scrollIntoView({block: "center"});\n    hit.click();\n    return true;\n}`,
+    },
+    {
+      key: "selectorClick",
+      cat: "Locate & Click",
+      desc: "querySelector(sel) then scroll + click",
+      code: `(elements, arg) => {\n    const sel = (arg && typeof arg === "object") ? arg.selector || arg[0] : arg;\n    if (!sel) return false;\n    const el = document.querySelector(sel);\n    if (!el) return false;\n    el.scrollIntoView({block: "center"});\n    el.click();\n    return true;\n}`,
+    },
+    {
+      key: "scrollThenClick",
+      cat: "Locate & Click",
+      desc: "scroll element into view then click",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.scrollIntoView({block: "center"});\n    el.click();\n    return true;\n}`,
+    },
+    {
+      key: "forceClick",
+      cat: "Locate & Click",
+      desc: "click hidden/blocked element via event",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    try { el.scrollIntoView({block: "center"}); } catch (e) {}\n    el.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true}));\n    return true;\n}`,
+    },
+    {
+      key: "hoverThenClick",
+      cat: "Locate & Click",
+      desc: "hover to reveal then click",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.dispatchEvent(new MouseEvent("mouseover", {bubbles: true}));\n    el.click();\n    return true;\n}`,
+    },
+    {
+      key: "xpathFill",
+      cat: "Locate & Click",
+      desc: "find by XPath then fill value + events",
+      code: `(elements, arg) => {\n    const o = (arg && typeof arg === "object" && !Array.isArray(arg)) ? arg : {};\n    const xp = o.xpath || (Array.isArray(arg) ? arg[0] : arg);\n    const v = o.value ?? (Array.isArray(arg) ? arg[1] : "");\n    if (!xp) return false;\n    const q = document.evaluate(xp, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null);\n    const el = q.singleNodeValue;\n    if (!el) return false;\n    el.focus();\n    el.value = v;\n    el.dispatchEvent(new Event("input", {bubbles: true}));\n    el.dispatchEvent(new Event("change", {bubbles: true}));\n    return true;\n}`,
+    },
+    // ---- Events ----
+    {
+      key: "fireChange",
+      cat: "Events",
+      desc: "dispatch change event on element",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.dispatchEvent(new Event("change", {bubbles: true}));\n    return true;\n}`,
+    },
+    {
+      key: "fireInput",
+      cat: "Events",
+      desc: "dispatch input event on element",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.dispatchEvent(new Event("input", {bubbles: true}));\n    return true;\n}`,
+    },
+    {
+      key: "pressKey",
+      cat: "Events",
+      desc: "keydown+keyup — arg key name or {key}",
+      code: `(elements, arg) => {\n    const el = elements[0] || document.body;\n    const key = (arg && typeof arg === "object") ? arg.key || arg[0] : arg;\n    if (!key) return false;\n    el.dispatchEvent(new KeyboardEvent("keydown", {key: String(key), bubbles: true}));\n    el.dispatchEvent(new KeyboardEvent("keyup", {key: String(key), bubbles: true}));\n    return true;\n}`,
+    },
+    {
+      key: "keyEnter",
+      cat: "Events",
+      desc: "press Enter on element",
+      code: `(elements, arg) => {\n    const el = elements[0] || document.activeElement || document.body;\n    if (!el) return false;\n    el.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", code: "Enter", keyCode: 13, bubbles: true}));\n    el.dispatchEvent(new KeyboardEvent("keyup", {key: "Enter", code: "Enter", keyCode: 13, bubbles: true}));\n    return true;\n}`,
+    },
+    {
+      key: "keyEscape",
+      cat: "Events",
+      desc: "press Escape on element",
+      code: `(elements, arg) => {\n    const el = elements[0] || document.activeElement || document.body;\n    if (!el) return false;\n    el.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", code: "Escape", keyCode: 27, bubbles: true}));\n    el.dispatchEvent(new KeyboardEvent("keyup", {key: "Escape", code: "Escape", keyCode: 27, bubbles: true}));\n    return true;\n}`,
+    },
+    {
+      key: "blurEl",
+      cat: "Events",
+      desc: "blur the element",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.blur();\n    return true;\n}`,
+    },
+    {
+      key: "rightClick",
+      cat: "Events",
+      desc: "right-click via contextmenu event",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true}));\n    return true;\n}`,
+    },
+    {
+      key: "dragBy",
+      cat: "Events",
+      desc: "drag element by dx,dy — arg {dx, dy}",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const o = (arg && typeof arg === "object") ? arg : {};\n    const dx = o.dx || (Array.isArray(arg) ? arg[0] : 0) || 0;\n    const dy = o.dy || (Array.isArray(arg) ? arg[1] : 0) || 0;\n    const r = el.getBoundingClientRect();\n    const x = r.x + r.width / 2, y = r.y + r.height / 2;\n    el.dispatchEvent(new MouseEvent("mousedown", {bubbles: true, clientX: x, clientY: y}));\n    document.dispatchEvent(new MouseEvent("mousemove", {bubbles: true, clientX: x + dx, clientY: y + dy}));\n    el.dispatchEvent(new MouseEvent("mouseup", {bubbles: true}));\n    return true;\n}`,
+    },
+    // ---- More useful stuff ----
+    {
+      key: "getTable",
+      cat: "Text & Content",
+      desc: "table rows as [[cell]] text matrix",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return [];\n    const rows = el.querySelectorAll("tr");\n    return Array.from(rows).map((tr) => Array.from(tr.querySelectorAll("th, td")).map((c) => (c.innerText || "").trim()));\n}`,
+    },
+    {
+      key: "getOptions",
+      cat: "Forms",
+      desc: "select options as [{value, text}]",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el || !el.options) return [];\n    return Array.from(el.options).map((o) => ({value: o.value, text: o.text, selected: o.selected}));\n}`,
+    },
+    {
+      key: "setDate",
+      cat: "Forms",
+      desc: "set date input value + events",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const v = (arg && typeof arg === "object" && !Array.isArray(arg)) ? arg.value ?? arg[0] : (Array.isArray(arg) ? arg[0] : arg);\n    el.focus();\n    el.value = v;\n    el.dispatchEvent(new Event("input", {bubbles: true}));\n    el.dispatchEvent(new Event("change", {bubbles: true}));\n    return el.value;\n}`,
+    },
+    {
+      key: "removeDisabled",
+      cat: "Forms",
+      desc: "remove disabled + readonly so input accepts typing",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.removeAttribute("disabled");\n    el.disabled = false;\n    el.readOnly = false;\n    el.removeAttribute("readonly");\n    return true;\n}`,
+    },
+    {
+      key: "waitForVisible",
+      cat: "State & Geometry",
+      desc: "poll for selector visible — needs Execute Async",
+      code: `(elements, arg) => {\n    const o = (arg && typeof arg === "object" && !Array.isArray(arg)) ? arg : {};\n    const sel = o.selector || (Array.isArray(arg) ? arg[0] : arg) || "body";\n    const timeout = o.timeout || 5000;\n    return new Promise((resolve) => {\n      const t0 = Date.now();\n      const iv = setInterval(() => {\n        const el = document.querySelector(sel);\n        if (el && el.offsetParent !== null) { clearInterval(iv); resolve(true); }\n        else if (Date.now() - t0 > timeout) { clearInterval(iv); resolve(false); }\n      }, 200);\n    });\n}`,
     },
   ];
 
@@ -2072,11 +2518,18 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
               </div>
               <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{t("kw.jsTimeoutHint")}</div>
               <div style={{ marginTop: 6 }}>
-                <div style={{ fontSize: 12 }}>{t("kw.jsSnippets")}</div>
-                <div className="row wrap" style={{ marginTop: 4 }}>
-                  {JS_SNIPPETS.map((s) => (
-                    <button key={s.key} onClick={() => useJsSnippet(s.code)}
-                      title={t("kw.jsSnippetUse", { n: s.key })}>{s.key}</button>
+                <div style={{ fontSize: 12 }}>{t("kw.jsSnippets")}<span className="muted"> ({JS_SNIPPETS.length})</span></div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
+                  {[...new Set(JS_SNIPPETS.map((s) => s.cat))].map((cat) => (
+                    <div key={cat}>
+                      <div className="muted" style={{ fontSize: 11, fontWeight: 700, marginBottom: 4 }}>{cat}</div>
+                      <div className="row wrap" style={{ gap: 4 }}>
+                        {JS_SNIPPETS.filter((s) => s.cat === cat).map((s) => (
+                          <button key={s.key} onClick={() => useJsSnippet(s.code)}
+                            title={`${t("kw.jsSnippetUse", { n: s.key })} — ${s.desc}`}>{s.key}</button>
+                        ))}
+                      </div>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -2192,19 +2645,41 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
             {effImpl === "javascript" && (
             <>
             <div className="kwbuilder-section">
-              <h4>{t("kw.jsSnippets")}</h4>
+              <h4>{t("kw.jsSnippets")}<span className="spacer" /><span className="count">({JS_SNIPPETS.length})</span></h4>
+              <input value={jsSnippetFilter} onChange={(e) => setJsSnippetFilter(e.target.value)} placeholder={t("kw.jsSnippetSearch")}
+                dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginBottom: 6 }} />
+              <div className="lib-vars-wrap">
               <div className="step-list">
-                {JS_SNIPPETS.map((s) => (
-                  <div key={s.key} className="step-row lib-row" title={s.code.split("\n")[0]}>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <span className="step-kw" dir="ltr">{s.key}</span>
-                      <div className="muted lib-sub" dir="ltr" style={{ fontSize: 11, fontFamily: "var(--mono)" }}>
-                        {s.code.split("\n")[1]?.trim()}
+                {(() => {
+                  const q = jsSnippetFilter.trim().toLowerCase();
+                  const filtered = q
+                    ? JS_SNIPPETS.filter((s) => s.key.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q) || s.cat.toLowerCase().includes(q))
+                    : JS_SNIPPETS;
+                  if (!filtered.length) return <div className="muted" style={{ fontSize: 12 }}>{t("varpicker.empty")}</div>;
+                  const cats = [...new Set(filtered.map((s) => s.cat))];
+                  return (<>
+                    {cats.map((cat) => (
+                      <div key={cat}>
+                        <div className="muted" style={{ fontSize: 11, fontWeight: 700, margin: "6px 2px 4px" }}>{cat}</div>
+                        {filtered.filter((s) => s.cat === cat).map((s) => (
+                        <div key={s.key} className="step-row lib-row" style={{ marginBottom: 4 }} title={`${s.key} — ${s.desc}\n${s.code.split("\n")[0]}`}>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <span className="step-kw" dir="ltr">{s.key}</span>
+                            <div className="muted lib-sub" dir="ltr" style={{ fontSize: 11 }}>
+                              {s.desc}
+                            </div>
+                            <div className="muted lib-sub" dir="ltr" style={{ fontSize: 10, fontFamily: "var(--mono)", opacity: 0.8 }}>
+                              {s.code.split("\n")[1]?.trim()}
+                            </div>
+                          </div>
+                          <button className="mini-btn" title={t("kw.jsSnippetUse", { n: s.key })} onClick={() => useJsSnippet(s.code)}>{t("kw.jsUse")}</button>
+                        </div>
+                        ))}
                       </div>
-                    </div>
-                    <button className="mini-btn" title={t("kw.jsSnippetUse", { n: s.key })} onClick={() => useJsSnippet(s.code)}>{t("kw.jsUse")}</button>
-                  </div>
-                ))}
+                    ))}
+                  </>);
+                })()}
+              </div>
               </div>
             </div>
             <div className="kwbuilder-section" style={{ flex: 1, minHeight: 0 }}>
@@ -2213,20 +2688,34 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                 dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginBottom: 6 }} />
               <div className="lib-vars-wrap">
               <div className="step-list">
-                {(jsVarFilter.trim()
-                  ? vars.filter((v) => v.name.toLowerCase().includes(jsVarFilter.trim().toLowerCase()) || (v.value || "").toLowerCase().includes(jsVarFilter.trim().toLowerCase()))
-                  : vars).slice(0, 80).map((v) => (
-                  <div key={`${v.source}${v.name}`} className="step-row lib-row" title={`${v.name}${v.value ? `\n${v.value}` : ""}\n${v.source}`}>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <span className="step-kw" dir="ltr">{v.name}</span>
-                      {!!(v.value || "").trim() && <div className="muted lib-sub" dir="auto" style={{ fontSize: 11 }}>{v.value}</div>}
+                {(() => {
+                  const q = jsVarFilter.trim().toLowerCase();
+                  const filtered = q
+                    ? vars.filter((v) => v.name.toLowerCase().includes(q) || (v.value || "").toLowerCase().includes(q))
+                    : vars;
+                  const shown = filtered.slice(0, 80);
+                  if (!filtered.length) return <div className="muted" style={{ fontSize: 12 }}>{t("varpicker.empty")}</div>;
+                  return (<>
+                    {shown.map((v) => (
+                  <div key={`${v.source}${v.name}`} className="js-var-row" title={`${v.name}${v.value ? `\n${v.value}` : ""}\n${v.source}`}>
+                    <div className="js-var-tx">
+                      <span className="js-var-name" dir="ltr">{v.name}</span>
+                      {!!(v.value || "").trim() && <div className="js-var-val" dir="auto">{v.value}</div>}
+                      <div className="js-var-src" dir="auto">{v.source}</div>
                     </div>
                     <button className="icon-btn sm" title={libCopied === `var:${v.name}` ? t("kw.copied") : `${t("kw.copy")}: ${v.name}`}
                       onClick={() => copyLibText(v.name, `var:${v.name}`)}>
                       {libCopied === `var:${v.name}` ? <Check size={13} aria-hidden /> : <CopyIcon size={13} aria-hidden />}
                     </button>
                   </div>
-                ))}
+                    ))}
+                    {filtered.length > shown.length && (
+                      <div className="muted" style={{ fontSize: 11, padding: "4px 2px" }}>
+                        {shown.length} / {filtered.length} — {t("browser.filter")}
+                      </div>
+                    )}
+                  </>);
+                })()}
               </div>
               </div>
             </div>

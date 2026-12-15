@@ -1,16 +1,17 @@
 import { useState } from "react";
 import { ArrowLeftRight, GripVertical, X } from "lucide-react";
 import type { DockZone, PanelId } from "./settings";
-import { PANEL_ICONS } from "./panelIcons";
+import { PANEL_ICONS, panelIconForPack } from "./panelIcons";
 import { useT } from "./i18n";
 
 // Visible panel header: grip (drag to move the panel to another dock),
 // title, and quick actions. Rendered for every dock — the wide bottom
 // dock gets the same full-width bar so the space is used, not blank.
-export default function DockPanelHeader({ id, zone, label, onMove, onHide, draggingId, setDraggingId, setDragOverZone }: {
+export default function DockPanelHeader({ id, zone, label, packId, onMove, onHide, draggingId, setDraggingId, setDragOverZone }: {
   id: PanelId;
   zone: DockZone;
   label: string;
+  packId?: unknown;
   onMove: (id: PanelId, to: DockZone) => void;
   onHide: (id: PanelId) => void;
   draggingId: PanelId | null;
@@ -19,7 +20,7 @@ export default function DockPanelHeader({ id, zone, label, onMove, onHide, dragg
 }) {
   const { t } = useT();
   const [menuOpen, setMenuOpen] = useState(false);
-  const Icon = PANEL_ICONS[id];
+  const Icon = panelIconForPack(id, packId);
   const zones: DockZone[] = ["left", "right", "bottom"];
   const zoneLabel = (z: DockZone) =>
     z === "left" ? t("dock.left") : z === "right" ? t("dock.right") : t("dock.bottom");

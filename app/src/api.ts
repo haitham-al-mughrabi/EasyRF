@@ -182,8 +182,6 @@ export const api = {
   gitFileRestore: (projectRoot: string, relPath: string, hash: string) => invoke<string>("git_file_restore", { projectRoot, relPath, hash }),
   /** Write one committed version to a new worktree path (byte-exact). */
   gitFileSaveAs: (projectRoot: string, relPath: string, hash: string, destRel: string) => invoke<string>("git_file_save_as", { projectRoot, relPath, hash, destRel }),
-  apiSend: (method: string, url: string, headers: [string, string][], query: [string, string][], body: string | undefined, timeoutSecs: number) =>
-    invoke<{ status: number; status_text: string; elapsed_ms: number; size: number; timings: { dns_ms: number; tcp_ms: number; tls_ms: number; ttfb_ms: number; total_ms: number }; headers: { name: string; value: string }[]; body: string }>("api_send", { method, url, headers, query, body: body ?? null, timeoutSecs }),
   scanTodos: (projectRoot: string, cap?: number) => invoke<{ file: string; line: number; kind: string; text: string }[]>("scan_todos", { projectRoot, cap: cap ?? null }),
   detectPython: () => invoke<{ python: string; robot: boolean }>("detect_python"),
   runTests: (projectRoot: string, suites: string[], extraVars: string[], logLevel: string, python: string, outputDir: string, tests: string[], tagsInclude: string[], tagsExclude: string[], dryRun: boolean, parallel: number) =>

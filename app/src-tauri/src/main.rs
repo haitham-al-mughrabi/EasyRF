@@ -4399,207 +4399,6 @@ async fn git_push_tags(project_root: String) -> Result<String, String> {
     run_git(&project_root, &["push", "--tags"]).await
 }
 
-#[derive(Debug, Serialize, Clone)]
-struct ApiHeader {
-    name: String,
-    value: String,
-}
-
-/// Split a captured header dump into (status, reason, headers), following
-/// redirects by keeping the LAST complete block. Pure: unit-tested.
-fn parse_headers_block(raw: &str) -> (u16, String, Vec<ApiHeader>) {
-    let mut out = (0u16, String::new(), Vec::new());
-    for block in raw.split("\r\n\r\n").filter(|b| !b.trim().is_empty()) {
-        let mut lines = block.lines();
-        let status_line = lines.next().unwrap_or("");
-        let mut parts = status_line.splitn(3, ' ');
-        parts.next();
-        if let Some(code) = parts.next().and_then(|c| c.parse::<u16>().ok()) {
-            let mut headers = Vec::new();
-            for l in lines {
-                if let Some((n, v)) = l.split_once(':') {
-                    let n = n.trim().to_string();
-                    if !n.is_empty() {
-                        headers.push(ApiHeader { name: n, value: v.trim().to_string() });
-                    }
-                }
-            }
-            out = (code, parts.next().unwrap_or("").trim().to_string(), headers);
-        }
-    }
-    out
-}
-
-#[derive(Debug, Serialize, Clone)]
-struct ApiTimings {
-    dns_ms: i64,
-    tcp_ms: i64,
-    tls_ms: i64,
-    ttfb_ms: i64,
-    total_ms: i64,
-}
-
-#[derive(Debug, Serialize)]
-struct ApiResponse {
-    status: u16,
-    status_text: String,
-    elapsed_ms: i64,
-    size: usize,
-    timings: ApiTimings,
-    headers: Vec<ApiHeader>,
-    body: String,
-}
-
-/// Parse curl -w timing output: "code namelookup connect appconnect starttransfer total".
-fn parse_curl_stats(raw: &str) -> (u16, ApiTimings) {
-    let parts: Vec<&str> = raw.trim().split_whitespace().collect();
-    let num = |i: usize| parts.get(i).and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-    let ms = |s: f64| (s * 1000.0).round() as i64;
-    let code = parts.first().and_then(|s| s.parse::<u16>().ok()).unwrap_or(0);
-    let (dns, tcp, tls, ttfb, total) = (num(1), num(2), num(3), num(4), num(5));
-    (
-        code,
-        ApiTimings {
-            dns_ms: ms(dns),
-            tcp_ms: ms(tcp.max(0.0) - dns.max(0.0)),
-            tls_ms: ms(tls.max(0.0) - tcp.max(0.0)),
-            ttfb_ms: ms(ttfb.max(0.0) - tls.max(tcp).max(0.0)),
-            total_ms: ms(total),
-        },
-    )
-}
-
-/// Percent-encode a query key/value (RFC 3986 unreserved set kept as-is).
-fn url_encode(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for b in s.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
-fn build_url(base: &str, query: &[(String, String)]) -> String {
-    if query.is_empty() {
-        return base.to_string();
-    }
-    let qs: Vec<String> = query
-        .iter()
-        .filter(|(k, _)| !k.trim().is_empty())
-        .map(|(k, v)| format!("{}={}", url_encode(k.trim()), url_encode(v)))
-        .collect();
-    if qs.is_empty() {
-        return base.to_string();
-    }
-    let sep = if base.contains('?') { "&" } else { "?" };
-    format!("{base}{sep}{}", qs.join("&"))
-}
-
-/// Send one HTTP request via system curl (no browser CORS limits) and return
-/// the response. Used by the Postman-style API client for connection testing.
-#[tauri::command]
-async fn api_send(
-    method: String,
-    url: String,
-    headers: Vec<(String, String)>,
-    query: Vec<(String, String)>,
-    body: Option<String>,
-    timeout_secs: Option<u64>,
-) -> Result<ApiResponse, String> {
-    let m = method.trim().to_uppercase();
-    if m.is_empty() {
-        return Err("HTTP method is required".into());
-    }
-    let full_url = build_url(url.trim(), &query);
-    if !(full_url.starts_with("http://") || full_url.starts_with("https://")) {
-        return Err("URL must start with http:// or https://".into());
-    }
-    let timeout = timeout_secs.unwrap_or(30).clamp(1, 300).to_string();
-    let nonce = format!("easyrf-api-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
-    let tmp = std::env::temp_dir();
-    let head_path = tmp.join(format!("{nonce}.headers"));
-    let body_path = tmp.join(format!("{nonce}.body"));
-    let stat_path = tmp.join(format!("{nonce}.stats"));
-    let mut cmd = tokio::process::Command::new("curl");
-    cmd.arg("-sS")
-        .arg("-m").arg(&timeout)
-        .arg("-X").arg(&m)
-        .arg("--max-redirs").arg("5")
-        .arg("-L")
-        .arg("-D").arg(&head_path)
-        .arg("-o").arg(&body_path)
-        .arg("-w").arg("%{http_code} %{time_namelookup} %{time_connect} %{time_appconnect} %{time_starttransfer} %{time_total}");
-    let mut owned: Vec<String> = Vec::new();
-    for (k, v) in &headers {
-        if k.trim().is_empty() {
-            continue;
-        }
-        owned.push(format!("{}: {}", k.trim(), v.trim()));
-    }
-    for h in &owned {
-        cmd.arg("-H").arg(h);
-    }
-    let mut owned_body = String::new();
-    if let Some(b) = body.as_ref().filter(|b| !b.is_empty()) {
-        owned_body = b.clone();
-        cmd.arg("--data-binary").arg("@-");
-        cmd.stdin(std::process::Stdio::piped());
-    }
-    cmd.arg(&full_url);
-    cmd.stdout(std::process::Stdio::piped());
-    let mut child = cmd.spawn().map_err(|e| format!("could not start curl (is it installed?): {e}"))?;
-    if !owned_body.is_empty() {
-        use tokio::io::AsyncWriteExt;
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin.write_all(owned_body.as_bytes()).await.map_err(|e| e.to_string())?;
-        }
-    }
-    let t0 = std::time::Instant::now();
-    let out = tokio::time::timeout(std::time::Duration::from_secs(330), child.wait_with_output())
-        .await
-        .map_err(|_| "request timed out".to_string())?
-        .map_err(|e| e.to_string())?;
-    let elapsed_ms = t0.elapsed().as_millis() as i64;
-    if !out.status.success() {
-        let detail = String::from_utf8_lossy(&out.stderr);
-        let _ = std::fs::remove_file(&head_path);
-        let _ = std::fs::remove_file(&body_path);
-        let _ = std::fs::remove_file(&stat_path);
-        return Err(format!("request failed: {}", detail.trim().chars().take(500).collect::<String>()));
-    }
-    let _ = std::fs::write(&stat_path, &out.stdout);
-    // Status + headers (last block wins after redirects).
-    let (mut status, status_text, resp_headers) = match std::fs::read_to_string(&head_path) {
-        Ok(raw) => parse_headers_block(&raw),
-        Err(_) => (0, String::new(), Vec::new()),
-    };
-    let (w_code, timings) = match std::fs::read_to_string(&stat_path) {
-        Ok(raw) => parse_curl_stats(&raw),
-        Err(_) => (0, ApiTimings { dns_ms: 0, tcp_ms: 0, tls_ms: 0, ttfb_ms: 0, total_ms: elapsed_ms }),
-    };
-    if status == 0 {
-        status = w_code;
-    }
-    let elapsed = if timings.total_ms > 0 { timings.total_ms } else { elapsed_ms };
-    let body_bytes = std::fs::read(&body_path).unwrap_or_default();
-    let _ = std::fs::remove_file(&head_path);
-    let _ = std::fs::remove_file(&body_path);
-    let _ = std::fs::remove_file(&stat_path);
-    let size = body_bytes.len();
-    Ok(ApiResponse {
-        status,
-        status_text,
-        elapsed_ms: elapsed,
-        size,
-        timings,
-        headers: resp_headers,
-        body: String::from_utf8_lossy(&body_bytes).to_string(),
-    })
-}
-
 #[tauri::command]
 async fn create_stub_file(path: String) -> Result<String, String> {
     let p = PathBuf::from(&path);
@@ -8403,7 +8202,6 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
     let run_by_tag = menu_item(app, "run-by-tag", "Run by Tag…", None)?;
     let run_rerun = menu_item(app, "run-rerun", "Rerun Last", None)?;
     let run_stop = menu_item(app, "run-stop", "Stop", Some("Shift+F5"))?;
-    let run_api = menu_item(app, "run-api", "API Client…", None)?;
     let run_env = menu_item(app, "run-env", "Environment…", None)?;
     let run_menu = Submenu::with_items(
         app,
@@ -8418,7 +8216,6 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
             &run_rerun,
             &run_stop,
             &PredefinedMenuItem::separator(app)?,
-            &run_api,
             &run_env,
         ],
     )?;
@@ -8565,7 +8362,7 @@ fn main() {
             git_tags, git_create_tag, git_delete_branch, git_file_log,
             git_file_content, git_file_diff, git_file_restore, git_file_save_as,
             git_graph, git_commit_files,
-            api_send, create_stub_file, scan_todos, git_show,
+            create_stub_file, scan_todos, git_show,
             failed_tests, remove_block, resolve_import_file,
             update_imports, add_variable, search_replace, execution_schema,
             bridge::bridge_start, bridge::bridge_status, bridge::bridge_stop, bridge::bridge_request
@@ -9376,54 +9173,6 @@ mod tests {
         assert!(!full_smoke.contains("Template Is Alive"), "full smoke must keep sample imports");
         let _ = std::fs::remove_dir_all(&full_dir);
         let _ = std::fs::remove_dir_all(&mini_dir);
-    }
-
-    #[test]
-    fn api_curl_stats_parsing() {
-        let (code, t) = parse_curl_stats("200 0.012 0.045 0.090 0.210 0.350");
-        assert_eq!(code, 200);
-        assert_eq!(t.dns_ms, 12);
-        assert_eq!(t.tcp_ms, 33);
-        assert_eq!(t.tls_ms, 45);
-        assert_eq!(t.ttfb_ms, 120);
-        assert_eq!(t.total_ms, 350);
-        assert_eq!(parse_curl_stats("garbage").0, 0);
-    }
-
-    #[test]
-    fn api_headers_block_parsing() {
-        let raw = "HTTP/1.1 301 Moved\r\nLocation: /b\r\n\r\nHTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-N: 1\r\n";
-        let (code, text, headers) = parse_headers_block(raw);
-        assert_eq!(code, 200);
-        assert_eq!(text, "OK");
-        assert_eq!(headers.len(), 2);
-        assert!(headers.iter().any(|h| h.name == "Content-Type" && h.value == "application/json"));
-        assert_eq!(parse_headers_block("garbage").0, 0);
-    }
-
-    #[test]
-    fn api_url_builder_encodes_query() {
-        assert_eq!(build_url("https://a/b", &[]), "https://a/b");
-        assert_eq!(
-            build_url("https://a/b", &[("q".into(), "hello world".into()), ("".into(), "x".into())]),
-            "https://a/b?q=hello%20world"
-        );
-        assert_eq!(
-            build_url("https://a/b?x=1", &[("q".into(), "a&b".into())]),
-            "https://a/b?x=1&q=a%26b"
-        );
-        assert_eq!(url_encode("aZ-_.~09"), "aZ-_.~09");
-    }
-
-    #[tokio::test]
-    async fn api_send_rejects_bad_input_without_network() {
-        // No scheme.
-        assert!(api_send("GET".into(), "example.com".into(), vec![], vec![], None, None).await.is_err());
-        // Empty method.
-        assert!(api_send("  ".into(), "https://example.com".into(), vec![], vec![], None, None).await.is_err());
-        // Unroutable port fails fast and cleanly (no hang, no panic).
-        let err = api_send("GET".into(), "http://127.0.0.1:1/".into(), vec![], vec![], None, Some(5)).await.unwrap_err();
-        assert!(!err.is_empty(), "expected a connection error message");
     }
 
     #[tokio::test]

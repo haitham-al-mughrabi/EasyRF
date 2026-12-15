@@ -216,10 +216,11 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
         } else if let Some(k) = current.as_mut() {
             let t = line.trim().trim_start_matches("...").trim();
             let low = t.to_lowercase();
-            // Structured [Documentation] fields (Name:/Type:/Description:) are
-            // common in project templates. Type becomes `doc_type` (cleaned
-            // for display), Description becomes the doc body, and Name is
-            // redundant with the keyword title so it is skipped.
+            // Structured [Documentation] fields (Name:/Module:/Type:/
+            // Description:) are common in project templates. Type becomes
+            // `doc_type` (cleaned for display), Description becomes the doc
+            // body, and Name/Module are redundant with the outline title so
+            // they are skipped.
             if low.starts_with("type:") {
                 let value = t[5..].trim();
                 let clean = clean_doc_type_value(value);
@@ -228,7 +229,7 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
                 }
                 in_args = false;
                 in_doc = false;
-            } else if low.starts_with("name:") {
+            } else if low.starts_with("name:") || low.starts_with("module:") {
                 in_args = false;
                 in_doc = true;
             } else if low.starts_with("description:") {
@@ -247,7 +248,7 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
                     }
                     in_args = false;
                     in_doc = false;
-                } else if rest_low.starts_with("name:") {
+                } else if rest_low.starts_with("name:") || rest_low.starts_with("module:") {
                     in_args = false;
                     in_doc = true;
                 } else if rest_low.starts_with("description:") {
@@ -290,7 +291,7 @@ pub fn parse_keywords(content: &str) -> Vec<Keyword> {
                     }
                     in_args = false;
                     in_doc = false;
-                } else if clow.starts_with("name:") {
+                } else if clow.starts_with("name:") || clow.starts_with("module:") {
                     in_args = false;
                 } else if clow.starts_with("description:") {
                     let value = t["description:".len()..].trim();

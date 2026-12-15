@@ -1,5 +1,7 @@
-// File-explorer icon packs: real vector icons (lucide-react) with per-type
-// folder/file mappings. Pickable from Settings → Appearance or ⌘K palette.
+// File-explorer icon packs: real vector icons (lucide-react, plus a vendored
+// line-md animated subset) with per-type folder/file mappings. Pickable from
+// Settings → Appearance or ⌘K palette.
+import type { ComponentType, CSSProperties } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Archive,
@@ -34,10 +36,31 @@ import {
   SquareTerminal,
   Wrench,
 } from "lucide-react";
+import {
+  LineMdDocument,
+  LineMdDocumentCode,
+  LineMdDocumentList,
+  LineMdDocumentReport,
+  LineMdFileDocument,
+  LineMdFolder,
+  LineMdFolderTwotone,
+  LineMdImage,
+} from "./lineMdIcons";
 
 export type IconPackId = string;
 
-export type IconSpec = { Icon: LucideIcon; color?: string };
+/** Any icon the packs can render: Lucide or vendored line-md (same props). */
+export type AnyIcon = ComponentType<{
+  size?: number | string;
+  strokeWidth?: number | string;
+  style?: CSSProperties;
+  className?: string;
+  color?: string;
+  "aria-hidden"?: boolean | "true" | "false";
+  "aria-label"?: string;
+}>;
+
+export type IconSpec = { Icon: AnyIcon; color?: string };
 
 export type IconPack = {
   id: string;
@@ -47,6 +70,8 @@ export type IconPack = {
   blurbAr: string;
   /** Lucide stroke width for the whole pack (default 1.9). */
   stroke?: number;
+  /** Always-on motion for live packs (driven by [data-iconpack] CSS + real SMIL). */
+  motion?: "pulse" | "orbit" | "line";
   folderClosed: IconSpec;
   folderOpen: IconSpec;
   fileDefault: IconSpec;
@@ -285,7 +310,7 @@ const FILE_SHAPES: Record<string, LucideIcon> = {
 };
 
 function paint(
-  shapes: Record<string, LucideIcon>,
+  shapes: Record<string, AnyIcon>,
   colors: Record<string, string>,
   fallback: string,
 ): Record<string, IconSpec> {
@@ -1039,6 +1064,142 @@ export const ICON_PACKS: IconPack[] = [
     }, "#64748b"),
   },
   {
+    id: "pulse",
+    name: "Pulse",
+    nameAr: "نبض",
+    blurb: "Candy colors · always pulsing (explorer + panels)",
+    blurbAr: "ألوان حلوى · نابض دائمًا (المستكشف + اللوحات)",
+    stroke: 2.1,
+    motion: "pulse",
+    folderClosed: { Icon: Folder, color: "#ff5d8f" },
+    folderOpen: { Icon: FolderOpen, color: "#ff5d8f" },
+    fileDefault: { Icon: File, color: "#8a8f98" },
+    folders: paint(FOLDER_SHAPES, {
+      tests: "#ff4d6d", test: "#ff4d6d", pom: "#9d4edd",
+      libraries: "#4cc9f0", library: "#4cc9f0", resources: "#7b2cbf",
+      locators: "#ff006e", keywords: "#8338ec", variables: "#3a86ff",
+      downloads: "#06d6a0", uploads: "#4cc9f0", docs: "#ffbe0b", ".git": "#6c757d",
+    }, "#8a8f98"),
+    files: paint(FILE_SHAPES, {
+      ".robot": "#ff4d6d", ".resource": "#9d4edd", ".py": "#3a86ff",
+      ".json": "#ffbe0b", ".md": "#06d6a0", ".html": "#ff5400",
+      ".xml": "#8338ec", ".png": "#f72585", ".jpg": "#f72585",
+      ".jpeg": "#f72585", ".gif": "#f72585", ".svg": "#f72585",
+      ".db": "#5a189a", ".sqlite": "#5a189a",
+      ".sh": "#06d6a0", ".ps1": "#3a86ff",
+    }, "#8a8f98"),
+  },
+  {
+    id: "orbit",
+    name: "Orbit",
+    nameAr: "مدار",
+    blurb: "Ocean blues · always floating (explorer + panels)",
+    blurbAr: "أزرق محيطي · عائم دائمًا (المستكشف + اللوحات)",
+    motion: "orbit",
+    folderClosed: { Icon: Folder, color: "#5aa9e6" },
+    folderOpen: { Icon: FolderOpen, color: "#5aa9e6" },
+    fileDefault: { Icon: File, color: "#9aa5b1" },
+    folders: paint(FOLDER_SHAPES, {
+      tests: "#64dfdf", test: "#64dfdf", pom: "#4895ef",
+      libraries: "#4cc9f0", library: "#4cc9f0", resources: "#48cae4",
+      locators: "#00b4d8", keywords: "#90e0ef", variables: "#5aa9e6",
+      downloads: "#64dfdf", uploads: "#4cc9f0", docs: "#90e0ef", ".git": "#0077b6",
+    }, "#9aa5b1"),
+    files: paint(FILE_SHAPES, {
+      ".robot": "#64dfdf", ".resource": "#48cae4", ".py": "#5aa9e6",
+      ".json": "#90e0ef", ".md": "#4cc9f0", ".html": "#00b4d8",
+      ".xml": "#5aa9e6", ".png": "#90e0ef", ".jpg": "#90e0ef",
+      ".jpeg": "#90e0ef", ".gif": "#90e0ef", ".svg": "#90e0ef",
+      ".db": "#0077b6", ".sqlite": "#0077b6",
+      ".sh": "#64dfdf", ".ps1": "#4cc9f0",
+    }, "#9aa5b1"),
+  },
+  {
+    id: "linemotion",
+    name: "Line Motion",
+    nameAr: "حركة خطية",
+    blurb: "Real line-md animated SVG · draw-once files, looping panels",
+    blurbAr: "أيقونات line-md متحركة حقيقية · ملفات تُرسم مرة، ولوحات تدور",
+    motion: "line",
+    folderClosed: { Icon: LineMdFolder, color: "#e8b64c" },
+    folderOpen: { Icon: LineMdFolderTwotone, color: "#e8b64c" },
+    fileDefault: { Icon: LineMdDocument, color: "#8b94a7" },
+    folders: {
+      tests: { Icon: LineMdFolder, color: "#34d399" },
+      test: { Icon: LineMdFolder, color: "#34d399" },
+      results: { Icon: LineMdFolder, color: "#8b94a7" },
+      pom: { Icon: LineMdFolder, color: "#c084fc" },
+      libraries: { Icon: LineMdFolder, color: "#6b9bff" },
+      library: { Icon: LineMdFolder, color: "#6b9bff" },
+      resources: { Icon: LineMdFolder, color: "#c084fc" },
+      utilities: { Icon: LineMdFolder, color: "#8b94a7" },
+      utility: { Icon: LineMdFolder, color: "#8b94a7" },
+      locators: { Icon: LineMdFolder, color: "#f87171" },
+      keywords: { Icon: LineMdFolder, color: "#c084fc" },
+      variables: { Icon: LineMdFolder, color: "#6b9bff" },
+      configurations: { Icon: LineMdFolder, color: "#8b94a7" },
+      downloads: { Icon: LineMdFolder, color: "#34d399" },
+      uploads: { Icon: LineMdFolder, color: "#6b9bff" },
+      docs: { Icon: LineMdFolder, color: "#e8b64c" },
+      ".git": { Icon: LineMdFolder, color: "#f87171" },
+    },
+    files: {
+      ".robot": { Icon: LineMdDocumentCode, color: "#34d399" },
+      ".resource": { Icon: LineMdDocumentList, color: "#c084fc" },
+      ".py": { Icon: LineMdDocumentCode, color: "#6b9bff" },
+      ".yaml": { Icon: LineMdDocumentReport, color: "#8b94a7" },
+      ".yml": { Icon: LineMdDocumentReport, color: "#8b94a7" },
+      ".json": { Icon: LineMdDocumentReport, color: "#fbbf24" },
+      ".jsonl": { Icon: LineMdDocumentReport, color: "#fbbf24" },
+      ".ndjson": { Icon: LineMdDocumentReport, color: "#fbbf24" },
+      ".js": { Icon: LineMdDocumentCode, color: "#fbbf24" },
+      ".mjs": { Icon: LineMdDocumentCode, color: "#fbbf24" },
+      ".cjs": { Icon: LineMdDocumentCode, color: "#fbbf24" },
+      ".ts": { Icon: LineMdDocumentCode, color: "#6b9bff" },
+      ".tsx": { Icon: LineMdDocumentCode, color: "#6b9bff" },
+      ".csv": { Icon: LineMdDocumentReport, color: "#34d399" },
+      ".tsv": { Icon: LineMdDocumentReport, color: "#34d399" },
+      ".xlsx": { Icon: LineMdDocumentReport, color: "#34d399" },
+      ".xlsm": { Icon: LineMdDocumentReport, color: "#34d399" },
+      ".xls": { Icon: LineMdDocumentReport, color: "#34d399" },
+      ".ods": { Icon: LineMdDocumentReport, color: "#34d399" },
+      ".docx": { Icon: LineMdDocumentList, color: "#6b9bff" },
+      ".doc": { Icon: LineMdDocumentList, color: "#6b9bff" },
+      ".pdf": { Icon: LineMdFileDocument, color: "#f87171" },
+      ".toml": { Icon: LineMdDocument, color: "#8b94a7" },
+      ".cfg": { Icon: LineMdDocument, color: "#8b94a7" },
+      ".ini": { Icon: LineMdDocument, color: "#8b94a7" },
+      ".args": { Icon: LineMdDocument, color: "#8b94a7" },
+      ".md": { Icon: LineMdDocumentList, color: "#6b9bff" },
+      ".txt": { Icon: LineMdDocument, color: "#8b94a7" },
+      ".env": { Icon: LineMdDocument, color: "#8b94a7" },
+      ".properties": { Icon: LineMdDocument, color: "#8b94a7" },
+      ".diff": { Icon: LineMdFileDocument, color: "#fbbf24" },
+      ".patch": { Icon: LineMdFileDocument, color: "#fbbf24" },
+      makefile: { Icon: LineMdDocumentList, color: "#34d399" },
+      ".html": { Icon: LineMdDocumentCode, color: "#f87171" },
+      ".xml": { Icon: LineMdDocumentReport, color: "#6b9bff" },
+      ".png": { Icon: LineMdImage, color: "#c084fc" },
+      ".jpg": { Icon: LineMdImage, color: "#c084fc" },
+      ".jpeg": { Icon: LineMdImage, color: "#c084fc" },
+      ".gif": { Icon: LineMdImage, color: "#c084fc" },
+      ".svg": { Icon: LineMdImage, color: "#c084fc" },
+      ".webp": { Icon: LineMdImage, color: "#c084fc" },
+      ".bmp": { Icon: LineMdImage, color: "#c084fc" },
+      ".ico": { Icon: LineMdImage, color: "#c084fc" },
+      ".log": { Icon: LineMdFileDocument, color: "#8b94a7" },
+      ".db": { Icon: LineMdDocumentReport, color: "#fbbf24" },
+      ".sqlite": { Icon: LineMdDocumentReport, color: "#fbbf24" },
+      ".sh": { Icon: LineMdDocumentCode, color: "#34d399" },
+      ".bash": { Icon: LineMdDocumentCode, color: "#34d399" },
+      ".zsh": { Icon: LineMdDocumentCode, color: "#34d399" },
+      ".ksh": { Icon: LineMdDocumentCode, color: "#34d399" },
+      ".ps1": { Icon: LineMdDocumentCode, color: "#6b9bff" },
+      dockerfile: { Icon: LineMdDocumentReport, color: "#6b9bff" },
+      ".dockerignore": { Icon: LineMdDocument, color: "#8b94a7" },
+    },
+  },
+  {
     id: "minimal",
     name: "Minimal",
     nameAr: "بسيط",
@@ -1065,6 +1226,14 @@ export const ICON_PACKS: IconPack[] = [
 ];
 
 export const DEFAULT_ICON_PACK = "lucide";
+
+/** Packs with always-on motion (explorer tree + dock panels via [data-iconpack] CSS). */
+export const MOTION_PACK_IDS = ["pulse", "orbit", "linemotion"] as const;
+export type MotionPackId = (typeof MOTION_PACK_IDS)[number];
+
+export function isMotionPack(id: unknown): boolean {
+  return typeof id === "string" && (MOTION_PACK_IDS as readonly string[]).includes(id.trim());
+}
 
 /** Legacy emoji-era ids map onto the real packs so old settings keep working. */
 const LEGACY_IDS: Record<string, string> = {

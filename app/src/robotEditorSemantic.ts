@@ -334,20 +334,20 @@ export function syncUnicodeDecorations(mon: any, editors: { ed: any; file: strin
 }
 
 /** Render [Documentation] with line breaks as markdown for hover.
- *  Structured `Name:` / `Type:` / `Description:` fields (see the project
- *  templates) are reformatted so the hover reads nicely instead of showing
- *  one long `Name: X Type: [Y] Description: Z` line: the type becomes an
+ *  Structured `Name:` / `Module:` / `Type:` / `Description:` fields (see the
+ *  project templates) are reformatted so the hover reads nicely instead of
+ *  showing one long `Name: X Module: Y Type: [Z]` line: the type becomes an
  *  inline-code badge and the description becomes the body. */
 export function docPreviewMarkdown(doc: string): string {
   try {
     const raw = String(doc ?? "").replace(/\\n/g, "\n");
     if (!raw.trim()) return "";
     // Fast path: no structured fields.
-    if (!/\b(Name|Type|Description)\s*:/i.test(raw)) return raw.slice(0, 800);
+    if (!/\b(Name|Module|Type|Description)\s*:/i.test(raw)) return raw.slice(0, 800);
     let head = raw;
     const mArg = /\bArguments?\s*:/i.exec(raw);
     if (mArg && mArg.index != null) head = raw.slice(0, mArg.index);
-    const fieldRe = /\b(Name|Type|Description)\s*:/gi;
+    const fieldRe = /\b(Name|Module|Type|Description)\s*:/gi;
     const markers: { key: string; index: number; end: number }[] = [];
     let m: RegExpExecArray | null;
     fieldRe.lastIndex = 0;
@@ -358,6 +358,7 @@ export function docPreviewMarkdown(doc: string): string {
     }
     if (!markers.length) return raw.slice(0, 800);
     let name = "";
+    let mod = "";
     let type = "";
     let description = "";
     const leading = head.slice(0, markers[0].index).trim().replace(/\s+/g, " ").trim();
@@ -367,15 +368,17 @@ export function docPreviewMarkdown(doc: string): string {
       const value = head.slice(cur.end, nextIdx).trim().replace(/\s+/g, " ").trim();
       if (!value) continue;
       if (cur.key === "name" && !name) name = value.slice(0, 160);
+      else if (cur.key === "module" && !mod) mod = value.slice(0, 80);
       else if (cur.key === "type" && !type) {
         let s = value.replace(/^type\s*:\s*/i, "").trim();
         if (s.length >= 2 && ((s.startsWith("[") && s.endsWith("]")) || (s.startsWith("(") && s.endsWith(")")))) s = s.slice(1, -1).trim();
         type = s.slice(0, 80);
       } else if (cur.key === "description" && !description) description = value.slice(0, 600);
     }
-    if (!name && !type && !description) return raw.slice(0, 800);
+    if (!name && !mod && !type && !description) return raw.slice(0, 800);
     const out: string[] = [];
     if (name) out.push(`**Name:** ${name}`);
+    if (mod) out.push(`**Module:** ${mod}`);
     if (type) out.push(`**Type:** \`${type}\``);
     if (description) {
       if (out.length) out.push("");

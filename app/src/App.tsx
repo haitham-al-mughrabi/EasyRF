@@ -1,10 +1,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { AlertTriangle, AppWindow, Archive, Bell, BellOff, Box, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, Columns2, Copy, Crosshair, Diamond, Eye, FileCode, FileCode2, FilePlus2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, Globe, History, Info, LayoutGrid, MapPin, Moon, Package, Palette, PanelBottom, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRight, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Archive, Bell, BellOff, Box, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, Columns2, Copy, Crosshair, Diamond, Eye, FileCode, FileCode2, FilePlus2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, History, Info, LayoutGrid, MapPin, Moon, Package, Palette, PanelBottom, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRight, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { PANEL_ICONS } from "./panelIcons";
+import { PANEL_ICONS, panelIconForPack } from "./panelIcons";
 import { MenuShell } from "./menu";
 import RightPanel from "./RightPanel";
 import ProblemsPanel from "./ProblemsPanel";
@@ -12,7 +12,6 @@ import useRunQueue from "./useRunQueue";
 import useDockLayout from "./useDockLayout";
 import Tree from "./Tree";
 import RunModal from "./RunModal";
-import ApiModal from "./ApiModal";
 import WidgetsPanel from "./WidgetsPanel";
 import Results from "./Results";
 import SearchPanel from "./SearchPanel";
@@ -20,7 +19,6 @@ import NotesPanel from "./NotesPanel";
 import KanbanPanel from "./KanbanPanel";
 import Terminal from "./Terminal";
 import GitPanel from "./GitPanel";
-import ApiClient from "./ApiClient";
 import StatusBar from "./StatusBar";
 import Welcome from "./Welcome";
 import CommandPalette, { type PaletteCommand } from "./CommandPalette";
@@ -274,6 +272,26 @@ export default function App() {
     document.documentElement.dataset.theme = appThemeId;
     document.documentElement.dataset.mode = themeMode;
     try { document.documentElement.dataset.iconpack = iconPack; } catch { /* ignore */ }
+    // SMIL (line-md loops) ignores prefers-reduced-motion CSS, so pause SVG
+    // timelines while the OS asks for reduced motion (and resume after).
+    // Re-applied on pack/theme change; newly mounted icons start unpaused.
+    try {
+      const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const applySmil = () => {
+        document.querySelectorAll("svg").forEach((el) => {
+          try {
+            const s = el as unknown as { pauseAnimations?: () => void; unpauseAnimations?: () => void };
+            if (mq.matches) s.pauseAnimations?.();
+            else s.unpauseAnimations?.();
+          } catch { /* ignore */ }
+        });
+      };
+      applySmil();
+      if (!(window as any).__easyrfSmilMx) {
+        (window as any).__easyrfSmilMx = true;
+        mq.addEventListener?.("change", applySmil);
+      }
+    } catch { /* ignore */ }
     // Controllable custom themes: apply user colors as inline vars (base light/dark kept).
     try {
       const root = document.documentElement;
@@ -541,15 +559,6 @@ export default function App() {
     setShowRun(true);
   }
 
-  // The API dialog (popup from the top header), replacing the old bottom-dock tab.
-  function openApi() {
-    if (!root) {
-      showToast(t("side.openProject"), "warning");
-      return;
-    }
-    setShowApi(true);
-  }
-
   const [showWizard, setShowWizard] = useState(false);
   const [wizardPreset, setWizardPreset] = useState<TemplateId | null>(null);
 
@@ -580,7 +589,6 @@ export default function App() {
     setSettingsTab(tab);
     setShowSettings(true);
   }
-  const [showApi, setShowApi] = useState(false);
   const [showEnv, setShowEnv] = useState(false);
   const [showRun, setShowRun] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
@@ -801,7 +809,22 @@ export default function App() {
   }, [runRequest?.nonce]);
   const [recents, setRecents] = useState<RecentProject[]>(loadRecents);
   const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(null);
-  const [opening, setOpening] = useState<{ path: string; stage: number; error?: string } | null>(null);
+  const [opening, setOpening] = useState<{
+    path: string;
+    /** 0 = file tree, 1 = configuration & workspace, 2 = restoring files, 3 = complete. */
+    stage: number;
+    error?: string;
+    failedStage?: number | null;
+    /** Live line for the active stage, e.g. the file currently being restored. */
+    detail?: string | null;
+    fileCount?: number | null;
+    tabTotal?: number;
+    tabDone?: number;
+    startedAt: number;
+  } | null>(null);
+  // Sequence guard: bumping it abandons an in-flight open so a cancelled or
+  // superseded load can never pop a half-restored workspace over the UI.
+  const openSeq = useRef(0);
   // Boot gate: while false we are still trying to restore the last session,
   // so render a loader instead of flashing the welcome screen.
   const [booted, setBooted] = useState(false);
@@ -1819,6 +1842,8 @@ export default function App() {
   const [splitMenu, setSplitMenu] = useState<null | { x: number; y: number }>(null);
   // Theme picker popover for the left mini-dock quick rail.
   const [miniThemeMenu, setMiniThemeMenu] = useState<null | { x: number; y: number }>(null);
+  // New-button popover for the left mini-dock quick rail: file types + builders.
+  const [quickNewMenu, setQuickNewMenu] = useState<null | { x: number; y: number }>(null);
 
   function closeMenus() {
     setOpenMenu(null);
@@ -1826,6 +1851,7 @@ export default function App() {
     setMenuSubAnchor(null);
     setSplitMenu(null);
     setMiniThemeMenu(null);
+    setQuickNewMenu(null);
   }
   function openMiniThemeMenu(e: React.MouseEvent) {
     e.stopPropagation();
@@ -1837,17 +1863,23 @@ export default function App() {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     setSplitMenu({ x: Math.min(r.left, window.innerWidth - 280), y: r.bottom + 6 });
   }
+  function openQuickNewMenu(e: React.MouseEvent) {
+    e.stopPropagation();
+    if (quickNewMenu) { setQuickNewMenu(null); return; }
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setQuickNewMenu({ x: Math.min(r.right + 8, window.innerWidth - 290), y: Math.min(Math.max(8, r.top - 8), window.innerHeight - 480) });
+  }
   const [newDlg, setNewDlg] = useState<{ kind: NewFileKind; dir: string } | null>(null);
   const [genSizedDlg, setGenSizedDlg] = useState<{ dir: string } | null>(null);
 
   // Close topbar dropdowns on Escape (outside clicks hit the veil).
   useEffect(() => {
-    if (!openMenu && !splitMenu && !miniThemeMenu) return;
+    if (!openMenu && !splitMenu && !miniThemeMenu && !quickNewMenu) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeMenus(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openMenu, splitMenu, miniThemeMenu]);
+  }, [openMenu, splitMenu, miniThemeMenu, quickNewMenu]);
 
   function toggleMenu(kind: "project" | "create" | "execute", e: React.MouseEvent) {
     e.stopPropagation();
@@ -1888,21 +1920,58 @@ export default function App() {
 
   async function openRoot(path: string, restore?: SessionState | null) {
     const t0 = Date.now();
+    const seq = ++openSeq.current;
+    const alive = () => openSeq.current === seq;
+    const baseName = (p: string) => p.split(/[/\\]/).filter(Boolean).pop() || p;
     const finish = () => {
       const wait = Math.max(0, 600 - (Date.now() - t0));
-      setTimeout(() => setOpening(null), wait);
+      setTimeout(() => { if (alive()) setOpening(null); }, wait);
+    };
+    let cur = 0;
+    const fail = (e: any) => {
+      if (!alive()) return;
+      // Keep the stored session so a failed auto-restore can be retried with
+      // its tabs intact; closing the error screen after a failed restore
+      // clears it (see onClose below) so reloads don't loop on a dead path.
+      // `stage` stays at the failed step so the loader shows how far we got.
+      setOpening((prev) => ({
+        path,
+        stage: cur,
+        error: String(e?.message ?? e),
+        failedStage: cur,
+        detail: prev?.detail ?? null,
+        fileCount: prev?.fileCount ?? null,
+        tabTotal: prev?.tabTotal,
+        tabDone: prev?.tabDone,
+        startedAt: prev?.startedAt ?? t0,
+      }));
     };
     const wantRestore = restore && restore.root === path ? restore : null;
-    setOpening({ path, stage: 0 });
+    setOpening({ path, stage: 0, detail: null, fileCount: null, startedAt: t0 });
     try {
       const treeData = await api.listTree(path);
+      if (!alive()) return;
       setTree(treeData);
-      setOpening({ path, stage: 1 });
+      let fileCount = 0;
+      try {
+        const stack: TreeNode[] = [treeData];
+        while (stack.length) {
+          const n = stack.pop()!;
+          if (!n.is_dir) fileCount += 1;
+          const kids = n.children;
+          if (kids) for (const k of kids) stack.push(k);
+        }
+      } catch { /* count is informational only */ }
+      cur = 1;
+      if (!alive()) return;
+      setOpening({ path, stage: 1, detail: null, fileCount, startedAt: t0 });
       try {
         setProjectConfig(await api.readProjectConfig(path));
       } catch {
+        if (!alive()) return;
         setProjectConfig(null);
       }
+      if (!alive()) return;
       setRoot(path);
       setTabMenu(null);
       setDragTab(null);
@@ -2033,9 +2102,36 @@ export default function App() {
         }
         // Focused pane first so diagnostics/outline reflect its ordering.
         const ordered = [...restored].sort((a, b) => (a.id === nextFocus ? -1 : b.id === nextFocus ? 1 : 0));
-        for (const q of ordered) {
-          const target = q.file || q.tabs[q.tabs.length - 1] || "";
-          if (target) await loadRestored(target, q.id);
+        const targets = ordered.map((q) => ({
+          paneId: q.id,
+          target: q.file || q.tabs[q.tabs.length - 1] || "",
+        })).filter((x) => !!x.target);
+        cur = 2;
+        if (!alive()) return;
+        setOpening({
+          path, stage: 2, fileCount, startedAt: t0,
+          tabTotal: targets.length, tabDone: 0,
+          detail: targets.length
+            ? t("loading.restoringFile", { done: 1, total: targets.length, name: baseName(targets[0].target) })
+            : t("loading.noRestore"),
+        });
+        for (let i = 0; i < targets.length; i++) {
+          if (!alive()) return;
+          const { paneId, target } = targets[i];
+          setOpening({
+            path, stage: 2, fileCount, startedAt: t0,
+            tabTotal: targets.length, tabDone: i,
+            detail: t("loading.restoringFile", { done: i + 1, total: targets.length, name: baseName(target) }),
+          });
+          await loadRestored(target, paneId);
+          if (!alive()) return;
+          setOpening({
+            path, stage: 2, fileCount, startedAt: t0,
+            tabTotal: targets.length, tabDone: i + 1,
+            detail: i + 1 < targets.length
+              ? t("loading.restoringFile", { done: i + 2, total: targets.length, name: baseName(targets[i + 1].target) })
+              : null,
+          });
         }
         if (missing > 0) showToast(t("toast.sessionTabsMissing", { n: missing }), "warning", { source: "session" });
         else if (restoredUnsaved > 0) showToast(t("toast.sessionUnsaved", { n: restoredUnsaved }), "info", { source: "session" });
@@ -2045,17 +2141,26 @@ export default function App() {
         setPinned([]);
         setSplitTree(null);
         setFocusedPane("main");
+        cur = 2;
+        if (!alive()) return;
+        setOpening({ path, stage: 2, fileCount, startedAt: t0, tabTotal: 0, tabDone: 0, detail: t("loading.noRestore") });
       }
-      setOpening({ path, stage: 2 });
+      cur = 3;
+      if (!alive()) return;
+      // All blocking work is done — the workspace can render. Keyword index,
+      // Git badges and the health check continue in the background (see the
+      // loader footnote) so they never hold the open hostage.
+      setOpening((prev) => ({
+        path, stage: 3, detail: null, startedAt: t0,
+        fileCount: prev?.fileCount ?? fileCount ?? null,
+        tabTotal: prev?.tabTotal ?? 0, tabDone: prev?.tabDone ?? prev?.tabTotal ?? 0,
+      }));
       // Index in the background: the tree shows immediately, keywords arrive
       // a moment later instead of blocking the open.
       void refreshIndex(path).catch(() => {});
       void refreshGitBadges(path);
     } catch (e: any) {
-      // Keep the stored session so a failed auto-restore can be retried with
-      // its tabs intact; closing the error screen after a failed restore
-      // clears it (see onClose below) so reloads don't loop on a dead path.
-      setOpening({ path, stage: -1, error: String(e?.message ?? e) });
+      fail(e);
       return;
     }
     finish();
@@ -2308,6 +2413,7 @@ export default function App() {
 
   function openNewDialog(kind: NewFileKind) {
     setOpenMenu(null);
+    setQuickNewMenu(null);
     if (!root) { showToast(t("explorer.openHint"), "warning"); return; }
     const dir = file ? file.split("/").slice(0, -1).join("/") || root : root;
     setNewDlg({ kind, dir });
@@ -2315,6 +2421,7 @@ export default function App() {
 
   function openSizedDialog() {
     setOpenMenu(null);
+    setQuickNewMenu(null);
     if (!root) { showToast(t("explorer.openHint"), "warning"); return; }
     const dir = file ? file.split("/").slice(0, -1).join("/") || root : root;
     setGenSizedDlg({ dir });
@@ -3894,7 +4001,6 @@ export default function App() {
       } },
       { id: "kanban", title: t("cmd.kanban"), run: () => focusPanel("kanban") },
       { id: "notes", title: t("cmd.notes"), run: () => focusPanel("notes") },
-      { id: "api", title: t("cmd.api"), hint: "request", run: () => openApi() },
       { id: "terminal", title: t("cmd.terminal"), run: () => focusPanel("terminal") },
       { id: "git", title: t("cmd.git"), hint: "panel", run: () => focusPanel("git") },
       { id: "filehistory", title: t("cmd.fileHistoryPanel"), hint: "panel", run: () => focusPanel("filehistory") },
@@ -4947,7 +5053,6 @@ export default function App() {
         "run-by-tag": "run-tag",
         "run-rerun": "rerun-last",
         "run-stop": "stop-run",
-        "run-api": "api",
         "help-shortcuts": "shortcuts",
         "help-docs-robot": "open-docs-robot",
         "help-docs-browser": "open-docs-browser",
@@ -5690,6 +5795,7 @@ export default function App() {
           id={id}
           zone={zone}
           label={panelTitle(id)}
+          packId={iconPack}
           onMove={movePanel}
           onHide={hidePanel}
           draggingId={draggingId}
@@ -5805,7 +5911,7 @@ export default function App() {
       >
         <div className="docktab-scroll" role="presentation">
         {tabs.map((id) => {
-          const Icon = PANEL_ICONS[id];
+          const Icon = panelIconForPack(id, iconPack);
           const label = id === "problems" ? t("tabs.problems") : panelTitle(id);
           return (
             <button
@@ -5905,11 +6011,13 @@ export default function App() {
       <div className={`mini-quick${at === "bottom" ? " mini-quick-bottom" : ""}`} role="toolbar" aria-label={lang === "ar" ? "إجراءات سريعة" : "Quick actions"}>
         <button
           className="mini-quick-btn" disabled={!root}
-          onMouseEnter={(e) => scheduleTip({ icon: <FilePlus2 size={16} aria-hidden />, title: t("cmd.newFile") }, e)}
+          onMouseEnter={(e) => scheduleTip({ icon: <FilePlus2 size={16} aria-hidden />, title: t("topbar.new") }, e)}
           onMouseLeave={clearTip}
-          onClick={() => { if (root) setNewDlg({ kind: "file", dir: root }); }}
-          aria-label={t("cmd.newFile")}
-          title={nativeTip(t("cmd.newFile"))}
+          onClick={openQuickNewMenu}
+          aria-label={t("topbar.new")}
+          aria-haspopup="menu"
+          aria-expanded={!!quickNewMenu}
+          title={nativeTip(t("topbar.new"))}
         ><FilePlus2 size={17} aria-hidden /></button>
         <button
           className="mini-quick-btn" disabled={!root}
@@ -7434,7 +7542,7 @@ export default function App() {
             <span className="seg" role="group" aria-label={slot.file}>
               <button className="on" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Eye size={12} /> {t("viewer.preview")}</button>
             </span>
-            <span style={{ flex: 1 }} />
+            <span className="html-togglebar-spacer" aria-hidden />
             <button onClick={() => setPreviewNonce((m) => ({ ...m, [previewKey(pane, slot.file)]: (m[previewKey(pane, slot.file)] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
           </div>
           <PdfViewer key={`${pane}:${slot.file}:${previewNonce[previewKey(pane, slot.file)] ?? 0}`} path={slot.file} nonce={previewNonce[previewKey(pane, slot.file)] ?? 0} onError={(m) => showToast(m, "error")} />
@@ -7456,7 +7564,7 @@ export default function App() {
             <span className="seg" role="group" aria-label={slot.file}>
               <button className="on" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Eye size={12} /> {t("viewer.preview")}</button>
             </span>
-            <span style={{ flex: 1 }} />
+            <span className="html-togglebar-spacer" aria-hidden />
             <button onClick={() => setPreviewNonce((m) => ({ ...m, [previewKey(pane, slot.file)]: (m[previewKey(pane, slot.file)] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
           </div>
           <DocxPreview key={`${pane}:${slot.file}:${previewNonce[previewKey(pane, slot.file)] ?? 0}`} path={slot.file} onError={(m) => showToast(m, "error")} />
@@ -7479,7 +7587,7 @@ export default function App() {
             <span className="seg" role="group" aria-label={slot.file}>
               <button className="on" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Eye size={12} /> {t("viewer.preview")}</button>
             </span>
-            <span style={{ flex: 1 }} />
+            <span className="html-togglebar-spacer" aria-hidden />
             <button onClick={() => setPreviewNonce((m) => ({ ...m, [previewKey(pane, slot.file)]: (m[previewKey(pane, slot.file)] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
           </div>
           <XlsxPreview key={`${pane}:${slot.file}:${previewNonce[previewKey(pane, slot.file)] ?? 0}`} path={slot.file} onError={(m) => showToast(m, "error")} />
@@ -7675,7 +7783,7 @@ export default function App() {
             <button className={!preview ? "on" : ""} onClick={() => void showCode()}>&lt;/&gt; {t("viewer.code")}</button>
           </span>
           {!contentLoaded && <span className="muted" title={slot.file}>{t("viewer.tooLargeNote")}</span>}
-          <span style={{ flex: 1 }} />
+          <span className="html-togglebar-spacer" aria-hidden />
           {preview && isHtml && (
             <button onClick={() => setPreviewNonce((m) => ({ ...m, [previewKey(pane, slot.file)]: (m[previewKey(pane, slot.file)] ?? 0) + 1 }))} title={t("viewer.reload")}>↻</button>
           )}
@@ -7868,38 +7976,84 @@ export default function App() {
 
       {opening ? (
         <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-          <LoadingScreen
-            title={t("loading.opening")}
-            subtitle={opening.path.split("/").slice(-1)[0] || opening.path}
-            stages={[t("loading.stageTree"), t("loading.stageConfig"), t("loading.stageIndex")].map((label, i) => ({
-              label,
-              state: (i < opening.stage ? "done" : i === opening.stage ? "active" : "pending") as "done" | "active" | "pending",
-            }))}
-            error={opening.error ?? null}
-            onRetry={() => {
-              const sess = loadSession();
-              openRoot(opening.path, sess && sess.root === opening.path ? sess : null);
-            }}
-            onClose={() => {
-              // Dismissing a failed restore clears the dead session so the
-              // next reload lands on Welcome instead of looping on the error.
-              // Dismissing a failed manual open keeps the current session.
-              try {
-                const sess = loadSession();
-                if (sess && sess.root === opening.path && !root) clearSession();
-              } catch { /* ignore */ }
-              setOpening(null);
-            }}
-          />
+          {(() => {
+            const labels = [t("loading.stageTree"), t("loading.stageConfig"), t("loading.stageFiles")];
+            const base = opening.path.split(/[/\\]/).filter(Boolean).pop() || opening.path;
+            const statsParts: string[] = [];
+            if (opening.fileCount != null) {
+              statsParts.push(t("loading.filesFound", { n: opening.fileCount.toLocaleString() }));
+            }
+            if (opening.tabTotal) {
+              statsParts.push(t("loading.tabsProgress", { done: opening.tabDone ?? 0, total: opening.tabTotal }));
+            }
+            // Weighted to match typical cost: the tree walk dominates, config
+            // is instant, restore advances per file (70→98), then 100 on done.
+            // The loader tweens toward this so fast phases sweep instead of jumping.
+            const progress = opening.stage >= 3 ? 100
+              : opening.stage === 2
+                ? (opening.tabTotal
+                  ? 70 + Math.round(28 * (Math.min(opening.tabDone ?? 0, opening.tabTotal) / opening.tabTotal))
+                  : 85)
+                : opening.stage === 1 ? 62 : 12;
+            return (
+              <LoadingScreen
+                title={opening.error ? t("loading.failed") : t("loading.opening")}
+                subtitle={base}
+                fullPath={opening.path}
+                stages={labels.map((label, i) => ({
+                  label,
+                  state: (i < opening.stage ? "done" : i === opening.stage ? "active" : "pending") as "done" | "active" | "pending",
+                }))}
+                detail={opening.detail}
+                stats={statsParts.length ? statsParts.join(" · ") : null}
+                footerNote={!opening.error ? t("loading.backgroundNote") : null}
+                error={opening.error ?? null}
+                failedLabel={opening.error && opening.failedStage != null
+                  ? t("loading.failedStage", { stage: labels[opening.failedStage] ?? "" })
+                  : null}
+                errorHint={opening.error ? t("loading.errorHint") : null}
+                startedAt={opening.startedAt}
+                progress={progress}
+                onRetry={opening.error ? () => {
+                  const sess = loadSession();
+                  openRoot(opening.path, sess && sess.root === opening.path ? sess : null);
+                } : undefined}
+                onPickAnother={opening.error ? () => { void browseOpen(); } : undefined}
+                onClose={() => {
+                  if (opening.error) {
+                    // Dismissing a failed restore clears the dead session so the
+                    // next reload lands on Welcome instead of looping on the error.
+                    // Dismissing a failed manual open keeps the current session.
+                    openSeq.current += 1;
+                    try {
+                      const sess = loadSession();
+                      if (sess && sess.root === opening.path && !root) clearSession();
+                    } catch { /* ignore */ }
+                    setOpening(null);
+                  } else {
+                    // Abandon the in-flight open so a hung backend can't trap
+                    // the UI on the loader; the next attempt starts fresh.
+                    openSeq.current += 1;
+                    setOpening(null);
+                    bootedRef.current = true;
+                    setBooted(true);
+                  }
+                }}
+                closeLabel={opening.error ? t("common.close") : t("loading.cancel")}
+              />
+            );
+          })()}
         </div>
       ) : !booted ? (
         <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
           <LoadingScreen
-            title={t("loading.opening")}
-            stages={[t("loading.stageTree"), t("loading.stageConfig"), t("loading.stageIndex")].map((label) => ({
+            title={t("loading.starting")}
+            subtitle={t("loading.startingSub")}
+            stages={[t("loading.stageTree"), t("loading.stageConfig"), t("loading.stageFiles")].map((label) => ({
               label,
               state: "pending" as const,
             }))}
+            footerNote={t("loading.backgroundNote")}
           />
         </div>
       ) : !root ? (
@@ -8195,6 +8349,50 @@ export default function App() {
           </MenuShell>
         </>
       )}
+      {quickNewMenu && (
+        <>
+          <div className="dock-menu-veil" onClick={() => setQuickNewMenu(null)} onContextMenu={(e) => { e.preventDefault(); setQuickNewMenu(null); }} />
+          <MenuShell className="dock-menu" style={{ left: quickNewMenu.x, top: quickNewMenu.y, minWidth: 272 }}>
+            <div className="dock-menu-head">{t("topbar.new")}</div>
+            <button onClick={() => { closeMenus(); openNewDialog("resource"); }} title={t("menu.newResource")}>
+              <FileText size={14} aria-hidden /><span className="menu-label">{t("menu.newResource")}</span><span className="menu-hint">.resource</span>
+            </button>
+            <button onClick={() => { closeMenus(); openNewDialog("robot"); }} title={t("menu.newRobot")}>
+              <FlaskConical size={14} aria-hidden /><span className="menu-label">{t("menu.newRobot")}</span><span className="menu-hint">.robot</span>
+            </button>
+            <button onClick={() => { closeMenus(); openNewDialog("pylib"); }} title={t("menu.newPyLib")}>
+              <FileCode size={14} aria-hidden /><span className="menu-label">{t("menu.newPyLib")}</span><span className="menu-hint">.py</span>
+            </button>
+            <button onClick={() => { closeMenus(); openNewDialog("variables"); }} title={t("menu.newVariables")}>
+              <Variable size={14} aria-hidden /><span className="menu-label">{t("menu.newVariables")}</span><span className="menu-hint">.py</span>
+            </button>
+            <button onClick={() => { closeMenus(); openNewDialog("file"); }} title={t("new.fileTitle")}>
+              <FilePlus2 size={14} aria-hidden /><span className="menu-label">{t("new.fileTitle")}</span><span className="menu-hint">{t("new.fileTitle") === "ملف جديد" ? "فارغ" : "blank"}</span>
+            </button>
+            <button onClick={() => { closeMenus(); openNewDialog("folder"); }} title={t("menu.newFolder")}>
+              <Folder size={14} aria-hidden /><span className="menu-label">{t("menu.newFolder")}</span>
+            </button>
+            <div className="dock-sep" />
+            <div className="dock-menu-head">{t("topbar.create")}</div>
+            <button disabled={!file} onClick={() => { closeMenus(); openBuilder(); }} title={t("tip.kwBuilder")}>
+              <Puzzle size={14} aria-hidden /><span className="menu-label">{t("cmd.newKw")}</span>
+            </button>
+            <button disabled={!root} onClick={() => { closeMenus(); openTestBuilder(); }} title={t("tip.testBuilder")}>
+              <FlaskConical size={14} aria-hidden /><span className="menu-label">{t("cmd.newTest")}</span>
+            </button>
+            <button disabled={!root} onClick={() => { closeMenus(); openLocatorBuilder(); }} title={t("tip.locatorBuilder")}>
+              <Crosshair size={14} aria-hidden /><span className="menu-label">{t("cmd.newLocator")}</span>
+            </button>
+            <div className="dock-sep" />
+            <button onClick={() => { closeMenus(); openWizard(); }} title={t("cmd.new")}>
+              <Sparkles size={14} aria-hidden /><span className="menu-label">{t("cmd.new")}</span>
+            </button>
+            <button disabled={!root} onClick={() => { closeMenus(); openSizedDialog(); }} title={t("cmd.genSized")}>
+              <Package size={14} aria-hidden /><span className="menu-label">{t("menu.newSized")}</span>
+            </button>
+          </MenuShell>
+        </>
+      )}
       {dockMenu && (
         <>
           <div className="dock-menu-veil" onClick={() => setDockMenu(null)} onContextMenu={(e) => { e.preventDefault(); setDockMenu(null); }} />
@@ -8418,7 +8616,6 @@ export default function App() {
                 <div className="dock-menu-head">{t("topbar.execute")}</div>
                 <button onClick={() => { closeMenus(); openRun(); }} title={t("cmd.run")}>{t("topbar.runBtn")}</button>
                 <button onClick={() => { closeMenus(); setShowEnv(true); }} title={t("tip.envPanel")}>{t("topbar.env")}</button>
-                <button onClick={() => { closeMenus(); openApi(); }} title={t("cmd.api")}>{t("topbar.apiBtn")}</button>
               </>
             )}
           </MenuShell>
@@ -8602,9 +8799,6 @@ export default function App() {
         <RunModal root={root} settings={settings} config={projectConfig}
           runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} onFinished={handleRunFinished}
           onManage={() => setShowEnv(true)} onClose={() => setShowRun(false)} />
-      )}
-      {showApi && (
-        <ApiModal root={root} variables={index?.variables ?? []} onClose={() => setShowApi(false)} />
       )}
       {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => { setShowSettings(false); setSettingsTab(undefined); }} onTestToast={(msg, kind) => pushToast(msg, kind)} initialTab={settingsTab} />}
       {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}

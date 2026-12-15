@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { DiffEditor } from "@monaco-editor/react";
+import {
+  Activity, BookMarked, BookOpen, Bot, Boxes, ChevronDown, FileText, Files,
+  FlaskConical, FolderSearch, History, Layers, Paperclip, Play, Plus,
+  RefreshCw, ShieldCheck, Siren, Sparkles, Table, Wrench, Zap, type LucideIcon,
+} from "lucide-react";
 import { api } from "./api";
 import { aiBackendFor, AI_PRESETS, type Settings } from "./settings";
 import { joinRoot } from "./paths";
@@ -18,6 +23,25 @@ const PROMPTS_KEY = "easyrf.ai.prompts.v1";
 const CHAT_CAP = 30;
 const MSG_CAP = 200;
 const PROMPT_CAP = 50;
+
+/** Quick-action glyphs by label key (falls back to a spark). */
+const ACTION_ICONS: Record<string, LucideIcon> = {
+  "ai.explain": FileText,
+  "ai.review": ShieldCheck,
+  "ai.generate": Sparkles,
+  "ai.writeTest": FlaskConical,
+  "ai.fix": Wrench,
+  "ai.document": BookOpen,
+  "ai.optimize": Zap,
+  "ai.toBrowser": RefreshCw,
+  "ai.pageObject": Layers,
+  "ai.dataDriven": Table,
+  "ai.triage": Siren,
+  "ai.flaky": Activity,
+  "ai.reviewProject": FolderSearch,
+  "ai.documentProject": BookMarked,
+  "ai.dupeReview": Files,
+};
 
 /** Rough token estimate for display only (never sent): ~4 chars per token. */
 function estTokens(s: string): number {
@@ -1373,66 +1397,82 @@ export default function AiPanel({ settings, root, currentFile, currentContent, d
 
   return (
     <div className="panel ai-panel">
-      <div className="panel-card">
-        <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", minWidth: 0, maxWidth: "100%" }}>
-          <strong>{t("side.ai")}</strong>
-          <span className="pill" style={{ minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis" }}>{provider} · {model}</span>
-          <button
-            className={showHistory ? "active" : ""}
-            onClick={() => setShowHistory((s) => !s)}
-            title={t("ai.historyHint")}
-          >
-            {t("ai.history")} ({chats.length})
-          </button>
-          <button onClick={newChat} disabled={busy} title={t("ai.newChatHint")}>+ {t("ai.newChat")}</button>
+      <div className="panel-card ai-setup">
+        <div className="ai-head">
+          <span className="ai-brand">
+            <span className="ai-logo" aria-hidden><Bot size={14} /></span>
+            <strong>{t("side.ai")}</strong>
+            <span className="ai-model" title={`${provider} · ${model}`}>
+              <i className={`ai-dot${connState.ok ? " ok" : ""}`} aria-hidden />
+              <span>{provider} · {model || "…"}</span>
+            </span>
+          </span>
+          <span className="ai-head-actions">
+            <button
+              className={showHistory ? "ai-hbtn on" : "ai-hbtn"}
+              onClick={() => setShowHistory((s) => !s)}
+              title={t("ai.historyHint")}
+            >
+              <History size={13} aria-hidden />{t("ai.history")} ({chats.length})
+            </button>
+            <button className="ai-hbtn primary" onClick={newChat} disabled={busy} title={t("ai.newChatHint")}>
+              <Plus size={13} aria-hidden />{t("ai.newChat")}
+            </button>
+          </span>
         </div>
         {onUpdateAi && (
-          <div className="row ai-quick-switch" style={{ marginTop: 6 }}>
-            <select
-              value={provider}
-              onChange={(e) => quickProvider(e.target.value as Settings["ai"]["provider"])}
-              title={t("ai.quickSwitchHint" as any)}
-              style={{ maxWidth: 150 }}
-            >
-              {(Object.entries(AI_PRESETS) as [string, { label: string }][]).map(([id, p]) => (
-                <option key={id} value={id}>{p.label}</option>
-              ))}
-            </select>
-            {(provider === "ollama" || provider === "lmstudio") && installedModels && installedModels.length > 0 ? (
+          <div className="ai-block ai-conn">
+            <div className="ai-conn-row">
               <select
-                value={installedModels.includes(model) ? model : ""}
-                onChange={(e) => e.target.value && onUpdateAi({ model: e.target.value })}
-                title={t("ai.quickModelHint" as any)}
-                style={{ flex: 1, minWidth: 60, fontFamily: "var(--mono)", fontSize: 12 }}
-                dir="ltr"
+                className="ai-provider"
+                value={provider}
+                onChange={(e) => quickProvider(e.target.value as Settings["ai"]["provider"])}
+                title={t("ai.quickSwitchHint" as any)}
               >
-                {!installedModels.includes(model) && <option value="">{model || "model…"}</option>}
-                {installedModels.map((m) => <option key={m} value={m}>{m}</option>)}
+                {(Object.entries(AI_PRESETS) as [string, { label: string }][]).map(([id, p]) => (
+                  <option key={id} value={id}>{p.label}</option>
+                ))}
               </select>
-            ) : (
-              <input
-                value={model}
-                onChange={(e) => onUpdateAi({ model: e.target.value })}
-                placeholder="model…"
-                title={t("ai.quickModelHint" as any)}
-                style={{ flex: 1, minWidth: 60, fontFamily: "var(--mono)", fontSize: 12 }}
-                dir="ltr"
-              />
-            )}
-            {(provider === "ollama" || provider === "lmstudio") && (
-              <button onClick={() => void loadModels()} disabled={busy || modelsLoading} title={t("ai.reloadModelsHint" as any)}>
-                {modelsLoading ? "…" : "↻"}
+              {(provider === "ollama" || provider === "lmstudio") && installedModels && installedModels.length > 0 ? (
+                <select
+                  className="ai-model-input"
+                  value={installedModels.includes(model) ? model : ""}
+                  onChange={(e) => e.target.value && onUpdateAi({ model: e.target.value })}
+                  title={t("ai.quickModelHint" as any)}
+                  dir="ltr"
+                >
+                  {!installedModels.includes(model) && <option value="">{model || "model…"}</option>}
+                  {installedModels.map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              ) : (
+                <input
+                  className="ai-model-input"
+                  value={model}
+                  onChange={(e) => onUpdateAi({ model: e.target.value })}
+                  placeholder="model…"
+                  title={t("ai.quickModelHint" as any)}
+                  dir="ltr"
+                />
+              )}
+              {(provider === "ollama" || provider === "lmstudio") && (
+                <button className="ai-mini" onClick={() => void loadModels()} disabled={busy || modelsLoading} title={t("ai.reloadModelsHint" as any)}>
+                  <RefreshCw size={12} aria-hidden />
+                </button>
+              )}
+              <button className="ai-mini" onClick={() => void testConnection()} disabled={busy || connState.busy} title={t("ai.testConnHint" as any)}>
+                {connState.busy ? "…" : t("ai.testConn" as any)}
               </button>
-            )}
-            <button onClick={() => void testConnection()} disabled={busy || connState.busy} title={t("ai.testConnHint" as any)}>
-              {connState.busy ? "…" : t("ai.testConn" as any)}
-            </button>
-          </div>
-        )}
-        {connState.msg && (
-          <div style={{ fontSize: 11, marginTop: 4, color: connState.ok ? "var(--green)" : "var(--red)" }} dir="auto">
-            {connState.ok ? "✓ " : "✗ "}{connState.msg}
-            {!connState.ok && <button onClick={() => setConnState({ busy: false, msg: "", ok: false })} style={{ marginInlineStart: 6 }} title={t("common.clear")}>✕</button>}
+            </div>
+            <div className="ai-conn-foot">
+              {connState.msg ? (
+                <span className={connState.ok ? "ai-conn-ok" : "ai-conn-err"} dir="auto">
+                  {connState.ok ? "✓ " : "✗ "}{connState.msg}
+                  {!connState.ok && <button className="ai-mini" onClick={() => setConnState({ busy: false, msg: "", ok: false })} title={t("common.clear")}>✕</button>}
+                </span>
+              ) : (
+                <span className="muted">{t("ai.hint")}</span>
+              )}
+            </div>
           </div>
         )}
         {showHistory && !!chats.length && (
@@ -1499,72 +1539,146 @@ export default function AiPanel({ settings, root, currentFile, currentContent, d
             ))}
           </div>
         )}
-        <div style={{ fontSize: 11, color: "var(--muted)", margin: "6px 0" }}>{t("ai.hint")}</div>
         {provider !== "ollama" && provider !== "lmstudio" && (
-          <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={t("ai.keyPh")} title={t("ai.keyHint")} style={{ width: "100%", marginBottom: 6 }} />
+          <input className="ai-key" type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={t("ai.keyPh")} title={t("ai.keyHint")} />
         )}
-        <div className="ai-actions">
-          {(showAllActions ? QUICKS : QUICKS.slice(0, CORE_ACTIONS)).map((q) => (
+        <section className="ai-block" aria-label={t("ai.quickActions" as any)}>
+          <div className="ai-sec-head">
+            <span className="ai-sec-title"><Zap size={12} aria-hidden />{t("ai.quickActions" as any)}</span>
+            <span className="ai-sec-meta" title={t("ai.modelSettingsHint" as any)}>
+              {settings.ai.stream ? t("ai.streamOn" as any) : t("ai.streamOff" as any)} · {settings.ai.temperature.toFixed(2)} · {settings.ai.maxTokens}
+              {active?.usage && (active.usage.prompt > 0 || active.usage.completion > 0)
+                ? ` · ~${active.usage.prompt + active.usage.completion}${active.usage.real ? "" : "*"}`
+                : ""}
+            </span>
+          </div>
+          <div className="ai-actions">
+            {(showAllActions ? QUICKS : QUICKS.slice(0, CORE_ACTIONS)).map((q) => {
+              const Icon = ACTION_ICONS[String(q.labelKey)] ?? Sparkles;
+              return (
+                <button
+                  key={q.labelKey}
+                  className="ai-action"
+                  onClick={() => { if (q.run) q.run(t(q.taskKey as any)); else void ask(t(q.taskKey as any), q.preset); }}
+                  disabled={busy || q.disabled}
+                  title={t(q.hintKey as any)}
+                >
+                  <Icon size={14} aria-hidden />
+                  <span className="ai-action-label">{t(q.labelKey as any)}</span>
+                  {q.preset?.temperature != null && (
+                    <span className="ai-temp" title={t("ai.presetTempHint" as any, { t: q.preset.temperature })}>{q.preset.temperature}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {QUICKS.length > CORE_ACTIONS && (
             <button
-              key={q.labelKey}
-              onClick={() => { if (q.run) q.run(t(q.taskKey as any)); else void ask(t(q.taskKey as any), q.preset); }}
-              disabled={busy || q.disabled}
-              title={t(q.hintKey as any)}
+              className="ai-more"
+              onClick={() => setShowAllActions((s) => !s)}
+              title={t("ai.actionsHint" as any)}
+              aria-expanded={showAllActions}
             >
-              {t(q.labelKey as any)}
-              {q.preset?.temperature != null && (
-                <span className="ai-temp" title={t("ai.presetTempHint" as any, { t: q.preset.temperature })}>🌡{q.preset.temperature}</span>
-              )}
+              {showAllActions
+                ? t("ai.showLess" as any)
+                : t("ai.showAllActions" as any, { n: QUICKS.length - CORE_ACTIONS })}
+              <ChevronDown size={13} aria-hidden className={showAllActions ? "flip" : ""} />
             </button>
-          ))}
-        </div>
-        {QUICKS.length > CORE_ACTIONS && (
-          <button
-            className="ai-more"
-            onClick={() => setShowAllActions((s) => !s)}
-            title={t("ai.actionsHint" as any)}
-          >
-            {showAllActions
-              ? t("ai.showLess" as any)
-              : t("ai.showAllActions" as any, { n: QUICKS.length - CORE_ACTIONS })}
-          </button>
-        )}
-        <div className="ai-opts-toggle" title={t("ai.modelSettingsHint" as any)}>
-          <span className="muted ai-opts-summary">
-            {settings.ai.stream ? t("ai.streamOn" as any) : t("ai.streamOff" as any)} · {settings.ai.temperature.toFixed(2)} · {settings.ai.maxTokens}
-            {active?.usage && (active.usage.prompt > 0 || active.usage.completion > 0)
-              ? ` · ~${active.usage.prompt + active.usage.completion} ${t("ai.tokens" as any)}${active.usage.real ? "" : "*"}`
-              : ""}
-          </span>
-          <span style={{ flex: 1 }} />
-          <span className="muted" style={{ fontSize: 11 }}>{t("ai.modelSettingsNote" as any)}</span>
-        </div>
-        <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: "var(--muted)", cursor: "pointer", marginTop: 2 }}>
-          <input type="checkbox" checked={includeDiag} onChange={(e) => setIncludeDiag(e.target.checked)} />
-          {t("ai.includeDiag")} ({diagnostics?.length ?? 0})
-        </label>
-        {onGetSelection && (
-          <div className="row" style={{ marginTop: 4 }}>
-            {!selection ? (
-              <button onClick={attachSelection} title={t("ai.attachSelHint" as any)}>
-                {t("ai.attachSel" as any)}
-              </button>
-            ) : (
-              <>
-                <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: "var(--muted)", cursor: "pointer" }}>
-                  <input type="checkbox" checked={includeSel} onChange={(e) => setIncludeSel(e.target.checked)} />
-                  {t("ai.includeSel" as any)} ({selection.text.length > 60 ? `${selection.text.slice(0, 60)}…` : selection.text})
-                </label>
-                <span style={{ flex: 1 }} />
-                <button onClick={attachSelection} title={t("ai.refreshSelHint" as any)}>↻</button>
-                <button onClick={() => setSelection(null)} title={t("ai.clearSel" as any)} style={{ color: "var(--red)" }}>✕</button>
-              </>
+          )}
+        </section>
+        <section className="ai-block" aria-label={t("ai.projectCtx" as any)}>
+          <div className="ai-sec-head">
+            <span className="ai-sec-title"><Boxes size={12} aria-hidden />{t("ai.projectCtx" as any)}</span>
+            <span style={{ flex: 1 }} />
+            <button className="ai-mini" onClick={() => void loadRelated()} disabled={busy || relLoading || !root || !currentFile} title={t("ai.reloadRelated" as any)}>
+              <RefreshCw size={12} aria-hidden />
+            </button>
+          </div>
+          <div className="ai-checks">
+            <label className="ai-check">
+              <input type="checkbox" checked={includeDiag} onChange={(e) => setIncludeDiag(e.target.checked)} />
+              <span className="ai-check-label">{t("ai.includeDiag")}</span>
+              <span className="ai-count">{diagnostics?.length ?? 0}</span>
+            </label>
+            {onGetSelection && (
+              !selection ? (
+                <button className="ai-attach" onClick={attachSelection} title={t("ai.attachSelHint" as any)}>
+                  <Paperclip size={13} aria-hidden />{t("ai.attachSel" as any)}
+                </button>
+              ) : (
+                <div className="ai-check-row">
+                  <label className="ai-check">
+                    <input type="checkbox" checked={includeSel} onChange={(e) => setIncludeSel(e.target.checked)} />
+                    <span className="ai-check-label">{t("ai.includeSel" as any)} <span className="muted">({selection.text.length > 60 ? `${selection.text.slice(0, 60)}…` : selection.text})</span></span>
+                  </label>
+                  <button className="ai-mini" onClick={attachSelection} title={t("ai.refreshSelHint" as any)}><RefreshCw size={11} aria-hidden /></button>
+                  <button className="ai-mini danger" onClick={() => setSelection(null)} title={t("ai.clearSel" as any)}>✕</button>
+                </div>
+              )
+            )}
+            {!!failures?.length && (
+              <label className="ai-check">
+                <input type="checkbox" checked={includeFail} onChange={(e) => setIncludeFail(e.target.checked)} />
+                <span className="ai-check-label">{t("ai.attachFailures")}</span>
+                <span className="ai-count bad">{failures.length}</span>
+              </label>
+            )}
+            <label className="ai-check" title={t("ai.includeIndexHint" as any)}>
+              <input type="checkbox" checked={includeIndex} onChange={(e) => setIncludeIndex(e.target.checked)} />
+              <span className="ai-check-label">{t("ai.includeIndex" as any)}</span>
+              <span className="ai-count">{index?.keywords.length ?? 0} · {(index?.variables.length ?? 0)}</span>
+            </label>
+            <label className="ai-check" title={t("ai.includeRelatedHint" as any)}>
+              <input type="checkbox" checked={includeRelated} onChange={(e) => setIncludeRelated(e.target.checked)} />
+              <span className="ai-check-label">{t("ai.includeRelated" as any)}</span>
+              <span className="ai-count">{related?.length ?? 0}{relLoading ? "…" : ""}</span>
+            </label>
+            {!!related?.length && (
+              <div className="ai-sub muted" dir="auto">
+                {related.map((r) => r.rel.split("/").slice(-1)[0]).join(" · ")}
+              </div>
+            )}
+            {!!projectBlock && (
+              <label className="ai-check" title={t("ai.includeProjectHint" as any)}>
+                <input type="checkbox" checked={includeProject} onChange={(e) => setIncludeProject(e.target.checked)} />
+                <span className="ai-check-label">{t("ai.includeProject" as any)}</span>
+              </label>
+            )}
+            {!!docsBlock && (
+              <label className="ai-check">
+                <input type="checkbox" checked={includeDocs} onChange={(e) => setIncludeDocs(e.target.checked)} />
+                <span className="ai-check-label">{t("ai.includeDocs" as any)}</span>
+              </label>
+            )}
+            {!!dupeBlock && (
+              <label className="ai-check">
+                <input type="checkbox" checked={includeDupe} onChange={(e) => setIncludeDupe(e.target.checked)} />
+                <span className="ai-check-label">{t("ai.includeDupe" as any)}</span>
+              </label>
+            )}
+            {!!flakyList.length && (
+              <label className="ai-check">
+                <input type="checkbox" checked={includeFlaky} onChange={(e) => setIncludeFlaky(e.target.checked)} />
+                <span className="ai-check-label">{t("ai.includeFlaky" as any)}</span>
+                <span className="ai-count warn">{flakyList.length}</span>
+              </label>
             )}
           </div>
-        )}
-        <div className="ai-fails">
-          <div className="ai-fails-head">
-            <span className="muted" style={{ fontSize: 12 }}>
+          {!!flakyList.length && (
+            <div className="ai-fail-list">
+              {flakyList.slice(0, 5).map((f) => (
+                <div key={f.name} className="ai-fail-row ok" title={`${f.fails}/${f.runs} recent runs failed`}>
+                  <b dir="auto">{f.name}</b>
+                  <span className="muted">{t("ai.flakyRate" as any, { n: Math.round(f.rate * 100), f: f.fails, r: f.runs })}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className="ai-block ai-run">
+          <div className="ai-run-head">
+            <i className={`ai-dot${failLoading ? "" : lastRun ? (lastRun.failed > 0 ? " bad" : " ok") : ""}`} aria-hidden />
+            <span className="ai-run-title">
               {failLoading
                 ? t("ai.failuresLoading" as any)
                 : lastRun
@@ -1572,27 +1686,21 @@ export default function AiPanel({ settings, root, currentFile, currentContent, d
                   : t("ai.noRuns" as any)}
             </span>
             <span style={{ flex: 1 }} />
-            <button onClick={() => void loadFailures()} disabled={busy || failLoading || !root} title={t("ai.refreshFails" as any)}>↻</button>
+            <button className="ai-mini" onClick={() => void loadFailures()} disabled={busy || failLoading || !root} title={t("ai.refreshFails" as any)}><RefreshCw size={11} aria-hidden /></button>
             {!!failures?.length && (
-              <button onClick={() => setShowFails((s) => !s)} title={t("ai.showFailsHint" as any)}>
+              <button className="ai-mini" onClick={() => setShowFails((s) => !s)} title={t("ai.showFailsHint" as any)}>
                 {showFails ? t("ai.hideFails" as any) : t("ai.showFails" as any)} ({failures.length})
               </button>
             )}
             {!!failures?.length && onRerunFailed && lastRun && (
-              <button className="primary" onClick={() => onRerunFailed(lastRun.xml, { suites: lastRun.suites, vars: lastRun.vars })} disabled={busy} title={t("ai.rerunFailedHint" as any)}>
-                ▶ {t("ai.rerunFailed" as any, { n: failures.length })}
+              <button className="primary ai-rerun" onClick={() => onRerunFailed(lastRun.xml, { suites: lastRun.suites, vars: lastRun.vars })} disabled={busy} title={t("ai.rerunFailedHint" as any)}>
+                <Play size={12} aria-hidden />{t("ai.rerunFailed" as any, { n: failures.length })}
               </button>
             )}
           </div>
-          {failErr && <div style={{ color: "var(--red)", fontSize: 11 }}>{failErr}</div>}
+          {failErr && <div className="ai-err" dir="auto">{failErr}</div>}
           {lastRun && !failures?.length && !failLoading && (
-            <div className="muted" style={{ fontSize: 11 }}>{t("ai.failuresEmpty" as any)}</div>
-          )}
-          {!!failures?.length && (
-            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: "var(--muted)", cursor: "pointer" }}>
-              <input type="checkbox" checked={includeFail} onChange={(e) => setIncludeFail(e.target.checked)} />
-              {t("ai.attachFailures" as any)} ({failures.length})
-            </label>
+            <div className="muted ai-sub">{t("ai.failuresEmpty" as any)}</div>
           )}
           {!!failures?.length && showFails && (
             <div className="ai-fail-list">
@@ -1605,74 +1713,17 @@ export default function AiPanel({ settings, root, currentFile, currentContent, d
               ))}
             </div>
           )}
-        </div>
-        <div className="ai-fails">
-          <div className="ai-fails-head">
-            <span className="muted" style={{ fontSize: 12 }}>◈ {t("ai.projectCtx" as any)}</span>
+        </section>
+        {/* Project context + flaky checks now live in the Context section above. */}
+        <section className="ai-block">
+          <div className="ai-sec-head">
+            <span className="ai-sec-title">◈ {t("ai.prompts" as any)} <span className="ai-count">{prompts.length}</span></span>
             <span style={{ flex: 1 }} />
-            <button onClick={() => void loadRelated()} disabled={busy || relLoading || !root || !currentFile} title={t("ai.reloadRelated" as any)}>↻</button>
-          </div>
-          <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: "var(--muted)", cursor: "pointer" }} title={t("ai.includeIndexHint" as any)}>
-            <input type="checkbox" checked={includeIndex} onChange={(e) => setIncludeIndex(e.target.checked)} />
-            {t("ai.includeIndex" as any)} ({index?.keywords.length ?? 0} · {(index?.variables.length ?? 0)})
-          </label>
-          <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: "var(--muted)", cursor: "pointer" }} title={t("ai.includeRelatedHint" as any)}>
-            <input type="checkbox" checked={includeRelated} onChange={(e) => setIncludeRelated(e.target.checked)} />
-            {t("ai.includeRelated" as any)} ({related?.length ?? 0}{relLoading ? "…" : ""})
-          </label>
-          {!!related?.length && (
-            <div className="muted" style={{ fontSize: 11 }} dir="auto">
-              {related.map((r) => r.rel.split("/").slice(-1)[0]).join(" · ")}
-            </div>
-          )}
-          {!!projectBlock && (
-            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: "var(--muted)", cursor: "pointer" }} title={t("ai.includeProjectHint" as any)}>
-              <input type="checkbox" checked={includeProject} onChange={(e) => setIncludeProject(e.target.checked)} />
-              {t("ai.includeProject" as any)}
-            </label>
-          )}
-          {!!docsBlock && (
-            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: "var(--muted)", cursor: "pointer" }}>
-              <input type="checkbox" checked={includeDocs} onChange={(e) => setIncludeDocs(e.target.checked)} />
-              {t("ai.includeDocs" as any)}
-            </label>
-          )}
-          {!!dupeBlock && (
-            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: "var(--muted)", cursor: "pointer" }}>
-              <input type="checkbox" checked={includeDupe} onChange={(e) => setIncludeDupe(e.target.checked)} />
-              {t("ai.includeDupe" as any)}
-            </label>
-          )}
-        </div>
-        {!!flakyList.length && (
-          <div className="ai-fails">
-            <div className="ai-fails-head">
-              <span className="muted" style={{ fontSize: 12 }}>⚠ {t("ai.flakyTitle" as any)} ({flakyList.length})</span>
-              <span style={{ flex: 1 }} />
-            </div>
-            <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: "var(--muted)", cursor: "pointer" }}>
-              <input type="checkbox" checked={includeFlaky} onChange={(e) => setIncludeFlaky(e.target.checked)} />
-              {t("ai.includeFlaky" as any)}
-            </label>
-            <div className="ai-fail-list">
-              {flakyList.slice(0, 5).map((f) => (
-                <div key={f.name} className="ai-fail-row" title={`${f.fails}/${f.runs} recent runs failed`}>
-                  <b dir="auto">{f.name}</b>
-                  <span className="muted">{t("ai.flakyRate" as any, { n: Math.round(f.rate * 100), f: f.fails, r: f.runs })}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-        <div className="ai-fails">
-          <div className="ai-fails-head">
-            <span className="muted" style={{ fontSize: 12 }}>◈ {t("ai.prompts" as any)} ({prompts.length})</span>
-            <span style={{ flex: 1 }} />
-            <button onClick={() => setShowPrompts((s) => !s)} title={t("ai.promptsHint" as any)}>
+            <button className="ai-mini" onClick={() => setShowPrompts((s) => !s)} title={t("ai.promptsHint" as any)}>
               {showPrompts ? t("ai.hide" as any) : t("ai.show" as any)}
             </button>
-            <button onClick={exportPrompts} disabled={!prompts.length} title={t("ai.exportPromptsHint" as any)}>⤓</button>
-            <button onClick={() => promptFileRef.current?.click()} title={t("ai.importPromptsHint" as any)}>⤒</button>
+            <button className="ai-mini" onClick={exportPrompts} disabled={!prompts.length} title={t("ai.exportPromptsHint" as any)}>⤓</button>
+            <button className="ai-mini" onClick={() => promptFileRef.current?.click()} title={t("ai.importPromptsHint" as any)}>⤒</button>
             <input ref={promptFileRef} type="file" accept="application/json,.json" style={{ display: "none" }} onChange={importPrompts} />
           </div>
           {showPrompts && (
@@ -1703,26 +1754,26 @@ export default function AiPanel({ settings, root, currentFile, currentContent, d
               ))}
             </>
           )}
-        </div>
-        <div className="ai-fails">
-          <div className="ai-fails-head">
-            <span className="muted" style={{ fontSize: 12 }}>⇄ {t("ai.migrateTitle" as any)}{seleniumFiles ? ` (${seleniumFiles.length})` : ""}</span>
+        </section>
+        <section className="ai-block">
+          <div className="ai-sec-head">
+            <span className="ai-sec-title">⇄ {t("ai.migrateTitle" as any)}{seleniumFiles ? <span className="ai-count">{seleniumFiles.length}</span> : null}</span>
             <span style={{ flex: 1 }} />
-            <button onClick={() => void scanSelenium()} disabled={busy || seleniumLoading || !root} title={t("ai.migrateScanHint" as any)}>
-              {seleniumLoading ? "…" : "↻"}
+            <button className="ai-mini" onClick={() => void scanSelenium()} disabled={busy || seleniumLoading || !root} title={t("ai.migrateScanHint" as any)}>
+              {seleniumLoading ? "…" : <RefreshCw size={11} aria-hidden />}
             </button>
             {!!seleniumFiles?.length && (
-              <button onClick={() => setShowMigrate((s) => !s)} title={t("ai.migrateShowHint" as any)}>
+              <button className="ai-mini" onClick={() => setShowMigrate((s) => !s)} title={t("ai.migrateShowHint" as any)}>
                 {showMigrate ? t("ai.hide" as any) : t("ai.show" as any)}
               </button>
             )}
             {!!seleniumFiles?.length && (
-              <button className="primary" onClick={() => void migrateAll()} disabled={busy || migrating} title={t("ai.migrateAllHint" as any)}>
+              <button className="primary ai-rerun" onClick={() => void migrateAll()} disabled={busy || migrating} title={t("ai.migrateAllHint" as any)}>
                 {migrating ? `${t("ai.migrating" as any)} ${migProgress}` : t("ai.migrateAll" as any)}
               </button>
             )}
             {migrating && (
-              <button className="danger" onClick={() => { migCancelRef.current = true; }} title={t("ai.stopHint" as any)}>
+              <button className="danger ai-mini" onClick={() => { migCancelRef.current = true; }} title={t("ai.stopHint" as any)}>
                 {t("ai.stop" as any)}
               </button>
             )}
@@ -1773,7 +1824,7 @@ export default function AiPanel({ settings, root, currentFile, currentContent, d
               })}
             </div>
           )}
-        </div>
+        </section>
       </div>
 
       <div className="panel-card ai-chat-card">

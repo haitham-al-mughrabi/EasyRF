@@ -2146,6 +2146,57 @@ function stripAnsi(s: string): string {
     .replace(/\r/g, "");
 }
 
+// Minimal fetch-based HTTP helper for terminal network builtins.
+// Same shape the terminal builtins expect: status / status_text / elapsed_ms
+// / size / headers / body. Throws on bad input or network failure.
+type HttpResp = { status: number; status_text: string; elapsed_ms: number; size: number; headers: { name: string; value: string }[]; body: string };
+async function httpSend(
+  method: string,
+  url: string,
+  headers: [string, string][],
+  query: [string, string][],
+  body: string | undefined,
+  timeoutSecs: number
+): Promise<HttpResp> {
+  const m = method.trim().toUpperCase();
+  if (!m) throw new Error("HTTP method is required");
+  let full = (url ?? "").trim();
+  const qs = (query ?? [])
+    .filter(([k]) => k.trim())
+    .map(([k, v]) => `${encodeURIComponent(k.trim())}=${encodeURIComponent(v ?? "")}`);
+  if (qs.length) full += (full.includes("?") ? "&" : "?") + qs.join("&");
+  if (!(full.startsWith("http://") || full.startsWith("https://"))) {
+    throw new Error("URL must start with http:// or https://");
+  }
+  const timeout = Math.max(1, Math.min(300, timeoutSecs || 30));
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout * 1000);
+  const t0 = Date.now();
+  try {
+    const init: RequestInit = { method: m, signal: ctrl.signal };
+    const hs = (headers ?? []).filter(([k]) => k.trim());
+    if (hs.length) init.headers = Object.fromEntries(hs.map(([k, v]) => [k.trim(), v ?? ""]));
+    if (body) init.body = body;
+    const res = await fetch(full, init);
+    const text = await res.text().catch(() => "");
+    const harr = [...res.headers.entries()].map(([name, value]) => ({ name, value }));
+    const elapsed = Date.now() - t0;
+    return {
+      status: res.status,
+      status_text: res.statusText || String(res.status),
+      elapsed_ms: elapsed,
+      size: new TextEncoder().encode(text).length,
+      headers: harr,
+      body: text,
+    };
+  } catch (e: any) {
+    if (e?.name === "AbortError") throw new Error(`request timed out after ${timeout}s: ${full}`);
+    throw new Error(String(e?.message ?? e ?? "request failed"));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Short prompt label for a pane dir: "" -> "~", else "~/rel" (front-trimmed).
 function shortCwd(cwd: string): string {
   if (!cwd) return "~";
@@ -5779,7 +5830,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", url, [], [], undefined, 15);
+        const r = await httpSend("GET", url, [], [], undefined, 15);
         print(paneId, `${r.status} ${r.status_text} · ${r.elapsed_ms}ms · ${r.size} bytes`);
         const body = r.body ?? "";
         if (body) print(paneId, ...body.slice(0, 4000).split("\n"));
@@ -6051,7 +6102,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("POST", url, [["Content-Type", "application/json"]], [], bodyText, 15);
+        const r = await httpSend("POST", url, [["Content-Type", "application/json"]], [], bodyText, 15);
         print(paneId, `${r.status} ${r.status_text} · ${r.elapsed_ms}ms · ${r.size} bytes`);
         const body = r.body ?? "";
         if (body) print(paneId, ...body.slice(0, 4000).split("\n"));
@@ -6918,7 +6969,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, [], [], undefined, 15);
         if (r.status !== 200) {
           print(paneId, t("term.noResults", { n: word }));
           return true;
@@ -6950,7 +7001,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", url, [], [], undefined, 15);
+        const r = await httpSend("GET", url, [], [], undefined, 15);
         print(paneId, `${r.status} ${r.status_text} · ${r.elapsed_ms}ms`);
         for (const h of r.headers.slice(0, 30)) print(paneId, `  ${h.name}: ${h.value}`);
         if (r.headers.length > 30) print(paneId, `  … (${r.headers.length - 30} more)`);
@@ -7117,7 +7168,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://api.datamuse.com/words?rel_syn=${encodeURIComponent(word)}&max=12`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://api.datamuse.com/words?rel_syn=${encodeURIComponent(word)}&max=12`, [], [], undefined, 15);
         const list = JSON.parse(r.body) as { word?: string }[];
         const words = list.map((w) => w.word).filter(Boolean) as string[];
         if (!words.length) {
@@ -7139,7 +7190,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", url, [], [], undefined, 30);
+        const r = await httpSend("GET", url, [], [], undefined, 30);
         if (r.status < 200 || r.status >= 300 || !r.body) {
           print(paneId, `${r.status} ${r.status_text} — nothing saved`);
           return true;
@@ -7175,7 +7226,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("PUT", url, [["Content-Type", "application/json"]], [], bodyText, 15);
+        const r = await httpSend("PUT", url, [["Content-Type", "application/json"]], [], bodyText, 15);
         print(paneId, `${r.status} ${r.status_text} · ${r.elapsed_ms}ms · ${r.size} bytes`);
         const body = r.body ?? "";
         if (body) print(paneId, ...body.slice(0, 4000).split("\n"));
@@ -7853,7 +7904,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     }
     if (head === "myip") {
       try {
-        const r = await api.apiSend("GET", "https://api.ipify.org", [], [], undefined, 10);
+        const r = await httpSend("GET", "https://api.ipify.org", [], [], undefined, 10);
         print(paneId, (r.body ?? "").trim() || t("term.noResults", { n: "IP" }));
       } catch (e: any) {
         print(paneId, String(e));
@@ -7999,7 +8050,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       try {
         const times: number[] = [];
         for (let i = 0; i < n; i++) {
-          const r = await api.apiSend("GET", url, [], [], undefined, 15);
+          const r = await httpSend("GET", url, [], [], undefined, 15);
           if (r.status < 200 || r.status >= 400) {
             print(paneId, `${r.status} ${r.status_text} — aborting`);
             return true;
@@ -9078,7 +9129,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://rdap.org/domain/${domain}`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://rdap.org/domain/${domain}`, [], [], undefined, 15);
         if (r.status !== 200) {
           print(paneId, t("term.noResults", { n: domain }));
           return true;
@@ -9104,7 +9155,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=${type}`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=${type}`, [], [], undefined, 15);
         const j = JSON.parse(r.body) as { Status?: number; Answer?: { data?: string }[] };
         if (j.Status !== 0 || !j.Answer?.length) {
           print(paneId, t("term.noResults", { n: `${type} ${domain}` }));
@@ -9123,7 +9174,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `http://ip-api.com/json/${ip}?fields=status,message,country,regionName,city,isp,org,query`, [], [], undefined, 15);
+        const r = await httpSend("GET", `http://ip-api.com/json/${ip}?fields=status,message,country,regionName,city,isp,org,query`, [], [], undefined, 15);
         const j = JSON.parse(r.body) as { status?: string; message?: string; country?: string; regionName?: string; city?: string; isp?: string; org?: string; query?: string };
         if (j.status !== "success") {
           print(paneId, t("term.noResults", { n: ip }));
@@ -9815,7 +9866,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       try {
         const city = arg.trim().split(/\s+/).filter(Boolean).join(" ");
         const url = city ? `https://wttr.in/${encodeURIComponent(city)}?format=3` : "https://wttr.in/?format=3";
-        const r = await api.apiSend("GET", url, [], [], undefined, 15);
+        const r = await httpSend("GET", url, [], [], undefined, 15);
         const line = (r.body ?? "").trim();
         print(paneId, r.status === 200 && line ? line : t("term.noResults", { n: city || "weather" }));
       } catch (e: any) {
@@ -9961,7 +10012,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", url, [], [], undefined, 15);
+        const r = await httpSend("GET", url, [], [], undefined, 15);
         const have = new Set(r.headers.map((h) => h.name.toLowerCase()));
         const checks = ["strict-transport-security", "content-security-policy", "x-frame-options", "x-content-type-options", "referrer-policy", "permissions-policy"];
         const present = checks.filter((c) => have.has(c));
@@ -9979,7 +10030,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", url, [], [], undefined, 15);
+        const r = await httpSend("GET", url, [], [], undefined, 15);
         const unesc = (s: string) => s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
         const titles = [...r.body.matchAll(/<title>([^<]+)<\/title>/gi)].map((m) => unesc(m[1].trim())).filter(Boolean);
         if (titles.length <= 1) {
@@ -9999,7 +10050,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(arg.trim())}&tags=story&hitsPerPage=10`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(arg.trim())}&tags=story&hitsPerPage=10`, [], [], undefined, 15);
         const j = JSON.parse(r.body) as { hits?: { title?: string; points?: number; num_comments?: number }[] };
         const hits = (j.hits ?? []).filter((h) => h.title);
         if (!hits.length) {
@@ -10018,7 +10069,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://api.stackexchange.com/2.3/search?order=desc&sort=votes&intitle=${encodeURIComponent(arg.trim())}&site=stackoverflow`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://api.stackexchange.com/2.3/search?order=desc&sort=votes&intitle=${encodeURIComponent(arg.trim())}&site=stackoverflow`, [], [], undefined, 15);
         const j = JSON.parse(r.body) as { items?: { title?: string; score?: number; answer_count?: number; is_answered?: boolean }[] };
         const items = (j.items ?? []).filter((x) => x.title);
         if (!items.length) {
@@ -10038,7 +10089,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://pypi.org/pypi/${encodeURIComponent(pkg)}/json`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://pypi.org/pypi/${encodeURIComponent(pkg)}/json`, [], [], undefined, 15);
         if (r.status === 404) {
           print(paneId, t("term.noResults", { n: pkg }));
           return true;
@@ -10530,7 +10581,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         }
         for (const u of urls) {
           try {
-            const r = await api.apiSend("GET", u, [], [], undefined, 10);
+            const r = await httpSend("GET", u, [], [], undefined, 10);
             print(paneId, `${r.status >= 200 && r.status < 400 ? "✓" : "✗"} ${r.status} ${u}`);
           } catch (e: any) {
             print(paneId, `✗ ERR ${u}`);
@@ -10828,7 +10879,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("POST", "https://threatfox-api.abuse.ch/api/v1/", [["Content-Type", "application/json"]], [], JSON.stringify({ query: "search_ioc", search_term: ioc }), 15);
+        const r = await httpSend("POST", "https://threatfox-api.abuse.ch/api/v1/", [["Content-Type", "application/json"]], [], JSON.stringify({ query: "search_ioc", search_term: ioc }), 15);
         const j = JSON.parse(r.body) as { query_status?: string; data?: { threat_type?: string; malware?: string; confidence_level?: number; first_seen?: string }[] };
         if (j.query_status !== "ok" || !j.data?.length) {
           print(paneId, t("term.noResults", { n: ioc }));
@@ -10847,7 +10898,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://crt.sh/?q=%25.${encodeURIComponent(domain)}&output=json`, [], [], undefined, 20);
+        const r = await httpSend("GET", `https://crt.sh/?q=%25.${encodeURIComponent(domain)}&output=json`, [], [], undefined, 20);
         const j = JSON.parse(r.body) as { name_value?: string }[];
         const names = [...new Set(j.flatMap((x) => (x.name_value ?? "").split("\n")).map((s) => s.trim().toLowerCase()).filter((s) => s && s.endsWith(domain)))];
         if (!names.length) {
@@ -11008,7 +11059,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       }
       try {
         const q = head === "dmarc" ? `_dmarc.${domain}` : domain;
-        const r = await api.apiSend("GET", `https://dns.google/resolve?name=${encodeURIComponent(q)}&type=TXT`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://dns.google/resolve?name=${encodeURIComponent(q)}&type=TXT`, [], [], undefined, 15);
         const j = JSON.parse(r.body) as { Answer?: { data?: string }[] };
         const recs = (j.Answer ?? []).map((a) => (a.data ?? "").replace(/^"|"$/g, "")).filter(Boolean);
         const want = head === "dmarc" ? /^v=DMARC1/i : /^v=spf1/i;
@@ -11365,7 +11416,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=DNSKEY`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=DNSKEY`, [], [], undefined, 15);
         const j = JSON.parse(r.body) as { Answer?: unknown[] };
         print(paneId, j.Answer?.length ? t("term.dnssecYes", { n: domain }) : t("term.dnssecNo", { n: domain }));
       } catch (e: any) {
@@ -11380,7 +11431,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", url, [], [], undefined, 20);
+        const r = await httpSend("GET", url, [], [], undefined, 20);
         const body = (r.body ?? "").slice(0, 200000);
         const hits = [...new Set(body.match(/http:\/\/(?!localhost|127\.0\.0\.1)[^\s"'<>]+/gi) ?? [])];
         if (!hits.length) {
@@ -11405,7 +11456,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://api.frankfurter.app/latest?amount=${amount}&from=${from}&to=${to}`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://api.frankfurter.app/latest?amount=${amount}&from=${from}&to=${to}`, [], [], undefined, 15);
         const j = JSON.parse(r.body) as { rates?: Record<string, number> };
         const v = j.rates?.[to];
         if (v === undefined) {
@@ -11425,7 +11476,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(id)}&vs_currencies=usd`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://api.coingecko.com/api/v3/simple/price?ids=${encodeURIComponent(id)}&vs_currencies=usd`, [], [], undefined, 15);
         const j = JSON.parse(r.body) as Record<string, { usd?: number }>;
         if (j[id]?.usd === undefined) {
           print(paneId, t("term.noResults", { n: id }));
@@ -11444,7 +11495,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://stooq.com/q/l/?s=${encodeURIComponent(sym)}&f=sd2t2ohlcv&h&e=csv`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://stooq.com/q/l/?s=${encodeURIComponent(sym)}&f=sd2t2ohlcv&h&e=csv`, [], [], undefined, 15);
         const row = r.body.trim().split("\n")[1]?.split(",");
         if (!row || row.length < 7 || row[6] === "N/D") {
           print(paneId, t("term.noResults", { n: sym }));
@@ -11957,7 +12008,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     }
     if (head === "joke") {
       try {
-        const r = await api.apiSend("GET", "https://icanhazdadjoke.com/", [["Accept", "text/plain"], ["User-Agent", "Robo-H terminal"]], [], undefined, 15);
+        const r = await httpSend("GET", "https://icanhazdadjoke.com/", [["Accept", "text/plain"], ["User-Agent", "Robo-H terminal"]], [], undefined, 15);
         print(paneId, (r.body ?? "").trim() || t("term.noResults", { n: "joke" }));
       } catch (e: any) {
         print(paneId, String(e));
@@ -11980,7 +12031,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
     }
     if (head === "quake") {
       try {
-        const r = await api.apiSend("GET", "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&limit=5&orderby=time", [], [], undefined, 15);
+        const r = await httpSend("GET", "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&limit=5&orderby=time", [], [], undefined, 15);
         const j = JSON.parse(r.body) as { features?: { properties?: { mag?: number | null; place?: string; time?: number } }[] };
         const feats = (j.features ?? []).filter((f) => f.properties?.mag != null);
         if (!feats.length) {
@@ -12229,7 +12280,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 500))}&langpair=${pair}`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 500))}&langpair=${pair}`, [], [], undefined, 15);
         const j = JSON.parse(r.body) as { responseData?: { translatedText?: string }; responseStatus?: number | string; responseDetails?: string };
         if (String(j.responseStatus) !== "200" || !j.responseData?.translatedText) {
           print(paneId, String(j.responseDetails || "translation failed"));
@@ -12288,7 +12339,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://api.datamuse.com/words?rel_rhy=${encodeURIComponent(word)}&max=12`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://api.datamuse.com/words?rel_rhy=${encodeURIComponent(word)}&max=12`, [], [], undefined, 15);
         const list = JSON.parse(r.body) as { word?: string }[];
         const words = list.map((w) => w.word).filter(Boolean) as string[];
         if (!words.length) {
@@ -12308,7 +12359,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
         return true;
       }
       try {
-        const r = await api.apiSend("GET", `https://api.datamuse.com/words?rel_ant=${encodeURIComponent(word)}&max=12`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://api.datamuse.com/words?rel_ant=${encodeURIComponent(word)}&max=12`, [], [], undefined, 15);
         const list = JSON.parse(r.body) as { word?: string }[];
         const words = list.map((w) => w.word).filter(Boolean) as string[];
         if (!words.length) {
@@ -12369,7 +12420,7 @@ export default function Terminal({ root, onChanged, onRequestNew, onOpenFile, on
       const words = ["serendipity", "ephemeral", "luminous", "resilient", "tranquil", "vivid", "eloquent", "pragmatic", "nostalgia", "wanderlust", "sonder", "petrichor", "ineffable", "epiphany", "solitude", "mellifluous", "quintessential", "ubiquitous", "tenacious", "exuberant", "candid", "fervent", "ingenious", "jovial", "kinetic", "lucid", "nimble", "oblivion", "ponder", "quaint", "halcyon", "robust", "serene", "timid", "umbra", "versatile", "whimsy", "yearn", "zeal"];
       const word = words[Math.floor(Math.random() * words.length)];
       try {
-        const r = await api.apiSend("GET", `https://api.dictionaryapi.dev/api/v2/entries/en/${word}`, [], [], undefined, 15);
+        const r = await httpSend("GET", `https://api.dictionaryapi.dev/api/v2/entries/en/${word}`, [], [], undefined, 15);
         const entries = JSON.parse(r.body) as { word?: string; meanings?: { partOfSpeech?: string; definitions?: { definition?: string }[] }[] }[];
         const first = entries[0];
         const def = first?.meanings?.[0]?.definitions?.[0]?.definition;

@@ -1066,10 +1066,10 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                               >
                                 <span className="iconpack-preview" dir="ltr">
                                   {prev.length ? prev.map((s, i) => (
-                                    <s.Icon key={i} size={17} strokeWidth={p.stroke ?? 1.9} style={s.color ? { color: s.color } : undefined} />
+                                    <s.Icon key={i} size={17} strokeWidth={p.stroke ?? 1.9} style={s.color ? { color: s.color } : undefined} className={p.motion === "pulse" || p.motion === "orbit" ? `live-preview-${p.motion}` : undefined} />
                                   )) : <span className="muted">∅</span>}
                                 </span>
-                                <span className="theme-card-name">{lang === "ar" ? p.nameAr : p.name}{active ? " ✓" : ""}</span>
+                                <span className="theme-card-name">{lang === "ar" ? p.nameAr : p.name}{active ? " ✓" : ""}{p.motion ? <span className="iconpack-live-badge">● LIVE</span> : null}</span>
                                 <span className="muted" style={{ fontSize: 11 }}>{lang === "ar" ? p.blurbAr : p.blurb}</span>
                               </button>
                             );

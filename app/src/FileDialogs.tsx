@@ -3,7 +3,7 @@ import { api, type TreeNode } from "./api";
 import { suggestTemplate } from "./fileTemplates";
 import { useT, type TKey } from "./i18n";
 import { FolderIcon } from "./icons";
-import { Bot, FileCode, FileText, Folder, Package, Variable } from "lucide-react";
+import { Bot, FileCode, FileText, Folder, Package, Variable, X } from "lucide-react";
 import { joinRoot, stripRootPrefix } from "./paths";
 
 export type NewFileKind = "resource" | "robot" | "pylib" | "variables" | "folder" | "file";
@@ -282,176 +282,195 @@ export function GenerateSizedFileDialog({ defaultDir, root, tree: treeProp, icon
     { label: "2 GB", v: "2", u: "GB" },
   ];
 
+  const sizePillClass = bytes == null ? "sized-size-pill muted" : tooLarge ? "sized-size-pill bad" : "sized-size-pill";
+  const sizePillText = bytes == null ? "—" : tooLarge ? `⚠ ${humanSize(bytes)}` : `≡ ${bytes.toLocaleString("en-US")} · ${humanSize(bytes)}`;
+
   return (
     <div className="modal-back" onClick={onClose}>
-      <div className="modal" style={{ width: 720, maxWidth: "94vw" }} onClick={(e) => e.stopPropagation()}>
-        <h3>{t("sized.title")}</h3>
-        <div className="muted" style={{ marginBottom: 10 }}>{t("sized.sub")}</div>
-        <div style={{ fontSize: 12, marginBottom: 8 }}>
-          <div style={{ marginBottom: 4 }}>{t("sized.dir")}</div>
-          <DirPicker root={root} tree={treeData} selected={dir || root} onSelect={setDir} iconPack={iconPack} />
-        </div>
-        <div className="row" style={{ marginBottom: 8, gap: 8 }}>
-          <label style={{ fontSize: 12, flex: 2 }}>{t("sized.name")}
-            <input value={fileName} autoFocus onChange={(e) => setFileName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
-              placeholder="test-upload" dir="ltr"
-              style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
-          </label>
-          <label style={{ fontSize: 12, flex: 1 }}>{t("sized.category")}
-            <select value={category} onChange={(e) => {
-              const v = e.target.value;
-              setCategory(v);
-              const first = SIZED_EXT_GROUPS.find((g) => g.label === v)?.exts[0] ?? ".bin";
-              applyExt(first);
-            }} dir="ltr" style={{ width: "100%", marginTop: 4 }}>
-              {SIZED_EXT_GROUPS.map((g) => (
-                <option key={g.label} value={g.label}>{g.label}</option>
-              ))}
-            </select>
-          </label>
-          <label style={{ fontSize: 12, flex: 1 }}>{t("sized.ext")}
-            <select value={ext} onChange={(e) => applyExt(e.target.value)} dir="ltr" style={{ width: "100%", marginTop: 4, fontFamily: "var(--mono)" }}>
-              {groupExts.map((e) => (
-                <option key={e} value={e}>{e}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="row" style={{ marginBottom: 8, gap: 8 }}>
-          <label style={{ fontSize: 12, flex: 1 }}>{t("sized.size")}
-            <input value={sizeValue} onChange={(e) => setSizeValue(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
-              inputMode="decimal" dir="ltr" placeholder="1"
-              style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
-          </label>
-          <label style={{ fontSize: 12 }}>{t("sized.unit")}
-            <select value={unit} onChange={(e) => setUnit(e.target.value)} dir="ltr" style={{ marginInlineStart: 6, marginTop: 22 }}>
-              {Object.keys(SIZED_UNIT_MULT).map((u) => (
-                <option key={u} value={u}>{u}</option>
-              ))}
-            </select>
-          </label>
-          <label style={{ fontSize: 12, flex: 1 }}>{t("sized.fill")}
-            <select value={fill} onChange={(e) => setFill(e.target.value as SizedFill)} style={{ width: "100%", marginTop: 4 }}>
-              <option value="random">{t("sized.fill.random")}</option>
-              <option value="zeros">{t("sized.fill.zeros")}</option>
-              <option value="ones">{t("sized.fill.ones")}</option>
-              <option value="alternating">{t("sized.fill.alternating")}</option>
-              <option value="text">{t("sized.fill.text")}</option>
-              <option value="csv">{t("sized.fill.csv")}</option>
-              <option value="json">{t("sized.fill.json")}</option>
-              <option value="custom">{t("sized.fill.custom")}</option>
-              <option value="image">{t("sized.fill.image")}</option>
-            </select>
-          </label>
-          <label style={{ fontSize: 12, flex: 0.7 }}>{t("sized.count")}
-            <input value={count} onChange={(e) => setCount(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
-              inputMode="numeric" dir="ltr" placeholder="1"
-              style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
-          </label>
-        </div>
-        {fill === "custom" && (
-          <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>{t("sized.customPattern")}
-            <input value={customPattern} onChange={(e) => setCustomPattern(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
-              placeholder={t("sized.customPatternPh")} dir="ltr" maxLength={1024}
-              style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
-          </label>
-        )}
-        <label style={{ display: "block", fontSize: 12, marginBottom: 4 }}>{t("sized.embedText")}
-          <textarea value={embedText} onChange={(e) => setEmbedText(e.target.value)} disabled={!embedOk}
-            onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
-            placeholder={t("sized.embedTextPh")} dir="ltr" rows={2}
-            style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4, resize: "vertical" }} />
-        </label>
-        <div style={{ fontSize: 11, marginBottom: 8 }}>
-          {!embedOk ? (
-            <span className="muted">{t("sized.embedUnsupported")}</span>
-          ) : embedText ? (
-            <span style={embedTooBig ? { color: "var(--red)" } : undefined}>
-              {t("sized.embedHint", { u: embedBytes.toLocaleString("en-US"), t: bytes != null ? bytes.toLocaleString("en-US") : "…" })}
-              {fill === "image" && !embedTooBig ? ` ${t(SIZED_DRAWN_IMAGE_EXTS.has(ext) ? "sized.embedVisible" : "sized.embedImageHint")}` : ""}
-            </span>
-          ) : (
-            <span className="muted">{fill === "image" ? t(SIZED_DRAWN_IMAGE_EXTS.has(ext) ? "sized.embedVisible" : "sized.embedImageHint") : t("sized.embedTextPh")}</span>
-          )}
-        </div>
-        <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>{t("sized.bytesExact")}
-          <input value={bytes != null ? String(bytes) : ""} onChange={(e) => {
-            const raw = e.target.value.replace(/[^\d]/g, "");
-            if (!raw) { setSizeValue(""); return; }
-            const n = Number(raw);
-            if (!Number.isSafeInteger(n)) return;
-            setSizeValue(raw);
-            setUnit("B");
-          }}
-            onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
-            inputMode="numeric" dir="ltr" placeholder="1048576"
-            style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
-        </label>
-        <div className="row wrap" style={{ marginBottom: 8, gap: 4 }}>
-          <span className="muted" style={{ fontSize: 11 }}>{t("sized.presets")}:</span>
-          {presets.map((p) => (
-            <button key={p.label} onClick={() => { setSizeValue(p.v); setUnit(p.u); }} title={`${p.v} ${p.u}`}>{p.label}</button>
-          ))}
-        </div>
-        <div className="row wrap" style={{ marginBottom: 8, gap: 16, fontSize: 12 }}>
-          <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
-            <input type="checkbox" checked={magic} onChange={(e) => setMagic(e.target.checked)} />
-            {t("sized.magic")}
-          </label>
-          <label style={{ display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
-            <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} />
-            {t("sized.overwrite")}
-          </label>
-        </div>
-        <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11, marginBottom: 4 }} dir="ltr">
-          {previewPaths.map((p) => (
-            <div key={p}>→ {p}</div>
-          ))}
-          {countNum != null && countNum > 5 && <div>… +{countNum - 5} more</div>}
-        </div>
-        <div style={{ fontSize: 12, marginBottom: 6 }}>
-          {bytes != null && !tooLarge ? (
-            <span>≡ {t("sized.exact", { n: bytes.toLocaleString("en-US") })} · {humanSize(bytes)}</span>
-          ) : bytes != null && tooLarge ? (
-            <span style={{ color: "var(--red)" }}>{t("sized.errTooLarge")}</span>
-          ) : (
-            <span className="muted">{t("sized.errSize")}</span>
-          )}
-        </div>
-        {SIZED_TEXT_LIKE_EXTS.has(ext) && (SIZED_BINARY_FILLS as string[]).includes(fill) && (
-          <div style={{ color: "var(--amber, #b7791f)", fontSize: 12, marginBottom: 8 }}>
-            ⚠ {t("sized.warnBinaryText")}
+      <div className="modal sized-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t("sized.title")}>
+        <div className="sized-head">
+          <span className="sized-tile" aria-hidden><Package size={20} /></span>
+          <div className="sized-head-tx">
+            <div className="sized-title">{t("sized.title")} <span className={sizePillClass}>{sizePillText}</span></div>
+            <div className="sized-sub">{t("sized.sub")}</div>
           </div>
-        )}
-        {fill === "image" && (
-          <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
-            {SIZED_VALID_IMAGE_EXTS.has(ext) ? t("sized.imageHint") : <span style={{ color: "var(--red)" }}>{t("sized.imageHintBad", { e: ext })}</span>}
-          </div>
-        )}
-        <div className="muted" style={{ fontSize: 11, marginBottom: 8 }}>
-          {t("sized.fillHint")}
-          {magic && SIZED_MAGIC_EXTS.has(ext) && (
-            <span> {t("sized.magicOn", { e: ext })}</span>
-          )}
+          <button className="icon-btn" onClick={onClose} title={t("common.close")} aria-label={t("common.close")}><X size={16} aria-hidden /></button>
         </div>
-        {error && <div style={{ color: "var(--red)", fontSize: 12, marginBottom: 8 }}>{error}</div>}
-        <div style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center" }}>
+        <div className="sized-body">
+          <section className="sized-card" aria-label={t("sized.dir")}>
+            <h4>{t("sized.dir")}</h4>
+            <DirPicker root={root} tree={treeData} selected={dir || root} onSelect={setDir} iconPack={iconPack} />
+          </section>
+          <section className="sized-card" aria-label={t("new.fileTitle")}>
+            <h4>{t("new.fileTitle")}</h4>
+            <div className="sized-grid g-name">
+              <label className="sized-field"><span>{t("sized.name")}</span>
+                <input className="mono" value={fileName} autoFocus onChange={(e) => setFileName(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
+                  placeholder="test-upload" dir="ltr" />
+              </label>
+              <label className="sized-field"><span>{t("sized.category")}</span>
+                <select value={category} onChange={(e) => {
+                  const v = e.target.value;
+                  setCategory(v);
+                  const first = SIZED_EXT_GROUPS.find((g) => g.label === v)?.exts[0] ?? ".bin";
+                  applyExt(first);
+                }} dir="ltr">
+                  {SIZED_EXT_GROUPS.map((g) => (
+                    <option key={g.label} value={g.label}>{g.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="sized-field"><span>{t("sized.ext")}</span>
+                <select className="mono" value={ext} onChange={(e) => applyExt(e.target.value)} dir="ltr">
+                  {groupExts.map((e) => (
+                    <option key={e} value={e}>{e}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </section>
+          <section className="sized-card" aria-label={t("sized.size")}>
+            <h4>{t("sized.size")} · {t("sized.fill")}</h4>
+            <div className="sized-grid g-size">
+              <label className="sized-field"><span>{t("sized.size")}</span>
+                <input className="mono" value={sizeValue} onChange={(e) => setSizeValue(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
+                  inputMode="decimal" dir="ltr" placeholder="1" />
+              </label>
+              <label className="sized-field"><span>{t("sized.unit")}</span>
+                <select value={unit} onChange={(e) => setUnit(e.target.value)} dir="ltr">
+                  {Object.keys(SIZED_UNIT_MULT).map((u) => (
+                    <option key={u} value={u}>{u}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="sized-field"><span>{t("sized.fill")}</span>
+                <select value={fill} onChange={(e) => setFill(e.target.value as SizedFill)}>
+                  <option value="random">{t("sized.fill.random")}</option>
+                  <option value="zeros">{t("sized.fill.zeros")}</option>
+                  <option value="ones">{t("sized.fill.ones")}</option>
+                  <option value="alternating">{t("sized.fill.alternating")}</option>
+                  <option value="text">{t("sized.fill.text")}</option>
+                  <option value="csv">{t("sized.fill.csv")}</option>
+                  <option value="json">{t("sized.fill.json")}</option>
+                  <option value="custom">{t("sized.fill.custom")}</option>
+                  <option value="image">{t("sized.fill.image")}</option>
+                </select>
+              </label>
+              <label className="sized-field"><span>{t("sized.count")}</span>
+                <input className="mono" value={count} onChange={(e) => setCount(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
+                  inputMode="numeric" dir="ltr" placeholder="1" />
+              </label>
+            </div>
+            {fill === "custom" && (
+              <label className="sized-field" style={{ marginTop: 10 }}><span>{t("sized.customPattern")}</span>
+                <input className="mono" value={customPattern} onChange={(e) => setCustomPattern(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
+                  placeholder={t("sized.customPatternPh")} dir="ltr" maxLength={1024} />
+              </label>
+            )}
+            <div className="sized-presets" style={{ marginTop: 10 }}>
+              <span className="lbl">{t("sized.presets")}</span>
+              {presets.map((pr) => {
+                const active = bytes != null && sizedBytesFrom(pr.v, pr.u) === bytes;
+                return (
+                  <button key={pr.label} className={`preset-btn${active ? " on" : ""}`} onClick={() => { setSizeValue(pr.v); setUnit(pr.u); }} title={`${pr.v} ${pr.u}`}>{pr.label}</button>
+                );
+              })}
+            </div>
+            <div className="sized-checks" style={{ marginTop: 10 }}>
+              <label className="sized-check">
+                <input type="checkbox" checked={magic} onChange={(e) => setMagic(e.target.checked)} />
+                {t("sized.magic")}
+              </label>
+              <label className="sized-check">
+                <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} />
+                {t("sized.overwrite")}
+              </label>
+            </div>
+          </section>
+          <section className="sized-card" aria-label={t("sized.embedText")}>
+            <h4>{t("sized.embedText")}</h4>
+            <label className="sized-field">
+              <textarea className="mono" value={embedText} onChange={(e) => setEmbedText(e.target.value)} disabled={!embedOk}
+                onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
+                placeholder={t("sized.embedTextPh")} dir="ltr" rows={2} />
+            </label>
+            <div className={`sized-hint${embedText && embedTooBig ? " err" : ""}`} style={{ marginTop: 8 }}>
+              {!embedOk ? (
+                <span>{t("sized.embedUnsupported")}</span>
+              ) : embedText ? (
+                <span>
+                  {t("sized.embedHint", { u: embedBytes.toLocaleString("en-US"), t: bytes != null ? bytes.toLocaleString("en-US") : "…" })}
+                  {fill === "image" && !embedTooBig ? ` ${t(SIZED_DRAWN_IMAGE_EXTS.has(ext) ? "sized.embedVisible" : "sized.embedImageHint")}` : ""}
+                </span>
+              ) : (
+                <span>{fill === "image" ? t(SIZED_DRAWN_IMAGE_EXTS.has(ext) ? "sized.embedVisible" : "sized.embedImageHint") : t("sized.embedTextPh")}</span>
+              )}
+            </div>
+          </section>
+          <section className="sized-card" aria-label={t("sized.bytesExact")}>
+            <label className="sized-field"><span>{t("sized.bytesExact")}</span>
+              <input className="mono" value={bytes != null ? String(bytes) : ""} onChange={(e) => {
+                const raw = e.target.value.replace(/[^\d]/g, "");
+                if (!raw) { setSizeValue(""); return; }
+                const n = Number(raw);
+                if (!Number.isSafeInteger(n)) return;
+                setSizeValue(raw);
+                setUnit("B");
+              }}
+                onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
+                inputMode="numeric" dir="ltr" placeholder="1048576" />
+            </label>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10 }}>
+              {previewPaths.map((x) => (
+                <div key={x} className="sized-path" dir="ltr" title={x}>→ {x}</div>
+              ))}
+              {countNum != null && countNum > 5 && <div className="sized-hint">… +{countNum - 5} more</div>}
+            </div>
+            <div className="sized-meta">
+              {bytes != null && !tooLarge ? (
+                <span className="ok">≡ {t("sized.exact", { n: bytes.toLocaleString("en-US") })} · {humanSize(bytes)}</span>
+              ) : bytes != null && tooLarge ? (
+                <span className="bad">{t("sized.errTooLarge")}</span>
+              ) : (
+                <span className="sized-hint">{t("sized.errSize")}</span>
+              )}
+            </div>
+            {SIZED_TEXT_LIKE_EXTS.has(ext) && (SIZED_BINARY_FILLS as string[]).includes(fill) && (
+              <div className="sized-warn" style={{ marginTop: 8 }}>
+                <span aria-hidden>⚠</span><span>{t("sized.warnBinaryText")}</span>
+              </div>
+            )}
+            {fill === "image" && (
+              <div className="sized-hint" style={{ marginTop: 8 }}>
+                {SIZED_VALID_IMAGE_EXTS.has(ext) ? t("sized.imageHint") : <span className="sized-hint err">{t("sized.imageHintBad", { e: ext })}</span>}
+              </div>
+            )}
+            <div className="sized-hint" style={{ marginTop: 8 }}>
+              {t("sized.fillHint")}
+              {magic && SIZED_MAGIC_EXTS.has(ext) && (
+                <span> {t("sized.magicOn", { e: ext })}</span>
+              )}
+            </div>
+            {error && <div className="sized-err" style={{ marginTop: 8 }}><span aria-hidden>⚠</span><span>{error}</span></div>}
+          </section>
+        </div>
+        <div className="sized-foot">
           <div>
             {onPickRegular && (
               <button
+                className="ghost"
                 onClick={() => onPickRegular(dir || root)}
                 title={t("new.sub")}
-                style={{ fontSize: 12, color: "var(--muted)" }}
               >
                 ← {t("new.fileTitle")}
               </button>
             )}
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div className="actions">
             <button onClick={onClose}>{t("common.cancel")}</button>
             <button className="primary" disabled={busy} onClick={() => void submit()}>{busy ? t("common.adding") : t("common.add")}</button>
           </div>
@@ -580,39 +599,30 @@ export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }
 
   return (
     <div>
-      <div className="row" style={{ marginBottom: 6, gap: 6 }}>
+      <div className="dirpicker-tools">
         <input
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder={t("tree.filter")}
           aria-label={t("tree.filter")}
-          style={{ flex: 1, minWidth: 0 }}
         />
         <button
           className="explorer-view-btn"
-          style={{ flex: "none", paddingInline: 10 }}
           title={t("tree.expand")}
           onClick={() => { if (tree) setExpanded(new Set(expandAll(tree))); }}
         >{t("tree.expandShort")}</button>
         <button
           className="explorer-view-btn"
-          style={{ flex: "none", paddingInline: 10 }}
           title={t("tree.collapse")}
           onClick={() => setExpanded(new Set())}
         >{t("tree.collapseShort")}</button>
       </div>
-      <div
-        className="tree"
-        style={{
-          maxHeight: 210, overflow: "auto", border: "1px solid var(--border)",
-          borderRadius: 8, padding: "4px 6px", background: "var(--bg)",
-        }}
-      >
+      <div className="dirpicker-tree">
         {!tree && <div className="muted" style={{ fontSize: 12, padding: 6 }}>…</div>}
         {tree && renderDir(tree, 0)}
       </div>
-      <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11, marginTop: 4 }} dir="ltr" title={selected}>
-        <Folder size={13} style={{ verticalAlign: "-2px" }} /> {rel(selected || root)}
+      <div className="dirpicker-current" dir="ltr" title={selected}>
+        <Folder size={13} aria-hidden /> {rel(selected || root)}
       </div>
     </div>
   );
