@@ -162,7 +162,7 @@ function parseTags(tags: string | undefined, tagsList: string[] | undefined): st
 
 export function buildFileContent(kind: NewFileKind, opts: {
   fileName: string; template?: string; keywordName?: string; testName?: string;
-  doc?: string; tags?: string; tagsList?: string[]; imports?: string; importItems?: ImportItem[]; excludeDefaults?: string[]; className?: string;
+  doc?: string; tags?: string; tagsList?: string[]; imports?: string; importItems?: ImportItem[]; excludeDefaults?: string[]; className?: string; robotLibs?: string[];
   varName?: string; varValue?: string; varFormat?: string;
   incSettings?: boolean; incKeywords?: boolean; incVariables?: boolean; incTestCases?: boolean;
   pyMode?: "class" | "function";
@@ -247,12 +247,17 @@ export function buildFileContent(kind: NewFileKind, opts: {
     case "pylib": {
       const mode = opts.pyMode ?? "class";
       const docText = (opts.doc || `${title} library`).trim();
+      const { imports: libImports, initLines } = robotLibCode(opts.robotLibs ?? []);
+      const importBlock = libImports.length ? `${libImports.join("\n")}\n` : "";
       if (mode === "function") {
         const fn = toFuncName(opts.keywordName || opts.fileName || "example_keyword");
-        return `"""${docText}"""\n\n\ndef ${fn}():\n    """TODO: document this keyword."""\n    raise NotImplementedError\n`;
+        const bodyInit = initLines.map((l) => `    ${l.replace(/^self\./, "")}`).join("\n");
+        const body = [`    """TODO: document this keyword."""`, bodyInit, `    raise NotImplementedError`].filter(Boolean).join("\n");
+        return `"""${docText}"""\n${importBlock}\n\ndef ${fn}():\n${body}\n`;
       }
       const cls = toClassName(opts.className || opts.fileName || "MyLibrary");
-      return `"""${docText}"""\n\n\nclass ${cls}:\n    """Robot Framework test library. Methods with documentation become keywords."""\n\n    ROBOT_LIBRARY_SCOPE = "GLOBAL"\n\n    def __init__(self):\n        pass\n\n    def ${toFuncName(opts.keywordName || "example_keyword")}(self):\n        """TODO: document this keyword."""\n        raise NotImplementedError\n`;
+      const initBody = initLines.length ? initLines.map((l) => `        ${l}`).join("\n") : "        pass";
+      return `"""${docText}"""\n${importBlock}\n\nclass ${cls}:\n    """Robot Framework test library. Methods with documentation become keywords."""\n\n    ROBOT_LIBRARY_SCOPE = "GLOBAL"\n\n    def __init__(self):\n${initBody}\n\n    def ${toFuncName(opts.keywordName || "example_keyword")}(self):\n        """TODO: document this keyword."""\n        raise NotImplementedError\n`;
     }
     case "variables": {
       const fmt = opts.varFormat || "py";
@@ -686,12 +691,38 @@ export function ConfirmDialog({ title, body, confirmLabel, danger, onCancel, onC
   );
 }
 
+function normDir(p: string): string {
+  return String(p || "").replace(/\\/g, "/").replace(/\/+$/, "");
+}
+
 export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }: {
   root: string; tree: TreeNode | null; selected: string; onSelect: (p: string) => void; iconPack?: string;
 }) {
   const { t } = useT();
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState("");
+  const selectedNorm = normDir(selected);
+  const treePaths = useMemo(() => {
+    const s = new Set<string>();
+    const walk = (n: TreeNode | null) => {
+      if (!n) return;
+      if (n.is_dir) s.add(normDir(n.path));
+      (n.children ?? []).forEach(walk);
+    };
+    walk(tree);
+    return s;
+  }, [tree]);
+  const selectedMissing = !!selected && !treePaths.has(selectedNorm);
+  const pendingParent = useMemo(() => {
+    if (!selectedMissing) return null;
+    let best: string | null = null;
+    for (const p of treePaths) {
+      if (!p || selectedNorm === p) continue;
+      if (selectedNorm.startsWith(`${p}/`) && (!best || p.length > best.length)) best = p;
+    }
+    return best;
+  }, [selectedMissing, selectedNorm, treePaths]);
+  const pendingName = pendingParent ? selectedNorm.slice(pendingParent.length + 1).split("/")[0] : "";
 
   // Default: expand first two levels + ancestors of the initial selection.
   useEffect(() => {
@@ -723,6 +754,71 @@ export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }
     setExpanded(init);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tree, root]);
+
+  // Follow external selection (e.g. layer template auto-moves Location):
+  // expand ancestors of the new folder so the highlight is visible.
+  // Only ever adds to `expanded`, never collapses what the user opened.
+  useEffect(() => {
+    if (!tree || !selected) return;
+    const target = normDir(selected);
+    const trail: string[] = [];
+    const find = (n: TreeNode): boolean => {
+      if (normDir(n.path) === target) return true;
+      for (const c of n.children ?? []) {
+        if (!c.is_dir) continue;
+        trail.push(c.path);
+        if (normDir(c.path) === target) return true;
+        if (find(c)) return true;
+        trail.pop();
+      }
+      return false;
+    };
+    if (find(tree)) {
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        trail.forEach((p) => next.add(p));
+        next.add(selected);
+        return next;
+      });
+      // Bring the newly selected folder into view.
+      requestAnimationFrame(() => {
+        try {
+          const el = document.querySelector(`[data-dirpath="${CSS.escape(selected)}"]`);
+          el?.scrollIntoView({ block: "nearest" });
+        } catch { /* ignore selector errors */ }
+      });
+      return;
+    }
+    // Folder doesn't exist in the tree yet (will be created on Add):
+    // expand down to the nearest existing ancestor instead.
+    let anc = target;
+    while (anc && !treePaths.has(anc)) {
+      const idx = anc.lastIndexOf("/");
+      if (idx <= 0) break;
+      anc = anc.slice(0, idx);
+    }
+    if (anc && treePaths.has(anc)) {
+      const t2: string[] = [];
+      const find2 = (n: TreeNode): boolean => {
+        if (normDir(n.path) === anc) return true;
+        for (const c of n.children ?? []) {
+          if (!c.is_dir) continue;
+          t2.push(c.path);
+          if (normDir(c.path) === anc) return true;
+          if (find2(c)) return true;
+          t2.pop();
+        }
+        return false;
+      };
+      if (find2(tree)) {
+        setExpanded((prev) => {
+          const next = new Set(prev);
+          t2.forEach((p) => next.add(p));
+          return next;
+        });
+      }
+    }
+  }, [selected, tree, treePaths]);
 
   function toggle(p: string) {
     setExpanded((prev) => {
@@ -756,14 +852,16 @@ export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }
       if (kids.every((k) => k == null)) return null;
     }
     const open = !!f || expanded.has(n.path);
-    const isSel = selected === n.path;
+    const isSel = !selectedMissing && normDir(selected) === normDir(n.path);
     const label = depth === 0 ? (n.name || n.path) : n.name;
+    const showPending = !!pendingParent && normDir(n.path) === pendingParent && !!pendingName;
     return (
       <div key={n.path}>
         <div
           className={`tnode${isSel ? " file active" : ""}`}
           style={{ paddingInlineStart: 6 }}
           title={n.path}
+          data-dirpath={n.path}
           onClick={() => onSelect(n.path)}
           onDoubleClick={() => toggle(n.path)}
         >
@@ -778,6 +876,20 @@ export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }
           {label}
         </div>
         {open && kids.length > 0 && <div className="tree-children">{kids}</div>}
+        {open && showPending && (
+          <div className="tree-children">
+            <div
+              className="tnode file active pending"
+              title={`${selected} (will be created on Add)`}
+              data-dirpath={selected}
+            >
+              <span style={{ display: "inline-block", width: 14, color: "var(--accent)" }}>+</span>{" "}
+              <FolderIcon packId={iconPack} path={selected} open={false} />
+              {pendingName}
+              <span className="pending-badge">new</span>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1073,8 +1185,123 @@ function sanitizeTag(s: string): string {
   return String(s || "").trim().replace(/\s+/g, "_").replace(/,/g, "").slice(0, 64);
 }
 
-function TagListEditor({ tags, onChange, placeholder }: {
+const TAG_SUGGESTIONS = ["smoke", "regression", "sanity", "critical", "wip"];
+
+function mergeTags(base: string[], extra?: string): string[] {
+  const seen = new Set(base.map((x) => x.toLowerCase()));
+  const out = [...base];
+  const v = String(extra || "").trim();
+  if (v && !seen.has(v.toLowerCase())) out.push(v);
+  return out;
+}
+
+// Folder presets: subpaths appended under the selected Location.
+export const FOLDER_PRESETS: { group: string; label: string; subpath: string }[] = [
+  { group: "Layer", label: "UI · Generic", subpath: "UI/Generic" },
+  { group: "Layer", label: "UI · Pages", subpath: "UI/Pages/Shared" },
+  { group: "Layer", label: "UI · Module", subpath: "UI/Modules" },
+  { group: "Layer", label: "API · Calls", subpath: "API/Calls/Shared" },
+  { group: "Layer", label: "API · Actions", subpath: "API/Actions" },
+  { group: "Layer", label: "DB · Commands", subpath: "DB/Commands" },
+  { group: "Layer", label: "DB · Actions", subpath: "DB/Actions" },
+  { group: "General", label: "Scripts", subpath: "Scripts" },
+  { group: "General", label: "Locators", subpath: "Locators/Shared" },
+  { group: "General", label: "Tests suite", subpath: "Tests/Smoke" },
+];
+
+function sanitizeFolderPath(s: string): string[] {
+  return String(s || "")
+    .split("/")
+    .map((seg) => sanitizeStem(seg).replace(/^_+|_+$/g, ""))
+    .filter(Boolean);
+}
+
+// Robot Framework libraries usable from a .py test library.
+// Mirrors patterns already in Libraries/: DateUtils (String/Collections
+// direct + DateTime via import_library), SessionManager (RequestsLibrary),
+// DynamicBrowserLib/BrowserScripting (Browser via get_library_instance).
+export const ROBOT_LIB_SUGGESTIONS: { name: string; desc: string }[] = [
+  { name: "BuiltIn", desc: "self.builtin" },
+  { name: "Collections", desc: "self.collections_lib" },
+  { name: "String", desc: "self.string_lib" },
+  { name: "DateTime", desc: "via import_library" },
+  { name: "OperatingSystem", desc: "self.os_lib" },
+  { name: "Browser", desc: "get_library_instance" },
+  { name: "RequestsLibrary", desc: "API sessions" },
+  { name: "SeleniumLibrary", desc: "Selenium instance" },
+  { name: "DatabaseLibrary", desc: "DB instance" },
+];
+
+// Instantiable in-process (from robot.libraries.X import X). Everything else
+// (Browser, RequestsLibrary, DateTime, …) goes through BuiltIn, exactly like
+// SessionManager / DateUtils / EnhancedScreenshot do.
+const DIRECT_ROBOT_LIBS = new Set(["BuiltIn", "Collections", "String", "OperatingSystem"]);
+
+export function robotLibAttr(name: string): string {
+  const map: Record<string, string> = {
+    BuiltIn: "builtin",
+    Collections: "collections_lib",
+    String: "string_lib",
+    DateTime: "datetime_lib",
+    OperatingSystem: "os_lib",
+    Browser: "browser_lib",
+    RequestsLibrary: "requests_lib",
+    SeleniumLibrary: "selenium_lib",
+    DatabaseLibrary: "db_lib",
+  };
+  return map[name] ?? `${toSnakeCase(name) || "custom"}_lib`;
+}
+
+function canonRobotLib(name: string): string {
+  const t = String(name || "").trim();
+  return ROBOT_LIB_SUGGESTIONS.find((s) => s.name.toLowerCase() === t.toLowerCase())?.name ?? t;
+}
+
+function cleanRobotLibName(name: string): string | null {
+  const t = String(name || "").trim().replace(/[^A-Za-z0-9_]/g, "");
+  return /^[A-Za-z][A-Za-z0-9_]*$/.test(t) ? t : null;
+}
+
+export function robotLibCode(names: string[]): { imports: string[]; initLines: string[] } {
+  const seen = new Set<string>();
+  const uniq: string[] = [];
+  for (const raw of names) {
+    const clean = cleanRobotLibName(canonRobotLib(raw));
+    if (!clean) continue;
+    const k = clean.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    uniq.push(clean);
+  }
+  const usesBuiltin = uniq.some((n) => n === "BuiltIn" || !DIRECT_ROBOT_LIBS.has(n));
+  const imports: string[] = [];
+  if (usesBuiltin) imports.push("from robot.libraries.BuiltIn import BuiltIn");
+  for (const n of uniq) {
+    if (n === "BuiltIn" || !DIRECT_ROBOT_LIBS.has(n)) continue;
+    imports.push(`from robot.libraries.${n} import ${n}`);
+  }
+  const initLines: string[] = [];
+  for (const n of uniq) {
+    const attr = robotLibAttr(n);
+    if (n === "BuiltIn") {
+      // Keep BuiltIn first, like DynamicBrowserLib / DateUtils do.
+      initLines.unshift(`self.${attr} = BuiltIn()`);
+    } else if (DIRECT_ROBOT_LIBS.has(n)) {
+      initLines.push(`self.${attr} = ${n}()`);
+    } else if (n === "Browser") {
+      // Suite provides Browser; just grab the running instance.
+      initLines.push(`self.${attr} = BuiltIn().get_library_instance('Browser')`);
+    } else {
+      initLines.push(`BuiltIn().import_library('${n}')`);
+      initLines.push(`self.${attr} = BuiltIn().get_library_instance("${n}")`);
+    }
+  }
+  return { imports, initLines };
+}
+
+function TagListEditor({ tags, onChange, placeholder, suggestions, autoTag, emptyText }: {
   tags: string[]; onChange: (next: string[]) => void; placeholder?: string;
+  suggestions?: string[]; autoTag?: string; emptyText?: string;
 }) {
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
@@ -1102,9 +1329,35 @@ function TagListEditor({ tags, onChange, placeholder }: {
     onChange(tags.map((x, j) => (j === idx ? v : x)).filter((x, j, a) => x && a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === j));
     setEditing(null);
   }
+  const visibleSuggestions = (suggestions ?? []).filter(
+    (s) => s && !tags.some((x) => x.toLowerCase() === s.toLowerCase()) && (!autoTag || s.toLowerCase() !== autoTag.toLowerCase())
+  );
   return (
     <div className="tag-list" dir="ltr">
-      {tags.length === 0 && <div className="tag-empty">No tags — add e.g. smoke, regression.</div>}
+      {autoTag && (
+        <div className="tag-row auto" title="Added automatically from the file name (naming convention: lowercase)">
+          <span className="tag-pill auto-pill">✦ auto</span>
+          <span className="tag-name" title={autoTag}>{autoTag}</span>
+          <span className="tag-auto-note">from file name</span>
+        </div>
+      )}
+      {visibleSuggestions.length > 0 && (
+        <div className="tag-suggest-row">
+          <span className="tag-suggest-label">Suggestions:</span>
+          {visibleSuggestions.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className="tag-suggest"
+              title={`Add ${s}`}
+              onClick={() => onChange(dedupeTags([...tags, s]))}
+            >
+              + {s}
+            </button>
+          ))}
+        </div>
+      )}
+      {tags.length === 0 && !autoTag && <div className="tag-empty">{emptyText || "No tags — add e.g. smoke, regression."}</div>}
       {tags.map((tg, idx) => {
         const isEditing = editing === idx;
         return (
@@ -1189,6 +1442,8 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
   const [robKeywords, setRobKeywords] = useState(false);
   const [pyMode, setPyMode] = useState<"class" | "function">("class");
   const [syncName, setSyncName] = useState(true);
+  const [robotLibs, setRobotLibs] = useState<string[]>([]);
+  const [folderInit, setFolderInit] = useState(false);
 
   // Use the passed-in tree when available (TreeView/App), otherwise fetch it
   // so the location picker always shows the real folder structure.
@@ -1205,7 +1460,10 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
   const ext = kind === "variables" && varFormat === "yaml" ? ".yaml" : meta.ext;
   const previewPath = useMemo(() => {
     const d = (dir || root).replace(/\/$/, "");
-    if (kind === "folder") return `${d}/${sanitizeStem(fileName) || "…"}`;
+    if (kind === "folder") {
+      const segs = sanitizeFolderPath(fileName);
+      return `${d}/${segs.join("/") || "…"}`;
+    }
     const stem = sanitizeStem(fileName) || "…";
     return `${d}/${stem}${ext}`;
   }, [dir, fileName, kind, ext, root]);
@@ -1261,14 +1519,36 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
 
   const layerGroup = template === "blank" ? "blank" : (TEMPLATE_TO_GROUP[template] ?? "UI");
   const expectedRel = TEMPLATE_EXPECTED_DIR[template];
-  const expectedAbs = expectedRel ? joinRoot(root, expectedRel) : "";
-  const expectedMismatch = !!expectedAbs && (dir || root).replace(/\/$/, "") !== expectedAbs.replace(/\/$/, "");
+  // The layer map is relative to POM/Keywords, but the live tree may nest it
+  // deeper (e.g. Testing_RF/my-automation/POM/Keywords/...). Detect the real
+  // prefix from the tree so the computed folder actually exists in it.
+  const pomPrefix = useMemo(() => {
+    const hits: string[] = [];
+    const walk = (n: TreeNode | null) => {
+      if (!n) return;
+      if (n.is_dir) {
+        const rel = stripRootPrefix(root, n.path).replace(/\\/g, "/");
+        if (/(^|\/)POM\/Keywords$/.test(rel)) hits.push(rel);
+      }
+      (n.children ?? []).forEach(walk);
+    };
+    walk(treeData);
+    if (hits.length === 0) return "";
+    const here = stripRootPrefix(root, defaultDir || dir || root).replace(/\\/g, "/");
+    const hit = hits.find((r) => here === r || here.startsWith(`${r}/`));
+    const chosen = hit ?? hits.sort((a, b) => a.length - b.length)[0];
+    return chosen.replace(/(^|\/)POM\/Keywords$/, "").replace(/\/$/, "");
+  }, [treeData, root, defaultDir]);
+  const layerAbs = (rel: string) => (rel ? joinRoot(root, pomPrefix, rel) : "");
+  const expectedAbs = layerAbs(expectedRel ?? "");
+  const expectedFullRel = expectedAbs ? stripRootPrefix(root, expectedAbs) || expectedRel : expectedRel;
+  const expectedMismatch = !!expectedAbs && normDir(dir || root) !== normDir(expectedAbs);
 
   function applyTemplate(t: string) {
     setTemplate(t);
     // Changing the layer moves the location to that layer's folder.
     const rel = TEMPLATE_EXPECTED_DIR[t];
-    if (rel) setDir(joinRoot(root, rel));
+    if (rel) setDir(layerAbs(rel));
   }
   function handleGroupChange(g: string) {
     if (g === "blank") { setTemplate("blank"); return; }
@@ -1303,7 +1583,51 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
     );
   }
 
-  const activeTags = kind === "resource" ? resTags : kind === "robot" ? robTags : [];
+  // File name as tag (naming convention: lowercase, spaces/commas stripped).
+  const fileTag = sanitizeTag(toSnakeCase(fileStemRaw)).toLowerCase();
+  const effResTags = useMemo(() => mergeTags(resTags, fileTag), [resTags, fileTag]);
+  const effRobTags = useMemo(() => mergeTags(robTags, fileTag), [robTags, fileTag]);
+  const activeTags = kind === "resource" ? effResTags : kind === "robot" ? effRobTags : [];
+
+  // Folder tab: resolved segments + per-level existence (from the live tree, no IPC).
+  const folderSegs = useMemo(
+    () => (kind === "folder" ? sanitizeFolderPath(fileName) : []),
+    [kind, fileName]
+  );
+  const dirSet = useMemo(() => {
+    const s = new Set<string>();
+    const walk = (n: TreeNode | null) => {
+      if (!n) return;
+      if (n.is_dir) s.add(normDir(n.path));
+      (n.children ?? []).forEach(walk);
+    };
+    walk(treeData);
+    return s;
+  }, [treeData]);
+  const folderLevels = useMemo(() => {
+    let cur = (dir || root).replace(/\/$/, "");
+    return folderSegs.map((seg) => {
+      cur = `${cur}/${seg}`;
+      const rel = stripRootPrefix(root, cur) || cur;
+      return { seg, abs: cur, rel, exists: dirSet.has(normDir(cur)) };
+    });
+  }, [folderSegs, dir, root, dirSet]);
+  const folderLeafExists = folderLevels.length > 0 && folderLevels[folderLevels.length - 1].exists;
+  const folderNewCount = folderLevels.filter((l) => !l.exists).length;
+  const folderSiblings = useMemo(() => {
+    if (folderLevels.length === 0) return [] as string[];
+    const parent = folderLevels.length > 1
+      ? folderLevels[folderLevels.length - 2].abs
+      : (dir || root).replace(/\/$/, "");
+    const prefix = `${normDir(parent)}/`;
+    const out: string[] = [];
+    for (const p of dirSet) {
+      if (!p.startsWith(prefix)) continue;
+      const rest = p.slice(prefix.length);
+      if (rest && !rest.includes("/")) out.push(rest);
+    }
+    return out.sort((a, b) => a.localeCompare(b)).slice(0, 12);
+  }, [folderLevels, dir, root, dirSet]);
   const previewContent = useMemo(() => {
     if (kind === "folder") return "";
     return buildFileContent(kind, {
@@ -1311,11 +1635,11 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
       keywordName: keywordName || undefined, testName: testName || undefined,
       doc, tagsList: activeTags, importItems, excludeDefaults: excludedDefaults,
       className: kind === "pylib" && pyMode === "class" ? (className || fileName || "MyLibrary") : (className || fileName),
-      varName, varValue, varFormat,
+      varName, varValue, varFormat, robotLibs,
       incSettings: incS, incKeywords: incK, incVariables: incV, incTestCases: incT,
       pyMode: kind === "pylib" ? pyMode : undefined,
     });
-  }, [kind, fileName, template, keywordName, testName, doc, activeTags, importItems, excludedDefaults, className, varName, varValue, varFormat, incS, incK, incV, incT, pyMode]);
+  }, [kind, fileName, template, keywordName, testName, doc, activeTags, importItems, excludedDefaults, className, varName, varValue, varFormat, incS, incK, incV, incT, pyMode, robotLibs]);
 
   async function submit() {
     setError("");
@@ -1349,8 +1673,23 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
     try {
       const d = dir.trim().replace(/\/$/, "");
       if (kind === "folder") {
-        await api.createDir(`${d}/${stem}`);
-        onCreated(`${d}/${stem}`);
+        const segs = sanitizeFolderPath(fileName);
+        if (segs.length === 0) { setError(t("new.errName")); return; }
+        const full = `${d}/${segs.join("/")}`;
+        await api.createDir(full);
+        if (folderInit) {
+          let cur = d;
+          for (const seg of segs) {
+            cur = `${cur}/${seg}`;
+            const marker = `${cur}/__init__.robot`;
+            const [exists] = await api.pathsExist([marker]);
+            if (!exists) {
+              const label = seg.replace(/_/g, " ");
+              await api.createFile(marker, null, `# Init for ${label}\n`);
+            }
+          }
+        }
+        onCreated(full);
         onClose();
         return;
       }
@@ -1363,7 +1702,7 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
             testName: testName || undefined,
             doc, tagsList: activeTags, importItems, excludeDefaults: excludedDefaults,
             className: (kind === "pylib" && pyMode === "class" ? effClass : className) || stem,
-            varName, varValue, varFormat,
+            varName, varValue, varFormat, robotLibs,
             incSettings: incS, incKeywords: incK, incVariables: incV, incTestCases: incT,
             pyMode: kind === "pylib" ? pyMode : undefined,
           });
@@ -1553,6 +1892,9 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
                   </div>
                 )}
                 <div className="create-path" dir="ltr" title={previewPath}>→ {previewRel}</div>
+                {kind === "folder" && (
+                  <div className="create-hint" style={{ marginTop: 8 }} dir="ltr">Tip: use slashes for nested folders, e.g. <code>UI/Modules</code>.</div>
+                )}
               </section>
               {kind !== "folder" && (
                 <section className="create-card" aria-label={t(meta.titleKey)}>
@@ -1589,7 +1931,7 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
                           </div>
                           {template !== "blank" && expectedRel && (
                             <div className={`layer-hint${expectedMismatch ? " warn" : " ok"}`} dir="ltr">
-                              <span>Folder follows layer: <code>{expectedRel}</code></span>
+                              <span>Folder follows layer: <code>{expectedFullRel}</code></span>
                               {expectedMismatch ? (
                                 <button type="button" className="layer-use" onClick={() => setDir(expectedAbs)}>
                                   Use folder
@@ -1614,7 +1956,7 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
                           {resKeywords && (
                             <div className="create-field">
                               <span>{t("new.tags")} <span className="create-hint">· [Tags] list</span></span>
-                              <TagListEditor tags={resTags} onChange={setResTags} placeholder="Add tag… e.g. smoke" />
+                              <TagListEditor tags={resTags} onChange={setResTags} placeholder="Add tag… e.g. smoke" suggestions={TAG_SUGGESTIONS} autoTag={fileTag} />
                             </div>
                           )}
                         </>
@@ -1735,7 +2077,7 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
                           </label>
                           <div className="create-field">
                             <span>{t("new.tags")} <span className="create-hint">· [Tags] list</span></span>
-                            <TagListEditor tags={robTags} onChange={setRobTags} placeholder="Add tag… e.g. smoke" />
+                            <TagListEditor tags={robTags} onChange={setRobTags} placeholder="Add tag… e.g. smoke" suggestions={TAG_SUGGESTIONS} autoTag={fileTag} />
                           </div>
                         </>
                       )}
@@ -1877,6 +2219,16 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
                       <label className="create-field"><span>{t("new.doc")}</span>
                         <input value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("new.docPh")} />
                       </label>
+                      <div className="create-field">
+                        <span>Robot libraries <span className="create-hint">· {pyMode === "class" ? "initialized in __init__" : "initialized inside the keyword"}</span></span>
+                        <TagListEditor
+                          tags={robotLibs}
+                          onChange={setRobotLibs}
+                          placeholder="Add library… e.g. Browser"
+                          suggestions={ROBOT_LIB_SUGGESTIONS.map((s) => s.name)}
+                          emptyText="No libraries — click a suggestion (BuiltIn, Collections, Browser…) or add one."
+                        />
+                      </div>
                     </>
                   )}
                   {kind === "variables" && (
@@ -1897,9 +2249,60 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
                   )}
                 </section>
               )}
+              {kind === "folder" && (
+                <section className="create-card" aria-label="Folder structure">
+                  <h4>Structure<span className="create-hint"> · presets & markers</span></h4>
+                  {(["Layer", "General"] as const).map((g) => (
+                    <div key={g} style={{ marginBottom: 8 }}>
+                      <div className="import-subhead" style={{ padding: "0 4px 4px" }}>{g}</div>
+                      <div className="tag-suggest-row">
+                        {FOLDER_PRESETS.filter((p) => p.group === g).map((p) => (
+                          <button
+                            key={p.subpath}
+                            type="button"
+                            className="tag-suggest"
+                            title={`Create ${p.subpath} under the selected location`}
+                            onClick={() => setFileName(p.subpath)}
+                          >
+                            + {p.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  <label className="sized-check" style={{ marginTop: 2 }}>
+                    <input type="checkbox" checked={folderInit} onChange={(e) => setFolderInit(e.target.checked)} />
+                    Add <code dir="ltr">__init__.robot</code> marker in created folder(s)
+                  </label>
+                  <div className="include-hint">Marker content is <code dir="ltr"># Init for &lt;name&gt;</code>, like the existing layer folders. Existing markers are left untouched.</div>
+                </section>
+              )}
               <section className="create-card create-preview-card" aria-label="Preview">
-                <h4>Preview<span className="create-hint"> · {kind === "folder" ? "—" : `${previewContent ? previewContent.split("\n").length : 0} lines`}</span></h4>
-                {previewContent ? (
+                <h4>Preview<span className="create-hint"> · {kind === "folder" ? (folderSegs.length ? `${folderSegs.length} level${folderSegs.length > 1 ? "s" : ""}` : "—") : `${previewContent ? previewContent.split("\n").length : 0} lines`}</span></h4>
+                {kind === "folder" ? (
+                  folderSegs.length === 0 ? (
+                    <div className="create-empty">📁 Type a folder name — or pick a structure preset above.</div>
+                  ) : (
+                    <div className="flevel-list" dir="ltr">
+                      {folderLevels.map((l, i) => (
+                        <div key={`${l.abs}-${i}`} className="flevel-row" title={l.abs}>
+                          <span className="flevel-seg">{l.seg}</span>
+                          <span className="flevel-path">{l.rel}</span>
+                          <span className={`flevel-badge ${l.exists ? "exists" : "new"}`}>{l.exists ? "exists" : "new"}</span>
+                        </div>
+                      ))}
+                      {folderInit && folderNewCount > 0 && (
+                        <div className="flevel-note">+ <code>__init__.robot</code> in {folderNewCount} new folder{folderNewCount > 1 ? "s" : ""}</div>
+                      )}
+                      {folderLeafExists && (
+                        <div className="flevel-warn">⚠ Folder already exists — Add will open it{folderInit ? " and fill in missing markers" : ""}.</div>
+                      )}
+                      {folderSiblings.length > 0 && !folderLeafExists && (
+                        <div className="fsib">Already here: {folderSiblings.join(", ")}{folderSiblings.length >= 12 ? ", …" : ""}</div>
+                      )}
+                    </div>
+                  )
+                ) : previewContent ? (
                   <pre className="log create-preview" dir="ltr">{previewContent.slice(0, 2000)}</pre>
                 ) : (
                   <div className="create-empty">📁 {t("new.folderTitle")} — {t("new.sub")}</div>
