@@ -51,6 +51,8 @@ import DbPanel from "./DbPanel";
 import TracePanel from "./TracePanel";
 import EvidencePanel from "./EvidencePanel";
 import TodosPanel from "./TodosPanel";
+import ClipboardPanel from "./ClipboardPanel";
+import { installClipboardCapture, startClipboardJanitor } from "./clipboardHistory";
 import PanelErrorBoundary from "./PanelError";
 import HoverPreview from "./HoverPreview";
 import UsagesModal from "./UsagesModal";
@@ -161,7 +163,7 @@ const PANEL_CATS: { key: "project" | "run" | "write" | "organize" | "assist"; Ic
   { key: "project", Icon: FolderOpen, ids: ["explorer", "outline", "suites", "search", "git"] },
   { key: "run", Icon: Play, ids: ["results", "history", "terminal", "problems", "stats", "coverage", "profiles", "performance", "debug", "evidence"] },
   { key: "write", Icon: Pencil, ids: ["keywords", "snippets", "vars", "imports", "docs", "libs", "dupes", "health", "codeeditor"] },
-  { key: "organize", Icon: Archive, ids: ["kanban", "notes", "tags", "trace", "todos", "bookmarks"] },
+  { key: "organize", Icon: Archive, ids: ["kanban", "notes", "tags", "trace", "todos", "bookmarks", "clipboard"] },
   { key: "assist", Icon: Sparkles, ids: ["ai", "widgets", "datagen", "env", "db"] },
 ];
 
@@ -266,6 +268,15 @@ export default function App() {
       const saved = settingsRef.current?.editor?.fontFamily;
       if (saved && saved.trim()) void loadEditorFont(saved, monacoRef.current).catch(() => {});
     } catch { /* ignore */ }
+  }, []);
+
+  // In-app clipboard history: captures editor Ctrl+C + every in-app Copy
+  // button (navigator.clipboard.writeText wrapper). Pure frontend, no
+  // permissions. The Clipboard panel reads from the same store; the janitor
+  // enforces the Settings → Clipboard auto-clear timer (unpinned only).
+  useEffect(() => {
+    try { installClipboardCapture(); } catch { /* ignore */ }
+    try { startClipboardJanitor(); } catch { /* ignore */ }
   }, []);
 
   useEffect(() => {
@@ -4172,6 +4183,7 @@ export default function App() {
       { id: "trace", title: (t as any)("cmd.trace") ?? "Open requirements trace", hint: "panel", run: () => focusPanel("trace") },
       { id: "evidence", title: (t as any)("cmd.evidence") ?? "Open screenshots & evidence", hint: "panel", run: () => focusPanel("evidence") },
       { id: "todos", title: (t as any)("cmd.todos") ?? "Open TODO list", hint: "panel", run: () => focusPanel("todos") },
+      { id: "clipboard", title: (t as any)("cmd.clipboard") ?? "Open clipboard history", hint: "panel", run: () => focusPanel("clipboard") },
       { id: "tidy-file", title: t("cmd.tidyFile"), hint: "format", run: () => tidyCurrentFile() },
       { id: "robotidy-file", title: "Format with Robotidy", hint: "format", run: () => robotidyCurrentFile() },
       { id: "robocop-project", title: "Lint project with Robocop", hint: "lint", run: () => {
@@ -5740,6 +5752,7 @@ export default function App() {
       case "trace": return <TracePanel root={root} onJump={openAt} />;
       case "evidence": return <EvidencePanel root={root} onView={(p) => void openFile(p)} />;
       case "todos": return <TodosPanel root={root} onJump={openAt} />;
+      case "clipboard": return <ClipboardPanel settings={settings.clipboard} onInsert={(text) => void onInsert(text)} />;
       case "codeeditor": return <CodeEditorPanel editor={settings.editor} onEditorChange={(patch) => updateSettings({ ...settings, editor: { ...settings.editor, ...patch } })} />;
     }
   }
@@ -7769,6 +7782,8 @@ export default function App() {
               }}
               onRunTest={slot.file.toLowerCase().endsWith(".robot") ? (name) => runSingleTest(name) : undefined}
               onError={onError}
+              onOpenFile={(abs, ln) => void openAt(abs, ln ?? 1, pane)}
+              onFindUsages={(name) => showUsages(name)}
             />
           );
         default:
@@ -7979,13 +7994,9 @@ export default function App() {
           {(() => {
             const labels = [t("loading.stageTree"), t("loading.stageConfig"), t("loading.stageFiles")];
             const base = opening.path.split(/[/\\]/).filter(Boolean).pop() || opening.path;
-            const statsParts: string[] = [];
-            if (opening.fileCount != null) {
-              statsParts.push(t("loading.filesFound", { n: opening.fileCount.toLocaleString() }));
-            }
-            if (opening.tabTotal) {
-              statsParts.push(t("loading.tabsProgress", { done: opening.tabDone ?? 0, total: opening.tabTotal }));
-            }
+            const stats = opening.fileCount != null
+              ? t("loading.filesFound", { n: opening.fileCount.toLocaleString() })
+              : null;
             // Weighted to match typical cost: the tree walk dominates, config
             // is instant, restore advances per file (70→98), then 100 on done.
             // The loader tweens toward this so fast phases sweep instead of jumping.
@@ -7995,25 +8006,26 @@ export default function App() {
                   ? 70 + Math.round(28 * (Math.min(opening.tabDone ?? 0, opening.tabTotal) / opening.tabTotal))
                   : 85)
                 : opening.stage === 1 ? 62 : 12;
+            const activeLabel = labels[Math.min(opening.stage, labels.length - 1)];
             return (
               <LoadingScreen
-                title={opening.error ? t("loading.failed") : t("loading.opening")}
-                subtitle={base}
-                fullPath={opening.path}
-                stages={labels.map((label, i) => ({
+                eyebrow={opening.error ? t("loading.failed") : t("loading.opening")}
+                projectName={base}
+                projectPath={opening.path}
+                headline={opening.error ? null : (opening.detail ?? activeLabel)}
+                meta={stats}
+                note={!opening.error ? t("loading.backgroundNote") : null}
+                steps={labels.map((label, i) => ({
                   label,
                   state: (i < opening.stage ? "done" : i === opening.stage ? "active" : "pending") as "done" | "active" | "pending",
                 }))}
-                detail={opening.detail}
-                stats={statsParts.length ? statsParts.join(" · ") : null}
-                footerNote={!opening.error ? t("loading.backgroundNote") : null}
+                progress={progress}
                 error={opening.error ?? null}
                 failedLabel={opening.error && opening.failedStage != null
                   ? t("loading.failedStage", { stage: labels[opening.failedStage] ?? "" })
                   : null}
                 errorHint={opening.error ? t("loading.errorHint") : null}
                 startedAt={opening.startedAt}
-                progress={progress}
                 onRetry={opening.error ? () => {
                   const sess = loadSession();
                   openRoot(opening.path, sess && sess.root === opening.path ? sess : null);
@@ -8047,13 +8059,14 @@ export default function App() {
       ) : !booted ? (
         <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
           <LoadingScreen
-            title={t("loading.starting")}
-            subtitle={t("loading.startingSub")}
-            stages={[t("loading.stageTree"), t("loading.stageConfig"), t("loading.stageFiles")].map((label) => ({
+            eyebrow={t("loading.starting")}
+            headline={t("loading.startingSub")}
+            steps={[t("loading.stageTree"), t("loading.stageConfig"), t("loading.stageFiles")].map((label) => ({
               label,
               state: "pending" as const,
             }))}
-            footerNote={t("loading.backgroundNote")}
+            progress={null}
+            note={t("loading.backgroundNote")}
           />
         </div>
       ) : !root ? (

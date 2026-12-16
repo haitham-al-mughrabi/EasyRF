@@ -1242,7 +1242,10 @@ function sanitizeTag(s: string): string {
   return String(s || "").trim().replace(/\s+/g, "_").replace(/,/g, "").slice(0, 64);
 }
 
-const TAG_SUGGESTIONS = ["smoke", "regression", "sanity", "critical", "wip"];
+const TAG_SUGGESTIONS = [
+  "smoke", "regression", "sanity", "critical", "wip",
+  "generic", "page", "module", "calls", "actions", "db-command", "db-action",
+];
 
 function mergeTags(base: string[], extra?: string): string[] {
   const seen = new Set(base.map((x) => x.toLowerCase()));
@@ -1356,13 +1359,20 @@ export function robotLibCode(names: string[]): { imports: string[]; initLines: s
   return { imports, initLines };
 }
 
-function TagListEditor({ tags, onChange, placeholder, suggestions, autoTag, emptyText }: {
+export type AutoTagKind = "file" | "folder";
+
+function TagListEditor({ tags, onChange, placeholder, suggestions, autoTags, removedAuto, onRemoveAuto, onEditAuto, onRestoreAuto, emptyText }: {
   tags: string[]; onChange: (next: string[]) => void; placeholder?: string;
-  suggestions?: string[]; autoTag?: string; emptyText?: string;
+  suggestions?: string[]; autoTags?: { kind: string; value: string; source: string }[];
+  removedAuto?: { kind: string; label: string }[];
+  onRemoveAuto?: (kind: string) => void; onEditAuto?: (kind: string, value: string) => void; onRestoreAuto?: (kind: string) => void;
+  emptyText?: string;
 }) {
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
   const [editVal, setEditVal] = useState("");
+  const [editingAuto, setEditingAuto] = useState<string | null>(null);
+  const [editAutoVal, setEditAutoVal] = useState("");
   function addFromDraft() {
     const parts = String(draft || "").split(/[\s,]+/).map(sanitizeTag).filter(Boolean);
     if (parts.length === 0) return;
@@ -1386,16 +1396,57 @@ function TagListEditor({ tags, onChange, placeholder, suggestions, autoTag, empt
     onChange(tags.map((x, j) => (j === idx ? v : x)).filter((x, j, a) => x && a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === j));
     setEditing(null);
   }
+  const autos = (autoTags ?? []).filter((a) => a && a.value);
+  const autoValues = autos.map((a) => a.value);
   const visibleSuggestions = (suggestions ?? []).filter(
-    (s) => s && !tags.some((x) => x.toLowerCase() === s.toLowerCase()) && (!autoTag || s.toLowerCase() !== autoTag.toLowerCase())
+    (s) => s && !tags.some((x) => x.toLowerCase() === s.toLowerCase()) && !autoValues.some((a) => a.toLowerCase() === s.toLowerCase())
   );
+  function commitAutoEdit(kind: string) {
+    const v = sanitizeTag(editAutoVal).toLowerCase();
+    if (v) onEditAuto?.(kind, v);
+    setEditingAuto(null);
+  }
   return (
     <div className="tag-list" dir="ltr">
-      {autoTag && (
-        <div className="tag-row auto" title="Added automatically from the file name (naming convention: lowercase)">
-          <span className="tag-pill auto-pill">✦ auto</span>
-          <span className="tag-name" title={autoTag}>{autoTag}</span>
-          <span className="tag-auto-note">from file name</span>
+      {autos.map((a) => {
+        const isEditing = editingAuto === a.kind;
+        return (
+          <div key={a.kind} className="tag-row auto" title="Added automatically (naming convention: lowercase) — hover to Edit / Remove">
+            <span className="tag-pill auto-pill">✦ auto</span>
+            {isEditing ? (
+              <input
+                className="mono tag-edit"
+                value={editAutoVal}
+                autoFocus
+                dir="ltr"
+                onChange={(e) => setEditAutoVal(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") commitAutoEdit(a.kind);
+                  if (e.key === "Escape") setEditingAuto(null);
+                }}
+                onBlur={() => commitAutoEdit(a.kind)}
+              />
+            ) : (
+              <span className="tag-name" title={a.value}>{a.value}</span>
+            )}
+            {!isEditing && (
+              <span className="tag-actions">
+                <button type="button" className="mini-btn" title="Edit auto tag" onClick={() => { setEditingAuto(a.kind); setEditAutoVal(a.value); }}>Edit</button>
+                <button type="button" className="mini-btn danger" title="Remove auto tag" onClick={() => onRemoveAuto?.(a.kind)}>Delete</button>
+              </span>
+            )}
+            <span className="tag-auto-note">{a.source}</span>
+          </div>
+        );
+      })}
+      {removedAuto && removedAuto.length > 0 && (
+        <div className="import-excluded">
+          <span className="muted">Auto off:</span>
+          {removedAuto.map((r) => (
+            <button key={r.kind} type="button" className="import-restore" title={`Restore ${r.label} auto tag`} onClick={() => onRestoreAuto?.(r.kind)}>
+              {r.label} ↩
+            </button>
+          ))}
         </div>
       )}
       {visibleSuggestions.length > 0 && (
@@ -1414,7 +1465,7 @@ function TagListEditor({ tags, onChange, placeholder, suggestions, autoTag, empt
           ))}
         </div>
       )}
-      {tags.length === 0 && !autoTag && <div className="tag-empty">{emptyText || "No tags — add e.g. smoke, regression."}</div>}
+      {tags.length === 0 && autos.length === 0 && <div className="tag-empty">{emptyText || "No tags — add e.g. smoke, regression."}</div>}
       {tags.map((tg, idx) => {
         const isEditing = editing === idx;
         return (
@@ -1657,8 +1708,47 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
 
   // File name as tag (naming convention: lowercase, spaces/commas stripped).
   const fileTag = sanitizeTag(toSnakeCase(fileStemRaw)).toLowerCase();
-  const effResTags = useMemo(() => mergeTags(resTags, fileTag), [resTags, fileTag]);
-  const effRobTags = useMemo(() => mergeTags(robTags, fileTag), [robTags, fileTag]);
+  // Parent folder as tag (same convention, e.g. Modules -> modules).
+  const folderTag = useMemo(() => {
+    const d = normDir(dir || root);
+    if (!d || d === normDir(root)) return "";
+    const base = d.slice(d.lastIndexOf("/") + 1);
+    return sanitizeTag(toSnakeCase(base)).toLowerCase();
+  }, [dir, root]);
+  const [dismissedAutoTags, setDismissedAutoTags] = useState<AutoTagKind[]>([]);
+  const [autoTagEdits, setAutoTagEdits] = useState<{ file?: string; folder?: string }>({});
+  function removeAutoTag(k: string) {
+    const kind = k as AutoTagKind;
+    setDismissedAutoTags((prev) => (prev.includes(kind) ? prev : [...prev, kind]));
+  }
+  function editAutoTag(k: string, value: string) {
+    const kind = k as AutoTagKind;
+    const v = sanitizeTag(value).toLowerCase();
+    if (!v) return;
+    setAutoTagEdits((prev) => ({ ...prev, [kind]: v }));
+    setDismissedAutoTags((prev) => prev.filter((x) => x !== kind));
+  }
+  function restoreAutoTag(k: string) {
+    const kind = k as AutoTagKind;
+    setDismissedAutoTags((prev) => prev.filter((x) => x !== kind));
+    setAutoTagEdits((prev) => {
+      const next = { ...prev };
+      delete next[kind];
+      return next;
+    });
+  }
+  const effFileTag = dismissedAutoTags.includes("file") ? "" : (autoTagEdits.file || fileTag);
+  const effFolderTag = dismissedAutoTags.includes("folder") ? "" : (autoTagEdits.folder || folderTag);
+  const autoTagRows = useMemo(() => [
+    ...(effFileTag ? [{ kind: "file", value: effFileTag, source: autoTagEdits.file ? "customized" : "from file name" }] : []),
+    ...(effFolderTag ? [{ kind: "folder", value: effFolderTag, source: autoTagEdits.folder ? "customized" : "from folder" }] : []),
+  ], [effFileTag, effFolderTag, autoTagEdits]);
+  const removedAutoRows = useMemo(() => (["file", "folder"] as const)
+    .filter((k) => dismissedAutoTags.includes(k) && (k === "file" ? fileTag : folderTag))
+    .map((k) => ({ kind: k, label: k === "file" ? "file name" : "folder" })),
+  [dismissedAutoTags, fileTag, folderTag]);
+  const effResTags = useMemo(() => mergeTags(mergeTags(resTags, effFileTag), effFolderTag), [resTags, effFileTag, effFolderTag]);
+  const effRobTags = useMemo(() => mergeTags(mergeTags(robTags, effFileTag), effFolderTag), [robTags, effFileTag, effFolderTag]);
   const activeTags = kind === "resource" ? effResTags : kind === "robot" ? effRobTags : [];
 
   // Folder tab: resolved segments + per-level existence (from the live tree, no IPC).
@@ -2028,7 +2118,7 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
                           {resKeywords && (
                             <div className="create-field">
                               <span>{t("new.tags")} <span className="create-hint">· [Tags] list</span></span>
-                              <TagListEditor tags={resTags} onChange={setResTags} placeholder="Add tag… e.g. smoke" suggestions={TAG_SUGGESTIONS} autoTag={fileTag} />
+                              <TagListEditor tags={resTags} onChange={setResTags} placeholder="Add tag… e.g. smoke" suggestions={TAG_SUGGESTIONS} autoTags={autoTagRows} removedAuto={removedAutoRows} onRemoveAuto={removeAutoTag} onEditAuto={editAutoTag} onRestoreAuto={restoreAutoTag} />
                             </div>
                           )}
                         </>
@@ -2149,7 +2239,7 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
                           </label>
                           <div className="create-field">
                             <span>{t("new.tags")} <span className="create-hint">· [Tags] list</span></span>
-                            <TagListEditor tags={robTags} onChange={setRobTags} placeholder="Add tag… e.g. smoke" suggestions={TAG_SUGGESTIONS} autoTag={fileTag} />
+                            <TagListEditor tags={robTags} onChange={setRobTags} placeholder="Add tag… e.g. smoke" suggestions={TAG_SUGGESTIONS} autoTags={autoTagRows} removedAuto={removedAutoRows} onRemoveAuto={removeAutoTag} onEditAuto={editAutoTag} onRestoreAuto={restoreAutoTag} />
                           </div>
                         </>
                       )}

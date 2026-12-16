@@ -289,6 +289,8 @@ components only; Robo-H itself remains proprietary (see LICENSE).
 • Monaco Editor / @monaco-editor/react (MIT) — code editor
 • Vite (MIT) — build tooling
 • lucide-react (ISC) — icons
+• lucide-animated (MIT) — animated icons, vendored subset
+• motion (MIT) — animation engine for lucide-animated icons
 • line-md (MIT © 2020 Vjacheslav Trushkin) — animated icons, vendored subset
 • Robot Framework (Apache-2.0) — test execution (external tool)
 • robotframework-browser / Playwright (Apache-2.0) — browser automation
@@ -308,6 +310,8 @@ export const THIRDPARTY_TEXT_AR = `شكر وتقدير لمكونات الغير
 • Monaco Editor / @monaco-editor/react (MIT) — محرر الأكواد
 • Vite (MIT) — أدوات البناء
 • lucide-react (ISC) — الأيقونات
+• lucide-animated (MIT) — أيقونات متحركة (جزء مضمّن)
+• motion (MIT) — محرك الحركة لأيقونات lucide-animated
 • line-md (MIT © 2020 Vjacheslav Trushkin) — أيقونات متحركة (جزء مضمّن)
 • Robot Framework (Apache-2.0) — تنفيذ الاختبارات (أداة خارجية)
 • robotframework-browser / Playwright (Apache-2.0) — أتمتة المتصفح

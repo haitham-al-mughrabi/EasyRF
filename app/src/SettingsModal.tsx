@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import type { DockZone, PanelId, Settings, SettingsSection, ToastDesign, ToastKind, ToastPosition } from "./settings";
-import { DEFAULT_SETTINGS, AI_PRESETS, AI_MAX_TOKENS_CHOICES, LAYOUT_PRESETS, factorySettings, sectionDefaults, EDITOR_BASICS_KEYS, sanitizeDockLayout, sanitizeTerminalSettings, sanitizeAiSettings, sanitizeNotifications, sanitizePerformance, sanitizeFolderView } from "./settings";
+import { DEFAULT_SETTINGS, AI_PRESETS, AI_MAX_TOKENS_CHOICES, LAYOUT_PRESETS, factorySettings, sectionDefaults, EDITOR_BASICS_KEYS, sanitizeDockLayout, sanitizeTerminalSettings, sanitizeAiSettings, sanitizeNotifications, sanitizePerformance, sanitizeClipboard, sanitizeFolderView } from "./settings";
 import { sanitizeShortcutMap } from "./shortcuts";
 import { PANEL_ICONS } from "./panelIcons";
 import { EDITOR_FONT_CHOICES } from "./editorFonts";
@@ -26,6 +26,7 @@ import {
   Bell,
   Blocks,
   Braces,
+  ClipboardCopy,
   ClipboardList,
   Cpu,
   Folder,
@@ -125,6 +126,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
     { id: "ui", label: lang === "ar" ? "الواجهة" : "Interface", Icon: MousePointer2 },
     { id: "statusbar", label: t("settings.tab.statusbar"), Icon: PanelBottom },
     { id: "performance", label: (t as any)("settings.tab.performance") ?? "Performance", Icon: Activity },
+    { id: "clipboard", label: (t as any)("settings.tab.clipboard") ?? "Clipboard", Icon: ClipboardCopy },
     { id: "notifications", label: t("settings.tab.notifications"), Icon: Bell },
     { id: "appearance", label: t("settings.tab.appearance"), Icon: Palette },
     { id: "terminal", label: t("settings.tab.terminal"), Icon: Terminal },
@@ -161,7 +163,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   const FACTORY_SECTIONS: SettingsSection[] = [
     "editor", "autosave", "robot", "ai", "git", "kanban", "panels",
     "widgets", "appearance", "terminal", "locale", "statusbar",
-    "notifications", "performance", "folderView", "layout", "shortcuts",
+    "notifications", "performance", "folderView", "clipboard", "layout", "shortcuts",
   ];
   const sectionItemList = (s: SettingsSection): string[] => {
     try {
@@ -211,6 +213,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
           terminal: sanitizeTerminalSettings((p as any).terminal),
           notifications: sanitizeNotifications((p as any).notifications),
           performance: sanitizePerformance((p as any).performance),
+          clipboard: sanitizeClipboard((p as any).clipboard),
           folderView: sanitizeFolderView((p as any).folderView),
           layout: sanitizeDockLayout((p as any).layout),
           shortcuts: sanitizeShortcutMap((p as any).shortcuts),
@@ -1672,6 +1675,65 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                       </div>
                       )}
                     </>
+                  );
+                })()}
+              </>
+            )}
+            {tab === "clipboard" && (
+              <>
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <span style={{ flex: 1 }} />
+                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("clipboard" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                </div>
+                {(() => {
+                  const cb = settings.clipboard ?? DEFAULT_SETTINGS.clipboard;
+                  const setCb = (patch: Partial<typeof cb>) =>
+                    onChange({ ...settings, clipboard: { ...cb, ...patch } });
+                  return (
+                    <div className="form-section">
+                      <h4>{(t as any)("settings.tab.clipboard") ?? "Clipboard"}</h4>
+                      <Field label={(t as any)("settings.clipEnabled") ?? "Record copies"}>
+                        <input type="checkbox" checked={cb.enabled} onChange={(e) => setCb({ enabled: e.target.checked })} />
+                      </Field>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{(t as any)("settings.clipEnabledHint") ?? "When on, every copy made inside Robo-H is kept in the Clipboard panel. Off pauses recording (existing clippings stay)."}</div>
+                      <Field label={(t as any)("settings.clipCapacity") ?? "Max clippings"}>
+                        <input
+                          type="number" min={20} max={500} step={10}
+                          value={cb.capacity}
+                          onChange={(e) => setCb({ capacity: Number(e.target.value) || DEFAULT_SETTINGS.clipboard.capacity })}
+                          style={{ maxWidth: 140 }}
+                        />
+                      </Field>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{(t as any)("settings.clipCapacityHint") ?? "Oldest unpinned clippings drop off first; pinned ones never count against the limit."}</div>
+                      <Field label={(t as any)("settings.clipMaxChars") ?? "Max characters per clipping"}>
+                        <input
+                          type="number" min={1000} max={100000} step={1000}
+                          value={cb.maxChars}
+                          onChange={(e) => setCb({ maxChars: Number(e.target.value) || DEFAULT_SETTINGS.clipboard.maxChars })}
+                          style={{ maxWidth: 140 }}
+                        />
+                      </Field>
+                      <Field label={(t as any)("settings.clipAutoClear") ?? "Auto-clear unpinned"}>
+                        <input type="checkbox" checked={cb.autoClear} onChange={(e) => setCb({ autoClear: e.target.checked })} />
+                      </Field>
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{(t as any)("settings.clipAutoClearHint") ?? "A background sweep removes unpinned clippings older than the interval below. Pinned ones always stay."}</div>
+                      <Field label={(t as any)("settings.clipMinutes") ?? "Keep unpinned for (minutes)"}>
+                        <input
+                          type="number" min={1} max={1440} step={1}
+                          value={cb.autoClearMinutes}
+                          onChange={(e) => setCb({ autoClearMinutes: Number(e.target.value) || DEFAULT_SETTINGS.clipboard.autoClearMinutes })}
+                          style={{ maxWidth: 140 }} disabled={!cb.autoClear}
+                        />
+                      </Field>
+                      <div className="row wrap" style={{ marginTop: 4 }}>
+                        {[5, 15, 30, 60, 240].map((m) => (
+                          <button key={m} disabled={!cb.autoClear} className={cb.autoClearMinutes === m ? "active" : ""}
+                            onClick={() => setCb({ autoClearMinutes: m })}>
+                            {m >= 60 ? `${m / 60}h` : `${m}m`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   );
                 })()}
               </>

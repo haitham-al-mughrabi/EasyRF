@@ -8,6 +8,7 @@ import {
   Bot,
   Bug,
   ChartColumn,
+  ClipboardList,
   Code2,
   Copy,
   Database,
@@ -40,13 +41,37 @@ import {
   Variable,
 } from "lucide-react";
 import type { PanelId } from "./settings";
-import type { AnyIcon } from "./icons";
+import { isLineMdPack, type AnyIcon } from "./icons";
 import {
   LineMdCompassLoop,
   LineMdSpeedLoop,
   LineMdStarPulsatingLoop,
   LineMdWatchLoop,
 } from "./lineMdIcons";
+import {
+  MotionBookText,
+  MotionBookmark,
+  MotionBot,
+  MotionChartLine,
+  MotionCopy,
+  MotionDownload,
+  MotionFolderKanban,
+  MotionGauge,
+  MotionGitBranch,
+  MotionHeartPulse,
+  MotionHistory,
+  MotionHome,
+  MotionLayers,
+  MotionLayoutGrid,
+  MotionLoaderCircle,
+  MotionPlay,
+  MotionRoute,
+  MotionSearch,
+  MotionSettings,
+  MotionSparkles,
+  MotionWrench,
+} from "./lucideMotionPanels";
+import { MotionBoxes, MotionDatabaseBackup, MotionTerminal } from "./lucideMotionFiles";
 
 export const PANEL_ICONS: Record<PanelId, LucideIcon> = {
   explorer: Folder,
@@ -84,6 +109,7 @@ export const PANEL_ICONS: Record<PanelId, LucideIcon> = {
   trace: Link2,
   evidence: ImageIcon,
   todos: ListTodo,
+  clipboard: ClipboardList,
   codeeditor: Code2,
 };
 
@@ -102,9 +128,42 @@ const PANEL_LINE_MD: Partial<Record<PanelId, AnyIcon>> = {
   bookmarks: LineMdStarPulsatingLoop,
 };
 
+/** Real lucide-animated (Motion) icons for panels with a fitting match.
+   Used when the active icon pack is `lucidemotion`; rest fall back to Lucide. */
+const PANEL_LUCIDE_MOTION: Partial<Record<PanelId, AnyIcon>> = {
+  explorer: MotionHome,
+  keywords: MotionWrench,
+  ai: MotionBot,
+  results: MotionPlay,
+  search: MotionSearch,
+  terminal: MotionTerminal,
+  git: MotionGitBranch,
+  stats: MotionChartLine,
+  history: MotionHistory,
+  filehistory: MotionHistory,
+  performance: MotionGauge,
+  bookmarks: MotionBookmark,
+  profiles: MotionSettings,
+  imports: MotionDownload,
+  docs: MotionBookText,
+  dupes: MotionCopy,
+  health: MotionHeartPulse,
+  libs: MotionBoxes,
+  widgets: MotionLayoutGrid,
+  datagen: MotionSparkles,
+  suites: MotionLayers,
+  db: MotionDatabaseBackup,
+  trace: MotionRoute,
+  kanban: MotionFolderKanban,
+  clipboard: MotionCopy,
+};
+
 export function panelIconForPack(id: PanelId, packId: unknown): AnyIcon {
-  if (typeof packId === "string" && packId === "linemotion") {
+  if (isLineMdPack(packId)) {
     return PANEL_LINE_MD[id] ?? PANEL_ICONS[id] ?? Folder;
+  }
+  if (typeof packId === "string" && packId === "lucidemotion") {
+    return PANEL_LUCIDE_MOTION[id] ?? PANEL_ICONS[id] ?? Folder;
   }
   return PANEL_ICONS[id] ?? Folder;
 }

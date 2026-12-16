@@ -78,7 +78,7 @@ export type PanelId =
   | "tags" | "bookmarks" | "snippets" | "profiles" | "imports" | "vars" | "docs" | "dupes" | "health" | "libs" | "widgets" | "datagen" | "performance"
   | "outline" | "suites" | "debug"
   | "history" | "coverage" | "env" | "db" | "trace" | "evidence" | "todos"
-  | "codeeditor";
+  | "clipboard" | "codeeditor";
 
 export type DockLayout = {
   zones: Record<DockZone, PanelId[]>;
@@ -99,14 +99,14 @@ export const ALL_PANELS: PanelId[] = [
   "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance",
   "outline", "suites", "debug",
   "history", "coverage", "env", "db", "trace", "evidence", "todos",
-  "codeeditor",
+  "clipboard", "codeeditor",
 ];
 
 export const DEFAULT_DOCK_LAYOUT: DockLayout = {
   zones: {
     left: ["explorer", "outline", "suites"],
     right: ["keywords", "ai", "debug", "codeeditor"],
-    bottom: ["results", "search", "notes", "kanban", "terminal", "git", "filehistory", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance", "history", "coverage", "env", "db", "trace", "evidence", "todos"],
+    bottom: ["results", "search", "notes", "kanban", "terminal", "git", "filehistory", "stats", "problems", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "performance", "history", "coverage", "env", "db", "trace", "evidence", "todos", "clipboard"],
   },
   active: { left: "explorer", right: "keywords", bottom: "results" },
   sizes: { left: 284, right: 348, bottom: 238 },
@@ -125,7 +125,7 @@ export const LAYOUT_PRESETS: { id: string; zones: Record<DockZone, PanelId[]>; a
     zones: {
       left: ["explorer", "outline"],
       right: ["keywords", "vars", "snippets", "ai"],
-      bottom: ["problems", "search", "docs", "imports", "results", "notes", "kanban", "terminal", "git", "filehistory", "stats", "tags", "bookmarks", "profiles", "dupes", "health", "libs", "widgets", "datagen", "performance", "suites", "debug", "history", "coverage", "env", "db", "trace", "evidence", "todos"],
+      bottom: ["problems", "search", "docs", "imports", "results", "notes", "kanban", "terminal", "git", "filehistory", "stats", "tags", "bookmarks", "profiles", "dupes", "health", "libs", "widgets", "datagen", "performance", "suites", "debug", "history", "coverage", "env", "db", "trace", "evidence", "todos", "clipboard"],
     },
     active: { left: "explorer", right: "keywords", bottom: "problems" },
   },
@@ -134,7 +134,7 @@ export const LAYOUT_PRESETS: { id: string; zones: Record<DockZone, PanelId[]>; a
     zones: {
       left: ["explorer", "suites"],
       right: ["debug", "history", "env", "profiles", "ai"],
-      bottom: ["results", "terminal", "evidence", "coverage", "performance", "problems", "search", "notes", "kanban", "git", "filehistory", "stats", "tags", "bookmarks", "snippets", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "outline", "keywords", "db", "trace", "todos"],
+      bottom: ["results", "terminal", "evidence", "coverage", "performance", "problems", "search", "notes", "kanban", "git", "filehistory", "stats", "tags", "bookmarks", "snippets", "imports", "vars", "docs", "dupes", "health", "libs", "widgets", "datagen", "outline", "keywords", "db", "trace", "todos", "clipboard"],
     },
     active: { left: "suites", right: "history", bottom: "results" },
   },
@@ -143,7 +143,7 @@ export const LAYOUT_PRESETS: { id: string; zones: Record<DockZone, PanelId[]>; a
     zones: {
       left: ["explorer", "trace"],
       right: ["coverage", "health", "todos", "git"],
-      bottom: ["problems", "dupes", "docs", "stats", "history", "evidence", "results", "search", "notes", "kanban", "terminal", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "libs", "widgets", "datagen", "performance", "outline", "suites", "debug", "env", "db", "keywords", "ai", "filehistory"],
+      bottom: ["problems", "dupes", "docs", "stats", "history", "evidence", "results", "search", "notes", "kanban", "terminal", "tags", "bookmarks", "snippets", "profiles", "imports", "vars", "libs", "widgets", "datagen", "performance", "outline", "suites", "debug", "env", "db", "keywords", "ai", "filehistory", "clipboard"],
     },
     active: { left: "trace", right: "coverage", bottom: "problems" },
   },
@@ -1024,6 +1024,20 @@ export function sanitizeGitSettings(raw: unknown): GitSettings {
   };
 }
 
+/** Clipboard history preferences (Settings → Clipboard). */
+export type ClipboardSettings = {
+  /** Master capture switch. Off = nothing is recorded (panel shows paused). */
+  enabled: boolean;
+  /** Max stored clippings (20–500). Oldest unpinned drop off first. */
+  capacity: number;
+  /** Max characters kept per clipping (1000–100000). Longer copies truncate. */
+  maxChars: number;
+  /** Age-based auto-clear: sweep unpinned clippings older than the interval. */
+  autoClear: boolean;
+  /** Auto-clear age in minutes (1–1440). */
+  autoClearMinutes: number;
+};
+
 export type Settings = {
   editor: EditorSettings;
   autosave: { enabled: boolean; delayMs: number };
@@ -1040,7 +1054,8 @@ export type Settings = {
   notifications: NotificationSettings;
   performance: PerformanceSettings;
   folderView: FolderViewSettings;
-  /** Global UI behavior switches. */
+  clipboard: ClipboardSettings;
+/** Global UI behavior switches. */
   ui: { hoverPreviews: boolean; hoverPreviewDelayMs: number };
   layout: DockLayout;
   shortcuts: ShortcutMap;
@@ -1072,6 +1087,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifications: { position: "bottom-right", durationMs: 4000, design: "glass", quiet: false, quietAllowErrors: true, historyLimit: 100 },
   performance: { enabled: true, autoRefresh: true, refreshMs: 2000, historyLen: 60, showInStatusbar: true, includeProjectSize: true, includeProcesses: true, lowOverhead: false },
   folderView: { enabled: true, showPaths: true, showCounts: true, showSubfolders: true, hoverPreview: true, multiSelect: true, allowGrid: true, sorting: true, quickCreate: true, showHidden: true, systemOpen: true, details: true, defaultView: "list", sortKey: "name", sortDesc: false },
+  clipboard: { enabled: true, capacity: 100, maxChars: 20000, autoClear: false, autoClearMinutes: 30 },
   ui: { hoverPreviews: true, hoverPreviewDelayMs: 200 },
   layout: DEFAULT_DOCK_LAYOUT,
   shortcuts: DEFAULT_SHORTCUTS,
@@ -1153,6 +1169,21 @@ export function sanitizePerformance(raw: unknown): PerformanceSettings {
     includeProjectSize: bool((r as any).includeProjectSize, DEFAULT_SETTINGS.performance.includeProjectSize),
     includeProcesses: bool((r as any).includeProcesses, DEFAULT_SETTINGS.performance.includeProcesses),
     lowOverhead: bool((r as any).lowOverhead, DEFAULT_SETTINGS.performance.lowOverhead),
+  };
+}
+
+export function sanitizeClipboard(raw: unknown): ClipboardSettings {
+  const r = (raw ?? {}) as Partial<ClipboardSettings>;
+  const bool = (v: unknown, fb: boolean) => (typeof v === "boolean" ? v : fb);
+  const num = (v: unknown, fb: number, lo: number, hi: number) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fb;
+  const d = DEFAULT_SETTINGS.clipboard;
+  return {
+    enabled: bool((r as any).enabled, d.enabled),
+    capacity: num((r as any).capacity, d.capacity, 20, 500),
+    maxChars: num((r as any).maxChars, d.maxChars, 1000, 100000),
+    autoClear: bool((r as any).autoClear, d.autoClear),
+    autoClearMinutes: num((r as any).autoClearMinutes, d.autoClearMinutes, 1, 1440),
   };
 }
 
@@ -1513,6 +1544,7 @@ export function loadSettings(): Settings {
       notifications: sanitizeNotifications((p as any).notifications),
       performance: sanitizePerformance((p as any).performance),
       folderView: sanitizeFolderView((p as any).folderView),
+      clipboard: sanitizeClipboard((p as any).clipboard),
       ui: {
         hoverPreviews: bool((p as any).ui?.hoverPreviews, DEFAULT_SETTINGS.ui.hoverPreviews),
         hoverPreviewDelayMs: num((p as any).ui?.hoverPreviewDelayMs, DEFAULT_SETTINGS.ui.hoverPreviewDelayMs, 0, 2000),

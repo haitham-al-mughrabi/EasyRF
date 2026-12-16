@@ -4448,36 +4448,167 @@ function docTypeTone(type: string): string {
   return "default";
 }
 
-function RobotSteps({ steps, preview, onGoto }: { steps: number; preview: { text: string; line: number }[]; onGoto?: (line: number) => void }) {
+function robotCallKeyword(callText: string): string {
+  const parts = String(callText ?? "").split(/  +/).map((s) => s.trim()).filter(Boolean);
+  if (parts.length) return parts[0] ?? "";
+  return String(callText ?? "").trim().split(/\s+/)[0] ?? "";
+}
+
+function isRobotControlKw(name: string): boolean {
+  return /^(IF|ELSE IF|ELSE|END|FOR|WHILE|TRY|EXCEPT|FINALLY|GROUP|BREAK|CONTINUE|RETURN|VAR)$/i.test(String(name ?? "").trim());
+}
+
+type RobotStepEntry = { text: string; line: number };
+type RobotKwLookup = Map<string, { name: string; line: number; steps: number; stepPreview: RobotStepEntry[] }>;
+
+function RobotStepNode({ call, lookup, depth, visited, onGoto, onGotoKeyword }: {
+  call: RobotStepEntry;
+  lookup: RobotKwLookup;
+  depth: number;
+  visited: string[];
+  onGoto?: (line: number) => void;
+  onGotoKeyword?: (name: string) => void;
+}) {
+  const { t } = useT();
+  const [expanded, setExpanded] = useState(false);
+  const kw = robotCallKeyword(call.text);
+  const key = kw.toLowerCase();
+  const target = !isRobotControlKw(kw) && key ? lookup.get(key) : undefined;
+  const cyclic = !!key && visited.includes(key);
+  const canExpand = !!target && !cyclic && depth < 4;
+  const idx = `${call.line}`;
+  return (
+    <div className="pv-rf-node" data-depth={depth}>
+      <span className={`pv-rf-call${canExpand ? " is-kw" : ""}${expanded && canExpand ? " is-open" : ""}`}>
+        {canExpand ? (
+          <button
+            className="pv-rf-expander"
+            title={expanded ? t("preview.robotCollapse") : t("preview.robotExpand", { n: kw })}
+            aria-label={expanded ? t("preview.robotCollapse") : t("preview.robotExpand", { n: kw })}
+            aria-expanded={expanded}
+            onClick={(e) => { e.stopPropagation(); setExpanded((v) => !v); }}
+          >{expanded ? "▾" : "▸"}</button>
+        ) : (
+          <span className="pv-rf-expander spacer" aria-hidden> </span>
+        )}
+        <button
+          className="pv-rf-callmain"
+          title={`${call.text} — ${t("preview.robotGotoLine", { n: call.line })}`}
+          onClick={() => onGoto?.(call.line)}
+        >
+          <span className="pv-rf-callline">{idx}</span>
+          <RobotCallText text={call.text} />
+        </button>
+        {!!kw && onGotoKeyword && (
+          <button
+            className="pv-rf-callgo"
+            title={`${t("preview.robotGoToDef", { n: kw })} — ${t("preview.robotGotoLine", { n: call.line })}`}
+            aria-label={t("preview.robotGoToDef", { n: kw })}
+            onClick={(e) => { e.stopPropagation(); onGotoKeyword(kw); }}
+          >⤴</button>
+        )}
+      </span>
+      {expanded && canExpand && target && (
+        <div className="pv-rf-subcalls" dir="ltr">
+          <div className="pv-rf-subhead">
+            <button className="pv-linklike pv-rf-subname" onClick={() => onGoto?.(target.line)} title={t("preview.robotGotoLine", { n: target.line })}>
+              {target.name}
+            </button>
+            <span className="pv-chip pv-rf-subcount" title={t("preview.robotColSteps")}>
+              {target.steps} {target.steps === 1 ? t("preview.robotStepOne") : t("preview.robotStepsMany")}
+            </span>
+            <button className="pv-linklike pv-rf-subhide" onClick={() => setExpanded(false)} title={t("preview.robotCollapse")}>
+              {t("preview.robotHideCalls")}
+            </button>
+          </div>
+          <RobotStepList
+            calls={target.stepPreview}
+            total={target.steps}
+            lookup={lookup}
+            depth={depth + 1}
+            visited={[...visited, key]}
+            onGoto={onGoto}
+            onGotoKeyword={onGotoKeyword}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RobotStepList({ calls, total, lookup, depth, visited, onGoto, onGotoKeyword }: {
+  calls: RobotStepEntry[];
+  total: number;
+  lookup: RobotKwLookup;
+  depth: number;
+  visited: string[];
+  onGoto?: (line: number) => void;
+  onGotoKeyword?: (name: string) => void;
+}) {
+  const { t } = useT();
+  if (!calls.length) return <span className="muted">—</span>;
+  return (
+    <span className="pv-rf-calls" dir="ltr" data-depth={depth}>
+      {calls.map((c, i) => (
+        <RobotStepNode
+          key={`${c.line}:${i}:${depth}`}
+          call={c}
+          lookup={lookup}
+          depth={depth}
+          visited={visited}
+          onGoto={onGoto}
+          onGotoKeyword={onGotoKeyword}
+        />
+      ))}
+      {total > calls.length && (
+        <span className="muted pv-rf-more-steps" dir="ltr">
+          +{total - calls.length} {t("preview.robotMoreSteps")}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function RobotSteps({ steps, preview, lookup, parentName, onGoto, onGotoKeyword }: {
+  steps: number;
+  preview: { text: string; line: number }[];
+  lookup?: RobotKwLookup;
+  parentName?: string;
+  onGoto?: (line: number) => void;
+  onGotoKeyword?: (name: string) => void;
+}) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   if (!steps) return <span className="muted">—</span>;
+  const map: RobotKwLookup = lookup ?? new Map();
+  const visited = parentName ? [parentName.toLowerCase()] : [];
   return (
     <span className="pv-rf-steps">
-      <span className="pv-chip" dir="ltr" title={t("preview.robotColSteps")}>
-        {steps} {steps === 1 ? t("preview.robotStepOne") : t("preview.robotStepsMany")}
-      </span>
-      {!!preview.length && (
-        <>
-          <button className="pv-linklike pv-rf-more" onClick={() => setOpen((v) => !v)}>
-            {open ? t("preview.robotHideCalls") : t("preview.robotShowCalls")}
+      <span className="pv-rf-stepshead" dir="ltr">
+        <span className="pv-chip" dir="ltr" title={t("preview.robotColSteps")}>
+          {steps} {steps === 1 ? t("preview.robotStepOne") : t("preview.robotStepsMany")}
+        </span>
+        {!!preview.length && (
+          <button
+            className={`pv-linklike pv-rf-more${open ? " is-open" : ""}`}
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            title={open ? t("preview.robotCollapseSteps") : t("preview.robotExpandSteps")}
+          >
+            {open ? `▾ ${t("preview.robotHideCalls")}` : `▸ ${t("preview.robotShowCalls")}`}
           </button>
-          {open && (
-            <span className="pv-rf-calls" dir="ltr">
-              {preview.map((c, i) => (
-                <button
-                  key={`${c.line}:${i}`}
-                  className="pv-rf-call"
-                  title={`${c.text} — ${t("preview.robotGotoLine", { n: c.line })}`}
-                  onClick={() => onGoto?.(c.line)}
-                >
-                  <span className="pv-rf-callline">{c.line}</span>
-                  <RobotCallText text={c.text} />
-                </button>
-              ))}
-            </span>
-          )}
-        </>
+        )}
+      </span>
+      {open && !!preview.length && (
+        <RobotStepList
+          calls={preview}
+          total={steps}
+          lookup={map}
+          depth={0}
+          visited={visited}
+          onGoto={onGoto}
+          onGotoKeyword={onGotoKeyword}
+        />
       )}
     </span>
   );
@@ -4517,12 +4648,48 @@ function RobotMeta({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
+function RobotCollapsibleRow({ name, line, defaultOpen, onGoto, title, trailing, children }: {
+  name: string;
+  line: number;
+  defaultOpen?: boolean;
+  onGoto: (line: number) => void;
+  title: string;
+  trailing?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const { t } = useT();
+  const [collapsed, setCollapsed] = useState(!defaultOpen);
+  return (
+    <>
+      <div className="pv-rf-titlerow">
+        <button
+          className={`pv-rf-fold${collapsed ? " is-collapsed" : ""}`}
+          onClick={() => setCollapsed((v) => !v)}
+          title={collapsed ? t("preview.robotExpandSection", { n: name }) : t("preview.robotCollapseSection", { n: name })}
+          aria-label={collapsed ? t("preview.robotExpandSection", { n: name }) : t("preview.robotCollapseSection", { n: name })}
+          aria-expanded={!collapsed}
+        >{collapsed ? "▸" : "▾"}</button>
+        <button className="pv-linklike pv-rf-name" onClick={() => onGoto(line)} title={title}>{name}</button>
+        {trailing}
+      </div>
+      {!collapsed && <>{children}</>}
+      {collapsed && (
+        <button className="pv-linklike pv-rf-collapsedhint" onClick={() => setCollapsed(false)} title={t("preview.robotExpandSection", { n: name })}>
+          {t("preview.robotCollapsedHint")}
+        </button>
+      )}
+    </>
+  );
+}
+
+export function RobotPreview({ text, path, onGotoLine, onRunTest, onError, onOpenFile, onFindUsages }: {
   text: string;
   path: string;
   onGotoLine?: (line: number) => void;
   onRunTest?: (name: string) => void;
   onError?: (msg: string) => void;
+  onOpenFile?: (absPath: string, line?: number) => void;
+  onFindUsages?: (name: string) => void;
 }) {
   const { t } = useT();
   const [filter, setFilter] = useState("");
@@ -4540,11 +4707,62 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
   const keywords = info.keywords.filter((x) => (tab === "all" || tab === "keywords") && matchQ(`${x.name} ${x.args.join(" ")} ${x.doc} ${x.docName ?? ""} ${x.docType ?? ""} ${(x as any).docModule ?? ""} ${x.docDescription ?? ""} ${x.argDocs.map((a) => `${a.name} ${a.type} ${a.desc}`).join(" ")}`));
   const variables = info.variables.filter((x) => (tab === "all" || tab === "variables") && matchQ(`${x.name} ${x.value}`));
   const imports = info.imports.filter((x) => (tab === "all" || tab === "imports") && matchQ(`${x.kind} ${x.path}`));
+  const kwLookup = useMemo<RobotKwLookup>(() => {
+    const m: RobotKwLookup = new Map();
+    for (const k of info.keywords) {
+      const key = k.name.toLowerCase();
+      if (!m.has(key)) m.set(key, { name: k.name, line: k.line, steps: k.steps, stepPreview: k.stepPreview });
+    }
+    return m;
+  }, [info.keywords]);
   const total = info.tests.length + info.keywords.length + info.variables.length + info.imports.length;
   if (!text.trim()) return <div className="muted" style={{ padding: 16 }}>{t("preview.csvEmpty")}</div>;
   const goto = (line: number) => {
     if (onGotoLine) onGotoLine(line);
     else onError?.(t("preview.robotNoGoto"));
+  };
+  const gotoKeyword = (name: string) => {
+    const clean = String(name ?? "").trim();
+    if (!clean) return;
+    if (/^(IF|ELSE IF|ELSE|END|FOR|WHILE|TRY|EXCEPT|FINALLY|GROUP|BREAK|CONTINUE|RETURN|VAR)$/i.test(clean)) {
+      onError?.(t("preview.robotKeywordBuiltin", { n: clean }));
+      return;
+    }
+    const foundKw = info.keywords.find((k) => k.name.toLowerCase() === clean.toLowerCase());
+    if (foundKw) {
+      goto(foundKw.line);
+      return;
+    }
+    const foundTest = info.tests.find((x) => x.name.toLowerCase() === clean.toLowerCase());
+    if (foundTest) {
+      goto(foundTest.line);
+      return;
+    }
+    onError?.(t("preview.robotKeywordNotFound", { n: clean }));
+  };
+  const doFindUsages = (name: string) => {
+    const clean = String(name ?? "").trim();
+    if (!clean) return;
+    if (onFindUsages) onFindUsages(clean);
+    else onError?.(t("preview.robotNoGoto"));
+  };
+  const openImport = (importPath: string) => {
+    const p = String(importPath ?? "").trim();
+    if (!p) {
+      onError?.(t("preview.robotImportNotFound", { n: importPath ?? "" }));
+      return;
+    }
+    void api.resolveImportFile(path, p).then(
+      (resolved) => {
+        if (!resolved) {
+          onError?.(t("preview.robotImportNotFound", { n: p }));
+          return;
+        }
+        if (onOpenFile) onOpenFile(resolved, 1);
+        else onError?.(t("preview.robotNoGoto"));
+      },
+      (e: unknown) => onError?.(String((e as Error)?.message ?? e) || t("preview.robotImportNotFound", { n: p })),
+    );
   };
   const tabDefs = [
     { id: "all" as const, label: t("preview.robotAll"), n: total },
@@ -4609,6 +4827,7 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
                   <th className="pv-rownum">{t("preview.robotColLine")}</th>
                   <th>{t("preview.robotColKind")}</th>
                   <th>{t("preview.robotColPath")}</th>
+                  <th>{t("preview.robotColActions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -4618,7 +4837,18 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
                       <button className="pv-linklike" onClick={() => goto(m.line)} title={t("preview.robotGotoLine", { n: m.line })}>{m.line}</button>
                     </td>
                     <td dir="ltr"><span className="pv-chip">{m.kind}</span></td>
-                    <td dir="ltr" title={m.raw}><code>{m.path}</code></td>
+                    <td dir="ltr" title={m.raw}>
+                      <button className="pv-linklike pv-rf-importlink" onClick={() => openImport(m.path)} title={t("preview.robotOpenImportHint", { n: m.path })}>
+                        <code>{m.path}</code>
+                      </button>
+                    </td>
+                    <td dir="ltr">
+                      <div className="pv-rf-actions">
+                        <button className="pv-rf-actbtn" onClick={() => goto(m.line)} title={t("preview.robotGotoLine", { n: m.line })}>⌖</button>
+                        <button className="pv-rf-actbtn" onClick={() => openImport(m.path)} title={t("preview.robotOpenImportHint", { n: m.path })}>↗</button>
+                        <RobotCopyBtn text={m.path} title={t("preview.robotCopyPath")} />
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -4646,9 +4876,10 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
                       <button className="pv-linklike" onClick={() => goto(x.line)} title={t("preview.robotGotoLine", { n: x.line })}>{x.line}</button>
                     </td>
                     <td dir="auto" className="pv-rf-main">
-                      <div className="pv-rf-titlerow">
-                        <button className="pv-linklike pv-rf-name" onClick={() => goto(x.line)} title={(x as any).docDescription || x.doc || x.name}>{x.name}</button>
-                        <RobotCopyBtn text={x.name} title={t("preview.robotCopyTestName")} />
+                      <RobotCollapsibleRow name={x.name} line={x.line} defaultOpen onGoto={goto} title={(x as any).docDescription || x.doc || x.name} trailing={<RobotCopyBtn text={x.name} title={t("preview.robotCopyTestName")} />}>
+                      <div className="pv-rf-actions" dir="ltr">
+                        <button className="pv-rf-actbtn" onClick={() => goto(x.line)} title={t("preview.robotGotoLine", { n: x.line })}>⌖ {t("preview.robotGoTo")}</button>
+                        <button className="pv-rf-actbtn" onClick={() => doFindUsages(x.name)} title={t("preview.robotFindUsagesHint", { n: x.name })}>≋ {t("preview.robotFindUsages")}</button>
                       </div>
                       {!!x.tags.length && (
                         <div className="pv-rf-tags">
@@ -4664,8 +4895,9 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
                           <RobotMeta label={t("preview.robotTemplate")} value={x.template} />
                         </div>
                       )}
+                      </RobotCollapsibleRow>
                     </td>
-                    <td dir="ltr" className="pv-rf-stepscol"><RobotSteps steps={x.steps} preview={x.stepPreview} onGoto={goto} /></td>
+                    <td dir="ltr" className="pv-rf-stepscol"><RobotSteps steps={x.steps} preview={x.stepPreview} lookup={kwLookup} parentName={x.name} onGoto={goto} onGotoKeyword={gotoKeyword} /></td>
                     {onRunTest && (
                       <td>
                         <button onClick={() => onRunTest(x.name)} title={t("preview.robotRunTest", { n: x.name })} style={{ fontSize: 11 }}>▶</button>
@@ -4706,9 +4938,10 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
                         <button className="pv-linklike" onClick={() => goto(x.line)} title={t("preview.robotGotoLine", { n: x.line })}>{x.line}</button>
                       </td>
                       <td dir="auto" className="pv-rf-main">
-                        <div className="pv-rf-titlerow">
-                          <button className="pv-linklike pv-rf-name" onClick={() => goto(x.line)} title={(x as any).docDescription || x.doc || x.name}>{x.name}</button>
-                          <RobotCopyBtn text={call} title={t("preview.robotCopyCall")} />
+                        <RobotCollapsibleRow name={x.name} line={x.line} defaultOpen onGoto={goto} title={(x as any).docDescription || x.doc || x.name} trailing={<RobotCopyBtn text={call} title={t("preview.robotCopyCall")} />}>
+                        <div className="pv-rf-actions" dir="ltr">
+                          <button className="pv-rf-actbtn" onClick={() => goto(x.line)} title={t("preview.robotGotoLine", { n: x.line })}>⌖ {t("preview.robotGoTo")}</button>
+                          <button className="pv-rf-actbtn" onClick={() => doFindUsages(x.name)} title={t("preview.robotFindUsagesHint", { n: x.name })}>≋ {t("preview.robotFindUsages")}</button>
                         </div>
                         {!!x.tags.length && (
                           <div className="pv-rf-tags">
@@ -4731,8 +4964,9 @@ export function RobotPreview({ text, path, onGotoLine, onRunTest, onError }: {
                             <RobotMeta label={t("preview.robotTimeout")} value={x.timeout} />
                           </div>
                         )}
+                        </RobotCollapsibleRow>
                       </td>
-                      <td dir="ltr" className="pv-rf-stepscol"><RobotSteps steps={x.steps} preview={x.stepPreview} onGoto={goto} /></td>
+                      <td dir="ltr" className="pv-rf-stepscol"><RobotSteps steps={x.steps} preview={x.stepPreview} lookup={kwLookup} parentName={x.name} onGoto={goto} onGotoKeyword={gotoKeyword} /></td>
                     </tr>
                   );
                 })}

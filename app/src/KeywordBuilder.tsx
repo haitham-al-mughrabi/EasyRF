@@ -21,7 +21,7 @@ import {
 } from "./keywordScaffold";
 
 import { useT } from "./i18n";
-import { Check, Copy as CopyIcon, FileText } from "lucide-react";
+import { Bot, Braces, Check, Copy as CopyIcon, FileCode2, FileText, RotateCcw, Search, X } from "lucide-react";
 import { joinRoot, stripRootPrefix } from "./paths";
 
 export type Index = { keywords: KwDef[]; variables: VarDef[] } | null;
@@ -563,6 +563,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
   const [jsArgMode, setJsArgMode] = useState<"list" | "dict">("list");
   const [jsVarFilter, setJsVarFilter] = useState("");
   const [jsSnippetFilter, setJsSnippetFilter] = useState("");
+  const [jsMidFilter, setJsMidFilter] = useState("");
   const [libCopied, setLibCopied] = useState("");
   const [pyLibKws, setPyLibKws] = useState<{ name: string; args: string[]; doc: string; line: number }[]>([]);
   const [pyLibLoading, setPyLibLoading] = useState(false);
@@ -1225,6 +1226,251 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
       cat: "State & Geometry",
       desc: "poll for selector visible — needs Execute Async",
       code: `(elements, arg) => {\n    const o = (arg && typeof arg === "object" && !Array.isArray(arg)) ? arg : {};\n    const sel = o.selector || (Array.isArray(arg) ? arg[0] : arg) || "body";\n    const timeout = o.timeout || 5000;\n    return new Promise((resolve) => {\n      const t0 = Date.now();\n      const iv = setInterval(() => {\n        const el = document.querySelector(sel);\n        if (el && el.offsetParent !== null) { clearInterval(iv); resolve(true); }\n        else if (Date.now() - t0 > timeout) { clearInterval(iv); resolve(false); }\n      }, 200);\n    });\n}`,
+    },
+    // ---- Document ----
+    {
+      key: "docTitle",
+      cat: "Document",
+      desc: "document.title string",
+      code: `(elements, arg) => {\n    return document.title;\n}`,
+    },
+    {
+      key: "docURL",
+      cat: "Document",
+      desc: "current page URL",
+      code: `(elements, arg) => {\n    return location.href;\n}`,
+    },
+    {
+      key: "docDomain",
+      cat: "Document",
+      desc: "page hostname",
+      code: `(elements, arg) => {\n    return location.hostname;\n}`,
+    },
+    {
+      key: "docReady",
+      cat: "Document",
+      desc: "loading / interactive / complete",
+      code: `(elements, arg) => {\n    return document.readyState;\n}`,
+    },
+    {
+      key: "docCharset",
+      cat: "Document",
+      desc: "document character set",
+      code: `(elements, arg) => {\n    return document.characterSet;\n}`,
+    },
+    {
+      key: "docReferrer",
+      cat: "Document",
+      desc: "referrer URL or null",
+      code: `(elements, arg) => {\n    return document.referrer || null;\n}`,
+    },
+    {
+      key: "docLang",
+      cat: "Document",
+      desc: "html lang attribute",
+      code: `(elements, arg) => {\n    return document.documentElement.lang || null;\n}`,
+    },
+    {
+      key: "docActive",
+      cat: "Document",
+      desc: "focused element tag + id + text",
+      code: `(elements, arg) => {\n    const el = document.activeElement;\n    if (!el) return null;\n    return {tag: el.tagName, id: el.id || null, text: (el.innerText || el.value || "").slice(0, 120)};\n}`,
+    },
+    {
+      key: "docHasFocus",
+      cat: "Document",
+      desc: "true when the page has focus",
+      code: `(elements, arg) => {\n    return document.hasFocus();\n}`,
+    },
+    {
+      key: "docLinks",
+      cat: "Document",
+      desc: "all link hrefs (first 100)",
+      code: `(elements, arg) => {\n    return Array.from(document.querySelectorAll("a[href]")).slice(0, 100).map((a) => a.href);\n}`,
+    },
+    {
+      key: "docImages",
+      cat: "Document",
+      desc: "all image srcs (first 100)",
+      code: `(elements, arg) => {\n    return Array.from(document.querySelectorAll("img[src]")).slice(0, 100).map((img) => img.src);\n}`,
+    },
+    {
+      key: "docCount",
+      cat: "Document",
+      desc: "total element count on the page",
+      code: `(elements, arg) => {\n    return document.getElementsByTagName("*").length;\n}`,
+    },
+    // ---- Window & Browser ----
+    {
+      key: "navAgent",
+      cat: "Window & Browser",
+      desc: "navigator.userAgent string",
+      code: `(elements, arg) => {\n    return navigator.userAgent;\n}`,
+    },
+    {
+      key: "navLang",
+      cat: "Window & Browser",
+      desc: "browser language",
+      code: `(elements, arg) => {\n    return navigator.language;\n}`,
+    },
+    {
+      key: "navOnline",
+      cat: "Window & Browser",
+      desc: "true when the browser is online",
+      code: `(elements, arg) => {\n    return navigator.onLine;\n}`,
+    },
+    {
+      key: "deviceRatio",
+      cat: "Window & Browser",
+      desc: "window.devicePixelRatio",
+      code: `(elements, arg) => {\n    return window.devicePixelRatio || 1;\n}`,
+    },
+    {
+      key: "locHash",
+      cat: "Window & Browser",
+      desc: "URL hash or null",
+      code: `(elements, arg) => {\n    return location.hash || null;\n}`,
+    },
+    {
+      key: "locSearch",
+      cat: "Window & Browser",
+      desc: "URL query string or null",
+      code: `(elements, arg) => {\n    return location.search || null;\n}`,
+    },
+    {
+      key: "locOrigin",
+      cat: "Window & Browser",
+      desc: "URL origin (scheme + host)",
+      code: `(elements, arg) => {\n    return location.origin;\n}`,
+    },
+    // ---- Element ----
+    {
+      key: "closest",
+      cat: "Element",
+      desc: "nearest ancestor matching selector",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return null;\n    const sel = (arg && typeof arg === "object") ? arg.selector || arg[0] : arg;\n    if (!sel) return null;\n    const hit = el.closest(sel);\n    return hit ? {tag: hit.tagName, text: (hit.innerText || "").slice(0, 120)} : null;\n}`
+    },
+    {
+      key: "matches",
+      cat: "Element",
+      desc: "true when element matches selector",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const sel = (arg && typeof arg === "object") ? arg.selector || arg[0] : arg;\n    if (!sel) return false;\n    return el.matches(sel);\n}`
+    },
+    {
+      key: "parentTag",
+      cat: "Element",
+      desc: "parent element tag name",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el || !el.parentElement) return null;\n    return el.parentElement.tagName;\n}`
+    },
+    {
+      key: "childrenCount",
+      cat: "Element",
+      desc: "number of child elements",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return 0;\n    return el.children.length;\n}`
+    },
+    {
+      key: "getOuter",
+      cat: "Element",
+      desc: "outerHTML of the first element",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    return el ? el.outerHTML : null;\n}`
+    },
+    {
+      key: "setHTML",
+      cat: "Element",
+      desc: "set innerHTML from arg",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    const html = (arg && typeof arg === "object" && !Array.isArray(arg)) ? arg.html ?? arg[0] : arg;\n    el.innerHTML = String(html ?? "");\n    return true;\n}`
+    },
+    {
+      key: "removeEl",
+      cat: "Element",
+      desc: "remove the element from the DOM",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.remove();\n    return true;\n}`
+    },
+    {
+      key: "hideEl",
+      cat: "Element",
+      desc: "hide element via display:none",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.style.display = "none";\n    return true;\n}`
+    },
+    {
+      key: "showEl",
+      cat: "Element",
+      desc: "unhide element, verify visible",
+      code: `(elements, arg) => {\n    const el = elements[0];\n    if (!el) return false;\n    el.style.display = "";\n    return el.offsetParent !== null;\n}`
+    },
+    // ---- Args & Data (RF variables) ----
+    {
+      key: "argEcho",
+      cat: "Args & Data",
+      desc: "return arg as-is",
+      code: `(elements, arg) => {\n    return arg ?? null;\n}`
+    },
+    {
+      key: "argKeys",
+      cat: "Args & Data",
+      desc: "keys of dict arg, or typeof scalar",
+      code: `(elements, arg) => {\n    if (arg != null && typeof arg === "object") return Object.keys(arg);\n    return typeof arg;\n}`
+    },
+    {
+      key: "argJson",
+      cat: "Args & Data",
+      desc: "arg serialized to JSON text",
+      code: `(elements, arg) => {\n    return JSON.stringify(arg ?? null);\n}`
+    },
+    {
+      key: "argType",
+      cat: "Args & Data",
+      desc: "null / array / typeof arg",
+      code: `(elements, arg) => {\n    if (arg == null) return "null";\n    if (Array.isArray(arg)) return "array";\n    return typeof arg;\n}`
+    },
+    {
+      key: "argLen",
+      cat: "Args & Data",
+      desc: "length of string / list / dict arg",
+      code: `(elements, arg) => {\n    if (arg == null) return 0;\n    if (typeof arg === "string" || Array.isArray(arg)) return arg.length;\n    if (typeof arg === "object") return Object.keys(arg).length;\n    return String(arg).length;\n}`
+    },
+    {
+      key: "jsonParse",
+      cat: "Args & Data",
+      desc: "parse JSON text arg to value",
+      code: `(elements, arg) => {\n    if (arg != null && typeof arg === "object") return arg;\n    try { return JSON.parse(String(arg ?? "")); } catch (e) { return null; }\n}`
+    },
+    {
+      key: "numRandom",
+      cat: "Args & Data",
+      desc: "random float 0 <= n < 1",
+      code: `(elements, arg) => {\n    return Math.random();\n}`
+    },
+    {
+      key: "numRandomInt",
+      cat: "Args & Data",
+      desc: "random int from arg min/max",
+      code: `(elements, arg) => {\n    const o = (arg && typeof arg === "object" && !Array.isArray(arg)) ? arg : {};\n    const lo = Number(o.min ?? (Array.isArray(arg) ? arg[0] : 0) ?? 0);\n    const hi = Number(o.max ?? (Array.isArray(arg) ? arg[1] : 100) ?? 100);\n    return Math.floor(Math.random() * (hi - lo + 1)) + lo;\n}`
+    },
+    {
+      key: "dateToday",
+      cat: "Args & Data",
+      desc: "today as YYYY-MM-DD",
+      code: `(elements, arg) => {\n    const d = new Date();\n    const m = String(d.getMonth() + 1).padStart(2, "0");\n    const day = String(d.getDate()).padStart(2, "0");\n    return d.getFullYear() + "-" + m + "-" + day;\n}`
+    },
+    {
+      key: "timeStamp",
+      cat: "Args & Data",
+      desc: "unix milliseconds",
+      code: `(elements, arg) => {\n    return Date.now();\n}`
+    },
+    // ---- Storage extras ----
+    {
+      key: "cookieSet",
+      cat: "Storage",
+      desc: "set cookie from key/value",
+      code: `(elements, arg) => {\n    const o = (arg && typeof arg === "object" && !Array.isArray(arg)) ? arg : {};\n    const k = o.key || (Array.isArray(arg) ? arg[0] : null);\n    const v = o.value ?? (Array.isArray(arg) ? arg[1] : "");\n    if (!k) return false;\n    let c = encodeURIComponent(k) + "=" + encodeURIComponent(v) + "; path=/";\n    if (o.days) { const d = new Date(); d.setTime(d.getTime() + Number(o.days) * 86400000); c += "; expires=" + d.toUTCString(); }\n    document.cookie = c;\n    return true;\n}`
+    },
+    {
+      key: "cookieClear",
+      cat: "Storage",
+      desc: "delete cookie by key",
+      code: `(elements, arg) => {\n    const k = (arg && typeof arg === "object") ? arg.key || arg[0] : arg;\n    if (!k) return false;\n    document.cookie = encodeURIComponent(k) + "=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";\n    return true;\n}`
     },
   ];
 
@@ -2069,15 +2315,17 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
     <div className="modal-back">
       <div className="modal kwbuilder-modal">
         <div className="kwbuilder-head">
-          <h3>{t("kw.title")} <span className="pill">{layer}</span></h3>
-          <span className="muted" dir="ltr" title={headerDisp.full}
-            style={{ fontFamily: "var(--mono)", fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 460 }}>
-            {headerDisp.outside ? `⚠ ${t("kw.outsideProject")} ` : <FileText size={11} style={{ verticalAlign: "-1px" }} />}{headerDisp.text}
+          <span className="kwb-ttl-ic"><FileText size={17} /></span>
+          <div style={{ minWidth: 0 }}>
+            <h3>{t("kw.title")} <span className={`kwb-layer${editName ? " hot" : ""}`}>{layer}</span></h3>
+            <div className="kwb-head-sub">{t("kw.sub")}</div>
+          </div>
+          <span className="kwb-filepill" dir="ltr" title={headerDisp.full}>
+            {headerDisp.outside ? `⚠ ${t("kw.outsideProject")} · ` : null}{headerDisp.text}
           </span>
           <span className="spacer" />
-          <button className="kwbuilder-close" onClick={onClose} title={t("common.close")}>✕</button>
+          <button className="kwbuilder-close" onClick={onClose} title={t("common.close")}><X size={15} /></button>
         </div>
-        <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("kw.sub")}</div>
 
         <div className="kwbuilder-grid">
           {/* ---- left: definition ---- */}
@@ -2087,54 +2335,62 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                 <label style={{ fontSize: 11, fontWeight: 400 }}><input type="checkbox" checked={newFileMode} onChange={(e) => setNewFileMode(e.target.checked)} /> {t("kw.newFile")}</label>
               </h4>
               {newFileMode ? (
-                <div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                   <DirPicker root={root} tree={treeData} selected={newDir || root} onSelect={setNewDir} />
-                  <div className="row" style={{ marginTop: 6 }}>
-                    <label style={{ fontSize: 12, flex: 1 }}>{t("kw.newName")}
+                  <div className="kwb-js-grid" style={{ gridTemplateColumns: "1fr auto" }}>
+                    <div className="kwb-field"><span className="kwb-label">{t("kw.newName")}</span>
                       <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t("kw.newNamePh")}
-                        dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
-                    </label>
-                    <label style={{ fontSize: 12 }}>Template
-                      <select value={template} onChange={(e) => setTemplate(e.target.value)} title={t("tip.fileTemplate")} style={{ marginTop: 4 }}>
+                        dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+                    </div>
+                    <div className="kwb-field"><span className="kwb-label">Template</span>
+                      <select value={template} onChange={(e) => setTemplate(e.target.value)} title={t("tip.fileTemplate")}>
                         {["page", "module", "calls", "actions", "db-command", "db-action", "locators", "constants", "test", "blank"].map((x) => <option key={x}>{x}</option>)}
                       </select>
-                    </label>
+                    </div>
                   </div>
                 </div>
               ) : (
-                <div className="row" style={{ alignItems: "end" }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12 }}>{t("kw.target")} · <span className="muted">{rootName}</span></div>
-                    <div className="muted" dir="ltr" title={targetDisp.full}
-                      style={{ fontFamily: "var(--mono)", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {targetDisp.outside ? `⚠ ${t("kw.outsideProject")} ` : <FileText size={11} style={{ verticalAlign: "-1px" }} />}{targetDisp.text}
+                <>
+                  <div className="kwb-target-card" title={targetDisp.full}>
+                    <span className="kwb-target-ic"><FileText size={14} /></span>
+                    <div className="kwb-target-tx">
+                      <div className="kwb-target-top">{t("kw.target")} · {rootName} {targetDisp.outside && <span className="kwb-outside">⚠ {t("kw.outsideProject")}</span>}</div>
+                      <div className="kwb-target-path" dir="ltr">{targetDisp.text}</div>
                     </div>
                   </div>
-                  <select value={editName} onChange={(e) => { e.target.value ? setEditName(e.target.value) : startNew(); }} title={t("common.editExisting")}>
-                    <option value="">{t("kw.newKw")}</option>
-                    {fileKws.map((k) => <option key={k} value={k}>✎ {k}</option>)}
-                  </select>
-                </div>
+                  <div className="kwb-picker-row">
+                    <span className="kwb-label">{t("common.editExisting")}</span>
+                    <select value={editName} onChange={(e) => { e.target.value ? setEditName(e.target.value) : startNew(); }} title={t("common.editExisting")}>
+                      <option value="">{t("kw.newKw")}</option>
+                      {fileKws.map((k) => <option key={k} value={k}>✎ {k}</option>)}
+                    </select>
+                  </div>
+                </>
               )}
-              <label style={{ fontSize: 12 }}>{t("kw.name")}</label>
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("kw.namePh")} style={{ width: "100%" }} />
-              <label style={{ fontSize: 12 }}>{t("kw.doc")}</label>
-              <textarea value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("kw.docPh")} style={{ width: "100%", minHeight: 64 }} />
-              <div style={{ marginTop: 8 }}>
-                <div style={{ fontSize: 12 }}>{t("kw.impl")}</div>
-                <div className="row wrap" style={{ marginTop: 4 }}>
+              <div className="kwb-field">
+                <span className="kwb-label">{t("kw.name")}</span>
+                <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("kw.namePh")} style={{ width: "100%" }} />
+              </div>
+              <div className="kwb-field">
+                <span className="kwb-label">{t("kw.doc")}</span>
+                <textarea value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("kw.docPh")} style={{ width: "100%", minHeight: 64 }} />
+              </div>
+              <div style={{ marginTop: 2 }}>
+                <div className="kwb-label" style={{ marginBottom: 5 }}>{t("kw.impl")}</div>
+                <div className="kwb-impl-seg">
                   {(["robot", "python", "javascript"] as const).map((m) => {
                     const locked = !!editName || isPyTarget;
                     const selected = effImpl === m;
                     return (
                       <button key={m} className={selected ? "primary" : ""} onClick={() => { if (!locked) setImpl(m); }} disabled={locked}
                         title={locked ? (isPyTarget ? t("kw.pyTargetLocked") : t("kw.implLocked")) : t(m === "robot" ? "kw.implRobot" : m === "python" ? "kw.implPython" : "kw.implJs")}>
+                        {m === "robot" ? <Bot size={14} /> : m === "python" ? <FileCode2 size={14} /> : <Braces size={14} />}
                         {t(m === "robot" ? "kw.implRobot" : m === "python" ? "kw.implPython" : "kw.implJs")}
                       </button>
                     );
                   })}
                 </div>
-                <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>
+                <div className="kwb-impl-hint" style={{ marginTop: 5 }}>
                   {isPyTarget ? t("kw.pyTargetLocked") : editName ? t("kw.implLocked") : t("kw.implHint")}
                 </div>
               </div>
@@ -2142,10 +2398,10 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
 
             <div className="kwbuilder-section">
               <h4>{t("kw.args")} <span className="count">({args.length})</span><span className="spacer" />
-                <button onClick={addArg} title={t("kw.addArg")}>{t("kw.addArg")}</button>
+                <button className="btn-sm" onClick={addArg} title={t("kw.addArg")}>+ {t("kw.addArg")}</button>
               </h4>
               {args.map((a, i) => (
-                <div key={i} className="row" style={{ marginBottom: 2 }}>
+                <div key={i} className="row kwb-arg-row" style={{ marginBottom: 2 }}>
                   <select value={a.kind} onChange={(e) => updateArg(i, { kind: e.target.value as ArgKind })} title={t("kw.type")}
                     style={{ fontFamily: "var(--mono)", fontSize: 12 }}>
                     <option value="$">$ scalar</option>
@@ -2165,15 +2421,15 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                   <button title={t("common.delete")} onClick={() => delArg(i)}>✕</button>
                 </div>
               ))}
-              {!args.length && <div className="muted" style={{ fontSize: 11 }}>—</div>}
+              {!args.length && <div className="kwb-empty">—</div>}
             </div>
 
             <div className="kwbuilder-section">
               <h4>{t("kw.return")} <span className="count">({returns.length})</span><span className="spacer" />
-                <button onClick={addRet} title={t("kw.addReturn")}>{t("kw.addReturn")}</button>
+                <button className="btn-sm" onClick={addRet} title={t("kw.addReturn")}>+ {t("kw.addReturn")}</button>
               </h4>
               {returns.map((r, i) => (
-                <div key={i} className="row" style={{ marginBottom: 2 }}>
+                <div key={i} className="row kwb-arg-row" style={{ marginBottom: 2 }}>
                   <select value={r.kind} onChange={(e) => updateRet(i, { kind: e.target.value as ArgKind })} title={t("kw.type")}
                     style={{ fontFamily: "var(--mono)", fontSize: 12 }}>
                     <option value="$">$ scalar</option>
@@ -2189,7 +2445,7 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                   <button title={t("common.delete")} onClick={() => delRet(i)}>✕</button>
                 </div>
               ))}
-              {!returns.length && <div className="muted" style={{ fontSize: 11 }}>—</div>}
+              {!returns.length && <div className="kwb-empty">—</div>}
             </div>
           </div>
 
@@ -2197,10 +2453,10 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
           <div className="kwbuilder-col mid">
             {effImpl === "robot" ? (<>
             <div className="kwbuilder-section step-creator">
-              <h4>{t("kw.creator")} {editingStep >= 0 && <span className="count">· #{editingStep + 1}</span>}<span className="spacer" />
-                {editingStep >= 0 && <button onClick={clearStepCreator}>{t("kw.clearStep")}</button>}
+              <h4><Bot size={13} /> {t("kw.creator")} {editingStep >= 0 && <span className="count">· #{editingStep + 1}</span>}<span className="spacer" />
+                {editingStep >= 0 && <button className="btn-sm" onClick={clearStepCreator}>{t("kw.clearStep")}</button>}
               </h4>
-              <div className="muted hint">{t("kw.creatorHint")}</div>
+              <div className="kwb-hint-callout">{t("kw.creatorHint")}</div>
               <div className="row">
                 {!isStructKw && (
                   <label style={{ fontSize: 12, flex: 1 }}>{t("kw.assignLabel")}
@@ -2352,10 +2608,10 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
             </div>
 
             <div className="kwbuilder-section">
-              <h4>{t("kw.steps", { n: rows.length })}<span className="spacer" /></h4>
+              <h4>{t("kw.steps", { n: rows.length })}<span className="spacer" /><span className="count">{rows.length}</span></h4>
               {!!blockIssues.length && (
-                <div style={{ fontSize: 11, color: "var(--yellow)", display: "flex", flexDirection: "column", gap: 2 }}>
-                  {blockIssues.map((it, k) => <span key={k}>⚠ {blockMsg(it)}</span>)}
+                <div className="kwb-hint-callout" style={{ color: "var(--yellow)", borderColor: "var(--yellow)" }}>
+                  {blockIssues.map((it, k) => <span key={k}>⚠ {blockMsg(it)}<br /></span>)}
                 </div>
               )}
               <div className="step-list">
@@ -2383,76 +2639,76 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                   );
                 })}
               </div>
-              {!rows.length && <div className="muted">{t("kw.noSteps")}</div>}
+              {!rows.length && <div className="kwb-empty">{t("kw.noSteps")}</div>}
             </div>
             </>) : effImpl === "python" ? (<>
             <div className="kwbuilder-section">
-              <h4>{t("kw.implPython")}{isPyEdit && <span className="pill" style={{ marginInlineStart: 6 }}>{editName}</span>}<span className="spacer" />
-                <button
+              <h4><FileCode2 size={13} /> {t("kw.implPython")}{isPyEdit && <span className="pill" style={{ marginInlineStart: 6 }}>{editName}</span>}<span className="spacer" />
+                <button className="btn-sm"
                   onClick={() => { setPyCode(scaffoldPyCode()); setPyCodeTouched(false); setPyFuncTouched(false); }}
-                  title={t("kw.pyRegen")}>{t("kw.pyRegen")}</button>
-                {isPyEdit && <button onClick={() => onSaved(targetFile)} title={t("kw.openFile")}>{t("kw.openFile")}</button>}
+                  title={t("kw.pyRegen")}><RotateCcw size={12} /> {t("kw.pyRegen")}</button>
+                {isPyEdit && <button className="btn-sm" onClick={() => onSaved(targetFile)} title={t("kw.openFile")}>{t("kw.openFile")}</button>}
               </h4>
-              {isPyEdit && <div className="muted" style={{ fontSize: 11 }}>{t("kw.pyEditNote")}</div>}
+              {isPyEdit && <div className="kwb-hint-callout">{t("kw.pyEditNote")}</div>}
               {isPyTarget ? (
-                <label style={{ fontSize: 12 }}>{t("kw.pyFile")}
+                <div className="kwb-field"><span className="kwb-label">{t("kw.pyFile")}</span>
                   <input value={toRootRel(targetFile)} disabled dir="ltr"
                     title={t("kw.pyTargetLocked")}
-                    style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
-                </label>
+                    style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+                </div>
               ) : (
-              <label style={{ fontSize: 12 }}>{t("kw.pyFile")}
+              <div className="kwb-field"><span className="kwb-label">{t("kw.pyFile")}</span>
                 <select value={pyFile} onChange={(e) => { setPyFile(e.target.value); setPyCodeTouched(false); }}
-                  dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }}>
+                  dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }}>
                   <option value="__new__">{t("kw.pyNew")}</option>
                   {pyCandidates.map((p) => <option key={p} value={p}>{p}</option>)}
                   {pyFile && pyFile !== "__new__" && !pyCandidates.includes(pyFile) && <option value={pyFile}>{pyFile}</option>}
                 </select>
-              </label>
+              </div>
               )}
               {isNewPy && (
-                <label style={{ fontSize: 12 }}>{t("kw.pyNewName")}
+                <div className="kwb-field"><span className="kwb-label">{t("kw.pyNewName")}</span>
                   <input value={pyNewName} onChange={(e) => setPyNewName(e.target.value)} placeholder={t("kw.pyNewPh")}
-                    dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
-                </label>
+                    dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+                </div>
               )}
-              <label style={{ fontSize: 12 }}>{t("kw.pyFunc")}
+              <div className="kwb-field"><span className="kwb-label">{t("kw.pyFunc")}</span>
                 <input value={pyFunc} placeholder={pyFuncDefault}
                   onChange={(e) => { setPyFunc(e.target.value.replace(/\s+/g, "_")); setPyFuncTouched(true); }}
-                  dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
-              </label>
-              <div className="row" style={{ marginTop: 6, gap: 8 }}>
-                <label style={{ fontSize: 12, flex: 1 }}>{t("kw.pyReturn")}
+                  dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+              </div>
+              <div className="kwb-js-grid" style={{ gridTemplateColumns: "1fr auto" }}>
+                <div className="kwb-field"><span className="kwb-label">{t("kw.pyReturn")}</span>
                   <input value={pyReturn} onChange={(e) => setPyReturn(e.target.value)}
                     placeholder={t("kw.pyReturnPh")} dir="ltr"
-                    style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
-                </label>
-                <label style={{ fontSize: 12, display: "flex", alignItems: "end", gap: 4, paddingBottom: 2 }}>
+                    style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+                </div>
+                <label style={{ fontSize: 12, display: "flex", alignItems: "end", gap: 6, paddingBottom: 4 }}>
                   <input type="checkbox" checked={pyAsync} onChange={(e) => setPyAsync(e.target.checked)} />
                   {t("kw.pyAsync")}
                 </label>
               </div>
-              <label style={{ fontSize: 12, marginTop: 6 }}>{t("kw.pyTags")}
+              <div className="kwb-field"><span className="kwb-label">{t("kw.pyTags")}</span>
                 <input value={pyTags} onChange={(e) => setPyTags(e.target.value)}
                   placeholder={t("kw.pyTagsPh")} dir="ltr"
-                  style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
-              </label>
+                  style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+              </div>
               {isNewPy && (
-                <label style={{ fontSize: 12, marginTop: 6 }}>{t("kw.pyScope")}
+                <div className="kwb-field"><span className="kwb-label">{t("kw.pyScope")}</span>
                   <select value={pyScope} onChange={(e) => { setPyScope(e.target.value as "" | "TEST" | "SUITE" | "GLOBAL"); setPyCodeTouched(false); }}
-                    dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }}>
+                    dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }}>
                     <option value="">—</option>
                     <option value="TEST">TEST</option>
                     <option value="SUITE">SUITE</option>
                     <option value="GLOBAL">GLOBAL</option>
                   </select>
-                </label>
+                </div>
               )}
               {!!args.length && (
-                <div style={{ marginTop: 6 }}>
-                  <div style={{ fontSize: 12 }}>{t("kw.pyArgTypes")}</div>
+                <div className="kwb-field" style={{ marginTop: 2 }}>
+                  <span className="kwb-label">{t("kw.pyArgTypes")}</span>
                   {args.map((a, i) => (
-                    <div key={i} className="row" style={{ marginTop: 4, gap: 6, alignItems: "center" }}>
+                    <div key={i} className="row kwb-arg-row" style={{ marginTop: 4, gap: 6, alignItems: "center" }}>
                       <span dir="ltr" style={{ fontFamily: "var(--mono)", fontSize: 12, minWidth: 90, overflow: "hidden", textOverflow: "ellipsis" }}>
                         {a.name || "…"}
                       </span>
@@ -2466,8 +2722,9 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                   ))}
                 </div>
               )}
-              <div style={{ fontSize: 12, marginTop: 6 }}>{t("kw.pyCode")}</div>
-              <div style={{ border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden", marginTop: 4 }}>
+              <div className="kwb-field"><span className="kwb-label">{t("kw.pyCode")}</span></div>
+              <div className="kwb-editor">
+                <div className="kwb-editor-bar"><span className="kwb-dot" style={{ background: "#f87171" }} /><span className="kwb-dot" style={{ background: "#fbbf24" }} /><span className="kwb-dot" style={{ background: "#34d399" }} /><span style={{ marginInlineStart: 4 }}>keyword.py — @keyword</span></div>
                 <Editor
                   height={280}
                   language="python"
@@ -2489,57 +2746,74 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
             </div>
             </>) : (<>
             <div className="kwbuilder-section">
-              <h4>{t("kw.implJs")}<span className="spacer" />
-                <button
+              <h4><Braces size={13} /> {t("kw.implJs")}<span className="count">{JS_SNIPPETS.length}</span><span className="spacer" />
+                <button className="btn-sm"
                   onClick={() => { setJsCode(scaffoldJsCode()); setJsCodeTouched(false); }}
-                  title={t("kw.pyRegen")}>{t("kw.pyRegen")}</button>
+                  title={t("kw.pyRegen")}><RotateCcw size={12} /> {t("kw.pyRegen")}</button>
               </h4>
-              <div className="row" style={{ gap: 8 }}>
-                <label style={{ fontSize: 12, flex: 1 }}>{t("kw.jsRunMode")}
+              <div className="kwb-js-grid">
+                <div className="kwb-field"><span className="kwb-label">{t("kw.jsRunMode")}</span>
                   <select value={jsRunMode} onChange={(e) => setJsRunMode(e.target.value as "evaluate" | "execute" | "execute-async")}
-                    dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }}>
+                    dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }}>
                     <option value="evaluate">Evaluate Javascript</option>
                     <option value="execute">Execute Javascript</option>
                     <option value="execute-async">Execute Async Javascript</option>
                   </select>
-                </label>
-                <label style={{ fontSize: 12, flex: 1 }}>{t("kw.jsArgPass")}
+                </div>
+                <div className="kwb-field"><span className="kwb-label">{t("kw.jsArgPass")}</span>
                   <select value={jsArgMode} onChange={(e) => setJsArgMode(e.target.value as "list" | "dict")}
-                    dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }}>
+                    dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }}>
                     <option value="list">{t("kw.jsArgList")}</option>
                     <option value="dict">{t("kw.jsArgDict")}</option>
                   </select>
-                </label>
-                <label style={{ fontSize: 12, flex: 1 }}>{t("kw.jsTimeout")}
+                </div>
+                <div className="kwb-field"><span className="kwb-label">{t("kw.jsTimeout")}</span>
                   <input value={jsTimeout} onChange={(e) => setJsTimeout(e.target.value)}
                     placeholder={t("kw.jsTimeoutPh")} dir="ltr"
-                    style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
-                </label>
-              </div>
-              <div className="muted" style={{ fontSize: 11, marginTop: 2 }}>{t("kw.jsTimeoutHint")}</div>
-              <div style={{ marginTop: 6 }}>
-                <div style={{ fontSize: 12 }}>{t("kw.jsSnippets")}<span className="muted"> ({JS_SNIPPETS.length})</span></div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
-                  {[...new Set(JS_SNIPPETS.map((s) => s.cat))].map((cat) => (
-                    <div key={cat}>
-                      <div className="muted" style={{ fontSize: 11, fontWeight: 700, marginBottom: 4 }}>{cat}</div>
-                      <div className="row wrap" style={{ gap: 4 }}>
-                        {JS_SNIPPETS.filter((s) => s.cat === cat).map((s) => (
-                          <button key={s.key} onClick={() => useJsSnippet(s.code)}
-                            title={`${t("kw.jsSnippetUse", { n: s.key })} — ${s.desc}`}>{s.key}</button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
+                    style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
                 </div>
               </div>
-              <label style={{ fontSize: 12 }}>{t("kw.jsSelector")}
+              <div className="kwb-hint-callout">{t("kw.jsTimeoutHint")}</div>
+              <div className="kwb-field" style={{ marginTop: 2 }}>
+                <span className="kwb-label">{t("kw.jsSnippets")} · {JS_SNIPPETS.length}</span>
+                <div className="kwb-search">
+                  <span className="kwb-search-ic"><Search size={14} /></span>
+                  <input value={jsMidFilter} onChange={(e) => setJsMidFilter(e.target.value)} placeholder={t("kw.jsSnippetSearch")}
+                    dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+                </div>
+                <div className="kwb-chip-group">
+                  {(() => {
+                    const q = jsMidFilter.trim().toLowerCase();
+                    const filtered = q
+                      ? JS_SNIPPETS.filter((s) => s.key.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q) || s.cat.toLowerCase().includes(q))
+                      : JS_SNIPPETS;
+                    if (!filtered.length) return <div className="kwb-empty">{t("varpicker.empty")}</div>;
+                    const cats = [...new Set(filtered.map((s) => s.cat))];
+                    return cats.map((cat) => (
+                      <div key={cat}>
+                        <div className="kwb-chip-cat">{cat}<span className="count">{filtered.filter((s) => s.cat === cat).length}</span></div>
+                        <div className="kwb-chips">
+                          {filtered.filter((s) => s.cat === cat).map((s) => (
+                            <button key={s.key} className="kwb-chip" onClick={() => useJsSnippet(s.code)}
+                              title={`${t("kw.jsSnippetUse", { n: s.key })} — ${s.desc}`}>{s.key}</button>
+                          ))}
+                        </div>
+                      </div>
+                    ));
+                  })()}
+                </div>
+              </div>
+              <div className="kwb-field">
+                <span className="kwb-label">{t("kw.jsSelector")}</span>
                 <input value={jsSelector} onChange={(e) => setJsSelector(e.target.value)} placeholder={t("kw.jsSelectorPh")}
-                  dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginTop: 4 }} />
-              </label>
-              <div style={{ fontSize: 12, marginTop: 6 }}>{t("kw.jsCode")}</div>
-              <div className="muted" style={{ fontSize: 11 }}>{t("kw.jsCodeHint")}</div>
-              <div style={{ border: "1px solid var(--border)", borderRadius: 6, overflow: "hidden", marginTop: 4 }}>
+                  dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+              </div>
+              <div className="kwb-field">
+                <span className="kwb-label">{t("kw.jsCode")}</span>
+                <span className="kwb-impl-hint">{t("kw.jsCodeHint")}</span>
+              </div>
+              <div className="kwb-editor">
+                <div className="kwb-editor-bar"><span className="kwb-dot" style={{ background: "#f87171" }} /><span className="kwb-dot" style={{ background: "#fbbf24" }} /><span className="kwb-dot" style={{ background: "#34d399" }} /><span style={{ marginInlineStart: 4 }}>keyword.js — (elements, arg) =&gt; …</span></div>
                 <Editor
                   height={280}
                   language="javascript"
@@ -2563,12 +2837,12 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
             <div className="kwbuilder-section">
               <h4>{t("kw.preview")}<span className="spacer" />
                 {editName && !newFileMode && (
-                  <span className="row" style={{ gap: 4 }}>
-                    <button className={previewTab === "edited" ? "primary" : ""} onClick={() => setPreviewTab("edited")} title={t("kw.previewEditedTitle")}>{t("kw.previewEdited")}</button>
-                    <button className={previewTab === "original" ? "primary" : ""} onClick={() => setPreviewTab("original")} title={t("kw.previewOriginalTitle")}>{t("kw.previewOriginal")}</button>
+                  <span className="kwb-preview-tabs">
+                    <button className={`btn-sm ${previewTab === "edited" ? "primary" : ""}`} onClick={() => setPreviewTab("edited")} title={t("kw.previewEditedTitle")}>{t("kw.previewEdited")}</button>
+                    <button className={`btn-sm ${previewTab === "original" ? "primary" : ""}`} onClick={() => setPreviewTab("original")} title={t("kw.previewOriginalTitle")}>{t("kw.previewOriginal")}</button>
                   </span>
                 )}
-                <button
+                <button className="btn-sm"
                   onClick={() => {
                     const txt = previewTab === "original" && editName && !newFileMode
                       ? (originalBlock || "")
@@ -2582,13 +2856,15 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                   }}
                   title={t("kw.copyPreview")}>{previewCopied ? t("kw.copied") : t("kw.copy")}</button>
               </h4>
-              {previewTab === "original" && editName && !newFileMode ? (
-                <pre className="log kwbuilder-preview" dir="ltr">{originalLoading ? t("kw.originalLoading") : (originalBlock || t("kw.noOriginal"))}</pre>
-              ) : (
-                <pre className="log kwbuilder-preview">{effImpl === "python" ? pyPreview : effImpl === "javascript" ? jsBlockPreview : preview}</pre>
-              )}
+              <div className="kwb-preview-wrap">
+                {previewTab === "original" && editName && !newFileMode ? (
+                  <pre className="log kwbuilder-preview" dir="ltr">{originalLoading ? t("kw.originalLoading") : (originalBlock || t("kw.noOriginal"))}</pre>
+                ) : (
+                  <pre className="log kwbuilder-preview">{effImpl === "python" ? pyPreview : effImpl === "javascript" ? jsBlockPreview : preview}</pre>
+                )}
+              </div>
               {editName && !newFileMode && previewTab === "edited" && originalBlock && (
-                <div className="muted" style={{ fontSize: 11 }}>{t("kw.editedHint")}</div>
+                <div className="kwb-impl-hint">{t("kw.editedHint")}</div>
               )}
             </div>
           </div>
@@ -2616,38 +2892,41 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
             )}
             {effImpl === "python" && (
             <div className="kwbuilder-section" style={{ flex: 1, minHeight: 0 }}>
-              <h4>{t("kw.pyLibFuncs")}<span className="spacer" /><span className="count">({pyLibKws.length})</span></h4>
-              <div className="muted" style={{ fontSize: 11 }}>{t("kw.pyLibHint")}</div>
+              <h4><FileCode2 size={13} /> {t("kw.pyLibFuncs")}<span className="spacer" /><span className="count">({pyLibKws.length})</span></h4>
+              <div className="kwb-hint-callout">{t("kw.pyLibHint")}</div>
               {pyLibLoading ? (
-                <div className="muted" style={{ fontSize: 12 }}>{t("kw.pyLibLoading")}</div>
+                <div className="kwb-empty">{t("kw.pyLibLoading")}</div>
               ) : pyLibKws.length ? (
                 <div className="step-list">
                   {pyLibKws.map((k) => (
-                    <div key={`${k.line}:${k.name}`} className="step-row lib-row" title={[k.name, k.args.join("    "), k.doc].filter(Boolean).join("\n")}>
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <span className="step-kw" dir="ltr">{k.name}</span>
-                        {!!k.args.length && <span className="step-args" dir="ltr"> {k.args.join("    ")}</span>}
-                        {!!k.doc.trim() && <div className="muted lib-sub" dir="auto" style={{ fontSize: 11 }}>{k.doc.split("\n")[0]}</div>}
+                    <div key={`${k.line}:${k.name}`} className="kwb-lib-card" title={[k.name, k.args.join("    "), k.doc].filter(Boolean).join("\n")}>
+                      <div className="kwb-lib-top">
+                        <span className="kwb-lib-name" dir="ltr">{k.name}</span>
+                        <button className="kwb-use" title={t("kw.pyLibLoad")} onClick={() => loadPyLibFunc(k)}>{t("kw.pyLibLoad")}</button>
+                        <button className="icon-btn sm" title={libCopied === `py:${k.name}` ? t("kw.copied") : `${t("kw.copy")}: ${k.name}`}
+                          onClick={() => copyLibText(k.name, `py:${k.name}`)}>
+                          {libCopied === `py:${k.name}` ? <Check size={13} aria-hidden /> : <CopyIcon size={13} aria-hidden />}
+                        </button>
                       </div>
-                      <button className="mini-btn" title={t("kw.pyLibLoad")} onClick={() => loadPyLibFunc(k)}>{t("kw.pyLibLoad")}</button>
-                      <button className="icon-btn sm" title={libCopied === `py:${k.name}` ? t("kw.copied") : `${t("kw.copy")}: ${k.name}`}
-                        onClick={() => copyLibText(k.name, `py:${k.name}`)}>
-                        {libCopied === `py:${k.name}` ? <Check size={13} aria-hidden /> : <CopyIcon size={13} aria-hidden />}
-                      </button>
+                      {!!k.args.length && <div className="kwb-lib-code" dir="ltr">{k.args.join("    ")}</div>}
+                      {!!k.doc.trim() && <div className="kwb-lib-desc" dir="auto">{k.doc.split("\n")[0]}</div>}
                     </div>
                   ))}
                 </div>
               ) : (
-                <div className="muted" style={{ fontSize: 12 }}>{t("kw.pyLibEmpty")}</div>
+                <div className="kwb-empty">{t("kw.pyLibEmpty")}</div>
               )}
             </div>
             )}
             {effImpl === "javascript" && (
             <>
             <div className="kwbuilder-section">
-              <h4>{t("kw.jsSnippets")}<span className="spacer" /><span className="count">({JS_SNIPPETS.length})</span></h4>
-              <input value={jsSnippetFilter} onChange={(e) => setJsSnippetFilter(e.target.value)} placeholder={t("kw.jsSnippetSearch")}
-                dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginBottom: 6 }} />
+              <h4><Braces size={13} /> {t("kw.jsSnippets")}<span className="spacer" /><span className="count">({JS_SNIPPETS.length})</span></h4>
+              <div className="kwb-search">
+                <span className="kwb-search-ic"><Search size={14} /></span>
+                <input value={jsSnippetFilter} onChange={(e) => setJsSnippetFilter(e.target.value)} placeholder={t("kw.jsSnippetSearch")}
+                  dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+              </div>
               <div className="lib-vars-wrap">
               <div className="step-list">
                 {(() => {
@@ -2655,24 +2934,20 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
                   const filtered = q
                     ? JS_SNIPPETS.filter((s) => s.key.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q) || s.cat.toLowerCase().includes(q))
                     : JS_SNIPPETS;
-                  if (!filtered.length) return <div className="muted" style={{ fontSize: 12 }}>{t("varpicker.empty")}</div>;
+                  if (!filtered.length) return <div className="kwb-empty">{t("varpicker.empty")}</div>;
                   const cats = [...new Set(filtered.map((s) => s.cat))];
                   return (<>
                     {cats.map((cat) => (
                       <div key={cat}>
-                        <div className="muted" style={{ fontSize: 11, fontWeight: 700, margin: "6px 2px 4px" }}>{cat}</div>
+                        <div className="kwb-chip-cat" style={{ margin: "8px 2px 6px" }}>{cat}<span className="count">{filtered.filter((s) => s.cat === cat).length}</span></div>
                         {filtered.filter((s) => s.cat === cat).map((s) => (
-                        <div key={s.key} className="step-row lib-row" style={{ marginBottom: 4 }} title={`${s.key} — ${s.desc}\n${s.code.split("\n")[0]}`}>
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <span className="step-kw" dir="ltr">{s.key}</span>
-                            <div className="muted lib-sub" dir="ltr" style={{ fontSize: 11 }}>
-                              {s.desc}
-                            </div>
-                            <div className="muted lib-sub" dir="ltr" style={{ fontSize: 10, fontFamily: "var(--mono)", opacity: 0.8 }}>
-                              {s.code.split("\n")[1]?.trim()}
-                            </div>
+                        <div key={s.key} className="kwb-lib-card" style={{ marginBottom: 6 }} title={`${s.key} — ${s.desc}\n${s.code.split("\n")[0]}`}>
+                          <div className="kwb-lib-top">
+                            <span className="kwb-lib-name" dir="ltr">{s.key}</span>
+                            <button className="kwb-use" title={t("kw.jsSnippetUse", { n: s.key })} onClick={() => useJsSnippet(s.code)}>{t("kw.jsUse")}</button>
                           </div>
-                          <button className="mini-btn" title={t("kw.jsSnippetUse", { n: s.key })} onClick={() => useJsSnippet(s.code)}>{t("kw.jsUse")}</button>
+                          <div className="kwb-lib-desc" dir="ltr">{s.desc}</div>
+                          <div className="kwb-lib-code" dir="ltr">{s.code.split("\n")[1]?.trim()}</div>
                         </div>
                         ))}
                       </div>
@@ -2684,8 +2959,11 @@ export default function KeywordBuilder({ root, file, index, onReloadIndex, onClo
             </div>
             <div className="kwbuilder-section" style={{ flex: 1, minHeight: 0 }}>
               <h4>{t("kw.jsVars")}<span className="spacer" /><span className="count">({vars.length})</span></h4>
-              <input value={jsVarFilter} onChange={(e) => setJsVarFilter(e.target.value)} placeholder={t("kw.jsVarSearch")}
-                dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12, marginBottom: 6 }} />
+              <div className="kwb-search">
+                <span className="kwb-search-ic"><Search size={14} /></span>
+                <input value={jsVarFilter} onChange={(e) => setJsVarFilter(e.target.value)} placeholder={t("kw.jsVarSearch")}
+                  dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12 }} />
+              </div>
               <div className="lib-vars-wrap">
               <div className="step-list">
                 {(() => {

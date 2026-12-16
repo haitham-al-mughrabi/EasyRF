@@ -4812,6 +4812,8 @@ export function parseRobotOverview(text: string): RobotOverview {
     // `doc` stays the free-text summary for backwards compatibility
     // (search, titles, exports); Name/Type/Description ride alongside so
     // previews can render them as a badge + description instead of raw text.
+    // Keep up to 100 calls so the Preview can render full step trees with
+    // expandable sub-keywords (was 6, which truncated 8-step keywords).
     if (pending.kind === "test") {
       tests.push({
         name: pending.name,
@@ -4828,7 +4830,7 @@ export function parseRobotOverview(text: string): RobotOverview {
         teardown: pending.teardown.slice(0, 160),
         timeout: pending.timeout.slice(0, 60),
         template: pending.template.slice(0, 160),
-        stepPreview: pending.stepPreview.slice(0, 6),
+        stepPreview: pending.stepPreview.slice(0, 100),
       });
     } else {
       keywords.push({
@@ -4845,7 +4847,7 @@ export function parseRobotOverview(text: string): RobotOverview {
         argDocs: structured.argDocs,
         steps: pending.steps,
         timeout: pending.timeout.slice(0, 60),
-        stepPreview: pending.stepPreview.slice(0, 6),
+        stepPreview: pending.stepPreview.slice(0, 100),
       });
     }
     pending = null;
@@ -4981,7 +4983,7 @@ export function parseRobotOverview(text: string): RobotOverview {
         // A non-setting body row counts as a step (keyword call).
         if (!/^\[[^\]]+\]$/.test(first) && !/^#/.test(trimmed)) {
           pending.steps += 1;
-          if (pending.stepPreview.length < 6) {
+          if (pending.stepPreview.length < 100) {
             const call = cells.join("  ").slice(0, 120);
             if (call) pending.stepPreview.push({ text: call, line: n });
           }

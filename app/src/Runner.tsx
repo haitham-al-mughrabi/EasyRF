@@ -10,6 +10,9 @@ import { computeFlaky } from "./robotEditorGitLens";
 import { useT } from "./i18n";
 import { FlaskConical, Folder, Timer, Zap } from "lucide-react";
 import { LineMdLoadingLoop } from "./lineMdIcons";
+import { MotionLoaderCircle } from "./lucideMotionPanels";
+import type { LucideMotionHandle } from "./lucideMotionBase";
+import { normalizeIconPack } from "./icons";
 import { copyFallback } from "./dialog";
 import { joinRoot, stripRootPrefix } from "./paths";
 
@@ -36,6 +39,14 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [startedAt, setStartedAt] = useState<number | null>(null);
+  // Runner busy spinner follows the icon pack: Motion loader for the
+  // lucide-animated pack (auto-started via ref), SMIL loop otherwise.
+  const motionPack = normalizeIconPack((settings as Settings).appearance?.iconPack) === "lucidemotion";
+  const loaderRef = useRef<LucideMotionHandle | null>(null);
+  useEffect(() => {
+    if (busy) loaderRef.current?.startAnimation();
+    else loaderRef.current?.stopAnimation();
+  }, [busy]);
   const [now, setNow] = useState(() => Date.now());
   // Test picker data + dropdown UI.
   const [suiteTests, setSuiteTests] = useState<SuiteTests[]>([]);
@@ -798,7 +809,7 @@ export default function Runner({ root, settings, config, onManage, runRequest, o
         <button onClick={downloadCi} title="Download easyrf-tests.yml workflow">.yml</button>
         <button onClick={() => run(true)} disabled={!root || !suites.length || busy} title={t("tip.runnerValidate")}>{t("runner.validate")}</button>
         <button onClick={() => { setTraceOnce(true); void run(false); }} disabled={!root || !suites.length || busy} title="Run once with --loglevel TRACE for deep debugging (report + log show keywords)">TRACE</button>
-        <button className="primary" onClick={() => run(false)} disabled={!root || !suites.length || busy}>{busy ? (<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><LineMdLoadingLoop size={13} title={t("runner.running")} />{t("runner.running")}</span>) : t("runner.run")}</button>
+        <button className="primary" onClick={() => run(false)} disabled={!root || !suites.length || busy}>{busy ? (<span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{motionPack ? <MotionLoaderCircle ref={loaderRef} size={13} title={t("runner.running")} /> : <LineMdLoadingLoop size={13} title={t("runner.running")} />}{t("runner.running")}</span>) : t("runner.run")}</button>
         {busy && <button onClick={stop} title={t("tip.runnerStop")}>{t("runner.stop")}</button>}
         {busy && startedAt != null && (
           <span className="pill" dir="ltr" title={t("runner.elapsedHint")} style={{ fontFamily: "var(--mono)", display: "inline-flex", alignItems: "center", gap: 4 }}><Timer size={12} /> {fmtElapsed(now - startedAt)}</span>
