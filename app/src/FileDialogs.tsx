@@ -3,7 +3,7 @@ import { api, type TreeNode } from "./api";
 import { suggestTemplate } from "./fileTemplates";
 import { useT, type TKey } from "./i18n";
 import { FolderIcon } from "./icons";
-import { Bot, Boxes, FileCode, FileText, FlaskConical, Folder, ListChecks, Package, Settings2, Variable, X, Zap } from "lucide-react";
+import { Bot, Boxes, FileCode, FileText, FlaskConical, Folder, ListChecks, Package, Plus, Settings2, Variable, X, Zap } from "lucide-react";
 import { joinRoot, stripRootPrefix } from "./paths";
 
 export type NewFileKind = "resource" | "robot" | "pylib" | "variables" | "folder" | "file";
@@ -695,12 +695,17 @@ function normDir(p: string): string {
   return String(p || "").replace(/\\/g, "/").replace(/\/+$/, "");
 }
 
-export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }: {
+export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji", onCreateFolder }: {
   root: string; tree: TreeNode | null; selected: string; onSelect: (p: string) => void; iconPack?: string;
+  onCreateFolder?: (parentAbs: string, subpath: string) => Promise<string | null>;
 }) {
   const { t } = useT();
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [createErr, setCreateErr] = useState("");
+  const [createBusy, setCreateBusy] = useState(false);
   const selectedNorm = normDir(selected);
   const treePaths = useMemo(() => {
     const s = new Set<string>();
@@ -896,6 +901,27 @@ export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }
 
   const rel = (abs: string) => stripRootPrefix(root, abs) || ".";
 
+  async function doCreate() {
+    if (!onCreateFolder || createBusy) return;
+    const name = newName.trim();
+    if (!name) { setCreateErr("Enter a folder name."); return; }
+    setCreateBusy(true);
+    setCreateErr("");
+    try {
+      const created = await onCreateFolder(selected, name);
+      if (created) {
+        setCreating(false);
+        setNewName("");
+      } else {
+        setCreateErr("Could not create folder.");
+      }
+    } catch (e: any) {
+      setCreateErr(String(e?.message ?? e));
+    } finally {
+      setCreateBusy(false);
+    }
+  }
+
   return (
     <div>
       <div className="dirpicker-tools">
@@ -915,7 +941,38 @@ export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }
           title={t("tree.collapse")}
           onClick={() => setExpanded(new Set())}
         >{t("tree.collapseShort")}</button>
+        {onCreateFolder && (
+          <button
+            className="explorer-view-btn"
+            title="New folder under the selected folder"
+            aria-label="New folder here"
+            onClick={() => { setCreating((v) => !v); setCreateErr(""); }}
+          ><Plus size={13} aria-hidden /></button>
+        )}
       </div>
+      {onCreateFolder && creating && (
+        <div className="dirpicker-create" dir="ltr">
+          <input
+            value={newName}
+            autoFocus
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void doCreate();
+              if (e.key === "Escape") { setCreating(false); setNewName(""); setCreateErr(""); }
+            }}
+            placeholder="New folder… e.g. UI/Modules"
+            aria-label="New folder name"
+            disabled={createBusy}
+          />
+          <button className="mini-btn" onClick={() => void doCreate()} disabled={createBusy}>Add</button>
+        </div>
+      )}
+      {createErr && <div className="dirpicker-err" dir="ltr">{createErr}</div>}
+      {!creating && !createErr && onCreateFolder && (
+        <div className="dirpicker-create-under muted" dir="ltr" title={selected}>
+          + creates under {rel(selected || root)}
+        </div>
+      )}
       <div className="dirpicker-tree">
         {!tree && <div className="muted" style={{ fontSize: 12, padding: 6 }}>…</div>}
         {tree && renderDir(tree, 0)}
@@ -1572,6 +1629,21 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
     setSelectedImport(null);
     setEditingImport(null);
   }
+  async function refreshTree() {
+    try {
+      const tr = await api.listTree(root);
+      setTreeData(tr);
+    } catch { /* keep the stale tree */ }
+  }
+  async function handleCreateFolder(parentAbs: string, subpath: string): Promise<string | null> {
+    const segs = sanitizeFolderPath(subpath);
+    if (segs.length === 0) return null;
+    const full = `${parentAbs.replace(/\/$/, "")}/${segs.join("/")}`;
+    await api.createDir(full);
+    await refreshTree();
+    setDir(full);
+    return full;
+  }
   function isDefaultExcluded(path: string) {
     return excludedDefaults.some((p) => p.toLowerCase() === path.toLowerCase());
   }
@@ -1763,7 +1835,7 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
             <div className="create-side">
               <section className="create-card" aria-label={t("new.dir")}>
                 <h4>{t("new.dir")}</h4>
-                <DirPicker root={root} tree={treeData} selected={dir || root} onSelect={setDir} iconPack={iconPack} />
+                <DirPicker root={root} tree={treeData} selected={dir || root} onSelect={setDir} iconPack={iconPack} onCreateFolder={handleCreateFolder} />
               </section>
               {kind === "resource" && (
                 <section className="create-card create-include" aria-label="Include sections">

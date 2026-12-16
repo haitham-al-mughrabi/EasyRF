@@ -1090,6 +1090,11 @@ button.icon-btn.folderview-btn.on { color: var(--accent); border-color: var(--ac
   max-height: 208px; overflow: auto; border: 1px solid var(--border-strong);
   border-radius: 10px; padding: 6px; background: var(--panel);
 }
+.dirpicker-create { display: flex; gap: 6px; margin-bottom: 8px; }
+.dirpicker-create input { flex: 1; min-width: 0; height: 32px; padding: 6px 10px; border-radius: 9px; background: var(--panel); border: 1px solid var(--border-strong); color: var(--text); font-size: 12px; }
+.dirpicker-create input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.dirpicker-err { font-size: 11px; color: var(--red); margin-bottom: 6px; line-height: 1.5; }
+.dirpicker-create-under { font-size: 10.5px; margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dirpicker-current { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dirpicker-current svg { flex: none; color: var(--faint); }
 .sized-presets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
