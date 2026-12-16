@@ -29,6 +29,7 @@ import {
   ClipboardCopy,
   ClipboardList,
   Cpu,
+  Download,
   Folder,
   GitCommitHorizontal,
   Languages,
@@ -40,11 +41,14 @@ import {
   PanelTop,
   Pencil,
   Keyboard,
+  RotateCcw,
   Save,
   Search,
+  Settings2,
   Sparkles,
   Pin,
   Terminal,
+  Upload,
 } from "lucide-react";
 import { CODE_EDITOR_GROUPS } from "./codeEditorConfig";
 import { CodeEditorPreview } from "./codeEditorPreview";
@@ -77,7 +81,7 @@ function SubTabs<T extends string>({ items, active, onPick }: {
   onPick: (id: T) => void;
 }) {
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }} role="tablist">
+    <div className="sc-groups" style={{ marginBottom: 12 }} role="tablist">
       {items.map((it) => {
         const isActive = it.id === active;
         return (
@@ -87,22 +91,47 @@ function SubTabs<T extends string>({ items, active, onPick }: {
             aria-selected={isActive}
             onClick={() => onPick(it.id)}
             title={it.hint ?? it.label}
-            style={{
-              minHeight: 28,
-              padding: "5px 12px",
-              borderRadius: 999,
-              fontSize: 12,
-              lineHeight: 1.4,
-              whiteSpace: "nowrap",
-              border: isActive ? "1px solid var(--accent)" : "1px solid var(--border)",
-              background: isActive ? "var(--accent-soft, var(--panel))" : "transparent",
-              fontWeight: isActive ? 700 : 500,
-            }}
           >
-            {it.label}{it.count ? ` · ${it.count}` : ""}
+            {it.label}{it.count ? <span className="sc-count"> · {it.count}</span> : ""}
           </button>
         );
       })}
+    </div>
+  );
+}
+
+function SHead({ icon: Icon, title, sub, count, onReset, resetHint, resetLabel, extra }: {
+  icon?: any; title: string; sub?: React.ReactNode; count?: string; onReset: () => void; resetHint?: string; resetLabel?: string; extra?: React.ReactNode;
+}) {
+  const { t } = useT();
+  return (
+    <div className="s-head">
+      {Icon ? <span className="s-head-ic" aria-hidden><Icon size={17} strokeWidth={2} /></span> : null}
+      <div className="tx">
+        <div className="ttl">{title}{count ? <span className="s-count">{count}</span> : null}</div>
+        {sub ? <div className="sub">{sub}</div> : null}
+      </div>
+      <div className="acts">
+        {extra}
+        <button className="s-reset" title={resetHint ?? (t as any)("settings.resetSectionHint")} onClick={onReset}>↺ {resetLabel ?? (t as any)("settings.resetSection")}</button>
+      </div>
+    </div>
+  );
+}
+
+function SetGroup({ icon: Icon, title, count, action, children }: {
+  icon?: any; title: string; count?: string; action?: React.ReactNode; children: React.ReactNode;
+}) {
+  return (
+    <div className="set-group">
+      <div className="set-group-head">
+        {Icon ? <span className="set-group-ic" aria-hidden><Icon size={14} /></span> : null}
+        <span className="set-group-ttl">{title}</span>
+        {count ? <span className="set-group-count">{count}</span> : null}
+        {action ? <span style={{ flex: 1 }} /> : null}
+        {action}
+      </div>
+      {children}
     </div>
   );
 }
@@ -228,16 +257,32 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   return (
     <div className="modal-back">
       <div className="modal settings-modal">
-        <div className="settings-tab-head" style={{ marginBottom: 0 }}>
+        <div className="settings-hero">
+          <span className="settings-hero-ic" aria-hidden="true">
+            <Settings2 size={19} strokeWidth={2} />
+          </span>
           <div className="tx">
-            <div className="ttl">{t("settings.title")}</div>
+            <div className="ttl">
+              {t("settings.title")}
+              <span className="settings-hero-pill">{lang === "ar" ? "هذا الجهاز" : "This machine"}</span>
+              <span className="settings-hero-count">{TABS.length} · {lang === "ar" ? "قسم" : "tabs"}</span>
+            </div>
             <div className="sub">{t("settings.sub")}</div>
           </div>
           <div className="acts">
-            <button title={t("settings.exportHint")} onClick={exportSettings}>⤓ {t("settings.export")}</button>
-            <button title={t("settings.importHint")} onClick={() => importRef.current?.click()}>⤒ {t("settings.import")}</button>
+            <button className="hero-btn" title={t("settings.exportHint")} onClick={exportSettings}>
+              <Download size={14} strokeWidth={2} aria-hidden="true" />
+              <span>{t("settings.export")}</span>
+            </button>
+            <button className="hero-btn" title={t("settings.importHint")} onClick={() => importRef.current?.click()}>
+              <Upload size={14} strokeWidth={2} aria-hidden="true" />
+              <span>{t("settings.import")}</span>
+            </button>
             <input ref={importRef} type="file" accept="application/json,.json" style={{ display: "none" }} onChange={importSettingsFile} />
-            <button className="danger" title={(t as any)("settings.factoryResetHint") ?? t("settings.resetHint")} onClick={doFactoryReset} style={{ color: "var(--red)" }}>↺ {(t as any)("settings.factoryReset") ?? t("settings.reset")}</button>
+            <button className="hero-btn danger" title={(t as any)("settings.factoryResetHint") ?? t("settings.resetHint")} onClick={doFactoryReset}>
+              <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
+              <span>{(t as any)("settings.factoryReset") ?? t("settings.reset")}</span>
+            </button>
           </div>
         </div>
         <div className="settings-layout">
@@ -252,36 +297,28 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
           <div className="settings-body">
             {tab === "editor" && (
               <>
-                <div className="settings-tab-head">
-                  <div className="tx">
-                    <div className="ttl">{t("settings.tab.editor")}</div>
-                    <div className="sub">
-                      {lang === "ar"
-                        ? "أساسيات المحرر فقط. كل مفاتيح التشغيل/الإيقاف انتقلت إلى تبويب «محرر الأكواد»."
-                        : "Editor basics only. All on/off feature switches now live in the “Code editor” tab."}
-                    </div>
-                  </div>
-                  <div className="acts">
-                    <button onClick={() => setTab("codeEditor" as any)}>
-                      {lang === "ar" ? "فتح محرر الأكواد" : "Open Code editor"}
+                <SHead
+                  icon={Pencil}
+                  title={t("settings.tab.editor")}
+                  sub={lang === "ar"
+                    ? "أساسيات المحرر فقط. كل مفاتيح التشغيل/الإيقاف انتقلت إلى تبويب «محرر الأكواد»."
+                    : "Editor basics only. All on/off feature switches now live in the “Code editor” tab."}
+                  onReset={() => {
+                    const defEd = sectionDefaults("editor") as any;
+                    const items = [...EDITOR_BASICS_KEYS];
+                    openSectionReset(t("settings.tab.editor"), items, () => {
+                      const keep: any = {};
+                      for (const k of EDITOR_BASICS_KEYS) keep[k] = defEd[k];
+                      onChange({ ...settings, editor: { ...settings.editor, ...keep } });
+                      onTestToast?.((t as any)("settings.sectionResetDone"), "success");
+                    });
+                  }}
+                  extra={
+                    <button className="s-reset" style={{ color: "var(--accent) !important", borderColor: "var(--accent) !important" }} onClick={() => setTab("codeEditor" as any)}>
+                      {lang === "ar" ? "فتح محرر الأكواد" : "Open Code editor"} →
                     </button>
-                    <button
-                      title={(t as any)("settings.resetSectionHint")}
-                      onClick={() => {
-                        const defEd = sectionDefaults("editor") as any;
-                        const items = [...EDITOR_BASICS_KEYS];
-                        openSectionReset(t("settings.tab.editor"), items, () => {
-                          const keep: any = {};
-                          for (const k of EDITOR_BASICS_KEYS) keep[k] = defEd[k];
-                          onChange({ ...settings, editor: { ...settings.editor, ...keep } });
-                          onTestToast?.((t as any)("settings.sectionResetDone"), "success");
-                        });
-                      }}
-                    >
-                      ↺ {(t as any)("settings.resetSection")}
-                    </button>
-                  </div>
-                </div>
+                  }
+                />
                 <div className="form-section">
                   <h4>{lang === "ar" ? "النص" : "Text"}</h4>
                 <Field label={t("settings.fontSize")}>
@@ -361,18 +398,21 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "codeEditor" && (
               <>
-                <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
-                  {lang === "ar"
-                    ? "كل ميزة في المحرر لها مفتاح تشغيل/إيقاف. عطّل ما لا تريده لتسريع المحرر وتبسيط الواجهة. المتطلبات مذكورة تحت كل خيار."
-                    : "Every code-editor feature has its own on/off switch. Turn off what you don't use to speed up the editor and declutter the UI. Dependencies are noted under each option."}{" "}
-                  <span style={{ opacity: 0.8 }}>
-                    {(() => {
-                      const keys = CODE_EDITOR_GROUPS.flatMap((g) => g.items.map((i) => i.key as string));
-                      const on = keys.filter((k) => (settings.editor as any)[k] !== false).length;
-                      return lang === "ar" ? `${on}/${keys.length} مفعّل` : `${on}/${keys.length} on`;
-                    })()}
-                  </span>
-                </div>
+                {(() => {
+                  const allKeys = CODE_EDITOR_GROUPS.flatMap((g) => g.items.map((i) => i.key as string));
+                  const allOn = allKeys.filter((k) => (settings.editor as any)[k] !== false).length;
+                  return (
+                    <SHead icon={Braces} title={lang === "ar" ? "محرر الأكواد" : "Code editor"} sub={lang === "ar" ? "كل ميزة لها مفتاح تشغيل/إيقاف. عطّل ما لا تريده لتسريع المحرر وتبسيط الواجهة." : "Every feature has its own on/off switch. Turn off what you don't use to speed up the editor."} count={`${allOn}/${allKeys.length}`} onReset={() => {
+                      const ak = CODE_EDITOR_GROUPS.flatMap((gg) => gg.items.map((i) => `${i.label} (${i.key as string})`));
+                      openSectionReset("Code editor", ak, () => {
+                        const defEd = sectionDefaults("editor") as any;
+                        const keep = Object.fromEntries(Object.entries(defEd).filter(([k]) => CODE_EDITOR_GROUPS.some((gg) => gg.items.some((i) => (i.key as string) === k))));
+                        onChange(structuredClone({ ...settings, editor: { ...settings.editor, ...keep } }));
+                        onTestToast?.((t as any)("settings.sectionResetDone"), "success");
+                      });
+                    }} />
+                  );
+                })()}
                 {(() => {
                   const counts = groupCounts(settings.editor as any);
                   const searching = codeQuery.trim().length > 0;
@@ -404,87 +444,91 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   const gAllOff = gon === 0;
                   return (
                     <>
-                      <div className="ce-global-row">
-                        <button
-                          className="btn-sm"
-                          onClick={() => {
-                            const next: any = { ...settings.editor };
-                            for (const gg of CODE_EDITOR_GROUPS) for (const it of gg.items) next[it.key as string] = true;
-                            onChange({ ...settings, editor: next });
-                          }}
-                        >
-                          ✓ {lang === "ar" ? "تفعيل الكل" : "Enable all"}
-                        </button>
-                        <button
-                          className="btn-sm"
-                          onClick={() => {
-                            const next: any = { ...settings.editor };
-                            for (const gg of CODE_EDITOR_GROUPS) for (const it of gg.items) next[it.key as string] = false;
-                            onChange({ ...settings, editor: next });
-                          }}
-                        >
-                          ✕ {lang === "ar" ? "تعطيل الكل" : "Disable all"}
-                        </button>
-                        <button
-                          className="btn-sm"
-                          onClick={() => {
-                            const allKeys = CODE_EDITOR_GROUPS.flatMap((gg) => gg.items.map((i) => `${i.label} (${i.key as string})`));
-                            openSectionReset("Code editor", allKeys, () => {
-                              const defEd = sectionDefaults("editor") as any;
-                              const keep = Object.fromEntries(Object.entries(defEd).filter(([k]) => CODE_EDITOR_GROUPS.some((gg) => gg.items.some((i) => (i.key as string) === k))));
-                              onChange(structuredClone({ ...settings, editor: { ...settings.editor, ...keep } }));
-                              onTestToast?.((t as any)("settings.sectionResetDone"), "success");
-                            });
-                          }}
-                        >
-                          ↺ {lang === "ar" ? "افتراضي" : "Defaults"}
-                        </button>
-                      </div>
-                      {/* Global search — across all categories, not just the open one */}
-                      <div className="ce-search">
-                        <span className="ce-search-ic" aria-hidden><Search size={16} /></span>
-                        <input
-                          value={codeQuery}
-                          onChange={(e) => setCodeQuery(e.target.value)}
-                          placeholder={lang === "ar" ? "بحث في كل الفئات…" : "Search all categories…"}
-                          aria-label={lang === "ar" ? "بحث في كل الفئات" : "Search all categories"}
-                        />
-                        {codeQuery && (
-                          <button className="ce-clear" onClick={() => setCodeQuery("")} title={lang === "ar" ? "مسح" : "Clear"}>✕</button>
+                      <div className="ce-top-card">
+                        <div className="ce-top-row">
+                          <span className="ce-top-title"><span className="dot" aria-hidden />{lang === "ar" ? "أدوات عامة" : "Global tools"}</span>
+                          <span className="ce-stat">{gon}/{gkeys.length} {onText} · {g?.title}</span>
+                        </div>
+                        <div className="ce-global-row">
+                          <button
+                            className="btn-sm"
+                            onClick={() => {
+                              const next: any = { ...settings.editor };
+                              for (const gg of CODE_EDITOR_GROUPS) for (const it of gg.items) next[it.key as string] = true;
+                              onChange({ ...settings, editor: next });
+                            }}
+                          >
+                            ✓ {lang === "ar" ? "تفعيل الكل" : "Enable all"}
+                          </button>
+                          <button
+                            className="btn-sm"
+                            onClick={() => {
+                              const next: any = { ...settings.editor };
+                              for (const gg of CODE_EDITOR_GROUPS) for (const it of gg.items) next[it.key as string] = false;
+                              onChange({ ...settings, editor: next });
+                            }}
+                          >
+                            ✕ {lang === "ar" ? "تعطيل الكل" : "Disable all"}
+                          </button>
+                          <button
+                            className="btn-sm"
+                            onClick={() => {
+                              const allKeys = CODE_EDITOR_GROUPS.flatMap((gg) => gg.items.map((i) => `${i.label} (${i.key as string})`));
+                              openSectionReset("Code editor", allKeys, () => {
+                                const defEd = sectionDefaults("editor") as any;
+                                const keep = Object.fromEntries(Object.entries(defEd).filter(([k]) => CODE_EDITOR_GROUPS.some((gg) => gg.items.some((i) => (i.key as string) === k))));
+                                onChange(structuredClone({ ...settings, editor: { ...settings.editor, ...keep } }));
+                                onTestToast?.((t as any)("settings.sectionResetDone"), "success");
+                              });
+                            }}
+                          >
+                            ↺ {lang === "ar" ? "افتراضي" : "Defaults"}
+                          </button>
+                        </div>
+                        <div className="ce-search">
+                          <span className="ce-search-ic" aria-hidden><Search size={16} /></span>
+                          <input
+                            value={codeQuery}
+                            onChange={(e) => setCodeQuery(e.target.value)}
+                            placeholder={lang === "ar" ? "بحث في كل الفئات…" : "Search all categories…"}
+                            aria-label={lang === "ar" ? "بحث في كل الفئات" : "Search all categories"}
+                          />
+                          {codeQuery && (
+                            <button className="ce-clear" onClick={() => setCodeQuery("")} title={lang === "ar" ? "مسح" : "Clear"}>✕</button>
+                          )}
+                        </div>
+                        {g && (
+                          <div className="ce-bar" role="toolbar" aria-label={lang === "ar" ? "الفئة وإجراءاتها" : "Category and actions"}>
+                            <CodeCategorySelect
+                              value={g.id}
+                              onChange={setCodeGroup}
+                              counts={counts}
+                              label={lang === "ar" ? "فئة ميزات المحرر" : "Code editor category"}
+                            />
+                            <div className="ce-actions">
+                              <button className="btn-sm" onClick={() => openGroupReset(g)} title={(t as any)("settings.resetSectionHint")}>
+                                ↺ <span className="ce-btn-txt">{resetLabel}</span>
+                              </button>
+                              <button
+                                className="btn-sm"
+                                onClick={() => setGroupKeys(g, true)}
+                                disabled={gAllOn}
+                                title={lang === "ar" ? "تفعيل كل عناصر هذه الفئة" : "Enable every switch in this category"}
+                              >
+                                ✓ <span className="ce-btn-txt">{enableLabel}</span>
+                              </button>
+                              <button
+                                className="btn-sm"
+                                onClick={() => setGroupKeys(g, false)}
+                                disabled={gAllOff}
+                                title={lang === "ar" ? "تعطيل كل عناصر هذه الفئة" : "Disable every switch in this category"}
+                              >
+                                ✕ <span className="ce-btn-txt">{disableLabel}</span>
+                              </button>
+                            </div>
+                          </div>
                         )}
                       </div>
-                      {/* Two rows: category dropdown on top, Reset / Enable / Disable share the row below */}
-                      {g && (
-                        <div className="ce-bar" role="toolbar" aria-label={lang === "ar" ? "الفئة وإجراءاتها" : "Category and actions"}>
-                          <CodeCategorySelect
-                            value={g.id}
-                            onChange={setCodeGroup}
-                            counts={counts}
-                            label={lang === "ar" ? "فئة ميزات المحرر" : "Code editor category"}
-                          />
-                          <div className="ce-actions">
-                            <button className="btn-sm" onClick={() => openGroupReset(g)} title={(t as any)("settings.resetSectionHint")}>
-                              ↺ <span className="ce-btn-txt">{resetLabel}</span>
-                            </button>
-                            <button
-                              className="btn-sm"
-                              onClick={() => setGroupKeys(g, true)}
-                              disabled={gAllOn}
-                              title={lang === "ar" ? "تفعيل كل عناصر هذه الفئة" : "Enable every switch in this category"}
-                            >
-                              ✓ <span className="ce-btn-txt">{enableLabel}</span>
-                            </button>
-                            <button
-                              className="btn-sm"
-                              onClick={() => setGroupKeys(g, false)}
-                              disabled={gAllOff}
-                              title={lang === "ar" ? "تعطيل كل عناصر هذه الفئة" : "Disable every switch in this category"}
-                            >
-                              ✕ <span className="ce-btn-txt">{disableLabel}</span>
-                            </button>
-                          </div>
-                        </div>
-                      )}
                       {searching ? (
                         <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
                           <div className="ce-result-summary">
@@ -610,45 +654,40 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "autosave" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("autosave" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                <SHead icon={Save} title={t("settings.tab.autosave")} sub={lang === "ar" ? "الحفظ التلقائي للمحرر." : "Automatic saving for the editor."} onReset={() => doSectionReset("autosave" as any)} />
+                <div className="form-section s-form-card">
+                  <h4>{t("settings.tab.autosave")}</h4>
+                  <Field label={t("settings.enabled")}>
+                    <input type="checkbox" checked={settings.autosave.enabled} onChange={(e) => set("autosave", "enabled", e.target.checked)} />
+                  </Field>
+                  <Field label={t("settings.delay")}>
+                    <input type="number" min={300} max={10000} step={100} value={settings.autosave.delayMs}
+                      onChange={(e) => set("autosave", "delayMs", Number(e.target.value) || 1500)} style={{ maxWidth: 140 }} />
+                  </Field>
                 </div>
-                <Field label={t("settings.enabled")}>
-                  <input type="checkbox" checked={settings.autosave.enabled} onChange={(e) => set("autosave", "enabled", e.target.checked)} />
-                </Field>
-                <Field label={t("settings.delay")}>
-                  <input type="number" min={300} max={10000} step={100} value={settings.autosave.delayMs}
-                    onChange={(e) => set("autosave", "delayMs", Number(e.target.value) || 1500)} style={{ maxWidth: 140 }} />
-                </Field>
               </>
             )}
             {tab === "robot" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("robot" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                <SHead icon={Cpu} title={t("settings.tab.robot")} sub={t("settings.fallback")} onReset={() => doSectionReset("robot" as any)} />
+                <div className="form-section s-form-card">
+                  <h4>{t("settings.tab.robot")}</h4>
+                  <div className="setting-hint" style={{ marginBottom: 8 }}>{t("settings.fallback")}</div>
+                  <Field label={t("settings.pythonFallback")}>
+                    <input value={settings.robot.python} onChange={(e) => set("robot", "python", e.target.value)}
+                      placeholder={t("settings.pythonFallbackPh")} style={{ fontFamily: "var(--mono)", fontSize: 12 }} />
+                  </Field>
+                  <Field label={t("settings.logLevel")}>
+                    <select value={settings.robot.logLevel} onChange={(e) => set("robot", "logLevel", e.target.value)}>
+                      {["TRACE", "DEBUG", "INFO", "WARN", "ERROR"].map((l) => <option key={l}>{l}</option>)}
+                    </select>
+                  </Field>
                 </div>
-                <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
-                  {t("settings.fallback")}
-                </div>
-                <Field label={t("settings.pythonFallback")}>
-                  <input value={settings.robot.python} onChange={(e) => set("robot", "python", e.target.value)}
-                    placeholder={t("settings.pythonFallbackPh")} style={{ fontFamily: "var(--mono)", fontSize: 12 }} />
-                </Field>
-                <Field label={t("settings.logLevel")}>
-                  <select value={settings.robot.logLevel} onChange={(e) => set("robot", "logLevel", e.target.value)}>
-                    {["TRACE", "DEBUG", "INFO", "WARN", "ERROR"].map((l) => <option key={l}>{l}</option>)}
-                  </select>
-                </Field>
               </>
             )}
             {tab === "ai" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("ai" as any)}>↺ {(t as any)("settings.resetSection")}</button>
-                </div>
+                <SHead icon={Sparkles} title={t("settings.tab.ai")} sub={lang === "ar" ? "الاتصال والتوليد لنماذج الذكاء." : "Connection and generation for AI models."} onReset={() => doSectionReset("ai" as any)} />
                 <div className="form-section">
                   <h4>{lang === "ar" ? "الاتصال" : "Connection"}</h4>
                 <Field label={t("settings.provider")}>
@@ -709,10 +748,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "appearance" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("appearance" as any)}>↺ {(t as any)("settings.resetSection")}</button>
-                </div>
+                <SHead icon={Palette} title={t("settings.tab.appearance")} sub={lang === "ar" ? "الثيمات وثيم المحرر وحزم الأيقونات." : "Themes, editor theme and icon packs."} onReset={() => doSectionReset("appearance" as any)} />
                 {(() => {
                   const cur = normalizeAppThemeId(settings.appearance?.theme);
                   const curEditor = settings.appearance?.editorTheme ?? "auto";
@@ -980,51 +1016,75 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                             : "Tip: pick Custom Dark or Custom Light for full color control while keeping the dark/light base."}
                         </div>
                       )}
-                      <Field label={lang === "ar" ? "لون التمييز" : "Accent color"}>
-                        <span className="accent-grid">
+                      <div className="accent-card">
+                        <div className="accent-card-head">
+                          <span
+                            className="accent-preview-dot"
+                            aria-hidden="true"
+                            style={curAccent === "auto" ? undefined : { background: curAccent }}
+                            data-auto={curAccent === "auto" ? "1" : undefined}
+                          />
+                          <span className="accent-card-ttl">{lang === "ar" ? "لون التمييز" : "Accent color"}</span>
+                          <span className="set-group-count">{curAccent === "auto" ? (lang === "ar" ? "تلقائي" : "auto") : curAccent}</span>
+                          {curAccent !== "auto" && (
+                            <button className="set-group-link" onClick={() => pickAccent("auto")}>
+                              {lang === "ar" ? "إعادة" : "Reset"}
+                            </button>
+                          )}
+                        </div>
+                        <div className="accent-card-sub">
+                          {lang === "ar"
+                            ? "يُطبق على الأزرار والروابط والتحديد في كل الثيمات. ∅ = لون الثيم الأصلي."
+                            : "Applies to buttons, links and highlights across every theme. ∅ = theme's own accent."}
+                        </div>
+                        <div className="accent-grid" role="radiogroup" aria-label={lang === "ar" ? "لون التمييز" : "Accent color"}>
                           {ACCENT_PRESETS.map((a) => {
                             const active = curAccent === a.id;
                             if (a.id === "auto") {
                               return (
                                 <button
                                   key={a.id}
+                                  role="radio"
+                                  aria-checked={active}
                                   className={active ? "accent-dot auto active" : "accent-dot auto"}
                                   title={lang === "ar" ? "افتراضي الثيم" : "Theme default"}
                                   onClick={() => pickAccent("auto")}
                                 >
-                                  ∅
+                                  <span aria-hidden="true">∅</span>
                                 </button>
                               );
                             }
                             return (
                               <button
                                 key={a.id}
+                                role="radio"
+                                aria-checked={active}
                                 className={active ? "accent-dot active" : "accent-dot"}
-                                style={{ background: a.color }}
-                                title={a.name}
+                                style={{ "--sw": a.color } as any}
+                                title={`${a.name} · ${a.color}`}
                                 onClick={() => pickAccent(a.id)}
-                              />
+                              >
+                                {active && <span className="accent-check" aria-hidden="true">✓</span>}
+                              </button>
                             );
                           })}
-                          <input
-                            type="color"
-                            value={curAccent === "auto" ? "#6b9bff" : curAccent}
-                            onChange={(e) => pickAccent(e.target.value.toLowerCase())}
-                            title={lang === "ar" ? "لون مخصص" : "Custom color"}
-                            style={{ width: 28, height: 28, padding: 0, borderRadius: 999 }}
-                          />
-                        </span>
-                      </Field>
-                      <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                        {lang === "ar"
-                          ? "يُطبق على الأزرار والروابط والتحديد في كل الثيمات. ∅ = لون الثيم الأصلي."
-                          : "Applies to buttons, links and highlights across every theme. ∅ = theme's own accent."}{" "}
-                        <code className="mono-break">{curAccent}</code>
-                        {curAccent !== "auto" && (
-                          <button style={{ marginInlineStart: 8 }} onClick={() => pickAccent("auto")}>
-                            {lang === "ar" ? "إعادة" : "Reset"}
-                          </button>
-                        )}
+                        </div>
+                        <div className="accent-custom-row">
+                          <label className="accent-custom-swatch" title={lang === "ar" ? "لون مخصص" : "Custom color"}>
+                            <input
+                              type="color"
+                              value={curAccent === "auto" ? "#6b9bff" : curAccent}
+                              onChange={(e) => pickAccent(e.target.value.toLowerCase())}
+                              aria-label={lang === "ar" ? "لون مخصص" : "Custom color"}
+                            />
+                            <span aria-hidden="true">+</span>
+                          </label>
+                          <div className="accent-custom-tx">
+                            <div className="accent-custom-name">{lang === "ar" ? "لون مخصص" : "Custom color"}</div>
+                            <div className="accent-custom-hint">{lang === "ar" ? "اختر أي لون — يُحفظ فورًا." : "Pick any color — saved instantly."}</div>
+                          </div>
+                          <code className="mono-break accent-hex">{curAccent}</code>
+                        </div>
                       </div>
                       </>
                       )}
@@ -1090,55 +1150,72 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "terminal" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => {
+                <SHead icon={Terminal} title={t("settings.tab.terminal")} sub={lang === "ar" ? "الألوان والتصميم والأحجام وكل مزايا الطرفية." : "Colors, design, sizes and every terminal enhancement."} onReset={() => {
                     const items = [...sectionItemList("terminal"), "appearance.terminalTheme", "appearance.terminalDesign", "appearance.terminalFontSize"];
                     openSectionReset(t("settings.tab.terminal"), items, () => {
                       const dApp = sectionDefaults("appearance") as any;
                       onChange({ ...settings, terminal: sectionDefaults("terminal"), appearance: { ...settings.appearance, terminalTheme: dApp.terminalTheme, terminalDesign: dApp.terminalDesign, terminalFontSize: dApp.terminalFontSize } });
                       onTestToast?.((t as any)("settings.sectionResetDone"), "success");
                     });
-                  }}>↺ {(t as any)("settings.resetSection")}</button>
-                </div>
+                  }} />
                 <TerminalSettingsTab settings={settings} onChange={onChange} />
               </>
             )}
             {tab === "kanban" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("kanban" as any)}>↺ {(t as any)("settings.resetSection")}</button>
-                </div>
-                <Field label={t("settings.kanbanVisible")}>
-                  <span className="muted">{t("settings.kanbanVisibleHint")}</span>
-                </Field>
-                {["backlog", "todo", "onhold", "dev", "review", "ready_test", "qa", "ready_deploy", "done", "cancelled"].map((c) => (
-                  <Field key={c} label={t(`kanban.col.${c}` as any)}>
-                    <input type="checkbox" checked={!settings.kanban.hidden.includes(c)}
-                      onChange={(e) => {
-                        const hidden = e.target.checked
-                          ? settings.kanban.hidden.filter((x) => x !== c)
-                          : [...new Set([...settings.kanban.hidden, c])];
-                        onChange({ ...settings, kanban: { hidden } });
-                      }} />
-                  </Field>
-                ))}
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.kanbanHint")}</div>
+                <SHead icon={ClipboardList} title={t("settings.tab.kanban")} sub={t("settings.kanbanVisibleHint")} count={`${["backlog", "todo", "onhold", "dev", "review", "ready_test", "qa", "ready_deploy", "done", "cancelled"].filter((c) => !settings.kanban.hidden.includes(c)).length}/10`} onReset={() => doSectionReset("kanban" as any)} />
+                {(() => {
+                  const cols = ["backlog", "todo", "onhold", "dev", "review", "ready_test", "qa", "ready_deploy", "done", "cancelled"];
+                  const isHidden = (c: string) => settings.kanban.hidden.includes(c);
+                  const toggle = (c: string, show: boolean) => {
+                    const hidden = show ? settings.kanban.hidden.filter((x) => x !== c) : [...new Set([...settings.kanban.hidden, c])];
+                    onChange({ ...settings, kanban: { hidden } });
+                  };
+                  const setGroup = (ids: string[], show: boolean) => {
+                    const hidden = show ? settings.kanban.hidden.filter((x) => !ids.includes(x)) : [...new Set([...settings.kanban.hidden, ...ids])];
+                    onChange({ ...settings, kanban: { hidden } });
+                  };
+                  const groups: { id: string; title: string; titleAr: string; ids: string[] }[] = [
+                    { id: "queue", title: "Queue & planning", titleAr: "الانتظار والتخطيط", ids: ["backlog", "todo", "onhold"] },
+                    { id: "active", title: "Active work", titleAr: "العمل الجاري", ids: ["dev", "review", "ready_test", "qa"] },
+                    { id: "done", title: "Finished", titleAr: "المنجزة", ids: ["ready_deploy", "done", "cancelled"] },
+                  ];
+                  return (
+                    <>
+                      {groups.map((g) => {
+                        const vis = g.ids.filter((c) => !isHidden(c)).length;
+                        return (
+                          <SetGroup key={g.id} title={lang === "ar" ? g.titleAr : g.title} count={`${vis}/${g.ids.length}`} action={<button className="set-group-link" onClick={() => setGroup(g.ids, vis !== g.ids.length)}>{vis === g.ids.length ? (lang === "ar" ? "إخفاء الكل" : "Hide all") : (lang === "ar" ? "إظهار الكل" : "Show all")}</button>}>
+                            <div className="set-grid">
+                              {g.ids.map((c) => (
+                                <label key={c} className={`set-check${isHidden(c) ? " is-off" : ""}`}>
+                                  <input type="checkbox" checked={!isHidden(c)} onChange={(e) => toggle(c, e.target.checked)} />
+                                  <span title={t(`kanban.col.${c}` as any)}>{t(`kanban.col.${c}` as any)}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </SetGroup>
+                        );
+                      })}
+                      <div className="notif-card-sub" style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.kanbanHint")}</div>
+                      <div className="row" style={{ marginTop: 4 }}>
+                        <button onClick={() => onChange({ ...settings, kanban: { hidden: [] } })}>{lang === "ar" ? "إظهار الكل" : "Show all"}</button>
+                        <button onClick={() => onChange({ ...settings, kanban: { hidden: cols } })}>{lang === "ar" ? "إخفاء الكل" : "Hide all"}</button>
+                      </div>
+                    </>
+                  );
+                })()}
               </>
             )}
             {tab === "panels" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => {
+                <SHead icon={LayoutDashboard} title={t("settings.tab.panels")} sub={t("settings.panelsHint")} onReset={() => {
                     const items = [...sectionItemList("panels"), ...sectionItemList("layout")];
                     openSectionReset(t("settings.tab.panels"), items, () => {
                       onChange({ ...settings, panels: sectionDefaults("panels"), layout: sectionDefaults("layout") });
                       onTestToast?.((t as any)("settings.sectionResetDone"), "success");
                     });
-                  }}>↺ {(t as any)("settings.resetSection")}</button>
-                </div>
+                  }} />
                 {(() => {
                   const hidden: string[] = Array.isArray(settings.panels?.hidden) ? settings.panels.hidden : [];
                   const isHidden = (id: string) => hidden.includes(id);
@@ -1326,10 +1403,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "widgets" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("widgets" as any)}>↺ {(t as any)("settings.resetSection")}</button>
-                </div>
+                <SHead icon={Blocks} title={t("settings.tab.widgets")} sub={t("settings.widgetsHint")} count={`${WIDGET_DEFS.filter((w) => !(settings.widgets?.hidden ?? []).includes(w.id)).length}/${WIDGET_DEFS.length}`} onReset={() => doSectionReset("widgets" as any)} />
                 <SubTabs
                   items={[
                     { id: "list", label: lang === "ar" ? "الودجات" : "Widgets", count: `${WIDGET_DEFS.filter((w) => !(settings.widgets?.hidden ?? []).includes(w.id)).length}/${WIDGET_DEFS.length}` },
@@ -1356,32 +1430,59 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                     <>
                       {widgetsTab === "list" && (
                       <>
-                      <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
-                        {t("settings.widgetsHint")} · {visCount}/{WIDGET_DEFS.length}
-                      </div>
-                      <div className="row" style={{ marginBottom: 8 }}>
-                        <button onClick={() => onChange({ ...settings, widgets: { ...settings.widgets, hidden: [] } })}>{t("settings.widgetsShowAll")}</button>
-                      </div>
-                      <div className="panels-grid">
-                        {WIDGET_DEFS.map((w) => (
-                          <div key={w.id} className="row" style={{ gap: 2, minWidth: 0 }}>
-                            <label className="checkline" style={{ flex: 1, minWidth: 0 }}>
-                              <input type="checkbox" checked={!isHidden(w.id)} onChange={(e) => toggle(w.id, e.target.checked)} />
-                              <span>{t(w.titleKey as any)}</span>
-                            </label>
-                            <button
-                              onClick={() => togglePin(w.id)}
-                              title={isPinned(w.id) ? t("widgets.unpin") : t("widgets.pin")}
-                              aria-label={isPinned(w.id) ? t("widgets.unpin") : t("widgets.pin")}
-                              aria-pressed={isPinned(w.id)}
-                              className={isPinned(w.id) ? "widget-pin-btn on" : "widget-pin-btn"}
-                              style={{ flex: "none", display: "inline-flex", opacity: isPinned(w.id) ? 1 : 0.45 }}
-                            >
-                              <Pin size={13} fill={isPinned(w.id) ? "currentColor" : "none"} />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
+                      {(() => {
+                        const groups: { id: string; title: string; titleAr: string; ids: string[] }[] = [
+                          { id: "quality", title: "Runs & quality", titleAr: "التشغيل والجودة", ids: ["run", "runs", "health", "stats", "suites", "problems", "dupes", "docs", "commits"] },
+                          { id: "project", title: "Project", titleAr: "المشروع", ids: ["git", "tags", "board", "env", "launchpad"] },
+                          { id: "plan", title: "Planner", titleAr: "المخطط", ids: ["todos", "notes", "bookmarks", "chats", "calendar", "today", "countdown", "focus"] },
+                          { id: "daily", title: "Daily tools", titleAr: "أدوات يومية", ids: ["clock", "worldclock", "calc", "weather", "prayer", "quran", "password"] },
+                        ];
+                        const byId = Object.fromEntries(WIDGET_DEFS.map((w) => [w.id, w]));
+                        return (
+                          <>
+                            <div className="row" style={{ marginBottom: 8 }}>
+                              <button onClick={() => onChange({ ...settings, widgets: { ...settings.widgets, hidden: [] } })}>{t("settings.widgetsShowAll")}</button>
+                              <span style={{ flex: 1 }} />
+                              <span className="muted" style={{ fontSize: 12 }}>{visCount}/{WIDGET_DEFS.length}</span>
+                            </div>
+                            {groups.map((g) => {
+                              const vis = g.ids.filter((id) => !isHidden(id)).length;
+                              return (
+                                <SetGroup key={g.id} title={lang === "ar" ? g.titleAr : g.title} count={`${vis}/${g.ids.length}`} action={<button className="set-group-link" onClick={() => {
+                                  const allVis = vis === g.ids.length;
+                                  const next = allVis ? [...new Set([...hidden, ...g.ids])] : hidden.filter((w) => !g.ids.includes(w));
+                                  onChange({ ...settings, widgets: { ...settings.widgets, hidden: next } });
+                                }}>{vis === g.ids.length ? (lang === "ar" ? "إخفاء" : "Hide") : (lang === "ar" ? "إظهار" : "Show")}</button>}>
+                                  <div className="set-grid">
+                                    {g.ids.map((id) => {
+                                      const w = byId[id];
+                                      if (!w) return null;
+                                      return (
+                                        <div key={id} className="row" style={{ gap: 2, minWidth: 0 }}>
+                                          <label className={`set-check${isHidden(id) ? " is-off" : ""}`} style={{ flex: 1, minWidth: 0 }}>
+                                            <input type="checkbox" checked={!isHidden(id)} onChange={(e) => toggle(id, e.target.checked)} />
+                                            <span>{t(w.titleKey as any)}</span>
+                                          </label>
+                                          <button
+                                            onClick={() => togglePin(id)}
+                                            title={isPinned(id) ? t("widgets.unpin") : t("widgets.pin")}
+                                            aria-label={isPinned(id) ? t("widgets.unpin") : t("widgets.pin")}
+                                            aria-pressed={isPinned(id)}
+                                            className={isPinned(id) ? "widget-pin-btn on" : "widget-pin-btn"}
+                                            style={{ flex: "none", display: "inline-flex", opacity: isPinned(id) ? 1 : 0.45 }}
+                                          >
+                                            <Pin size={13} fill={isPinned(id) ? "currentColor" : "none"} />
+                                          </button>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </SetGroup>
+                              );
+                            })}
+                          </>
+                        );
+                      })()}
                       </>
                       )}
                       {widgetsTab === "prayer" && (
@@ -1409,26 +1510,23 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "git" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("git" as any)}>↺ {(t as any)("settings.resetSection")}</button>
-                </div>
-                <Field label={t("settings.gitBadges")}>
-                  <input type="checkbox" checked={settings.git.showTreeBadges} onChange={(e) => set("git", "showTreeBadges", e.target.checked)} />
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.gitBadgesHint")}</div>
-                <Field label={t("settings.fileHistory")}>
-                  <input type="checkbox" checked={settings.git.fileHistory !== false} onChange={(e) => set("git", "fileHistory", e.target.checked)} />
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.fileHistoryHint")}</div>
-                <Field label={t("settings.fileHistoryFollow")}>
-                  <input type="checkbox" checked={settings.git.fileHistoryFollow !== false} onChange={(e) => set("git", "fileHistoryFollow", e.target.checked)} />
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.fileHistoryFollowHint")}</div>
-                <Field label={t("settings.fileHistoryConfirmRestore")}>
-                  <input type="checkbox" checked={settings.git.fileHistoryConfirmRestore !== false} onChange={(e) => set("git", "fileHistoryConfirmRestore", e.target.checked)} />
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.fileHistoryConfirmRestoreHint")}</div>
+                <SHead icon={GitCommitHorizontal} title={t("settings.tab.git")} sub={lang === "ar" ? "الشارات والسجل الزمني والهوية والسلامة." : "Badges, timeline, identity and safety."} count={`${[settings.git.showTreeBadges, settings.git.fileHistory !== false, settings.git.fileHistoryFollow !== false, settings.git.fileHistoryConfirmRestore !== false, settings.git.confirmDestructive].filter(Boolean).length}/5`} onReset={() => doSectionReset("git" as any)} />
+                <SetGroup title={lang === "ar" ? "المستكشف" : "Explorer"} count="1">
+                  <Field label={t("settings.gitBadges")} hint={t("settings.gitBadgesHint") as string}>
+                    <input type="checkbox" checked={settings.git.showTreeBadges} onChange={(e) => set("git", "showTreeBadges", e.target.checked)} />
+                  </Field>
+                </SetGroup>
+                <SetGroup title={lang === "ar" ? "السجل الزمني للملف" : "File timeline"} count={`${[settings.git.fileHistory !== false, settings.git.fileHistoryFollow !== false, settings.git.fileHistoryConfirmRestore !== false].filter(Boolean).length}/3`}>
+                  <Field label={t("settings.fileHistory")} hint={t("settings.fileHistoryHint") as string}>
+                    <input type="checkbox" checked={settings.git.fileHistory !== false} onChange={(e) => set("git", "fileHistory", e.target.checked)} />
+                  </Field>
+                  <Field label={t("settings.fileHistoryFollow")} hint={t("settings.fileHistoryFollowHint") as string}>
+                    <input type="checkbox" checked={settings.git.fileHistoryFollow !== false} onChange={(e) => set("git", "fileHistoryFollow", e.target.checked)} />
+                  </Field>
+                  <Field label={t("settings.fileHistoryConfirmRestore")} hint={t("settings.fileHistoryConfirmRestoreHint") as string}>
+                    <input type="checkbox" checked={settings.git.fileHistoryConfirmRestore !== false} onChange={(e) => set("git", "fileHistoryConfirmRestore", e.target.checked)} />
+                  </Field>
+                </SetGroup>
                 <div className="form-section">
                   <h4>{t("settings.gitIdentity")}</h4>
                   <Field label={t("settings.gitAuthorName")}>
@@ -1453,7 +1551,9 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
               </>
             )}
             {tab === "ui" && (
-              <div className="form-section">
+              <>
+                <SHead icon={MousePointer2} title={lang === "ar" ? "الواجهة" : "Interface"} sub={lang === "ar" ? "بطاقات المعاينة والتأخير لكل الواجهة." : "Hover cards and delay across the whole UI."} onReset={() => doSectionReset("ui" as any)} />
+              <div className="form-section iface-card">
                 <h4>{lang === "ar" ? "الواجهة" : "Interface"}</h4>
                 <Field label={lang === "ar" ? "بطاقات المعاينة عند التحويم" : "Hover preview cards"}>
                   <input
@@ -1488,13 +1588,11 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                     : "Delay before a card appears (0 = instant, up to 2000). Applies to all cards: panels, buttons, explorer rows and the folder view."}
                 </div>
               </div>
+              </>
             )}
             {tab === "statusbar" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("statusbar" as any)}>↺ {(t as any)("settings.resetSection")}</button>
-                </div>
+                <SHead icon={PanelBottom} title={t("settings.tab.statusbar")} sub={t("settings.sbHint")} onReset={() => doSectionReset("statusbar" as any)} />
                 <SubTabs
                   items={[
                     { id: "clock", label: lang === "ar" ? "الساعة" : "Clock", count: "5" },
@@ -1524,7 +1622,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 </div>
                 )}
                 {statusbarTab === "tools" && (
-                <div className="form-section">
+                <div className="form-section tools-card">
                   <h4>{lang === "ar" ? "الأدوات" : "Tools"}</h4>
                 <Field label={t("settings.sbTimer")}>
                   <input type="checkbox" checked={settings.statusbar.showTimer} onChange={(e) => set("statusbar", "showTimer", e.target.checked)} />
@@ -1532,17 +1630,17 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 <Field label={t("settings.sbStopwatch")}>
                   <input type="checkbox" checked={settings.statusbar.showStopwatch} onChange={(e) => set("statusbar", "showStopwatch", e.target.checked)} />
                 </Field>
+                <div className="tools-hint" style={{ fontSize: 12, color: "var(--muted)", marginTop: 10 }}>{t("settings.sbHint")}</div>
                 </div>
                 )}
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.sbHint")}</div>
+                {statusbarTab === "clock" && (
+                <div className="tools-hint" style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.sbHint")}</div>
+                )}
               </>
             )}
             {tab === "folder" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("folderView" as any)}>↺ {(t as any)("settings.resetSection")}</button>
-                </div>
+                <SHead icon={Folder} title={lang === "ar" ? "عرض المجلد" : "Folder view"} sub={lang === "ar" ? "العرض والإجراءات لمدير المجلدات." : "View and actions for the folder manager."} onReset={() => doSectionReset("folderView" as any)} />
                 <SubTabs
                   items={[
                     { id: "view", label: lang === "ar" ? "العرض" : "View", count: "6" },
@@ -1556,12 +1654,9 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   const setFv = (patch: Partial<typeof fv>) =>
                     onChange({ ...settings, folderView: { ...fv, ...patch } });
                   const row = (key: "showPaths" | "showCounts" | "showSubfolders" | "hoverPreview" | "multiSelect" | "allowGrid" | "sorting" | "quickCreate" | "showHidden" | "systemOpen" | "details", en: string, arTx: string, hintEn?: string, hintAr?: string) => (
-                    <>
-                      <Field label={lang === "ar" ? arTx : en}>
-                        <input type="checkbox" checked={!!fv[key]} onChange={(e) => setFv({ [key]: e.target.checked } as Partial<typeof fv>)} />
-                      </Field>
-                      {(hintEn || hintAr) && <div style={{ fontSize: 12, color: "var(--muted)" }}>{lang === "ar" ? hintAr : hintEn}</div>}
-                    </>
+                    <Field label={lang === "ar" ? arTx : en} hint={(hintEn || hintAr) ? (lang === "ar" ? hintAr : hintEn) : undefined}>
+                      <input type="checkbox" checked={!!fv[key]} onChange={(e) => setFv({ [key]: e.target.checked } as Partial<typeof fv>)} />
+                    </Field>
                   );
                   return (
                     <>
@@ -1606,10 +1701,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "performance" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("performance" as any)}>↺ {(t as any)("settings.resetSection")}</button>
-                </div>
+                <SHead icon={Activity} title={(t as any)("settings.tab.performance") ?? "Performance"} sub={(t as any)("settings.perfEnabledHint")} onReset={() => doSectionReset("performance" as any)} />
                 <SubTabs
                   items={[
                     { id: "sampling", label: lang === "ar" ? "القياس" : "Sampling", count: "4" },
@@ -1681,10 +1773,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "clipboard" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("clipboard" as any)}>↺ {(t as any)("settings.resetSection")}</button>
-                </div>
+                <SHead icon={ClipboardCopy} title={(t as any)("settings.tab.clipboard") ?? "Clipboard"} sub={(t as any)("settings.clipEnabledHint")} onReset={() => doSectionReset("clipboard" as any)} />
                 {(() => {
                   const cb = settings.clipboard ?? DEFAULT_SETTINGS.clipboard;
                   const setCb = (patch: Partial<typeof cb>) =>
@@ -1740,10 +1829,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "notifications" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("notifications" as any)}>↺ {(t as any)("settings.resetSection")}</button>
-                </div>
+                <SHead icon={Bell} title={t("settings.tab.notifications")} sub={t("settings.quietHint" as any)} count={`${settings.notifications?.historyLimit ?? 100}`} onReset={() => doSectionReset("notifications" as any)} />
                 <SubTabs
                   items={[
                     { id: "behavior", label: t("settings.notifBehavior" as any) },
@@ -1797,7 +1883,9 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                   return (
                     <>
                       {notifTab === "behavior" && (
-                      <>
+                      <div className="notif-card">
+                        <div className="notif-card-head"><span className="notif-card-ic" aria-hidden>◐</span><span className="notif-card-ttl">{t("settings.notifBehavior" as any)}</span><span className="set-group-count">{[notif.quiet, notif.quietAllowErrors !== false].filter(Boolean).length}/2</span></div>
+                        <div className="notif-card-sub">{t("settings.quietHint" as any)}</div>
                       <Field label={t("settings.quiet" as any)} hint={t("settings.quietHint" as any)}>
                         <input
                           type="checkbox"
@@ -1820,13 +1908,12 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           style={{ maxWidth: 140 }}
                         />
                       </Field>
-                      </>
+                      </div>
                       )}
                       {notifTab === "position" && (
-                      <>
-                      <Field label={t("settings.notifPosition")}>
-                        <span className="muted" style={{ fontSize: 12 }}>{t("settings.notifPositionHint")}</span>
-                      </Field>
+                      <div className="notif-card">
+                        <div className="notif-card-head"><span className="notif-card-ic" aria-hidden>◧</span><span className="notif-card-ttl">{t("settings.notifPosition")}</span></div>
+                        <div className="notif-card-sub">{t("settings.notifPositionHint")}</div>
                       <div className="notif-pos-grid" role="radiogroup" aria-label={t("settings.notifPosition")}>
                         {positions.map((p) => {
                           const active = notif.position === p;
@@ -1851,10 +1938,12 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           );
                         })}
                       </div>
-                      </>
+                      </div>
                       )}
                       {notifTab === "timing" && (
-                      <>
+                      <div className="notif-card">
+                        <div className="notif-card-head"><span className="notif-card-ic" aria-hidden>◷</span><span className="notif-card-ttl">{t("settings.notifDuration")}</span><span className="set-group-count">{notif.durationMs}ms</span></div>
+                        <div className="notif-card-sub">{t("settings.notifDurationHint")}</div>
                       <Field label={t("settings.notifDuration")}>
                         <input
                           type="number" min={1500} max={10000} step={500}
@@ -1863,14 +1952,19 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           style={{ maxWidth: 140 }}
                         />
                       </Field>
-                      <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.notifDurationHint")}</div>
-                      </>
+                      <div className="notif-timing-row">
+                        <div className="notif-timing-presets">
+                          {[2000, 3500, 5000, 8000].map((ms) => (
+                            <button key={ms} className={notif.durationMs === ms ? "active" : ""} onClick={() => setNotif({ durationMs: ms })}>{ms >= 1000 ? `${ms / 1000}s` : `${ms}ms`}</button>
+                          ))}
+                        </div>
+                      </div>
+                      </div>
                       )}
                       {notifTab === "style" && (
-                      <>
-                      <Field label={t("settings.notifDesign")}>
-                        <span className="muted" style={{ fontSize: 12 }}>{t("settings.notifDesignHint")}</span>
-                      </Field>
+                      <div className="notif-card">
+                        <div className="notif-card-head"><span className="notif-card-ic" aria-hidden>◈</span><span className="notif-card-ttl">{t("settings.notifDesign")}</span><span className="set-group-count">{notif.design}</span></div>
+                        <div className="notif-card-sub">{t("settings.notifDesignHint")}</div>
                       <div className="notif-design-grid" role="radiogroup" aria-label={t("settings.notifDesign")}>
                         {designs.map((d) => {
                           const active = notif.design === d;
@@ -1893,11 +1987,12 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           );
                         })}
                       </div>
-                      </>
+                      </div>
                       )}
                       {notifTab === "preview" && (
-                      <>
-                      <div style={{ fontSize: 12, fontWeight: 700, marginTop: 10 }}>{t("settings.notifPreview")}</div>
+                      <div className="notif-card">
+                        <div className="notif-card-head"><span className="notif-card-ic" aria-hidden>◎</span><span className="notif-card-ttl">{t("settings.notifPreview")}</span><span className="set-group-count">{notif.design} · {notif.position}</span></div>
+                        <div className="notif-card-sub">{t("settings.notifDesignHint")}</div>
                       <div className={`notif-demo toasts-${notif.design}`}>
                         <div className="toast-card toast-success">
                           <span className="toast-icon">✓</span>
@@ -1920,10 +2015,8 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           <span className="toast-bar" aria-hidden="true" />
                         </div>
                       </div>
-                      </>
-                      )}
                       {onTestToast && (
-                        <div className="row" style={{ marginTop: 8 }}>
+                        <div className="notif-send-row">
                           <button
                             onClick={() => {
                               onTestToast(t("toast.demoSuccess"), "success");
@@ -1931,7 +2024,22 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                               setTimeout(() => onTestToast(t("toast.demoError"), "error"), 500);
                             }}
                           >
-                            {t("settings.notifSendTest")}
+                            ✉ {t("settings.notifSendTest")}
+                          </button>
+                        </div>
+                      )}
+                      </div>
+                      )}
+                      {notifTab !== "preview" && onTestToast && (
+                        <div className="notif-send-row">
+                          <button
+                            onClick={() => {
+                              onTestToast(t("toast.demoSuccess"), "success");
+                              setTimeout(() => onTestToast(t("toast.demoInfo"), "info"), 250);
+                              setTimeout(() => onTestToast(t("toast.demoError"), "error"), 500);
+                            }}
+                          >
+                            ✉ {t("settings.notifSendTest")}
                           </button>
                         </div>
                       )}
@@ -1942,31 +2050,28 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
             {tab === "language" && (
               <>
-                <div className="row" style={{ marginBottom: 8 }}>
-                  <span style={{ flex: 1 }} />
-                  <button title={(t as any)("settings.resetSectionHint")} onClick={() => doSectionReset("locale" as any)}>↺ {(t as any)("settings.resetSection")}</button>
+                <SHead icon={Languages} title={t("settings.tab.language")} sub={t("settings.language.hint")} onReset={() => doSectionReset("locale" as any)} />
+                <div className="form-section s-form-card">
+                  <h4>{t("settings.tab.language")}</h4>
+                  <Field label={t("settings.language")} hint={t("settings.language.hint")}>
+                    <span className="seg">
+                      <button className={lang === "en" ? "on" : ""} onClick={() => set("locale", "lang", "en")}>{t("settings.language.en")}</button>
+                      <button className={lang === "ar" ? "on" : ""} onClick={() => set("locale", "lang", "ar")}>{t("settings.language.ar")}</button>
+                    </span>
+                  </Field>
+                  <Field label={t("settings.numerals")} hint={t("settings.numeralsHint")}>
+                    <span className="seg">
+                      <button className={settings.locale.numerals === "latn" ? "on" : ""} onClick={() => set("locale", "numerals", "latn")}>{t("settings.numLatn")}</button>
+                      <button className={settings.locale.numerals === "arab" ? "on" : ""} onClick={() => set("locale", "numerals", "arab")}>{t("settings.numArab")}</button>
+                    </span>
+                  </Field>
+                  <Field label={t("settings.calendar")} hint={t("settings.calendarHint")}>
+                    <span className="seg">
+                      <button className={settings.locale.calendar === "gregory" ? "on" : ""} onClick={() => set("locale", "calendar", "gregory")}>{t("settings.calGregory")}</button>
+                      <button className={settings.locale.calendar === "hijri" ? "on" : ""} onClick={() => set("locale", "calendar", "hijri")}>{t("settings.calHijri")}</button>
+                    </span>
+                  </Field>
                 </div>
-                <Field label={t("settings.language")}>
-                  <span className="seg">
-                    <button className={lang === "en" ? "on" : ""} onClick={() => set("locale", "lang", "en")}>{t("settings.language.en")}</button>
-                    <button className={lang === "ar" ? "on" : ""} onClick={() => set("locale", "lang", "ar")}>{t("settings.language.ar")}</button>
-                  </span>
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.language.hint")}</div>
-                <Field label={t("settings.numerals")}>
-                  <span className="seg">
-                    <button className={settings.locale.numerals === "latn" ? "on" : ""} onClick={() => set("locale", "numerals", "latn")}>{t("settings.numLatn")}</button>
-                    <button className={settings.locale.numerals === "arab" ? "on" : ""} onClick={() => set("locale", "numerals", "arab")}>{t("settings.numArab")}</button>
-                  </span>
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.numeralsHint")}</div>
-                <Field label={t("settings.calendar")}>
-                  <span className="seg">
-                    <button className={settings.locale.calendar === "gregory" ? "on" : ""} onClick={() => set("locale", "calendar", "gregory")}>{t("settings.calGregory")}</button>
-                    <button className={settings.locale.calendar === "hijri" ? "on" : ""} onClick={() => set("locale", "calendar", "hijri")}>{t("settings.calHijri")}</button>
-                  </span>
-                </Field>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t("settings.calendarHint")}</div>
               </>
             )}
           </div>

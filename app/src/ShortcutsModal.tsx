@@ -140,62 +140,68 @@ export default function ShortcutsEditor({ value, onChange }: {
 
   return (
     <div>
-      <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
-        {t("sc.editorHint" as any)}
-      </div>
-      <div className="row" style={{ marginBottom: 8 }}>
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={t("sc.searchPh" as any)}
-          style={{ flex: 1 }}
-        />
-        {q && <button onClick={() => setQ("")}>{t("common.clear")}</button>}
-        <button
-          onClick={() => onChange({ ...DEFAULT_SHORTCUTS })}
-          title={t("sc.resetHint" as any)}
-        >
-          {t("sc.reset" as any)}
-        </button>
-      </div>
-      {conflicts.size > 0 && (
-        <div className="warn-box" style={{ marginBottom: 8 }}>
-          {t("sc.conflict" as any)}: {[...conflicts.entries()].map(([b, ids]) => (
-            <span key={b} style={{ marginInlineEnd: 8 }}>
-              <kbd className="kbd">{formatBinding(b)}</kbd> → {ids.join(", ")}
-            </span>
-          ))}
+      <div className="s-head">
+        <span className="s-head-ic" aria-hidden>⌨</span>
+        <div className="tx">
+          <div className="ttl">{t("settings.tab.shortcuts" as any)} <span className="s-count">{SHORTCUT_DEFS.length}</span></div>
+          <div className="sub">{t("sc.editorHint" as any)}</div>
         </div>
-      )}
-      {!query && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }} role="tablist" aria-label="Shortcut groups">
-          {SHORTCUT_GROUPS.map((g) => {
-            const count = SHORTCUT_DEFS.filter((d) => d.group === g.id).length;
-            const isActive = g.id === activeGroup;
-            return (
-              <button
-                key={g.id}
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveGroup(g.id)}
-                title={`${lang === "ar" ? g.ar : g.en} · ${count}`}
-                style={{
-                  minHeight: 28,
-                  padding: "5px 12px",
-                  borderRadius: 999,
-                  fontSize: 12,
-                  lineHeight: 1.4,
-                  border: isActive ? "1px solid var(--accent)" : "1px solid var(--border)",
-                  background: isActive ? "var(--accent-soft, var(--panel))" : "transparent",
-                  fontWeight: isActive ? 700 : 500,
-                }}
-              >
-                {lang === "ar" ? g.ar : g.en} · {count}
-              </button>
-            );
-          })}
+        <div className="acts">
+          <button className="s-reset" onClick={() => onChange({ ...DEFAULT_SHORTCUTS })} title={t("sc.resetHint" as any)}>↺ {t("sc.reset" as any)}</button>
         </div>
-      )}
+      </div>
+      <div className="sc-top-card">
+        <div className="sc-search-row">
+          <div className="sc-search-wrap">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t("sc.searchPh" as any)}
+              aria-label={t("sc.searchPh" as any)}
+            />
+          </div>
+          {q && <button onClick={() => setQ("")}>{t("common.clear")}</button>}
+          {!q && (
+            <button
+              className="sc-reset-all"
+              onClick={() => onChange({ ...DEFAULT_SHORTCUTS })}
+              title={t("sc.resetHint" as any)}
+            >
+              ↺ {t("sc.reset" as any)}
+            </button>
+          )}
+        </div>
+        {conflicts.size > 0 && (
+          <div className="sc-conflict">
+            <span aria-hidden style={{ flex: "none" }}>⚠</span>
+            <span><strong>{t("sc.conflict" as any)}:</strong> {[...conflicts.entries()].map(([b, ids]) => (
+              <span key={b} style={{ marginInlineEnd: 8 }}>
+                <kbd className="kbd">{formatBinding(b)}</kbd> → {ids.join(", ")}
+              </span>
+            ))}</span>
+          </div>
+        )}
+        {!query && (
+          <div className="sc-groups" role="tablist" aria-label="Shortcut groups">
+            {SHORTCUT_GROUPS.map((g) => {
+              const count = SHORTCUT_DEFS.filter((d) => d.group === g.id).length;
+              const isActive = g.id === activeGroup;
+              return (
+                <button
+                  key={g.id}
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveGroup(g.id)}
+                  title={`${lang === "ar" ? g.ar : g.en} · ${count}`}
+                >
+                  {lang === "ar" ? g.ar : g.en} <span className="sc-count">· {count}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
       {visibleGroups.map((g) => (
         <div key={g.id} className="theme-group">
           <div className="theme-group-head" style={{ cursor: "default" }}>

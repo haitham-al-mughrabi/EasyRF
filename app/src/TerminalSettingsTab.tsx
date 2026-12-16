@@ -81,30 +81,26 @@ export default function TerminalSettingsTab({
   ];
   return (
     <>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }} role="tablist" aria-label="Terminal">
-        {termTabs.map((tb) => {
-          const isActive = tb.id === activeTab;
-          return (
-            <button
-              key={tb.id}
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setActiveTab(tb.id)}
-              style={{
-                minHeight: 28,
-                padding: "5px 12px",
-                borderRadius: 999,
-                fontSize: 12,
-                lineHeight: 1.4,
-                border: isActive ? "1px solid var(--accent)" : "1px solid var(--border)",
-                background: isActive ? "var(--accent-soft, var(--panel))" : "transparent",
-                fontWeight: isActive ? 700 : 500,
-              }}
-            >
-              {tb.label}
-            </button>
-          );
-        })}
+      <div className="sc-top-card" style={{ marginBottom: 10 }}>
+        <div className="ce-top-row">
+          <span className="ce-top-title"><span className="dot" aria-hidden />{lang === "ar" ? "الطرفية" : "Terminal"}</span>
+          <span className="ce-stat">{tName} · {dName}</span>
+        </div>
+        <div className="sc-groups" role="tablist" aria-label="Terminal">
+          {termTabs.map((tb) => {
+            const isActive = tb.id === activeTab;
+            return (
+              <button
+                key={tb.id}
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(tb.id)}
+              >
+                {tb.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
       {activeTab === "theme" && (
       <div className="theme-group">
