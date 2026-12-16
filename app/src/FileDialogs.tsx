@@ -3,7 +3,7 @@ import { api, type TreeNode } from "./api";
 import { suggestTemplate } from "./fileTemplates";
 import { useT, type TKey } from "./i18n";
 import { FolderIcon } from "./icons";
-import { Bot, FileCode, FileText, Folder, Package, Variable, X } from "lucide-react";
+import { Bot, Boxes, FileCode, FileText, FlaskConical, Folder, ListChecks, Package, Settings2, Variable, X, Zap } from "lucide-react";
 import { joinRoot, stripRootPrefix } from "./paths";
 
 export type NewFileKind = "resource" | "robot" | "pylib" | "variables" | "folder" | "file";
@@ -29,43 +29,230 @@ function toClassName(s: string): string {
   return /^[A-Za-z]/.test(cap) ? cap : `Lib${cap}`;
 }
 
+export function toSnakeCase(s: string): string {
+  const spaced = String(s || "").trim().replace(/([a-z0-9])([A-Z])/g, "$1_$2");
+  return spaced
+    .replace(/[\\/:*?"<>|\s-]+/g, "_")
+    .replace(/[^A-Za-z0-9_]/g, "")
+    .replace(/__+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .toLowerCase();
+}
+
+function toFuncName(s: string): string {
+  return toSnakeCase(s) || "example_keyword";
+}
+
+function toVarToken(s: string): string {
+  const raw = String(s || "").trim().replace(/^\$\{|\}$/g, "").trim() || "MY_VAR";
+  return raw;
+}
+
+export type ImportItemKind = "Resource" | "Library" | "Variables";
+export type ImportItem = { path: string; kind: ImportItemKind };
+
+export function importKindForPath(p: string): ImportItemKind {
+  const low = String(p || "").toLowerCase();
+  if (low.endsWith(".py")) {
+    if (low.includes("/locators/") || low.includes("locators/")) return "Variables";
+    if (low.includes("/resources/")) return "Variables";
+    return "Library";
+  }
+  if (low.endsWith(".resource")) return "Resource";
+  if (low.endsWith(".yaml") || low.endsWith(".yml") || low.endsWith(".json")) return "Variables";
+  if (low.includes("/locators/") || low.includes("/resources/")) return "Variables";
+  return "Resource";
+}
+
+export function toImportStatement(kind: ImportItemKind, path: string): string {
+  return `${kind}    ${path}`;
+}
+
+function parseLegacyImports(s: string): ImportItem[] {
+  return String(s || "")
+    .split(/[\n,]+/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((p) => ({ path: p, kind: importKindForPath(p) }));
+}
+
+function dedupeImports(items: ImportItem[]): ImportItem[] {
+  const seen = new Set<string>();
+  const out: ImportItem[] = [];
+  for (const it of items) {
+    const k = `${it.kind.toLowerCase()}::${it.path.toLowerCase()}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(it);
+  }
+  return out;
+}
+
+// Layer template: 2-level picker (group -> type).
+export const LAYER_GROUPS = ["UI", "API", "DB"] as const;
+export type LayerGroup = (typeof LAYER_GROUPS)[number];
+export const LAYER_TYPES: Record<LayerGroup, { value: string; label: string }[]> = {
+  UI: [
+    { value: "generic", label: "Generic" },
+    { value: "page", label: "Page" },
+    { value: "module", label: "Module" },
+  ],
+  API: [
+    { value: "calls", label: "Call" },
+    { value: "actions", label: "Action" },
+  ],
+  DB: [
+    { value: "db-command", label: "Command" },
+    { value: "db-action", label: "Action" },
+  ],
+};
+export const TEMPLATE_TO_GROUP: Record<string, string> = {
+  generic: "UI", page: "UI", module: "UI",
+  calls: "API", actions: "API",
+  "db-command": "DB", "db-action": "DB",
+};
+export const TEMPLATE_EXPECTED_DIR: Record<string, string> = {
+  generic: "POM/Keywords/UI/Generic",
+  page: "POM/Keywords/UI/Pages/Shared",
+  module: "POM/Keywords/UI/Modules",
+  calls: "POM/Keywords/API/Calls/Shared",
+  actions: "POM/Keywords/API/Actions",
+  "db-command": "POM/Keywords/DB/Commands",
+  "db-action": "POM/Keywords/DB/Actions",
+};
+export function defaultImportsForTemplate(template: string): ImportItem[] {
+  switch (template) {
+    case "generic":
+      return [{ path: "Utilities/PageSupport.resource", kind: "Resource" }];
+    case "page":
+      return [
+        { path: "POM/Keywords/UI/Generic/Clickables.resource", kind: "Resource" },
+        { path: "POM/Locators/Shared/Login.py", kind: "Variables" },
+      ];
+    case "module":
+      return [{ path: "POM/Keywords/UI/Pages/Shared/Login.resource", kind: "Resource" }];
+    case "calls":
+      return [
+        { path: "Libraries/Keywords/RobotRequestsManager.py", kind: "Library" },
+        { path: "Resources/Configurations/RootURLs.resource", kind: "Resource" },
+        { path: "Resources/Configurations/Execution.resource", kind: "Resource" },
+      ];
+    case "actions":
+      return [
+        { path: "Collections", kind: "Library" },
+        { path: "POM/Keywords/API/Calls/Shared/Health.resource", kind: "Resource" },
+      ];
+    case "db-command":
+      return [{ path: "DatabaseLibrary", kind: "Library" }];
+    case "db-action":
+      return [{ path: "POM/Keywords/DB/Commands/Single.resource", kind: "Resource" }];
+    default:
+      return [];
+  }
+}
+
+function parseTags(tags: string | undefined, tagsList: string[] | undefined): string[] {
+  if (tagsList) return tagsList.map((s) => String(s || "").trim()).filter(Boolean);
+  return String(tags || "")
+    .split(/[\n,]+/)
+    .flatMap((s) => s.trim().split(/\s+/))
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 export function buildFileContent(kind: NewFileKind, opts: {
   fileName: string; template?: string; keywordName?: string; testName?: string;
-  doc?: string; tags?: string; imports?: string; className?: string;
+  doc?: string; tags?: string; tagsList?: string[]; imports?: string; importItems?: ImportItem[]; excludeDefaults?: string[]; className?: string;
   varName?: string; varValue?: string; varFormat?: string;
+  incSettings?: boolean; incKeywords?: boolean; incVariables?: boolean; incTestCases?: boolean;
+  pyMode?: "class" | "function";
 }): string {
   const title = (opts.fileName || "New").replace(/_/g, " ");
   switch (kind) {
     case "resource": {
+      const incS = opts.incSettings ?? true;
+      const incK = opts.incKeywords ?? true;
+      const incV = opts.incVariables ?? false;
+      if (!incS && !incK && !incV) return "";
       const kw = (opts.keywordName || title || "New Keyword").trim() || "New Keyword";
       const doc = (opts.doc || "").trim();
-      const extra = (opts.imports || "").split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
-      const seen = new Set<string>();
-      const importLines = extra.filter((l) => !seen.has(l.toLowerCase()) && (seen.add(l.toLowerCase()), true))
-        .map((l) => `Resource    ${l}`).join("\n");
+      const userItems = opts.importItems ?? parseLegacyImports(opts.imports || "");
+      const excluded = new Set((opts.excludeDefaults ?? []).map((s) => s.toLowerCase()));
+      const defaults = opts.template && opts.template !== "blank"
+        ? defaultImportsForTemplate(opts.template).filter((d) => !excluded.has(d.path.toLowerCase()))
+        : [];
+      const merged = dedupeImports([...defaults, ...userItems]);
+      const importLines = merged.map((it) => toImportStatement(it.kind, it.path)).join("\n");
       const head = importLines ? `${importLines}\n` : "";
-      // Reuse layer-flavoured body when a template was picked.
-      if (opts.template && opts.template !== "blank") {
-        // Backend template already includes a keyword; prefix custom imports.
-        // We generate here to honour the doc + keyword name uniformly.
-        const baseKw = kw;
-        const docLine = doc ? `    [Documentation]    ${doc}\n` : `    [Documentation]    Name: ${baseKw}\n`;
-        return `*** Settings ***\n${head || "Resource    POM/Keywords/UI/Generic/Clickables.resource\n"}\n\n*** Keywords ***\n${baseKw}\n${docLine}    Log    TODO: implement\n`;
+      const parts: string[] = [];
+      if (incS) {
+        parts.push(`*** Settings ***\n${head}`.trimEnd());
       }
-      return `*** Settings ***\n${head}\n*** Keywords ***\n${kw}\n${doc ? `    [Documentation]    ${doc}\n` : ""}    Log    TODO: implement\n`;
+      if (incV) {
+        const vn = toVarToken(opts.varName || "MY_VAR");
+        const vv = (opts.varValue ?? "").trim() || "hello";
+        const token = vn.startsWith("$") ? vn : `\${${vn}}`;
+        parts.push(`*** Variables ***\n${token}    ${vv}`);
+      }
+      if (incK) {
+        const tagList = parseTags(opts.tags, opts.tagsList);
+        const tagLine = tagList.length ? `    [Tags]    ${tagList.join("    ")}\n` : "";
+        // Reuse layer-flavoured body when a template was picked.
+        if (opts.template && opts.template !== "blank") {
+          const docLine = doc ? `    [Documentation]    ${doc}\n` : `    [Documentation]    Name: ${kw}\n`;
+          parts.push(`*** Keywords ***\n${kw}\n${docLine}${tagLine}    Log    TODO: implement`);
+        } else {
+          parts.push(`*** Keywords ***\n${kw}\n${doc ? `    [Documentation]    ${doc}\n` : ""}${tagLine}    Log    TODO: implement`);
+        }
+      }
+      return parts.join("\n\n\n") + "\n";
     }
     case "robot": {
+      const incS = opts.incSettings ?? true;
+      const incV = opts.incVariables ?? false;
+      const incT = opts.incTestCases ?? true;
+      const incK = opts.incKeywords ?? false;
+      if (!incS && !incV && !incT && !incK) return "";
       const suiteDoc = (opts.doc || title).trim() || title;
       const tName = (opts.testName || `${title} Smoke`).trim() || "Smoke Test";
-      const tags = (opts.tags || "").trim();
-      const extra = (opts.imports || "").split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
-      const defaults = ["POM/Keywords/UI/Modules/Login.resource", "POM/Keywords/API/Actions/Health.resource"];
-      const all = [...defaults, ...extra].filter((v, i, a) => a.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === i);
-      return `*** Settings ***\nDocumentation     ${suiteDoc}\n${all.map((r) => `Resource    ${r}`).join("\n")}\n\n\n*** Test Cases ***\n${tName}\n    [Documentation]    ${suiteDoc}\n${tags ? `    [Tags]    ${tags}\n` : ""}    Log    TODO: implement\n`;
+      const tagList = parseTags(opts.tags, opts.tagsList);
+      const tagsLine = tagList.length ? `    [Tags]    ${tagList.join("    ")}\n` : "";
+      const userItems = opts.importItems ?? parseLegacyImports(opts.imports || "");
+      const excluded = new Set((opts.excludeDefaults ?? []).map((s) => s.toLowerCase()));
+      const defaults = ([
+        { path: "POM/Keywords/UI/Modules/Login.resource", kind: "Resource" },
+        { path: "POM/Keywords/API/Actions/Health.resource", kind: "Resource" },
+      ] as ImportItem[]).filter((d) => !excluded.has(d.path.toLowerCase()));
+      const all = dedupeImports([...defaults, ...userItems]);
+      const parts: string[] = [];
+      if (incS) {
+        parts.push(`*** Settings ***\nDocumentation     ${suiteDoc}\n${all.map((it) => toImportStatement(it.kind, it.path)).join("\n")}`);
+      }
+      if (incV) {
+        const vn = toVarToken(opts.varName || "MY_VAR");
+        const vv = (opts.varValue ?? "").trim() || "hello";
+        const token = vn.startsWith("$") ? vn : `\${${vn}}`;
+        parts.push(`*** Variables ***\n${token}    ${vv}`);
+      }
+      if (incT) {
+        parts.push(`*** Test Cases ***\n${tName}\n    [Documentation]    ${suiteDoc}\n${tagsLine}    Log    TODO: implement`);
+      }
+      if (incK) {
+        const kw = (opts.keywordName || `${title} Keyword`).trim() || "New Keyword";
+        const docLine = (opts.doc || "").trim() ? `    [Documentation]    ${(opts.doc || "").trim()}\n` : "";
+        parts.push(`*** Keywords ***\n${kw}\n${docLine}    Log    TODO: implement`);
+      }
+      return parts.join("\n\n\n") + "\n";
     }
     case "pylib": {
+      const mode = opts.pyMode ?? "class";
+      const docText = (opts.doc || `${title} library`).trim();
+      if (mode === "function") {
+        const fn = toFuncName(opts.keywordName || opts.fileName || "example_keyword");
+        return `"""${docText}"""\n\n\ndef ${fn}():\n    """TODO: document this keyword."""\n    raise NotImplementedError\n`;
+      }
       const cls = toClassName(opts.className || opts.fileName || "MyLibrary");
-      return `"""${(opts.doc || `${title} library`).trim()}"""\n\n\nclass ${cls}:\n    """Robot Framework test library. Methods with documentation become keywords."""\n\n    ROBOT_LIBRARY_SCOPE = "GLOBAL"\n\n    def __init__(self):\n        pass\n\n    def ${(opts.keywordName || "example_keyword").trim().replace(/[\s-]+/g, "_").toLowerCase() || "example_keyword"}(self):\n        """TODO: document this keyword."""\n        raise NotImplementedError\n`;
+      return `"""${docText}"""\n\n\nclass ${cls}:\n    """Robot Framework test library. Methods with documentation become keywords."""\n\n    ROBOT_LIBRARY_SCOPE = "GLOBAL"\n\n    def __init__(self):\n        pass\n\n    def ${toFuncName(opts.keywordName || "example_keyword")}(self):\n        """TODO: document this keyword."""\n        raise NotImplementedError\n`;
     }
     case "variables": {
       const fmt = opts.varFormat || "py";
@@ -628,6 +815,341 @@ export function DirPicker({ root, tree, selected, onSelect, iconPack = "emoji" }
   );
 }
 
+const IMPORTABLE_EXTS = [".py", ".resource", ".yaml", ".yml"];
+
+function flattenImportables(n: TreeNode | null, out: { abs: string; name: string }[] = []): { abs: string; name: string }[] {
+  if (!n) return out;
+  if (!n.is_dir) {
+    const low = n.path.toLowerCase();
+    if (IMPORTABLE_EXTS.some((e) => low.endsWith(e))) out.push({ abs: n.path, name: n.name });
+  }
+  for (const c of n.children ?? []) flattenImportables(c, out);
+  return out;
+}
+
+function ImportPicker({ root, tree, initialPath, onPick, onClose }: {
+  root: string; tree: TreeNode | null; initialPath?: string;
+  onPick: (relPath: string) => void; onClose: () => void;
+}) {
+  const [q, setQ] = useState(initialPath || "");
+  const [scopeDir, setScopeDir] = useState<string | null>(null);
+  const [kindFilter, setKindFilter] = useState<"all" | ImportItemKind>("all");
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set());
+  const files = useMemo(() => flattenImportables(tree).sort((a, b) => a.abs.localeCompare(b.abs)), [tree]);
+  const filesWithMeta = useMemo(() => files.map((f) => {
+    const rel = stripRootPrefix(root, f.abs) || f.abs;
+    return { abs: f.abs, name: f.name, rel, kind: importKindForPath(rel) };
+  }), [files, root]);
+
+  const kindCounts = useMemo(() => {
+    const c: Record<string, number> = { Resource: 0, Library: 0, Variables: 0 };
+    for (const f of filesWithMeta) c[f.kind] = (c[f.kind] ?? 0) + 1;
+    return c;
+  }, [filesWithMeta]);
+
+  // Count importables per directory (prefix match) for the tree badges.
+  const countByDir = useMemo(() => {
+    const m = new Map<string, number>();
+    const normRoot = root.replace(/\/$/, "");
+    for (const f of filesWithMeta) {
+      let d = f.abs.slice(0, Math.max(0, f.abs.lastIndexOf("/")));
+      let guard = 0;
+      while (d && guard++ < 40) {
+        m.set(d, (m.get(d) ?? 0) + 1);
+        if (d === normRoot) break;
+        if (d.length <= normRoot.length) break;
+        const idx = d.lastIndexOf("/");
+        if (idx < 0) break;
+        d = d.slice(0, idx);
+      }
+    }
+    return m;
+  }, [filesWithMeta, root]);
+
+  // Keep the folder tree fully collapsed by default — user expands what they need.
+
+  function toggleDir(p: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(p)) next.delete(p);
+      else next.add(p);
+      return next;
+    });
+  }
+
+  const scoped = useMemo(() => {
+    let list = filesWithMeta;
+    if (scopeDir) {
+      const prefix = scopeDir.replace(/\/$/, "") + "/";
+      list = list.filter((f) => f.abs === scopeDir || f.abs.startsWith(prefix));
+    }
+    if (kindFilter !== "all") list = list.filter((f) => f.kind === kindFilter);
+    const f = q.trim().toLowerCase();
+    if (f) list = list.filter((x) => x.rel.toLowerCase().includes(f) || x.name.toLowerCase().includes(f));
+    return list.slice(0, 300);
+  }, [filesWithMeta, scopeDir, kindFilter, q]);
+
+  function dirOf(rel: string): string {
+    const i = rel.lastIndexOf("/");
+    return i < 0 ? "." : rel.slice(0, i);
+  }
+  const grouped = useMemo(() => {
+    const m = new Map<string, typeof scoped>();
+    for (const f of scoped) {
+      const d = dirOf(f.rel);
+      const arr = m.get(d);
+      if (arr) arr.push(f);
+      else m.set(d, [f]);
+    }
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [scoped]);
+  const isFiltering = !!q.trim() || kindFilter !== "all" || !!scopeDir;
+  function toggleGroup(d: string) {
+    setOpenGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(d)) next.delete(d);
+      else next.add(d);
+      return next;
+    });
+  }
+  function expandAllGroups() {
+    setOpenGroups(new Set(grouped.map(([d]) => d)));
+  }
+  function collapseAllGroups() {
+    setOpenGroups(new Set());
+  }
+
+  function renderFolder(n: TreeNode, depth: number): React.ReactNode {
+    if (!n.is_dir) return null;
+    const cnt = countByDir.get(n.path) ?? 0;
+    const kidNodes = (n.children ?? []).filter((c) => c.is_dir);
+    const kids = kidNodes.map((c) => renderFolder(c, depth + 1)).filter(Boolean);
+    if (depth > 0 && cnt === 0 && kids.length === 0) return null;
+    const open = expanded.has(n.path) || !!q.trim();
+    const isSel = scopeDir === n.path;
+    const label = depth === 0 ? "Project" : n.name;
+    return (
+      <div key={n.path}>
+        <div
+          className={`import-folder-row${isSel ? " sel" : ""}`}
+          style={{ paddingInlineStart: 6 + depth * 12 }}
+          title={n.path}
+          onClick={() => setScopeDir(isSel ? null : n.path)}
+          onDoubleClick={() => toggleDir(n.path)}
+        >
+          <span
+            role="button"
+            aria-label={open ? "Collapse" : "Expand"}
+            onClick={(e) => { e.stopPropagation(); toggleDir(n.path); }}
+            className="import-folder-caret"
+          >
+            {kidNodes.length > 0 ? (open ? "▾" : "▸") : "·"}
+          </span>
+          <Folder size={13} aria-hidden />
+          <span className="import-folder-name">{label}</span>
+          <span className="import-folder-count">{cnt}</span>
+        </div>
+        {open && kids.length > 0 && <div>{kids}</div>}
+      </div>
+    );
+  }
+
+  const scopeRel = scopeDir ? (stripRootPrefix(root, scopeDir) || scopeDir) : null;
+
+  return (
+    <div className="modal-back import-picker-back" onClick={onClose}>
+      <div className="modal import-picker wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Pick import file">
+        <div className="import-picker-head">
+          <div>
+            <div className="import-picker-title">Pick a file to import</div>
+            <div className="import-picker-sub">Path is stored project-relative · kind auto-detected</div>
+          </div>
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><X size={15} /></button>
+        </div>
+        <input
+          className="mono import-picker-search"
+          value={q} autoFocus onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
+          placeholder="Filter files…  e.g. Clickables  Health  Login.py"
+          dir="ltr"
+        />
+        <div className="import-picker-body">
+          <aside className="import-picker-side" aria-label="Folders and kind filters">
+            <div className="import-side-head">Folders</div>
+            <div className="import-folder-tree" dir="ltr">
+              <div
+                className={`import-folder-row${scopeDir === null ? " sel" : ""}`}
+                onClick={() => setScopeDir(null)}
+                title="Show files from every folder"
+              >
+                <span className="import-folder-caret">·</span>
+                <Folder size={13} aria-hidden />
+                <span className="import-folder-name">All files</span>
+                <span className="import-folder-count">{filesWithMeta.length}</span>
+              </div>
+              {tree && renderFolder(tree, 0)}
+              {!tree && <div className="muted" style={{ padding: 8, fontSize: 12 }}>…</div>}
+            </div>
+            <div className="import-side-head" style={{ marginTop: 10 }}>Kind</div>
+            <div className="import-kind-list">
+              {([["all", "All", filesWithMeta.length], ["Resource", "Resource", kindCounts.Resource ?? 0], ["Library", "Library", kindCounts.Library ?? 0], ["Variables", "Variables", kindCounts.Variables ?? 0]] as const).map(([v, label, n]) => (
+                <button
+                  key={v}
+                  className={`import-kind-btn${kindFilter === v ? " on" : ""}`}
+                  onClick={() => setKindFilter(v as "all" | ImportItemKind)}
+                >
+                  <span>{label}</span>
+                  <span className="import-kind-count">{n}</span>
+                </button>
+              ))}
+            </div>
+          </aside>
+          <div className="import-picker-main">
+            <div className="import-picker-meta import-bar" dir="ltr">
+              <span className="muted">{scoped.length} shown{filesWithMeta.length > scoped.length ? ` of ${filesWithMeta.length}` : ""} · {grouped.length} folders</span>
+              {scopeRel && (
+                <button className="import-scope-pill" onClick={() => setScopeDir(null)} title={scopeDir ?? ""}>
+                  📁 {scopeRel} ✕
+                </button>
+              )}
+              {kindFilter !== "all" && (
+                <button className="import-scope-pill" onClick={() => setKindFilter("all")}>
+                  {kindFilter} ✕
+                </button>
+              )}
+              <span className="import-meta-spacer" />
+              <button type="button" className="import-mini-link" onClick={expandAllGroups} title="Expand all folders">Expand all</button>
+              <span aria-hidden>·</span>
+              <button type="button" className="import-mini-link" onClick={collapseAllGroups} title="Collapse all folders">Collapse all</button>
+            </div>
+            <div className="import-picker-list tall" dir="ltr">
+              {scoped.length === 0 && <div className="muted" style={{ padding: 12, fontSize: 12 }}>No importable files match. Clear folder / kind / text filter.</div>}
+              {grouped.map(([d, items]) => {
+                const open = isFiltering ? true : openGroups.has(d);
+                return (
+                  <div key={d} className="import-group">
+                    <button
+                      type="button"
+                      className={`import-group-head${open ? " open" : ""}`}
+                      onClick={() => toggleGroup(d)}
+                      title={d}
+                      aria-expanded={open}
+                    >
+                      <span className="import-folder-caret" aria-hidden>{open ? "▾" : "▸"}</span>
+                      <Folder size={13} aria-hidden />
+                      <span className="import-group-name">{d}</span>
+                      <span className="import-folder-count">{items.length}</span>
+                    </button>
+                    {open && (
+                      <div className="import-group-items">
+                        {items.map((f) => (
+                          <button key={f.abs} className="import-pick-row indented" onClick={() => { onPick(f.rel); onClose(); }} title={f.abs}>
+                            <span className="import-pick-ic" aria-hidden>
+                              {f.kind === "Library" ? <Boxes size={14} /> : f.kind === "Variables" ? <Variable size={14} /> : <FileText size={14} />}
+                            </span>
+                            <span className="import-pick-path" title={f.rel}>{f.name}</span>
+                            <span className={`import-badge k-${f.kind.toLowerCase()}`}>{f.kind}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+        <div className="import-picker-hint import-bar">
+          <span><code>.py</code> → Library (Locators/Resources → Variables)</span>
+          <span><code>.resource</code> → Resource (even under Resources)</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function sanitizeTag(s: string): string {
+  return String(s || "").trim().replace(/\s+/g, "_").replace(/,/g, "").slice(0, 64);
+}
+
+function TagListEditor({ tags, onChange, placeholder }: {
+  tags: string[]; onChange: (next: string[]) => void; placeholder?: string;
+}) {
+  const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState<number | null>(null);
+  const [editVal, setEditVal] = useState("");
+  function addFromDraft() {
+    const parts = String(draft || "").split(/[\s,]+/).map(sanitizeTag).filter(Boolean);
+    if (parts.length === 0) return;
+    onChange(dedupeTags([...tags, ...parts]));
+    setDraft("");
+  }
+  function dedupeTags(list: string[]): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const x of list) {
+      const k = x.toLowerCase();
+      if (!x || seen.has(k)) continue;
+      seen.add(k);
+      out.push(x);
+    }
+    return out;
+  }
+  function commitEdit(idx: number) {
+    const v = sanitizeTag(editVal);
+    if (!v) { setEditing(null); return; }
+    onChange(tags.map((x, j) => (j === idx ? v : x)).filter((x, j, a) => x && a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === j));
+    setEditing(null);
+  }
+  return (
+    <div className="tag-list" dir="ltr">
+      {tags.length === 0 && <div className="tag-empty">No tags — add e.g. smoke, regression.</div>}
+      {tags.map((tg, idx) => {
+        const isEditing = editing === idx;
+        return (
+          <div key={`${tg}-${idx}`} className="tag-row">
+            <span className="tag-pill">#{idx + 1}</span>
+            {isEditing ? (
+              <input
+                className="mono tag-edit"
+                value={editVal}
+                autoFocus
+                dir="ltr"
+                onChange={(e) => setEditVal(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") commitEdit(idx);
+                  if (e.key === "Escape") setEditing(null);
+                }}
+                onBlur={() => commitEdit(idx)}
+              />
+            ) : (
+              <span className="tag-name" title={tg}>{tg}</span>
+            )}
+            {!isEditing && (
+              <span className="tag-actions">
+                <button type="button" className="mini-btn" title="Edit tag" onClick={() => { setEditing(idx); setEditVal(tg); }}>Edit</button>
+                <button type="button" className="mini-btn danger" title="Delete tag" onClick={() => onChange(tags.filter((_, j) => j !== idx))}>Delete</button>
+              </span>
+            )}
+          </div>
+        );
+      })}
+      <div className="tag-add-row">
+        <input
+          className="mono tag-input"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") addFromDraft(); }}
+          placeholder={placeholder || "Add tag… e.g. smoke"}
+          dir="ltr"
+        />
+        <button type="button" className="add-btn" onClick={addFromDraft}>+ Add tag</button>
+      </div>
+    </div>
+  );
+}
+
 export default function NewFileDialog({ kind: initialKind, defaultDir, root, tree: treeProp, iconPack = "emoji", onClose, onCreated, onPickSized }: {
   kind: NewFileKind; defaultDir: string; root: string; tree?: TreeNode | null; iconPack?: string;
   onClose: () => void;
@@ -644,14 +1166,29 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
   const [keywordName, setKeywordName] = useState("");
   const [testName, setTestName] = useState("");
   const [doc, setDoc] = useState("");
-  const [tags, setTags] = useState("smoke");
-  const [imports, setImports] = useState("");
+  const [resTags, setResTags] = useState<string[]>([]);
+  const [robTags, setRobTags] = useState<string[]>(["smoke"]);
+  const [importItems, setImportItems] = useState<ImportItem[]>([]);
+  const [excludedDefaults, setExcludedDefaults] = useState<string[]>([]);
+  const [importPickerOpen, setImportPickerOpen] = useState(false);
+  const [editingImport, setEditingImport] = useState<number | null>(null);
+  const [selectedImport, setSelectedImport] = useState<number | null>(null);
   const [className, setClassName] = useState("");
   const [varName, setVarName] = useState("MY_VAR");
   const [varValue, setVarValue] = useState("");
   const [varFormat, setVarFormat] = useState("py");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // Section picker — lives under Location to fill the left column.
+  const [resSettings, setResSettings] = useState(true);
+  const [resKeywords, setResKeywords] = useState(true);
+  const [resVariables, setResVariables] = useState(false);
+  const [robSettings, setRobSettings] = useState(true);
+  const [robVariables, setRobVariables] = useState(false);
+  const [robTestCases, setRobTestCases] = useState(true);
+  const [robKeywords, setRobKeywords] = useState(false);
+  const [pyMode, setPyMode] = useState<"class" | "function">("class");
+  const [syncName, setSyncName] = useState(true);
 
   // Use the passed-in tree when available (TreeView/App), otherwise fetch it
   // so the location picker always shows the real folder structure.
@@ -672,22 +1209,142 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
     const stem = sanitizeStem(fileName) || "…";
     return `${d}/${stem}${ext}`;
   }, [dir, fileName, kind, ext, root]);
+  const previewRel = useMemo(
+    () => stripRootPrefix(root, previewPath) || previewPath,
+    [root, previewPath]
+  );
 
+  // Effective include flags per kind.
+  const incS = kind === "resource" ? resSettings : kind === "robot" ? robSettings : true;
+  const incK = kind === "resource" ? resKeywords : kind === "robot" ? robKeywords : true;
+  const incV = kind === "resource" ? resVariables : kind === "robot" ? robVariables : false;
+  const incT = kind === "robot" ? robTestCases : true;
+
+  // Python naming: file stem (snake_case) <-> Class (PascalCase) / function (snake_case).
+  const fileStemRaw = sanitizeStem(fileName);
+  const effectiveClass = (className.trim() || toClassName(fileStemRaw || "MyLibrary")).trim();
+  const expectedFileForClass = toSnakeCase(effectiveClass) || "my_library";
+  const effectiveFunc = toSnakeCase(keywordName || fileStemRaw || "example_keyword") || "example_keyword";
+  const expectedFileForFunc = effectiveFunc;
+  const pyMatch = kind !== "pylib" ? true
+    : pyMode === "class"
+      ? !!fileStemRaw && fileStemRaw === expectedFileForClass
+      : !!fileStemRaw && fileStemRaw === expectedFileForFunc;
+  const pyFileHint = pyMode === "class" ? expectedFileForClass : expectedFileForFunc;
+
+  function handleFileNameChange(v: string) {
+    setFileName(v);
+    if (kind === "pylib" && syncName) {
+      if (pyMode === "class") {
+        const snake = toSnakeCase(v);
+        if (snake) setClassName(toClassName(snake));
+      } else {
+        const snake = toSnakeCase(v);
+        if (snake) setKeywordName(snake);
+      }
+    }
+  }
+  function handleClassNameChange(v: string) {
+    setClassName(v);
+    if (kind === "pylib" && syncName && pyMode === "class") {
+      const snake = toSnakeCase(v);
+      if (snake) setFileName(snake);
+    }
+  }
+  function handleFuncNameChange(v: string) {
+    const snake = toSnakeCase(v);
+    setKeywordName(snake || v.replace(/[\s-]+/g, "_"));
+    if (kind === "pylib" && syncName && pyMode === "function" && snake) {
+      setFileName(snake);
+    }
+  }
+
+  const layerGroup = template === "blank" ? "blank" : (TEMPLATE_TO_GROUP[template] ?? "UI");
+  const expectedRel = TEMPLATE_EXPECTED_DIR[template];
+  const expectedAbs = expectedRel ? joinRoot(root, expectedRel) : "";
+  const expectedMismatch = !!expectedAbs && (dir || root).replace(/\/$/, "") !== expectedAbs.replace(/\/$/, "");
+
+  function applyTemplate(t: string) {
+    setTemplate(t);
+    // Changing the layer moves the location to that layer's folder.
+    const rel = TEMPLATE_EXPECTED_DIR[t];
+    if (rel) setDir(joinRoot(root, rel));
+  }
+  function handleGroupChange(g: string) {
+    if (g === "blank") { setTemplate("blank"); return; }
+    const first = LAYER_TYPES[g as LayerGroup]?.[0]?.value;
+    if (first) applyTemplate(first);
+  }
+
+  function addImportPath(rel: string) {
+    const p = String(rel || "").trim().replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!p) return;
+    const kind = importKindForPath(p);
+    setImportItems((prev) => {
+      if (prev.some((it) => it.path.toLowerCase() === p.toLowerCase())) return prev;
+      return [...prev, { path: p, kind }];
+    });
+    setSelectedImport(null);
+    setEditingImport(null);
+  }
+  function removeImportAt(idx: number) {
+    setImportItems((prev) => prev.filter((_, i) => i !== idx));
+    setSelectedImport(null);
+    setEditingImport(null);
+  }
+  function isDefaultExcluded(path: string) {
+    return excludedDefaults.some((p) => p.toLowerCase() === path.toLowerCase());
+  }
+  function toggleDefaultExclude(path: string) {
+    setExcludedDefaults((prev) =>
+      prev.some((p) => p.toLowerCase() === path.toLowerCase())
+        ? prev.filter((p) => p.toLowerCase() !== path.toLowerCase())
+        : [...prev, path]
+    );
+  }
+
+  const activeTags = kind === "resource" ? resTags : kind === "robot" ? robTags : [];
   const previewContent = useMemo(() => {
     if (kind === "folder") return "";
     return buildFileContent(kind, {
       fileName: sanitizeStem(fileName) || "New", template,
       keywordName: keywordName || undefined, testName: testName || undefined,
-      doc, tags, imports, className, varName, varValue, varFormat,
+      doc, tagsList: activeTags, importItems, excludeDefaults: excludedDefaults,
+      className: kind === "pylib" && pyMode === "class" ? (className || fileName || "MyLibrary") : (className || fileName),
+      varName, varValue, varFormat,
+      incSettings: incS, incKeywords: incK, incVariables: incV, incTestCases: incT,
+      pyMode: kind === "pylib" ? pyMode : undefined,
     });
-  }, [kind, fileName, template, keywordName, testName, doc, tags, imports, className, varName, varValue, varFormat]);
+  }, [kind, fileName, template, keywordName, testName, doc, activeTags, importItems, excludedDefaults, className, varName, varValue, varFormat, incS, incK, incV, incT, pyMode]);
 
   async function submit() {
     setError("");
-    const stem = sanitizeStem(fileName);
+    let stem = sanitizeStem(fileName);
     if (!stem && kind !== "folder") { setError(t("new.errName")); return; }
     if (!stem && kind === "folder") { setError(t("new.errName")); return; }
     if (!dir.trim()) { setError(t("new.errDir")); return; }
+    if (kind === "resource" && !resSettings && !resKeywords && !resVariables) {
+      setError("Select at least one section (Settings / Keywords / Variables).");
+      return;
+    }
+    if (kind === "robot" && !robSettings && !robVariables && !robTestCases && !robKeywords) {
+      setError("Select at least one section (Settings / Variables / Test Cases / Keywords).");
+      return;
+    }
+    // Enforce Python naming convention on submit when sync is on.
+    let effClass = className;
+    let effKw = keywordName;
+    if (kind === "pylib" && syncName) {
+      if (pyMode === "class") {
+        effClass = className.trim() || toClassName(stem);
+        const expected = toSnakeCase(effClass);
+        if (expected) stem = expected;
+      } else {
+        effKw = toSnakeCase(keywordName || stem) || "example_keyword";
+        if (effKw) stem = effKw;
+      }
+    }
+    if (kind === "pylib" && !toSnakeCase(stem)) { setError(t("new.errName")); return; }
     setBusy(true);
     try {
       const d = dir.trim().replace(/\/$/, "");
@@ -702,8 +1359,13 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
         ? undefined
         : buildFileContent(kind, {
             fileName: `${stem}${ext}`, template,
-            keywordName: keywordName || undefined, testName: testName || undefined,
-            doc, tags, imports, className: className || stem, varName, varValue, varFormat,
+            keywordName: (kind === "pylib" && pyMode === "function" ? effKw : effKw) || undefined,
+            testName: testName || undefined,
+            doc, tagsList: activeTags, importItems, excludeDefaults: excludedDefaults,
+            className: (kind === "pylib" && pyMode === "class" ? effClass : className) || stem,
+            varName, varValue, varFormat,
+            incSettings: incS, incKeywords: incK, incVariables: incV, incTestCases: incT,
+            pyMode: kind === "pylib" ? pyMode : undefined,
           });
       // Map our dialog kinds onto backend template hints when no explicit
       // content is needed (keeps old location-aware stubs for plain files).
@@ -718,135 +1380,557 @@ export default function NewFileDialog({ kind: initialKind, defaultDir, root, tre
     }
   }
 
+  const KIcon = kind === "resource" ? FileText : kind === "robot" ? Bot : kind === "pylib" ? FileCode : kind === "variables" ? Variable : Folder;
+  const KIND_EXT: Record<string, string> = { resource: ".resource", robot: ".robot", pylib: ".py", variables: ext, folder: "" };
   return (
     <div className="modal-back" onClick={onClose}>
-      <div className="modal create-modal" style={{ width: 560 }} onClick={(e) => e.stopPropagation()}>
-        <h3>{t(meta.titleKey)}</h3>
-        <div className="muted" style={{ marginBottom: 10 }}>{t("new.sub")}</div>
-        <div className="create-kinds row wrap" style={{ marginBottom: 10 }}>
-          {((["resource", "robot", "pylib", "variables", "folder"] as NewFileKind[]).map((k) => (
-            <button
-              key={k}
-              className={kind === k ? "primary create-kind-btn" : "create-kind-btn"}
-              onClick={() => setKind(k)}
-              title={t(KIND_LABELS[k as Exclude<NewFileKind, "file">])}
-            >
-              <span className="create-kind-ic" aria-hidden>
-                {(() => { const KI = k === "resource" ? FileText : k === "robot" ? Bot : k === "pylib" ? FileCode : k === "variables" ? Variable : Folder; return <KI size={13} />; })()}
-              </span>
-              <span>{t(KIND_LABELS[k as Exclude<NewFileKind, "file">])}</span>
-            </button>
-          )))}
+      <div className="modal create-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t(meta.titleKey)}>
+        <div className="create-head">
+          <span className="create-tile" aria-hidden><KIcon size={20} /></span>
+          <div className="create-head-tx">
+            <div className="create-title-row">
+              <span className="create-title">{t(meta.titleKey)}</span>
+              {KIND_EXT[kind] && <span className="create-extpill mono" dir="ltr">{KIND_EXT[kind]}</span>}
+            </div>
+            <div className="create-sub">{t("new.sub")}</div>
+          </div>
+          <button className="icon-btn create-x" onClick={onClose} title={t("common.close")} aria-label={t("common.close")}><X size={16} aria-hidden /></button>
         </div>
-        <div style={{ fontSize: 12, marginBottom: 8 }}>
-          <div style={{ marginBottom: 4 }}>{t("new.dir")}</div>
-          <DirPicker root={root} tree={treeData} selected={dir || root} onSelect={setDir} iconPack={iconPack} />
+        <div className="create-tabs" role="tablist" aria-label={t("new.fileTitle")}>
+          {((["resource", "robot", "pylib", "variables", "folder"] as NewFileKind[]).map((k) => {
+            const KI = k === "resource" ? FileText : k === "robot" ? Bot : k === "pylib" ? FileCode : k === "variables" ? Variable : Folder;
+            const kExt = k === "resource" ? ".resource" : k === "robot" ? ".robot" : k === "pylib" ? ".py" : k === "variables" ? (varFormat === "yaml" ? ".yaml" : ".py") : "";
+            const on = kind === k;
+            return (
+              <button
+                key={k}
+                role="tab"
+                aria-selected={on}
+                className={`create-tab${on ? " on" : ""}`}
+                onClick={() => setKind(k)}
+                title={t(KIND_LABELS[k as Exclude<NewFileKind, "file">])}
+              >
+                <span className="create-tab-ic" aria-hidden><KI size={15} /></span>
+                <span className="create-tab-tx">
+                  <span className="create-tab-label">{t(KIND_LABELS[k as Exclude<NewFileKind, "file">])}</span>
+                  {kExt ? <span className="create-tab-ext mono" dir="ltr">{kExt}</span> : <span className="create-tab-ext dim">—</span>}
+                </span>
+              </button>
+            );
+          }))}
         </div>
-        <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>
-          {t("new.name")}{ext ? ` (${ext} ${t("new.autoExt")})` : ""}
-          <input value={fileName} autoFocus onChange={(e) => setFileName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
-            placeholder={t(NAME_PLACEHOLDERS[kind as Exclude<NewFileKind, "file">] ?? "new.namePh.resource")} dir="ltr"
-            style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
-        </label>
-        {kind === "resource" && (
-          <>
-            <div className="row" style={{ marginBottom: 8 }}>
-              <label style={{ fontSize: 12, flex: 1 }}>{t("new.template")}
-                <select value={template} onChange={(e) => setTemplate(e.target.value)} style={{ width: "100%", marginTop: 4 }}>
-                  {[["blank", t("new.tpl.blank")], ["page", "Page"], ["module", "Module"], ["calls", "Calls"], ["actions", "Actions"], ["db-command", "DB Command"]].map(([v, l]) => (
-                    <option key={v} value={v}>{l as string}</option>
-                  ))}
-                </select>
-              </label>
-              <label style={{ fontSize: 12, flex: 1 }}>{t("new.keyword")}
-                <input value={keywordName} onChange={(e) => setKeywordName(e.target.value)} placeholder={t("new.keywordPh")} style={{ width: "100%", marginTop: 4 }} />
-              </label>
+        <div className="create-body">
+          <div className="create-grid">
+            <div className="create-side">
+              <section className="create-card" aria-label={t("new.dir")}>
+                <h4>{t("new.dir")}</h4>
+                <DirPicker root={root} tree={treeData} selected={dir || root} onSelect={setDir} iconPack={iconPack} />
+              </section>
+              {kind === "resource" && (
+                <section className="create-card create-include" aria-label="Include sections">
+                  <h4>Include<span className="create-hint"> · sections</span></h4>
+                  <div className="include-list">
+                    <label className={`include-row${resSettings ? " on" : ""}`}>
+                      <input type="checkbox" checked={resSettings} onChange={(e) => setResSettings(e.target.checked)} />
+                      <span className="include-ic" aria-hidden><Settings2 size={15} /></span>
+                      <span className="include-tx"><b>Settings</b><i>Imports &amp; setup</i></span>
+                      <code dir="ltr">*** Settings ***</code>
+                    </label>
+                    <label className={`include-row${resKeywords ? " on" : ""}`}>
+                      <input type="checkbox" checked={resKeywords} onChange={(e) => setResKeywords(e.target.checked)} />
+                      <span className="include-ic" aria-hidden><ListChecks size={15} /></span>
+                      <span className="include-tx"><b>Keywords</b><i>Reusable steps</i></span>
+                      <code dir="ltr">*** Keywords ***</code>
+                    </label>
+                    <label className={`include-row${resVariables ? " on" : ""}`}>
+                      <input type="checkbox" checked={resVariables} onChange={(e) => setResVariables(e.target.checked)} />
+                      <span className="include-ic" aria-hidden><Variable size={15} /></span>
+                      <span className="include-tx"><b>Variables</b><i>${"{...}"} table</i></span>
+                      <code dir="ltr">*** Variables ***</code>
+                    </label>
+                  </div>
+                  <div className="include-hint">Uncheck to start minimal — preview updates live.</div>
+                </section>
+              )}
+              {kind === "robot" && (
+                <section className="create-card create-include" aria-label="Include sections">
+                  <h4>Include<span className="create-hint"> · sections</span></h4>
+                  <div className="include-list">
+                    <label className={`include-row${robSettings ? " on" : ""}`}>
+                      <input type="checkbox" checked={robSettings} onChange={(e) => setRobSettings(e.target.checked)} />
+                      <span className="include-ic" aria-hidden><Settings2 size={15} /></span>
+                      <span className="include-tx"><b>Settings</b><i>Docs &amp; imports</i></span>
+                      <code dir="ltr">*** Settings ***</code>
+                    </label>
+                    <label className={`include-row${robVariables ? " on" : ""}`}>
+                      <input type="checkbox" checked={robVariables} onChange={(e) => setRobVariables(e.target.checked)} />
+                      <span className="include-ic" aria-hidden><Variable size={15} /></span>
+                      <span className="include-tx"><b>Variables</b><i>${"{...}"} table</i></span>
+                      <code dir="ltr">*** Variables ***</code>
+                    </label>
+                    <label className={`include-row${robTestCases ? " on" : ""}`}>
+                      <input type="checkbox" checked={robTestCases} onChange={(e) => setRobTestCases(e.target.checked)} />
+                      <span className="include-ic" aria-hidden><FlaskConical size={15} /></span>
+                      <span className="include-tx"><b>Test Cases</b><i>Runs first</i></span>
+                      <code dir="ltr">*** Test Cases ***</code>
+                    </label>
+                    <label className={`include-row${robKeywords ? " on" : ""}`}>
+                      <input type="checkbox" checked={robKeywords} onChange={(e) => setRobKeywords(e.target.checked)} />
+                      <span className="include-ic" aria-hidden><ListChecks size={15} /></span>
+                      <span className="include-tx"><b>Keywords</b><i>Local helpers</i></span>
+                      <code dir="ltr">*** Keywords ***</code>
+                    </label>
+                  </div>
+                  <div className="include-hint">Suite needs at least one section — Test Cases is the runner.</div>
+                </section>
+              )}
+              {kind === "pylib" && (
+                <section className="create-card create-include" aria-label="Python content">
+                  <h4>Content<span className="create-hint"> · class or function</span></h4>
+                  <div className="py-pick">
+                    <button
+                      type="button"
+                      className={`py-opt${pyMode === "class" ? " on" : ""}`}
+                      onClick={() => setPyMode("class")}
+                      aria-pressed={pyMode === "class"}
+                    >
+                      <Boxes size={16} aria-hidden />
+                      <span className="py-tx"><b>Class</b><i>PascalCase · library</i></span>
+                      <code dir="ltr">class X:</code>
+                    </button>
+                    <button
+                      type="button"
+                      className={`py-opt${pyMode === "function" ? " on" : ""}`}
+                      onClick={() => setPyMode("function")}
+                      aria-pressed={pyMode === "function"}
+                    >
+                      <Zap size={16} aria-hidden />
+                      <span className="py-tx"><b>Function</b><i>snake_case · keyword</i></span>
+                      <code dir="ltr">def x():</code>
+                    </button>
+                  </div>
+                  <label className="sized-check" style={{ marginTop: 10 }}>
+                    <input type="checkbox" checked={syncName} onChange={(e) => setSyncName(e.target.checked)} />
+                    Keep file name in sync
+                  </label>
+                  <div className={`naming-box${pyMatch ? " ok" : " bad"}`} dir="ltr">
+                    {pyMode === "class" ? (
+                      <span>File <code>{(fileStemRaw && toSnakeCase(fileStemRaw)) || "…"}.py</code> ↔ Class <code>{effectiveClass || "…"}</code></span>
+                    ) : (
+                      <span>File <code>{(fileStemRaw && toSnakeCase(fileStemRaw)) || "…"}.py</code> ↔ def <code>{effectiveFunc || "…"}()</code></span>
+                    )}
+                    <span className="naming-status">{pyMatch ? "✓ match" : `⚠ should be ${pyFileHint}.py`}</span>
+                    {!pyMatch && (
+                      <button
+                        type="button"
+                        className="naming-fix"
+                        onClick={() => { if (pyFileHint) handleFileNameChange(pyFileHint); }}
+                      >
+                        Fix
+                      </button>
+                    )}
+                  </div>
+                  <div className="include-hint">Standard: files <code dir="ltr">snake_case.py</code>, classes <code dir="ltr">PascalCase</code>, functions <code dir="ltr">snake_case</code>.</div>
+                </section>
+              )}
             </div>
-            <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>{t("new.doc")}
-              <input value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("new.docPh")} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>{t("new.imports")}
-              <textarea value={imports} onChange={(e) => setImports(e.target.value)} placeholder={t("new.importsPh")} dir="ltr"
-                rows={2} style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
-            </label>
-          </>
-        )}
-        {kind === "robot" && (
-          <>
-            <div className="row" style={{ marginBottom: 8 }}>
-              <label style={{ fontSize: 12, flex: 2 }}>{t("new.testName")}
-                <input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder={t("new.testNamePh")} style={{ width: "100%", marginTop: 4 }} />
-              </label>
-              <label style={{ fontSize: 12, flex: 1 }}>{t("new.tags")}
-                <input value={tags} onChange={(e) => setTags(e.target.value)} dir="ltr" style={{ width: "100%", marginTop: 4 }} />
-              </label>
+            <div className="create-main">
+              <section className="create-card" aria-label={t("new.name")}>
+                <h4>{t("new.name")}{ext ? <span className="create-hint"> · {ext} {t("new.autoExt")}</span> : null}</h4>
+                <div className="create-name-row">
+                  <input
+                    className="mono create-name-input"
+                    value={fileName} autoFocus onChange={(e) => handleFileNameChange(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") void submit(); if (e.key === "Escape") onClose(); }}
+                    placeholder={t(NAME_PLACEHOLDERS[kind as Exclude<NewFileKind, "file">] ?? "new.namePh.resource")} dir="ltr"
+                    aria-label={t("new.name")}
+                  />
+                  {ext ? <span className="create-extbadge mono" dir="ltr">{ext}</span> : null}
+                </div>
+                {kind === "pylib" && fileStemRaw && !pyMatch && (
+                  <div className="naming-inline" dir="ltr">
+                    <span>⚠ File <code>{fileStemRaw}.py</code> doesn&apos;t match {pyMode === "class" ? <>Class <code>{effectiveClass}</code></> : <>def <code>{effectiveFunc}()</code></>} — expected <code>{pyFileHint}.py</code>.</span>
+                  </div>
+                )}
+                <div className="create-path" dir="ltr" title={previewPath}>→ {previewRel}</div>
+              </section>
+              {kind !== "folder" && (
+                <section className="create-card" aria-label={t(meta.titleKey)}>
+                  <h4>{t(meta.titleKey)}</h4>
+                  {kind === "resource" && (
+                    <>
+                      {(resSettings || resKeywords) && (
+                        <>
+                          <div className="create-2col">
+                            <label className="create-field"><span>Layer</span>
+                              <select value={layerGroup} onChange={(e) => handleGroupChange(e.target.value)} dir="ltr">
+                                <option value="blank">{t("new.tpl.blank")}</option>
+                                <option value="UI">UI</option>
+                                <option value="API">API</option>
+                                <option value="DB">DB</option>
+                              </select>
+                            </label>
+                            <label className="create-field"><span>{t("new.template")}</span>
+                              <select
+                                value={template === "blank" ? "blank" : template}
+                                onChange={(e) => applyTemplate(e.target.value)}
+                                disabled={layerGroup === "blank"}
+                                dir="ltr"
+                              >
+                                {layerGroup === "blank" ? (
+                                  <option value="blank">{t("new.tpl.blank")}</option>
+                                ) : (
+                                  (LAYER_TYPES[layerGroup as LayerGroup] ?? []).map((o) => (
+                                    <option key={o.value} value={o.value}>{o.label}</option>
+                                  ))
+                                )}
+                              </select>
+                            </label>
+                          </div>
+                          {template !== "blank" && expectedRel && (
+                            <div className={`layer-hint${expectedMismatch ? " warn" : " ok"}`} dir="ltr">
+                              <span>Folder follows layer: <code>{expectedRel}</code></span>
+                              {expectedMismatch ? (
+                                <button type="button" className="layer-use" onClick={() => setDir(expectedAbs)}>
+                                  Use folder
+                                </button>
+                              ) : (
+                                <span className="layer-ok">✓ location matches</span>
+                              )}
+                            </div>
+                          )}
+                          <div className="create-2col">
+                            {resKeywords ? (
+                              <label className="create-field"><span>{t("new.keyword")}</span>
+                                <input value={keywordName} onChange={(e) => setKeywordName(e.target.value)} placeholder={t("new.keywordPh")} />
+                              </label>
+                            ) : <div />}
+                            {resKeywords ? (
+                              <label className="create-field"><span>{t("new.doc")}</span>
+                                <input value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("new.docPh")} />
+                              </label>
+                            ) : null}
+                          </div>
+                          {resKeywords && (
+                            <div className="create-field">
+                              <span>{t("new.tags")} <span className="create-hint">· [Tags] list</span></span>
+                              <TagListEditor tags={resTags} onChange={setResTags} placeholder="Add tag… e.g. smoke" />
+                            </div>
+                          )}
+                        </>
+                      )}
+                      {resSettings && (
+                        <div className="create-field">
+                          <span>{t("new.imports")} <span className="create-hint">· hover a row for Edit / Remove</span></span>
+                          <div className="import-list" dir="ltr">
+                            {defaultImportsForTemplate(template).length > 0 && (
+                              <div className="import-subhead">From layer template — hover to remove, blank layer for none</div>
+                            )}
+                            {defaultImportsForTemplate(template).map((d, i) => {
+                              const ex = isDefaultExcluded(d.path);
+                              if (ex) return null;
+                              return (
+                                <div key={`def-${i}`} className="import-row is-default" title="Comes from the layer template — hover to remove">
+                                  <span className="import-ic" aria-hidden>
+                                    {d.kind === "Library" ? <Boxes size={14} /> : d.kind === "Variables" ? <Variable size={14} /> : <FileText size={14} />}
+                                  </span>
+                                  <span className="import-path">{d.path}</span>
+                                  <span className={`import-badge k-${d.kind.toLowerCase()}`}>{d.kind}</span>
+                                  <span className="import-actions always" onClick={(e) => e.stopPropagation()}>
+                                    <button type="button" className="mini-btn danger" title="Remove this template import (excluded from file)" onClick={() => toggleDefaultExclude(d.path)}>Remove</button>
+                                  </span>
+                                </div>
+                              );
+                            })}
+                            {excludedDefaults.filter((p) => defaultImportsForTemplate(template).some((d) => d.path.toLowerCase() === p.toLowerCase())).length > 0 && (
+                              <div className="import-excluded">
+                                <span className="muted">Excluded:</span>
+                                {excludedDefaults.filter((p) => defaultImportsForTemplate(template).some((d) => d.path.toLowerCase() === p.toLowerCase())).map((p) => (
+                                  <button key={p} type="button" className="import-restore" onClick={() => toggleDefaultExclude(p)} title="Restore this import">
+                                    {p} ↩
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                            {importItems.length > 0 && <div className="import-subhead">Extra ({importItems.length}) — click a row, then Edit / Delete</div>}
+                            {importItems.length === 0 && defaultImportsForTemplate(template).filter((d) => !isDefaultExcluded(d.path)).length === 0 && (
+                              <div className="import-empty">No imports — click Add to pick a file, or pick a layer template above.</div>
+                            )}
+                            {importItems.map((it, idx) => {
+                              const sel = selectedImport === idx;
+                              const editing = editingImport === idx;
+                              return (
+                                <div key={`${it.path}-${idx}`} className={`import-row${sel ? " sel" : ""}`} onClick={() => setSelectedImport(sel ? null : idx)}>
+                                  <span className="import-ic" aria-hidden>
+                                    {it.kind === "Library" ? <Boxes size={14} /> : it.kind === "Variables" ? <Variable size={14} /> : <FileText size={14} />}
+                                  </span>
+                                  {editing ? (
+                                    <input
+                                      className="mono import-edit"
+                                      defaultValue={it.path}
+                                      autoFocus
+                                      dir="ltr"
+                                      onClick={(e) => e.stopPropagation()}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                          const v = (e.target as HTMLInputElement).value.trim();
+                                          if (v) {
+                                            const k = importKindForPath(v);
+                                            setImportItems((prev) => prev.map((x, j) => (j === idx ? { path: v, kind: k } : x)));
+                                          }
+                                          setEditingImport(null);
+                                        }
+                                        if (e.key === "Escape") setEditingImport(null);
+                                      }}
+                                      onBlur={(e) => {
+                                        const v = e.target.value.trim();
+                                        if (v && v !== it.path) {
+                                          const k = importKindForPath(v);
+                                          setImportItems((prev) => prev.map((x, j) => (j === idx ? { path: v, kind: k } : x)));
+                                        }
+                                        setEditingImport(null);
+                                      }}
+                                    />
+                                  ) : (
+                                    <span className="import-path" title={it.path}>{it.path}</span>
+                                  )}
+                                  <span className={`import-badge k-${it.kind.toLowerCase()}`}>{it.kind}</span>
+                                  {!editing && (
+                                    <span className="import-actions" onClick={(e) => e.stopPropagation()}>
+                                      <button type="button" className="mini-btn" title="Edit path" onClick={() => setEditingImport(idx)}>Edit</button>
+                                      <button type="button" className="mini-btn danger" title="Delete this import" onClick={() => removeImportAt(idx)}>Delete</button>
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <div className="import-foot">
+                            <button type="button" className="add-btn" onClick={() => setImportPickerOpen(true)}>+ Add import</button>
+                            <span className="import-legend">.py → Library · Locators/Resources .py → Variables · .resource → Resource</span>
+                          </div>
+                        </div>
+                      )}
+                      {resVariables && (
+                        <div className="create-2col">
+                          <label className="create-field"><span>{t("new.varName")}</span>
+                            <input value={varName} onChange={(e) => setVarName(e.target.value)} dir="ltr" className="mono" placeholder="MY_VAR" />
+                          </label>
+                          <label className="create-field"><span>{t("new.varValue")}</span>
+                            <input value={varValue} onChange={(e) => setVarValue(e.target.value)} dir="ltr" className="mono" placeholder="hello" />
+                          </label>
+                        </div>
+                      )}
+                      {!resSettings && !resKeywords && !resVariables && (
+                        <div className="create-empty">Select a section on the left to configure content.</div>
+                      )}
+                    </>
+                  )}
+                  {kind === "robot" && (
+                    <>
+                      {robTestCases && (
+                        <>
+                          <label className="create-field"><span>{t("new.testName")}</span>
+                            <input value={testName} onChange={(e) => setTestName(e.target.value)} placeholder={t("new.testNamePh")} />
+                          </label>
+                          <div className="create-field">
+                            <span>{t("new.tags")} <span className="create-hint">· [Tags] list</span></span>
+                            <TagListEditor tags={robTags} onChange={setRobTags} placeholder="Add tag… e.g. smoke" />
+                          </div>
+                        </>
+                      )}
+                      {robSettings && (
+                        <>
+                          <label className="create-field"><span>{t("new.doc")}</span>
+                            <input value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("new.docPh")} />
+                          </label>
+                          <div className="create-field">
+                            <span>{t("new.imports")} <span className="create-hint">· hover a row for Edit / Remove</span></span>
+                            <div className="import-list" dir="ltr">
+                              <div className="import-subhead">Defaults + extra ({importItems.length} extra) — hover to remove defaults</div>
+                              {[
+                                { path: "POM/Keywords/UI/Modules/Login.resource", kind: "Resource" as const },
+                                { path: "POM/Keywords/API/Actions/Health.resource", kind: "Resource" as const },
+                              ].map((d, i) => {
+                                if (isDefaultExcluded(d.path)) return null;
+                                return (
+                                  <div key={`rdef-${i}`} className="import-row is-default" title="Suite default — hover to remove">
+                                    <span className="import-ic" aria-hidden><FileText size={14} /></span>
+                                    <span className="import-path">{d.path}</span>
+                                    <span className={`import-badge k-${d.kind.toLowerCase()}`}>{d.kind}</span>
+                                    <span className="import-actions always" onClick={(e) => e.stopPropagation()}>
+                                      <button type="button" className="mini-btn danger" title="Remove this default import" onClick={() => toggleDefaultExclude(d.path)}>Remove</button>
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                              {["POM/Keywords/UI/Modules/Login.resource", "POM/Keywords/API/Actions/Health.resource"].filter((p) => isDefaultExcluded(p)).length > 0 && (
+                                <div className="import-excluded">
+                                  <span className="muted">Excluded:</span>
+                                  {["POM/Keywords/UI/Modules/Login.resource", "POM/Keywords/API/Actions/Health.resource"].filter((p) => isDefaultExcluded(p)).map((p) => (
+                                    <button key={p} type="button" className="import-restore" onClick={() => toggleDefaultExclude(p)} title="Restore this import">
+                                      {p} ↩
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                              {importItems.length === 0 && (
+                                <div className="import-empty">No extra imports yet — click Add to pick a file.</div>
+                              )}
+                              {importItems.map((it, idx) => {
+                                const sel = selectedImport === idx;
+                                const editing = editingImport === idx;
+                                return (
+                                  <div key={`${it.path}-${idx}`} className={`import-row${sel ? " sel" : ""}`} onClick={() => setSelectedImport(sel ? null : idx)}>
+                                    <span className="import-ic" aria-hidden>
+                                      {it.kind === "Library" ? <Boxes size={14} /> : it.kind === "Variables" ? <Variable size={14} /> : <FileText size={14} />}
+                                    </span>
+                                    {editing ? (
+                                      <input
+                                        className="mono import-edit"
+                                        defaultValue={it.path}
+                                        autoFocus
+                                        dir="ltr"
+                                        onClick={(e) => e.stopPropagation()}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter") {
+                                            const v = (e.target as HTMLInputElement).value.trim();
+                                            if (v) {
+                                              const k = importKindForPath(v);
+                                              setImportItems((prev) => prev.map((x, j) => (j === idx ? { path: v, kind: k } : x)));
+                                            }
+                                            setEditingImport(null);
+                                          }
+                                          if (e.key === "Escape") setEditingImport(null);
+                                        }}
+                                        onBlur={(e) => {
+                                          const v = e.target.value.trim();
+                                          if (v && v !== it.path) {
+                                            const k = importKindForPath(v);
+                                            setImportItems((prev) => prev.map((x, j) => (j === idx ? { path: v, kind: k } : x)));
+                                          }
+                                          setEditingImport(null);
+                                        }}
+                                      />
+                                    ) : (
+                                      <span className="import-path" title={it.path}>{it.path}</span>
+                                    )}
+                                    <span className={`import-badge k-${it.kind.toLowerCase()}`}>{it.kind}</span>
+                                    {!editing && (
+                                      <span className="import-actions" onClick={(e) => e.stopPropagation()}>
+                                        <button type="button" className="mini-btn" title="Edit path" onClick={() => setEditingImport(idx)}>Edit</button>
+                                        <button type="button" className="mini-btn danger" title="Delete this import" onClick={() => removeImportAt(idx)}>Delete</button>
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            <div className="import-foot">
+                              <button type="button" className="add-btn" onClick={() => setImportPickerOpen(true)}>+ Add import</button>
+                              <span className="import-legend">.py → Library · Locators/Resources .py → Variables · .resource → Resource</span>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                      {robVariables && (
+                        <div className="create-2col">
+                          <label className="create-field"><span>{t("new.varName")}</span>
+                            <input value={varName} onChange={(e) => setVarName(e.target.value)} dir="ltr" className="mono" placeholder="MY_VAR" />
+                          </label>
+                          <label className="create-field"><span>{t("new.varValue")}</span>
+                            <input value={varValue} onChange={(e) => setVarValue(e.target.value)} dir="ltr" className="mono" placeholder="hello" />
+                          </label>
+                        </div>
+                      )}
+                      {robKeywords && (
+                        <label className="create-field"><span>{t("new.keyword")} (local helper)</span>
+                          <input value={keywordName} onChange={(e) => setKeywordName(e.target.value)} placeholder={t("new.keywordPh")} />
+                        </label>
+                      )}
+                      {!robSettings && !robVariables && !robTestCases && !robKeywords && (
+                        <div className="create-empty">Select a section on the left to configure content.</div>
+                      )}
+                    </>
+                  )}
+                  {kind === "pylib" && (
+                    <>
+                      {pyMode === "class" ? (
+                        <div className="create-2col">
+                          <label className="create-field"><span>{t("new.className")} <span className="create-hint">· PascalCase</span></span>
+                            <input value={className} onChange={(e) => handleClassNameChange(e.target.value)} placeholder={t("new.classPh")} dir="ltr" className="mono" />
+                          </label>
+                          <label className="create-field"><span>{t("new.keyword")} <span className="create-hint">· method</span></span>
+                            <input value={keywordName} onChange={(e) => handleFuncNameChange(e.target.value)} placeholder={t("new.kwPh")} dir="ltr" className="mono" />
+                          </label>
+                        </div>
+                      ) : (
+                        <div className="create-2col">
+                          <label className="create-field"><span>Function name <span className="create-hint">· snake_case</span></span>
+                            <input value={keywordName} onChange={(e) => handleFuncNameChange(e.target.value)} placeholder={t("new.kwPh")} dir="ltr" className="mono" />
+                          </label>
+                          <label className="create-field"><span>File matches <span className="create-hint">· auto</span></span>
+                            <input value={toSnakeCase(fileStemRaw) || ""} readOnly disabled dir="ltr" className="mono" title="Derived from function name when sync is on" />
+                          </label>
+                        </div>
+                      )}
+                      <label className="create-field"><span>{t("new.doc")}</span>
+                        <input value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("new.docPh")} />
+                      </label>
+                    </>
+                  )}
+                  {kind === "variables" && (
+                    <div className="create-3col">
+                      <label className="create-field"><span>{t("new.format")}</span>
+                        <select value={varFormat} onChange={(e) => setVarFormat(e.target.value)} dir="ltr" className="mono">
+                          <option value="py">.py</option>
+                          <option value="yaml">.yaml</option>
+                        </select>
+                      </label>
+                      <label className="create-field"><span>{t("new.varName")}</span>
+                        <input value={varName} onChange={(e) => setVarName(e.target.value)} dir="ltr" className="mono" />
+                      </label>
+                      <label className="create-field"><span>{t("new.varValue")}</span>
+                        <input value={varValue} onChange={(e) => setVarValue(e.target.value)} dir="ltr" className="mono" />
+                      </label>
+                    </div>
+                  )}
+                </section>
+              )}
+              <section className="create-card create-preview-card" aria-label="Preview">
+                <h4>Preview<span className="create-hint"> · {kind === "folder" ? "—" : `${previewContent ? previewContent.split("\n").length : 0} lines`}</span></h4>
+                {previewContent ? (
+                  <pre className="log create-preview" dir="ltr">{previewContent.slice(0, 2000)}</pre>
+                ) : (
+                  <div className="create-empty">📁 {t("new.folderTitle")} — {t("new.sub")}</div>
+                )}
+                {error && <div className="sized-err" style={{ marginTop: 8 }}><span aria-hidden>⚠</span><span>{error}</span></div>}
+              </section>
             </div>
-            <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>{t("new.doc")}
-              <input value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("new.docPh")} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-            <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>{t("new.imports")}
-              <textarea value={imports} onChange={(e) => setImports(e.target.value)} placeholder={t("new.importsPh")} dir="ltr"
-                rows={2} style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
-            </label>
-          </>
-        )}
-        {kind === "pylib" && (
-          <>
-            <div className="row" style={{ marginBottom: 8 }}>
-              <label style={{ fontSize: 12, flex: 1 }}>{t("new.className")}
-                <input value={className} onChange={(e) => setClassName(e.target.value)} placeholder={t("new.classPh")} dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
-              </label>
-              <label style={{ fontSize: 12, flex: 1 }}>{t("new.keyword")}
-                <input value={keywordName} onChange={(e) => setKeywordName(e.target.value)} placeholder={t("new.kwPh")} dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
-              </label>
-            </div>
-            <label style={{ display: "block", fontSize: 12, marginBottom: 8 }}>{t("new.doc")}
-              <input value={doc} onChange={(e) => setDoc(e.target.value)} placeholder={t("new.docPh")} style={{ width: "100%", marginTop: 4 }} />
-            </label>
-          </>
-        )}
-        {kind === "variables" && (
-          <>
-            <div className="row" style={{ marginBottom: 8 }}>
-              <label style={{ fontSize: 12 }}>{t("new.format")}
-                <select value={varFormat} onChange={(e) => setVarFormat(e.target.value)} style={{ marginInlineStart: 6 }}>
-                  <option value="py">.py</option>
-                  <option value="yaml">.yaml</option>
-                </select>
-              </label>
-              <label style={{ fontSize: 12, flex: 1 }}>{t("new.varName")}
-                <input value={varName} onChange={(e) => setVarName(e.target.value)} dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
-              </label>
-              <label style={{ fontSize: 12, flex: 1 }}>{t("new.varValue")}
-                <input value={varValue} onChange={(e) => setVarValue(e.target.value)} dir="ltr" style={{ width: "100%", fontFamily: "var(--mono)", marginTop: 4 }} />
-              </label>
-            </div>
-          </>
-        )}
-        <div className="muted" style={{ fontFamily: "var(--mono)", fontSize: 11, marginBottom: 6 }} dir="ltr">→ {previewPath}</div>
-        {previewContent && (
-          <pre className="log" style={{ maxHeight: 140, marginBottom: 8 }}>{previewContent.slice(0, 1200)}</pre>
-        )}
-        {error && <div style={{ color: "var(--red)", fontSize: 12, marginBottom: 8 }}>{error}</div>}
-        <div style={{ display: "flex", gap: 8, justifyContent: "space-between", alignItems: "center" }}>
+          </div>
+        </div>
+        <div className="create-foot">
           <div>
             {onPickSized && (
-              <button
-                onClick={() => onPickSized(dir || root)}
-                title={t("tree.genSized")}
-                style={{ fontSize: 12, color: "var(--muted)" }}
-              >
+              <button className="ghost" onClick={() => onPickSized(dir || root)} title={t("tree.genSized")}>
                 <Package size={13} style={{ verticalAlign: "-2px" }} /> {t("menu.newSized")}
               </button>
             )}
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div className="actions">
             <button onClick={onClose}>{t("common.cancel")}</button>
             <button className="primary" disabled={busy} onClick={() => void submit()}>{busy ? t("common.adding") : t("common.add")}</button>
           </div>
         </div>
       </div>
+      {importPickerOpen && (
+        <ImportPicker
+          root={root}
+          tree={treeData}
+          onClose={() => setImportPickerOpen(false)}
+          onPick={(rel) => addImportPath(rel)}
+        />
+      )}
     </div>
   );
 }
