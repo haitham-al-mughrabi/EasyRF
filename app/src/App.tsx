@@ -879,6 +879,12 @@ export default function App() {
   const [spellCount, setSpellCount] = useState(0);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  // Live editor-feature gates for palette/shortcut entry points that bypass
+  // per-editor Monaco actions (settingsRef keeps closures from going stale).
+  const editorOn = (key: string, def = true): boolean => {
+    const v = (settingsRef.current as any)?.editor?.[key];
+    return typeof v === "boolean" ? v : def;
+  };
   // Latest app callbacks for editor actions (avoids stale closures in onMount).
   const actionsRef = useRef<any>({});
   const gutterDecosRef = useRef<Record<string, string[]>>({});
@@ -4240,9 +4246,9 @@ export default function App() {
           .catch((e: any) => showToast(String(e?.message ?? e), "error"));
       } },
       { id: "validate", title: t("cmd.validate"), hint: "project", run: () => validateWholeProject() },
-      { id: "fix-imports", title: t("cmd.fixImports"), hint: "imports", run: () => fixMissingImports() },
+      { id: "fix-imports", title: t("cmd.fixImports"), hint: "imports", run: () => { if (!editorOn("rfActions")) return; fixMissingImports(); } },
       { id: "reindex", title: t("cmd.reindex"), run: () => refreshIndex() },
-      { id: "organize", title: t("cmd.organize"), hint: "dedupe + drop unused", run: () => organizeCurrentFile() },
+      { id: "organize", title: t("cmd.organize"), hint: "dedupe + drop unused", run: () => { if (!editorOn("rfActions")) return; organizeCurrentFile(); } },
       { id: "update-imports", title: t("cmd.updateImports"), hint: "move", run: () => {
         if (!root) return;
         askPrompt("Old path (project-relative)…", "", (o) => {
@@ -4260,10 +4266,11 @@ export default function App() {
         });
       } },
       { id: "align-cells", title: "Align Cells", hint: "selection or file", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("easyrf.alignCells")?.run?.(); } catch { /* ignore */ } } },
-      { id: "goto-test", title: "Go to Test / Task in File…", hint: "pro", run: () => actionsRef.current?.gotoTestInFile?.() },
-      { id: "goto-symbol", title: "Go to Keyword / Variable in File…", hint: "pro", run: () => actionsRef.current?.gotoSymbolInFile?.() },
+      { id: "goto-test", title: "Go to Test / Task in File…", hint: "pro", run: () => { if (!editorOn("testJump")) return; actionsRef.current?.gotoTestInFile?.(); } },
+      { id: "goto-symbol", title: "Go to Keyword / Variable in File…", hint: "pro", run: () => { if (!editorOn("documentSymbols")) return; actionsRef.current?.gotoSymbolInFile?.(); } },
       { id: "copy-cell", title: "Copy Cell Under Cursor", hint: "pro", run: () => {
         try {
+          if (!editorOn("rfActions")) return;
           const ed = editorsRef.current[focusedPane];
           const model = ed?.getModel?.();
           const pos = ed?.getPosition?.();
@@ -4408,10 +4415,10 @@ export default function App() {
       { id: "grid-view", title: "Grid View (Variables/Tests table)…", hint: "table", run: () => setShowGrid(true) },
       { id: "diff-view", title: "Diff: Buffer vs Disk/HEAD…", hint: "diff", run: () => setShowDiff(true) },
       { id: "repl", title: "REPL: Try a Keyword…", hint: "run one line", run: () => setShowRepl(true) },
-      { id: "extract-var", title: "Refactor: Extract Variable Here…", hint: "refactor", run: () => actionsRef.current?.extractVariableHere?.() },
-      { id: "inline-var", title: "Refactor: Inline Variable Under Cursor", hint: "refactor", run: () => actionsRef.current?.inlineVariableHere?.() },
-      { id: "move-kw", title: "Refactor: Move Keyword to .resource…", hint: "refactor", run: () => actionsRef.current?.moveKeywordHere?.() },
-      { id: "change-sig", title: "Refactor: Change Keyword Signature…", hint: "refactor", run: () => actionsRef.current?.changeSignatureHere?.() },
+      { id: "extract-var", title: "Refactor: Extract Variable Here…", hint: "refactor", run: () => { if (editorOn("rfActions")) actionsRef.current?.extractVariableHere?.(); } },
+      { id: "inline-var", title: "Refactor: Inline Variable Under Cursor", hint: "refactor", run: () => { if (editorOn("rfActions")) actionsRef.current?.inlineVariableHere?.(); } },
+      { id: "move-kw", title: "Refactor: Move Keyword to .resource…", hint: "refactor", run: () => { if (editorOn("rfActions")) actionsRef.current?.moveKeywordHere?.(); } },
+      { id: "change-sig", title: "Refactor: Change Keyword Signature…", hint: "refactor", run: () => { if (editorOn("rfActions")) actionsRef.current?.changeSignatureHere?.(); } },
       { id: "toggle-bp", title: "Debug: Toggle Breakpoint Here", hint: "Alt+click gutter too", run: () => actionsRef.current?.toggleBreakpointHere?.() },
       { id: "run-to-cursor", title: "Debug: Run Test Under Cursor (Run-to-Cursor)", hint: "breakpoints", run: () => { if (cursorTest) runSingleTest(cursorTest); else showToast("No test under cursor", "info"); } },
       { id: "todo-kanban", title: "TODO: Create Kanban Task From Line", hint: "todo", run: () => {
@@ -4498,6 +4505,7 @@ export default function App() {
       { id: "paste-tsv", title: "Paste TSV/Excel as RF Cells", hint: "drop/paste", run: () => {
         void (async () => {
           try {
+            if (!editorOn("rfActions")) return;
             if (settingsRef.current.editor?.dropPaste === false) { showToast("Drop/paste helper is disabled in Settings", "info"); return; }
             const clip = await navigator.clipboard.readText().catch(() => "");
             if (!clip || !clip.includes("\t")) { showToast("Clipboard has no TSV (copy from Excel/Sheets first)", "info"); return; }
@@ -4517,6 +4525,7 @@ export default function App() {
         })();
       } },
       { id: "insert-resource", title: "Insert Resource Import From File…", hint: "drop", run: () => {
+        if (!editorOn("rfActions")) return;
         askPrompt("Resource path relative to project (e.g. POM/Keywords/UI/common.resource)", "", (v) => {
           try {
             const target = v.trim();
@@ -4546,12 +4555,15 @@ export default function App() {
         });
       } },
       { id: "find-usages", title: t("cmd.findUsages"), hint: "keyword", run: () => {
+        if (!editorOn("rfActions")) return;
         askPrompt(t("cmd.findUsages"), "", (n) => { if (n.trim()) showUsages(n.trim()); });
       } },
       { id: "rename-kw", title: t("cmd.renameKw"), hint: "keyword", run: () => {
+        if (!editorOn("rfActions")) return;
         askPrompt(t("cmd.renameKw"), "", (n) => { if (n.trim()) renameKeyword(n.trim()); });
       } },
       { id: "rename-var", title: t("cmd.renameVar"), hint: "variable", run: () => {
+        if (!editorOn("rfActions")) return;
         askPrompt(t("cmd.renameVar"), "", (n) => { if (n.trim()) renameVariable(n.trim()); });
       } },
       { id: "find-unused", title: t("cmd.findUnused"), hint: "dead code", run: () => {
@@ -4565,8 +4577,8 @@ export default function App() {
           } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
         })();
       } },
-      { id: "dup-test", title: t("cmd.dupTest"), hint: cursorTest ?? "test", run: () => { if (cursorTest) void duplicateTest(cursorTest); else showToast("No test under cursor", "info"); } },
-      { id: "dup-kw", title: t("cmd.dupKw"), hint: cursorKeyword ?? "keyword", run: () => { if (cursorKeyword) void duplicateKeyword(cursorKeyword); else showToast("No keyword under cursor", "info"); } },
+      { id: "dup-test", title: t("cmd.dupTest"), hint: cursorTest ?? "test", run: () => { if (!editorOn("rfActions")) return; if (cursorTest) void duplicateTest(cursorTest); else showToast("No test under cursor", "info"); } },
+      { id: "dup-kw", title: t("cmd.dupKw"), hint: cursorKeyword ?? "keyword", run: () => { if (!editorOn("rfActions")) return; if (cursorKeyword) void duplicateKeyword(cursorKeyword); else showToast("No keyword under cursor", "info"); } },
       { id: "split-left", title: t("cmd.splitLeft"), hint: "editor", run: () => { if (file) void moveTabToNewSplit(file, focusedPane, "left"); } },
       { id: "split-right", title: t("cmd.splitRight"), hint: "editor", run: () => { if (file) void moveTabToNewSplit(file, focusedPane, "right"); } },
       { id: "split-down", title: t("cmd.splitDown"), hint: "editor", run: () => { if (file) void moveTabToNewSplit(file, focusedPane, "bottom"); } },
@@ -4812,9 +4824,9 @@ export default function App() {
         if (hit("runCursor")) { e.preventDefault(); if (cursorTest) runSingleTest(cursorTest); return; }
         if (hit("rerunFailed")) { e.preventDefault(); void rerunFailedInFile(); return; }
         if (hit("tidy")) { e.preventDefault(); void tidyCurrentFile(); return; }
-        if (hit("organize")) { e.preventDefault(); void organizeCurrentFile(); return; }
+        if (hit("organize")) { e.preventDefault(); if (editorOn("rfActions")) void organizeCurrentFile(); return; }
         if (hit("alignCells")) { e.preventDefault(); try { editorsRef.current[focusedPane]?.getAction?.("easyrf.alignCells")?.run?.(); } catch { /* ignore */ } return; }
-        if (hit("fixImports")) { e.preventDefault(); void fixMissingImports(); return; }
+        if (hit("fixImports")) { e.preventDefault(); if (editorOn("rfActions")) void fixMissingImports(); return; }
         if (hit("validate")) { e.preventDefault(); void validateWholeProject(); return; }
         if (hit("reindex")) { e.preventDefault(); void refreshIndex(); return; }
         if (hit("toggleCodeLens")) { e.preventDefault(); setEd({ codeLens: !settingsRef.current.editor.codeLens }); return; }
@@ -4822,20 +4834,20 @@ export default function App() {
         if (hit("newKw")) { e.preventDefault(); if (file) openBuilder(); return; }
         if (hit("newTest")) { e.preventDefault(); if (root) openTestBuilder(); return; }
         if (hit("newLocator")) { e.preventDefault(); if (root) openLocatorBuilder(); return; }
-        if (hit("gotoTest")) { e.preventDefault(); actionsRef.current?.gotoTestInFile?.(); return; }
-        if (hit("gotoSymbol")) { e.preventDefault(); actionsRef.current?.gotoSymbolInFile?.(); return; }
+        if (hit("gotoTest")) { e.preventDefault(); if (editorOn("testJump")) actionsRef.current?.gotoTestInFile?.(); return; }
+        if (hit("gotoSymbol")) { e.preventDefault(); if (editorOn("documentSymbols")) actionsRef.current?.gotoSymbolInFile?.(); return; }
         if (hit("incoming")) { e.preventDefault(); try { const ed = editorsRef.current[focusedPane]; const model = ed?.getModel?.(); const pos = ed?.getPosition?.(); const f = paneOf(focusedPane).file; if (!ed || !model || !pos || !f) return; const text: string = model.getValue?.() ?? ""; const line: string = model.getLineContent(pos.lineNumber) ?? ""; const word = model.getWordAtPosition?.(pos)?.word ?? ""; const name = word && word.length > 1 ? word : line.trim().slice(0, 60); if (!name) return; const hits = findIncomingCallsFn(text, name); if (!hits.length) { if (name.trim()) showUsages(name.trim()); return; } setUsages({ name: `Incoming "${name}" (${hits.length})`, hits: hits.map((h) => ({ file: f, line: h.line, preview: h.preview })) }); } catch { /* ignore */ } return; }
         if (hit("outgoing")) { e.preventDefault(); try { const ed = editorsRef.current[focusedPane]; const model = ed?.getModel?.(); const pos = ed?.getPosition?.(); const f = paneOf(focusedPane).file; if (ed && model && pos && f) { const text: string = model.getValue?.() ?? ""; const outs = findOutgoingCalls(text, pos.lineNumber); if (!outs.length) { showToast("No outgoing calls in this block", "info"); return; } setUsages({ name: `Outgoing (${outs.length})`, hits: outs.map((o) => ({ file: f, line: o.line, preview: o.name })) }); } } catch { /* ignore */ } return; }
         if (hit("todoList")) { e.preventDefault(); setShowTodo(true); return; }
         if (hit("mergeView")) { e.preventDefault(); void (async () => { try { if (!file || !root) return; const disk = await api.readFile(file).catch(() => content); setShowMerge({ base: disk ?? content, theirs: disk ?? content }); } catch { setShowMerge({ base: content, theirs: content }); } })(); return; }
         if (hit("notebook")) { e.preventDefault(); setShowNotebook(true); return; }
-        if (hit("pasteTsv")) { e.preventDefault(); actionsRef.current?.pasteTsvHere?.(); return; }
+        if (hit("pasteTsv")) { e.preventDefault(); if (editorOn("rfActions")) actionsRef.current?.pasteTsvHere?.(); return; }
         if (hit("gridView")) { e.preventDefault(); setShowGrid(true); return; }
         if (hit("diffView")) { e.preventDefault(); setShowDiff(true); return; }
         if (hit("repl")) { e.preventDefault(); setShowRepl(true); return; }
-        if (hit("extractVar")) { e.preventDefault(); actionsRef.current?.extractVariableHere?.(); return; }
-        if (hit("inlineVar")) { e.preventDefault(); actionsRef.current?.inlineVariableHere?.(); return; }
-        if (hit("moveKw")) { e.preventDefault(); actionsRef.current?.moveKeywordHere?.(); return; }
+        if (hit("extractVar")) { e.preventDefault(); if (editorOn("rfActions")) actionsRef.current?.extractVariableHere?.(); return; }
+        if (hit("inlineVar")) { e.preventDefault(); if (editorOn("rfActions")) actionsRef.current?.inlineVariableHere?.(); return; }
+        if (hit("moveKw")) { e.preventDefault(); if (editorOn("rfActions")) actionsRef.current?.moveKeywordHere?.(); return; }
         if (hit("toggleBp")) { e.preventDefault(); actionsRef.current?.toggleBreakpointHere?.(); return; }
         if (hit("toggleVim")) { e.preventDefault(); setEd({ vimMode: !settingsRef.current.editor.vimMode }); return; }
         if (hit("zenMode")) { e.preventDefault(); toggleZenMode(); return; }
@@ -6132,6 +6144,7 @@ export default function App() {
         contextMenuOrder: 1,
         run: (ed: any) => {
           try {
+            if (settingsRef.current?.editor?.rfActions === false) return;
             const model = ed.getModel?.();
             const pos = ed.getPosition?.();
             if (!model || !pos) return;
@@ -6150,6 +6163,7 @@ export default function App() {
         contextMenuOrder: 2,
         run: (ed: any) => {
           try {
+            if (settingsRef.current?.editor?.rfActions === false) return;
             const model = ed.getModel?.();
             const pos = ed.getPosition?.();
             if (!model || !pos) return;
@@ -6167,6 +6181,7 @@ export default function App() {
         contextMenuOrder: 3,
         run: (ed: any) => {
           try {
+            if (settingsRef.current?.editor?.rfActions === false) return;
             const model = ed.getModel?.();
             const pos = ed.getPosition?.();
             if (!model || !pos) return;
@@ -6185,7 +6200,10 @@ export default function App() {
         contextMenuGroupId: "easyrf",
         contextMenuOrder: 4,
         run: () => {
-          try { actionsRef.current?.fixMissingImports?.(); } catch { /* ignore */ }
+          try {
+            if (settingsRef.current?.editor?.rfActions === false) return;
+            actionsRef.current?.fixMissingImports?.();
+          } catch { /* ignore */ }
         },
       });
     } catch { /* ignore */ }

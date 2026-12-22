@@ -662,19 +662,34 @@ export function attachProEditorHandlers(ed: any, mon: any, ctx: ProCtx) {
 
   // Pro context-menu actions (also available via command palette in App).
   try {
-    const defs: { id: string; label: string; order: number; run: () => void }[] = [
-      { id: "easyrf.gotoTest", label: "Go to Test / Task in File…", order: 41, run: () => (ctx.actionsRef.current as any)?.gotoTestInFile?.() },
-      { id: "easyrf.gotoSymbol", label: "Go to Keyword / Variable in File…", order: 42, run: () => (ctx.actionsRef.current as any)?.gotoSymbolInFile?.() },
+    const edOn = (key: string, def = true): boolean => {
+      try {
+        const v = (ctx.settingsRef?.current as any)?.editor?.[key];
+        return typeof v === "boolean" ? v : def;
+      } catch { return def; }
+    };
+    const defs: { id: string; label: string; order: number; gate?: string; run: () => void }[] = [
+      { id: "easyrf.gotoTest", label: "Go to Test / Task in File…", order: 41, gate: "testJump", run: () => (ctx.actionsRef.current as any)?.gotoTestInFile?.() },
+      { id: "easyrf.gotoSymbol", label: "Go to Keyword / Variable in File…", order: 42, gate: "documentSymbols", run: () => (ctx.actionsRef.current as any)?.gotoSymbolInFile?.() },
       { id: "easyrf.toggleCodeLens", label: "Toggle CodeLens", order: 43, run: () => toggleSetting(ctx, "codeLens") },
       { id: "easyrf.toggleErrorLens", label: "Toggle Inline Errors (ErrorLens)", order: 44, run: () => toggleSetting(ctx, "errorLens") },
       { id: "easyrf.toggleGlyph", label: "Toggle Gutter Icons", order: 45, run: () => toggleSetting(ctx, "glyphMargin") },
-      { id: "easyrf.pasteTsv", label: "Paste TSV as RF Cells", order: 46, run: () => (ctx.actionsRef.current as any)?.pasteTsvHere?.() },
-      { id: "easyrf.extractVar", label: "Refactor: Extract Variable", order: 47, run: () => (ctx.actionsRef.current as any)?.extractVariableHere?.() },
-      { id: "easyrf.inlineVar", label: "Refactor: Inline Variable", order: 48, run: () => (ctx.actionsRef.current as any)?.inlineVariableHere?.() },
+      { id: "easyrf.pasteTsv", label: "Paste TSV as RF Cells", order: 46, gate: "rfActions", run: () => (ctx.actionsRef.current as any)?.pasteTsvHere?.() },
+      { id: "easyrf.extractVar", label: "Refactor: Extract Variable", order: 47, gate: "rfActions", run: () => (ctx.actionsRef.current as any)?.extractVariableHere?.() },
+      { id: "easyrf.inlineVar", label: "Refactor: Inline Variable", order: 48, gate: "rfActions", run: () => (ctx.actionsRef.current as any)?.inlineVariableHere?.() },
     ];
     for (const d of defs) {
       try {
-        ed.addAction({ id: d.id, label: d.label, contextMenuGroupId: "easyrf-pro", contextMenuOrder: d.order, run: d.run });
+        ed.addAction({
+          id: d.id,
+          label: d.label,
+          contextMenuGroupId: "easyrf-pro",
+          contextMenuOrder: d.order,
+          run: () => {
+            if (d.gate && !edOn(d.gate)) return;
+            d.run();
+          },
+        });
       } catch { /* ignore */ }
     }
   } catch { /* ignore */ }
