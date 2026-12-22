@@ -507,7 +507,7 @@ export default function App() {
       return next;
     });
   }
-  const dndActionsRef = useRef<{ move: (path: string, from: string, to: string) => Promise<void>; edge: (path: string, from: string, dir: SplitDir) => Promise<void> }>({ move: async () => {}, edge: async () => {} });
+  const dndActionsRef = useRef<{ move: (path: string, from: string, to: string) => Promise<void>; edge: (path: string, from: string, target: string, dir: SplitDir) => Promise<void> }>({ move: async () => {}, edge: async () => {} });
   // Explorer reveal: expand ancestors of this path in the file tree.
   const [revealPath, setRevealPath] = useState<string | null>(null);
   const [revealNonce, setRevealNonce] = useState(0);
@@ -3098,10 +3098,13 @@ export default function App() {
     await moveTabToPane(path, fromId, to.id);
   }
 
-  // Drop a tab on the center's right/bottom edge: create the split there and
-  // move the tab into it.
-  async function dropTabToEdge(path: string, fromId: string, direction: SplitDir) {
-    const id = addPane(fromId, direction);
+  // Drop a tab on a pane's right/bottom edge: split THAT pane (the drop
+  // target, not the source) and move the tab into the new pane. Anchoring at
+  // the source pane made a cross-pane edge drop split the tab's original pane
+  // instead, so the file looked like it never left its old side.
+  async function dropTabToEdge(path: string, fromId: string, targetPane: string, direction: SplitDir) {
+    const anchor = panesRef.current.some((p) => p.id === targetPane) ? targetPane : fromId;
+    const id = addPane(anchor, direction);
     await moveTabToPane(path, fromId, id);
   }
 
@@ -7433,7 +7436,7 @@ export default function App() {
       if (t.dir === "move") {
         if (t.pane !== d.from) void dndActionsRef.current.move(d.path, d.from, t.pane);
       } else {
-        void dndActionsRef.current.edge(d.path, d.from, t.dir);
+        void dndActionsRef.current.edge(d.path, d.from, t.pane, t.dir);
       }
     };
     const onCancel = () => { endPointerDrag(true); };
