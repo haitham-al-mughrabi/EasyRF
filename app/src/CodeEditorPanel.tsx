@@ -10,6 +10,7 @@ import {
   countOn,
   groupCounts,
   matchGroups,
+  missingRequires,
 } from "./codeEditorUI";
 
 // Dock panel for code-editor feature switches (same store as
@@ -180,6 +181,7 @@ export default function CodeEditorPanel({
                         query={query}
                         onText={onText}
                         offText={offText}
+                        blocked={missingRequires(it, editor as any).length > 0}
                         onToggle={(next) => onEditorChange({ [it.key]: next } as Partial<EditorSettings>)}
                       />
                     );
@@ -214,6 +216,7 @@ export default function CodeEditorPanel({
                   query=""
                   onText={onText}
                   offText={offText}
+                  blocked={missingRequires(it, editor as any).length > 0}
                   onToggle={(next) => onEditorChange({ [it.key]: next } as Partial<EditorSettings>)}
                 />
               );

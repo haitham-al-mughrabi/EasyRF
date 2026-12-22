@@ -585,7 +585,7 @@ export function registerPowerActions(ed: any, mon: any, ctx: PowerCtx) {
 
   // ---- folding actions (master: foldingActions) ----
   const foldKind = (kind: "test" | "keyword" | "unfold") => () => {
-    if (!gate("foldingActions")) return;
+    if (!gate("foldingActions") || !gate("folding")) return;
     try {
       if (!isRobotEd(ed, ctx)) return;
       const text = wholeText(ed);

@@ -58,6 +58,7 @@ import {
   countOn,
   groupCounts,
   matchGroups,
+  missingRequires,
 } from "./codeEditorUI";
 import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors } from "./themes";
 import { ICON_PACKS, normalizeIconPack, packPreview } from "./icons";
@@ -596,6 +597,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                                         query={codeQuery}
                                         onText={onText}
                                         offText="OFF"
+                                        blocked={missingRequires(it, settings.editor as any).length > 0}
                                         onToggle={(next) => onChange({ ...settings, editor: { ...settings.editor, [it.key]: next } as any })}
                                       />
                                     );
@@ -628,6 +630,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                                   query=""
                                   onText={onText}
                                   offText="OFF"
+                                  blocked={missingRequires(it, settings.editor as any).length > 0}
                                   onToggle={(next) => onChange({ ...settings, editor: { ...settings.editor, [it.key]: next } as any })}
                                 />
                               );
@@ -2076,7 +2079,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
             )}
           </div>
         </div>
-        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+        <div className="settings-footer">
           <button className="primary" onClick={onClose}>{t("common.done")}</button>
         </div>
       </div>

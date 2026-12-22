@@ -169,8 +169,8 @@ function EditorPaneComp({ file, content, theme, settings, paneId, fontSize, mini
   const effSmoothCaret = (settings as any)?.cursorSmoothCaret !== false ? "on" as const : "off" as const;
   const effQuickSuggest = (settings as any)?.quickSuggestions === false || (settings as any)?.completion === false || tooLarge ? false : true;
   const effSuggestTrigger = (settings as any)?.suggestOnTrigger === false || (settings as any)?.completion === false || tooLarge ? false : true;
-  const effWordBased = (settings as any)?.wordBasedSuggestions === false ? "off" as const : (language === "robotframework" ? "off" as const : "matchingDocuments" as const);
-  const effSuggestPreview = (settings as any)?.suggestPreview !== false && !tooLarge;
+  const effWordBased = (settings as any)?.wordBasedSuggestions === false || (settings as any)?.completion === false ? "off" as const : (language === "robotframework" ? "off" as const : "matchingDocuments" as const);
+  const effSuggestPreview = (settings as any)?.suggestPreview !== false && (settings as any)?.completion !== false && !tooLarge;
   const effAutoLayout = (settings as any)?.automaticLayout !== false;
   const effLargeFileOpt = (settings as any)?.largeFileOptimizations !== false;
   const effScrollBeyond = (settings as any)?.scrollBeyondLastLine === true;

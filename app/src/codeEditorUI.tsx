@@ -10,6 +10,11 @@ export function countOn(editor: Record<string, unknown>, keys: string[]): number
   return keys.filter((k) => (editor as any)[k] !== false).length;
 }
 
+/** Keys declared in `requiresKeys` that are currently switched OFF. */
+export function missingRequires(item: CodeEditorItem, editor: Record<string, unknown>): string[] {
+  return (item.requiresKeys ?? []).filter((k) => (editor as any)[k] === false);
+}
+
 export function groupCounts(editor: Record<string, unknown>): Record<string, { on: number; total: number }> {
   const out: Record<string, { on: number; total: number }> = {};
   for (const g of CODE_EDITOR_GROUPS) {
@@ -111,6 +116,7 @@ export function CodeFeatureCard({
   onToggle,
   onText,
   offText,
+  blocked = false,
 }: {
   item: CodeEditorItem;
   checked: boolean;
@@ -118,11 +124,13 @@ export function CodeFeatureCard({
   onToggle: (next: boolean) => void;
   onText: string;
   offText: string;
+  /** True when a required switch (see `requiresKeys`) is OFF. */
+  blocked?: boolean;
 }) {
   const master = isMasterItem(item);
   return (
     <label
-      className={`ce-card${checked ? " on" : " off"}${master ? " master" : ""}`}
+      className={`ce-card${checked ? " on" : " off"}${master ? " master" : ""}${blocked ? " blocked" : ""}`}
       title={`${item.label} (${item.key as string})\n${item.doc}`}
     >
       <span className="ce-toggle">
@@ -148,8 +156,8 @@ export function CodeFeatureCard({
           <Hi text={item.doc} query={query} />
         </span>
         {item.requires && (
-          <span className="ce-req">
-            <span aria-hidden>⚠</span> <Hi text={item.requires} query={query} />
+          <span className={`ce-req${blocked ? "" : " met"}`}>
+            <span aria-hidden>{blocked ? "⚠" : "✓"}</span> <Hi text={item.requires} query={query} />
           </span>
         )}
         <span className="ce-key-row">
