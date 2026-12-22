@@ -3,6 +3,7 @@ import { api, type TreeNode } from "./api";
 import { useT } from "./i18n";
 import {
   ChevronRight,
+  Columns2,
   Copy,
   Crosshair,
   Expand,
@@ -19,6 +20,9 @@ import {
   Maximize2,
   Minimize2,
   Package,
+  PanelBottom,
+  PanelLeft,
+  PanelRight,
   Pencil,
   Plus,
   Puzzle,
@@ -35,6 +39,7 @@ import { suggestTemplate } from "./fileTemplates";
 import { stripRootPrefix } from "./paths";
 import { MenuShell } from "./menu";
 import { LIMITS } from "./limits";
+import type { SplitSide } from "./splitLayout";
 
 function badge(path: string): { label: string; cls: string } | null {
   const p = path.replace(/\\/g, "/");
@@ -68,6 +73,9 @@ export function TreeView({
   revealPath,
   revealNonce,
   onOpenFolder,
+  splitTargets = [],
+  onOpenInSplit,
+  onOpenInPane,
   hoverPreview = true,
   hoverPreviewDelayMs = 200,
 }: {
@@ -89,6 +97,12 @@ export function TreeView({
   revealPath?: string | null;
   revealNonce?: number;
   onOpenFolder?: (dir: string) => void;
+  /** Existing editor panes for the "open in existing split" menu. */
+  splitTargets?: { id: string; index: number; file: string }[];
+  /** Open a file in a brand-new split next to `anchorId` (focused pane by default). */
+  onOpenInSplit?: (path: string, side: SplitSide, anchorId?: string) => void;
+  /** Open a file as a tab in an existing pane. */
+  onOpenInPane?: (path: string, paneId: string) => void;
   /** Master switch for the row hover-preview cards (Settings → UI). */
   hoverPreview?: boolean;
   /** Card show delay in ms (Settings → UI). */
@@ -583,7 +597,7 @@ export function TreeView({
         // Floating submenu geometry (rendered as a fixed sibling so it can
         // never be clipped by the menu's scroll container). Only one submenu
         // is open at a time.
-        const SUB_W = 232;
+        const SUB_W = sub === "existing" ? 258 : 232;
         const anchorRight = subAnchor?.right ?? mx + 264;
         const anchorLeft = subAnchor?.left ?? mx;
         const anchorTop = subAnchor?.top ?? my;
@@ -703,6 +717,38 @@ export function TreeView({
                   <span className="ctx-label">{t("tree.open")}</span>
                 </button>
               )}
+              {!m.isDir && onOpenInSplit && (
+                <div className="ctx-row">
+                  <button
+                    className={`ctx-item${subOpen("split") ? " open" : ""}`}
+                    aria-haspopup="true"
+                    aria-expanded={subOpen("split")}
+                    onMouseEnter={(e) => openSub("split", e.currentTarget)}
+                    onFocus={(e) => openSub("split", e.currentTarget)}
+                    onClick={(e) => (subOpen("split") ? (setSub(null), setSubAnchor(null)) : openSub("split", e.currentTarget))}
+                  >
+                    <span className="ctx-ic"><Columns2 size={14} /></span>
+                    <span className="ctx-label">{t("tree.openInNewSplit")}</span>
+                    <span className="ctx-arrow"><ChevronRight size={14} /></span>
+                  </button>
+                </div>
+              )}
+              {!m.isDir && onOpenInSplit && onOpenInPane && splitTargets.length > 0 && (
+                <div className="ctx-row">
+                  <button
+                    className={`ctx-item${subOpen("existing") ? " open" : ""}`}
+                    aria-haspopup="true"
+                    aria-expanded={subOpen("existing")}
+                    onMouseEnter={(e) => openSub("existing", e.currentTarget)}
+                    onFocus={(e) => openSub("existing", e.currentTarget)}
+                    onClick={(e) => (subOpen("existing") ? (setSub(null), setSubAnchor(null)) : openSub("existing", e.currentTarget))}
+                  >
+                    <span className="ctx-ic"><PanelLeft size={14} /></span>
+                    <span className="ctx-label">{t("tree.openInExistingSplit")}</span>
+                    <span className="ctx-arrow"><ChevronRight size={14} /></span>
+                  </button>
+                </div>
+              )}
               <button className="ctx-item" onMouseEnter={() => { setSub(null); setSubAnchor(null); }} onClick={() => { onReveal(m.path); close(); }}>
                 <span className="ctx-ic"><ExternalLink size={14} /></span>
                 <span className="ctx-label">{t("tree.reveal")}</span>
@@ -787,6 +833,54 @@ export function TreeView({
                     </button>
                   </>
                 )}
+                {sub === "split" && !m.isDir && onOpenInSplit && (
+                  <>
+                    <button className="ctx-item" onClick={() => { onOpenInSplit(m.path, "left"); close(); }}>
+                      <span className="ctx-ic"><PanelLeft size={14} /></span>
+                      <span className="ctx-label">{t("split.sideLeft")}</span>
+                    </button>
+                    <button className="ctx-item" onClick={() => { onOpenInSplit(m.path, "right"); close(); }}>
+                      <span className="ctx-ic"><PanelRight size={14} /></span>
+                      <span className="ctx-label">{t("split.sideRight")}</span>
+                    </button>
+                    <button className="ctx-item" onClick={() => { onOpenInSplit(m.path, "bottom"); close(); }}>
+                      <span className="ctx-ic"><PanelBottom size={14} /></span>
+                      <span className="ctx-label">{t("split.sideBottom")}</span>
+                    </button>
+                  </>
+                )}
+                {sub === "existing" && !m.isDir && onOpenInSplit && onOpenInPane && splitTargets.map((target) => {
+                  const sideLabel = (side: SplitSide) => t(
+                    side === "left" ? "split.sideLeft" : side === "right" ? "split.sideRight" : "split.sideBottom",
+                  );
+                  const fileLabel = target.file ? target.file.split("/").slice(-1)[0] : t("split.empty");
+                  return (
+                    <div className="split-target" key={target.id}>
+                      <div className="split-target-head">
+                        <span className="split-target-name">{t("split.pane", { n: String(target.index) })}</span>
+                        <span className="split-target-file mono" title={target.file || undefined}>{fileLabel}</span>
+                      </div>
+                      <div className="split-target-actions">
+                        <button
+                          title={t("split.openAsTabTitle", { n: String(target.index) })}
+                          onClick={() => { onOpenInPane(m.path, target.id); close(); }}
+                        >
+                          <FileText size={12} /><span>{t("split.openAsTab")}</span>
+                        </button>
+                        {(["left", "right", "bottom"] as SplitSide[]).map((side) => (
+                          <button
+                            key={side}
+                            title={t("split.openSideTitle", { side: sideLabel(side), n: String(target.index) })}
+                            onClick={() => { onOpenInSplit(m.path, side, target.id); close(); }}
+                          >
+                            {side === "left" ? <PanelLeft size={12} /> : side === "right" ? <PanelRight size={12} /> : <PanelBottom size={12} />}
+                            <span>{sideLabel(side)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
                 {sub === "copy" && (
                   <>
                     <button className="ctx-item" onClick={() => { onCopy(m.path); close(); }}>

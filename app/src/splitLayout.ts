@@ -4,6 +4,15 @@
 // how panes are nested on screen. Each split node carries its own direction,
 // so one split can go right while another goes down.
 export type SplitDir = "vertical" | "horizontal";
+/** User-facing side for "open in split" actions. */
+export type SplitSide = "left" | "right" | "bottom";
+
+/** Map a side to the tree insert spec (direction + whether it lands before). */
+export function splitSpecForSide(side: SplitSide): { dir: SplitDir; before: boolean } {
+  if (side === "left") return { dir: "vertical", before: true };
+  if (side === "right") return { dir: "vertical", before: false };
+  return { dir: "horizontal", before: false };
+}
 
 export type SplitNode =
   | { kind: "split"; dir: SplitDir; first: SplitNode; second: SplitNode }

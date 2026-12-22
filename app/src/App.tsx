@@ -67,7 +67,7 @@ import FolderView from "./FolderView";
 import EditorPane from "./EditorPane";
 import EditorBreadcrumb from "./EditorBreadcrumb";
 import EditorContextMenu, { type EdMenuItem } from "./EditorContextMenu";
-import { collectPanes, containsPane, insertSplit, leaf, normalizeTree, removeSplit, treeFromFlat, type SplitDir, type SplitNode } from "./splitLayout";
+import { collectPanes, containsPane, insertSplit, leaf, normalizeTree, removeSplit, splitSpecForSide, treeFromFlat, type SplitDir, type SplitNode, type SplitSide } from "./splitLayout";
 import ReportViewer from "./ReportViewer";
 import { isRobotFile, matchSectionHeader } from "./robotLanguage";
 import {
@@ -410,6 +410,23 @@ export default function App() {
     setPanes((prev) => prev.map((p) => (p.id === paneId ? fn(p) : p)));
   }
   const focused = paneOf(focusedPane);
+  // Ordered existing splits for "open in existing split" menus (tree order,
+  // with any pane missing from a stale tree appended so nothing is hidden).
+  const splitTargets = useMemo(() => {
+    const order = splitTree ? collectPanes(splitTree) : panes.map((p) => p.id);
+    const seen = new Set<string>();
+    const ids: string[] = [];
+    for (const id of order) {
+      if (!seen.has(id) && panes.some((p) => p.id === id)) { seen.add(id); ids.push(id); }
+    }
+    for (const p of panes) {
+      if (!seen.has(p.id)) { seen.add(p.id); ids.push(p.id); }
+    }
+    return ids.map((id, i) => {
+      const pane = panes.find((p) => p.id === id);
+      return { id, index: i + 1, file: pane?.file ?? "" };
+    });
+  }, [panes, splitTree]);
   const file = focused.file;
   const content = focused.content;
   const savedContent = focused.saved;
@@ -3025,6 +3042,25 @@ export default function App() {
     setFocusedPane(id);
   }
 
+  // Open a file in a brand-new split placed left/right/bottom of `anchorId`
+  // (the focused pane by default). The source pane keeps its tabs.
+  async function openInNewSplit(path: string, side: SplitSide, anchorId?: string) {
+    const list = panesRef.current;
+    const focusedId = focusedIdRef.current;
+    const anchor = anchorId && list.some((p) => p.id === anchorId)
+      ? anchorId
+      : (list.some((p) => p.id === focusedId) ? focusedId : (list[0]?.id ?? "main"));
+    const spec = splitSpecForSide(side);
+    const id = addPane(anchor, spec.dir, spec.before);
+    await openFileInPane(path, id, true);
+  }
+
+  // Open a file as an additional tab in an existing split pane and focus it.
+  async function openInExistingPane(path: string, paneId: string) {
+    if (!panesRef.current.some((p) => p.id === paneId)) return;
+    await openFileInPane(path, paneId, true);
+  }
+
   // Move a tab into another pane (drag & drop, context menu).
   // The source pane keeps its remaining tabs; only the target pane gains it.
   async function moveTabToPane(path: string, fromId: string, toId: string) {
@@ -5406,6 +5442,9 @@ export default function App() {
         <div className="explorer-tree-wrap">
           {tree ? (
             <Tree root={root} tree={tree} activeFile={file} gitBadges={gitBadges} iconPack={iconPack} hoverPreview={hoverPreviewsOn} hoverPreviewDelayMs={settings.ui?.hoverPreviewDelayMs ?? 200} onOpen={openFile} onRefresh={refreshTree}
+              splitTargets={splitTargets}
+              onOpenInSplit={(path, side, anchorId) => { void openInNewSplit(path, side, anchorId); }}
+              onOpenInPane={(path, paneId) => { void openInExistingPane(path, paneId); }}
               onOpenFolder={(p) => { if ((settings.folderView?.enabled ?? true)) setFolderView(p); }}
               onReveal={revealInManager} onCopy={copyText} onDuplicate={duplicateFile} onNewKeyword={newKeywordHere} onNewTest={newTestHere} onNewLocator={newLocatorHere} onNotify={showToast} onHistory={(p) => {
                 if (settings.git.fileHistory !== false) {
@@ -7849,18 +7888,61 @@ export default function App() {
             <span className="menu-label">{isPinned(m.path) ? t("tab.unpin") : t("tab.pin")}</span>
           </button>
           <div className="dock-sep" />
+          <div className="dock-menu-head">{t("tab.emptySplit")}</div>
           <button onClick={() => { setTabMenu(null); splitPane("vertical", m.pane, true); }}><PanelLeft size={14} aria-hidden="true" /><span className="menu-label">{t("tab.splitLeft")}</span></button>
           <button onClick={() => { setTabMenu(null); splitPane("vertical", m.pane); }}><Columns2 size={14} aria-hidden="true" /><span className="menu-label">{t("tab.splitRight")}</span></button>
           <button onClick={() => { setTabMenu(null); splitPane("horizontal", m.pane); }}><Rows2 size={14} aria-hidden="true" /><span className="menu-label">{t("tab.splitDown")}</span></button>
           <button onClick={() => { setTabMenu(null); void moveToOtherPane(m.path, m.pane); }}>{t("tab.moveToOther")}</button>
           {(() => {
-             const full = splitTree ? collectPanes(splitTree) : panes.map((q) => q.id);
-             return full.filter((id) => id !== m.pane && panes.some((q) => q.id === id)).map((id) => (
-               <button key={id} onClick={() => { setTabMenu(null); void moveTabToPane(m.path, m.pane, id); }}>
-                 {t("tab.moveToPane", { n: String(full.indexOf(id) + 1) })}
+             const full = splitTargets.map((q) => q.id);
+             return splitTargets.filter((q) => q.id !== m.pane).map((q) => (
+               <button key={q.id} onClick={() => { setTabMenu(null); void moveTabToPane(m.path, m.pane, q.id); }}>
+                 {t("tab.moveToPane", { n: String(full.indexOf(q.id) + 1) })}
                </button>
              ));
            })()}
+          <div className="dock-sep" />
+          <div className="dock-menu-head">{t("tab.openInNewSplit")}</div>
+          <button onClick={() => { setTabMenu(null); void openInNewSplit(m.path, "left", m.pane); }}><PanelLeft size={14} aria-hidden="true" /><span className="menu-label">{t("tab.openSplitLeft")}</span></button>
+          <button onClick={() => { setTabMenu(null); void openInNewSplit(m.path, "right", m.pane); }}><PanelRight size={14} aria-hidden="true" /><span className="menu-label">{t("tab.openSplitRight")}</span></button>
+          <button onClick={() => { setTabMenu(null); void openInNewSplit(m.path, "bottom", m.pane); }}><PanelBottom size={14} aria-hidden="true" /><span className="menu-label">{t("tab.openSplitBottom")}</span></button>
+          {splitTargets.some((q) => q.id !== m.pane) && (
+            <>
+              <div className="dock-menu-head">{t("tab.openInExistingSplit")}</div>
+              {splitTargets.filter((q) => q.id !== m.pane).map((target) => {
+                const sideLabel = (side: SplitSide) => t(
+                  side === "left" ? "split.sideLeft" : side === "right" ? "split.sideRight" : "split.sideBottom",
+                );
+                const fileLabel = target.file ? target.file.split("/").slice(-1)[0] : t("split.empty");
+                return (
+                  <div className="split-target" key={target.id}>
+                    <div className="split-target-head">
+                      <span className="split-target-name">{t("split.pane", { n: String(target.index) })}</span>
+                      <span className="split-target-file mono" title={target.file || undefined}>{fileLabel}</span>
+                    </div>
+                    <div className="split-target-actions">
+                      <button
+                        title={t("split.openAsTabTitle", { n: String(target.index) })}
+                        onClick={() => { setTabMenu(null); void openInExistingPane(m.path, target.id); }}
+                      >
+                        <FileText size={12} aria-hidden="true" /><span>{t("split.openAsTab")}</span>
+                      </button>
+                      {(["left", "right", "bottom"] as SplitSide[]).map((side) => (
+                        <button
+                          key={side}
+                          title={t("split.openSideTitle", { side: sideLabel(side), n: String(target.index) })}
+                          onClick={() => { setTabMenu(null); void openInNewSplit(m.path, side, target.id); }}
+                        >
+                          {side === "left" ? <PanelLeft size={12} aria-hidden="true" /> : side === "right" ? <PanelRight size={12} aria-hidden="true" /> : <PanelBottom size={12} aria-hidden="true" />}
+                          <span>{sideLabel(side)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </>
+          )}
           <div className="dock-sep" />
           <button onClick={() => { copyText(m.path); setTabMenu(null); }}>{t("tab.copyPath")}</button>
           <button onClick={() => { copyText(relPath(m.path)); setTabMenu(null); }}>{t("tab.copyRel")}</button>
@@ -7890,28 +7972,15 @@ export default function App() {
   return (
     <I18nProvider value={{ lang, t, numerals: settings.locale.numerals, calendar: settings.locale.calendar }}>
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
+      {/* Let Tauri's built-in drag-region script own BOTH dragging and
+          double-click maximize. Wiring onMouseDown(startDragging) +
+          onDoubleClick(toggleMaximize) alongside data-tauri-drag-region made a
+          double-click toggle twice (Tauri's internal_toggle_maximize fires on
+          macOS mouseup, React's onDoubleClick right after), so the window
+          zoomed and immediately snapped back to its old size. */}
       <div
         className={`topbar${!root ? " is-welcome" : ""}`}
-        data-tauri-drag-region
-        onMouseDown={(e) => {
-          // Imperative fallback for window dragging: the declarative
-          // data-tauri-drag-region needs the start-dragging capability and a
-          // non-interactive grab point. Skip anything clickable so buttons,
-          // inputs and menus keep working; skip the 2nd click of a
-          // double-click so it doesn't fight the maximize toggle below.
-          if (!isTauri || e.button !== 0 || e.detail > 1) return;
-          const t = e.target as HTMLElement | null;
-          if (t?.closest?.("button, input, select, textarea, a, [contenteditable='true'], [data-no-drag]")) return;
-          try { void getCurrentWindow().startDragging().catch(() => {}); } catch { /* ignore */ }
-        }}
-        onDoubleClick={(e) => {
-          // Standard desktop behavior: double-click an empty header spot
-          // toggles zoom/maximize (and gets you out of a stuck zoomed state).
-          if (!isTauri) return;
-          const t = e.target as HTMLElement | null;
-          if (t?.closest?.("button, input, select, textarea, a, [contenteditable='true'], [data-no-drag]")) return;
-          try { void getCurrentWindow().toggleMaximize().catch(() => {}); } catch { /* ignore */ }
-        }}
+        data-tauri-drag-region="deep"
       >
         {isTauri && root ? renderDiagbarItems() : null}
         {!isTauri && (

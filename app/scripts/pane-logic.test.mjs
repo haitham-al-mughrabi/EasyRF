@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 const appDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 execSync("npx esbuild src/splitLayout.ts --bundle --platform=node --format=esm --outfile=/tmp/easyrf-splitLayout.mjs --log-level=error", { cwd: appDir });
 const m = await import("/tmp/easyrf-splitLayout.mjs");
-const { leaf, collectPanes, containsPane, insertSplit, removeSplit, normalizeTree, treeFromFlat, sanitizeTree } = m;
+const { leaf, collectPanes, containsPane, insertSplit, removeSplit, normalizeTree, treeFromFlat, sanitizeTree, splitSpecForSide } = m;
 let n = 0;
 const eq = (a, b, msg) => { n++; if (JSON.stringify(a) !== JSON.stringify(b)) { console.error("FAIL", msg, JSON.stringify(a), "!==", JSON.stringify(b)); process.exitCode = 1; } };
 // --- split tree ---
@@ -25,6 +25,12 @@ eq(collectPanes(normalizeTree(t, ["main", "p2", "p3", "p4", "p5"])), ["main", "p
 eq(treeFromFlat(["a", "b"], "horizontal").dir, "horizontal", "legacy-dir");
 eq(collectPanes(sanitizeTree({ kind: "nope" }, ["a"])), ["a"], "sanitize-rebuilds");
 eq(collectPanes(sanitizeTree(JSON.parse(JSON.stringify(t)), ["main", "p2", "p3"])), ["main", "p2", "p3"], "round-trip");
+eq(splitSpecForSide("left"), { dir: "vertical", before: true }, "side-left");
+eq(splitSpecForSide("right"), { dir: "vertical", before: false }, "side-right");
+eq(splitSpecForSide("bottom"), { dir: "horizontal", before: false }, "side-bottom");
+eq(collectPanes(insertSplit(t, "p2", "pL", splitSpecForSide("left").dir, splitSpecForSide("left").before)), ["main", "pL", "p2", "p3"], "insert-side-left");
+eq(collectPanes(insertSplit(t, "p2", "pR", splitSpecForSide("right").dir, splitSpecForSide("right").before)), ["main", "p2", "pR", "p3"], "insert-side-right");
+eq(collectPanes(insertSplit(t, "p2", "pB", splitSpecForSide("bottom").dir, splitSpecForSide("bottom").before)), ["main", "p2", "pB", "p3"], "insert-side-bottom");
 let d = treeFromFlat(["a", "b", "c"], "vertical");
 d = removeSplit(removeSplit(d, "b"), "c");
 eq(d, leaf("a"), "deep-collapse");
