@@ -3030,16 +3030,15 @@ export default function App() {
     return id;
   }
 
-  // Split opens a fresh EMPTY pane next to `from` (direction `dir`) and
-  // focuses it — it never duplicates the current file. The new view lands
-  // on the "No file open" page (Search files / palette / Close split) so the
-  // user picks what goes there: the other pane is untouched.
-  // `before` lands the new pane left/above instead of right/below.
-  function splitPane(direction: "vertical" | "horizontal", from?: string, before = false) {
-    const fromId = from ?? focusedIdRef.current;
-    if (!panesRef.current.some((p) => p.id === fromId)) return;
-    const id = addPane(fromId, direction, before);
-    setFocusedPane(id);
+  // Move an existing tab into a brand-new split placed left/right/bottom of
+  // its current pane. The tab leaves the source pane (use openInNewSplit below
+  // when a duplicate is wanted instead).
+  async function moveTabToNewSplit(path: string, fromId: string, side: SplitSide) {
+    const list = panesRef.current;
+    if (!list.some((p) => p.id === fromId) || !list.some((p) => p.id === fromId && p.tabs.includes(path))) return;
+    const spec = splitSpecForSide(side);
+    const id = addPane(fromId, spec.dir, spec.before);
+    await moveTabToPane(path, fromId, id);
   }
 
   // Open a file in a brand-new split placed left/right/bottom of `anchorId`
@@ -4703,9 +4702,9 @@ export default function App() {
       } },
       { id: "dup-test", title: t("cmd.dupTest"), hint: cursorTest ?? "test", run: () => { if (cursorTest) void duplicateTest(cursorTest); else showToast("No test under cursor", "info"); } },
       { id: "dup-kw", title: t("cmd.dupKw"), hint: cursorKeyword ?? "keyword", run: () => { if (cursorKeyword) void duplicateKeyword(cursorKeyword); else showToast("No keyword under cursor", "info"); } },
-      { id: "split-left", title: t("cmd.splitLeft"), hint: "editor", run: () => { if (file) splitPane("vertical", focusedPane, true); } },
-      { id: "split-right", title: t("cmd.splitRight"), hint: "editor", run: () => { if (file) splitPane("vertical", focusedPane); } },
-      { id: "split-down", title: t("cmd.splitDown"), hint: "editor", run: () => { if (file) splitPane("horizontal", focusedPane); } },
+      { id: "split-left", title: t("cmd.splitLeft"), hint: "editor", run: () => { if (file) void moveTabToNewSplit(file, focusedPane, "left"); } },
+      { id: "split-right", title: t("cmd.splitRight"), hint: "editor", run: () => { if (file) void moveTabToNewSplit(file, focusedPane, "right"); } },
+      { id: "split-down", title: t("cmd.splitDown"), hint: "editor", run: () => { if (file) void moveTabToNewSplit(file, focusedPane, "bottom"); } },
       { id: "close-split", title: t("cmd.closeSplit"), hint: "editor", run: () => closeSplit() },
       { id: "pin-tab", title: t("cmd.pinTab"), hint: "tab", run: () => { if (file) togglePin(file); } },
       { id: "close-tab", title: t("cmd.closeTab"), hint: "tab", run: () => { if (file) closeTab(file); } },
@@ -7374,6 +7373,12 @@ export default function App() {
     const zone = (el?.closest?.("[data-pane-id]") as HTMLElement | null) ?? null;
     const pane = zone?.dataset?.paneId;
     if (!pane || !panesRef.current.some((q) => q.id === pane)) return null;
+    // Dragging a tab onto ANOTHER pane is always a move into that pane, even
+    // near its edges. Edge-drop splitting applies only inside the tab's own
+    // pane, so trying to move a file side-to-side never spawns an extra split
+    // (and never steals the drop onto the source pane).
+    const fromPane = dragTabRef.current?.from;
+    if (!fromPane || pane !== fromPane) return { pane, dir: "move" };
     const r = zone.getBoundingClientRect();
     const w = r.width || 1;
     const h = r.height || 1;
@@ -7891,10 +7896,10 @@ export default function App() {
             <span className="menu-label">{isPinned(m.path) ? t("tab.unpin") : t("tab.pin")}</span>
           </button>
           <div className="dock-sep" />
-          <div className="dock-menu-head">{t("tab.emptySplit")}</div>
-          <button onClick={() => { setTabMenu(null); splitPane("vertical", m.pane, true); }}><PanelLeft size={14} aria-hidden="true" /><span className="menu-label">{t("tab.splitLeft")}</span></button>
-          <button onClick={() => { setTabMenu(null); splitPane("vertical", m.pane); }}><Columns2 size={14} aria-hidden="true" /><span className="menu-label">{t("tab.splitRight")}</span></button>
-          <button onClick={() => { setTabMenu(null); splitPane("horizontal", m.pane); }}><Rows2 size={14} aria-hidden="true" /><span className="menu-label">{t("tab.splitDown")}</span></button>
+          <div className="dock-menu-head">{t("split.moveNewSplit")}</div>
+          <button onClick={() => { setTabMenu(null); void moveTabToNewSplit(m.path, m.pane, "left"); }}><PanelLeft size={14} aria-hidden="true" /><span className="menu-label">{t("split.moveLeft")}</span></button>
+          <button onClick={() => { setTabMenu(null); void moveTabToNewSplit(m.path, m.pane, "right"); }}><Columns2 size={14} aria-hidden="true" /><span className="menu-label">{t("split.moveRight")}</span></button>
+          <button onClick={() => { setTabMenu(null); void moveTabToNewSplit(m.path, m.pane, "bottom"); }}><Rows2 size={14} aria-hidden="true" /><span className="menu-label">{t("split.moveBottom")}</span></button>
           <button onClick={() => { setTabMenu(null); void moveToOtherPane(m.path, m.pane); }}>{t("tab.moveToOther")}</button>
           {(() => {
              const full = splitTargets.map((q) => q.id);
@@ -8384,16 +8389,63 @@ export default function App() {
             className="dock-menu"
             style={{ left: splitMenu.x, top: splitMenu.y, minWidth: 250 }}
           >
-            <div className="dock-menu-head">{t("split.left")} / {t("split.right")} / {t("split.down")}</div>
-            <button onClick={() => { setSplitMenu(null); if (file) splitPane("vertical", focusedPane, true); }}>
-              <PanelLeft size={14} aria-hidden /><span className="menu-label">{t("tab.splitLeft")}</span>
+            <div className="dock-menu-head">{t("split.moveNewSplit")}</div>
+            <button onClick={() => { setSplitMenu(null); if (file) void moveTabToNewSplit(file, focusedPane, "left"); }}>
+              <PanelLeft size={14} aria-hidden /><span className="menu-label">{t("split.moveLeft")}</span>
             </button>
-            <button onClick={() => { setSplitMenu(null); if (file) splitPane("vertical", focusedPane); }}>
-              <Columns2 size={14} aria-hidden /><span className="menu-label">{t("tab.splitRight")}</span>
+            <button onClick={() => { setSplitMenu(null); if (file) void moveTabToNewSplit(file, focusedPane, "right"); }}>
+              <Columns2 size={14} aria-hidden /><span className="menu-label">{t("split.moveRight")}</span>
             </button>
-            <button onClick={() => { setSplitMenu(null); if (file) splitPane("horizontal", focusedPane); }}>
-              <Rows2 size={14} aria-hidden /><span className="menu-label">{t("tab.splitDown")}</span>
+            <button onClick={() => { setSplitMenu(null); if (file) void moveTabToNewSplit(file, focusedPane, "bottom"); }}>
+              <Rows2 size={14} aria-hidden /><span className="menu-label">{t("split.moveBottom")}</span>
             </button>
+            <div className="dock-menu-head">{t("tree.openInNewSplit")}</div>
+            <button onClick={() => { setSplitMenu(null); if (file) void openInNewSplit(file, "left", focusedPane); }}>
+              <PanelLeft size={14} aria-hidden /><span className="menu-label">{t("tab.openSplitLeft")}</span>
+            </button>
+            <button onClick={() => { setSplitMenu(null); if (file) void openInNewSplit(file, "right", focusedPane); }}>
+              <PanelRight size={14} aria-hidden /><span className="menu-label">{t("tab.openSplitRight")}</span>
+            </button>
+            <button onClick={() => { setSplitMenu(null); if (file) void openInNewSplit(file, "bottom", focusedPane); }}>
+              <PanelBottom size={14} aria-hidden /><span className="menu-label">{t("tab.openSplitBottom")}</span>
+            </button>
+            {splitTargets.length > 0 && (
+              <>
+                <div className="dock-menu-head">{t("tree.openInExistingSplit")}</div>
+                {splitTargets.map((target) => {
+                  const sideLabel = (side: SplitSide) => t(
+                    side === "left" ? "split.sideLeft" : side === "right" ? "split.sideRight" : "split.sideBottom",
+                  );
+                  const fileLabel = target.file ? target.file.split("/").slice(-1)[0] : t("split.empty");
+                  return (
+                    <div className="split-target" key={target.id}>
+                      <div className="split-target-head">
+                        <span className="split-target-name">{t("split.pane", { n: String(target.index) })}</span>
+                        <span className="split-target-file mono" title={target.file || undefined}>{fileLabel}</span>
+                      </div>
+                      <div className="split-target-actions">
+                        <button
+                          title={t("split.openAsTabTitle", { n: String(target.index) })}
+                          onClick={() => { setSplitMenu(null); if (file) void openInExistingPane(file, target.id); }}
+                        >
+                          <FileText size={12} aria-hidden="true" /><span>{t("split.openAsTab")}</span>
+                        </button>
+                        {(["left", "right", "bottom"] as SplitSide[]).map((side) => (
+                          <button
+                            key={side}
+                            title={t("split.openSideTitle", { side: sideLabel(side), n: String(target.index) })}
+                            onClick={() => { setSplitMenu(null); if (file) void openInNewSplit(file, side, target.id); }}
+                          >
+                            {side === "left" ? <PanelLeft size={12} aria-hidden="true" /> : side === "right" ? <PanelRight size={12} aria-hidden="true" /> : <PanelBottom size={12} aria-hidden="true" />}
+                            <span>{sideLabel(side)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </>
+            )}
             {panes.length > 1 && (
               <button onClick={() => { setSplitMenu(null); void closePane(focusedPane); }}>
                 <X size={14} aria-hidden /><span className="menu-label">{t("tab.closeSplit")}</span>
