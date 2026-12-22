@@ -131,7 +131,6 @@ export function CodeFeatureCard({
   return (
     <label
       className={`ce-card${checked ? " on" : " off"}${master ? " master" : ""}${blocked ? " blocked" : ""}`}
-      title={`${item.label} (${item.key as string})\n${item.doc}`}
     >
       <span className="ce-toggle">
         <input

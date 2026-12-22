@@ -6978,6 +6978,67 @@ html[data-term-design="neon"] .term-pane.busy, .term-root[data-term-design="neon
 .ce-actions .btn-sm:first-child { color: var(--muted); }
 .ce-actions .btn-sm:first-child:hover { color: var(--red); border-color: var(--red); }
 
+/* ---- Settings → Code editor: compact pinned tools + independently scrolling feature list ---- */
+.settings-body.is-code-editor { display: flex; flex-direction: column; overflow: hidden; }
+.ce-page { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.ce-page > .s-head { flex: none; align-items: center; padding: 10px 12px; margin-bottom: 8px; }
+.ce-page > .s-head .sub { line-height: 1.45; margin-top: 2px; }
+.ce-page .ce-top-card { flex: none; max-width: 100%; box-sizing: border-box; overflow: hidden; padding: 10px 12px; gap: 8px; margin-bottom: 8px; border-radius: 12px; }
+.ce-page .ce-top-row { gap: 6px; align-items: center; flex-wrap: nowrap; min-width: 0; }
+.ce-page .ce-cat-title { min-width: 0; flex: 1 1 0; max-width: none; }
+.ce-page .ce-cat-title .ce-select-wrap { flex: 1 1 auto; min-width: 0; width: 100%; max-width: none; }
+.ce-page .ce-cat-title .ce-select-ic { display: none; }
+.ce-page .ce-cat-title .ce-select {
+  width: 100%; height: auto; padding: 0 15px 0 0;
+  padding-inline-start: 0; padding-inline-end: 15px;
+  background: transparent !important; border: none !important;
+  box-shadow: none !important;
+  color: var(--muted); font-size: 12px; font-weight: 800;
+  letter-spacing: 0.05em; text-transform: uppercase;
+  font-family: inherit; line-height: 1.4;
+  text-overflow: ellipsis;
+}
+.ce-page .ce-cat-title .ce-select-chev { inset-inline-end: 0; color: var(--muted); }
+.ce-page .ce-cat-title .ce-select:focus-visible { outline: none; }
+.ce-page .ce-cat-title:focus-within .ce-select { color: var(--text); }
+.ce-page .ce-stat { flex: none; margin-inline-start: 0; padding: 2px 9px; font-size: 11px; }
+.ce-page .ce-global-row { flex: none; min-width: 0; margin-inline-start: 0; gap: 5px; flex-wrap: nowrap; }
+.ce-page .ce-global-row .btn-sm {
+  flex: 0 0 auto; width: 28px; height: 28px;
+  min-height: 28px !important; padding: 0 !important;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; line-height: 1;
+}
+.ce-page .ce-global-row .btn-sm:last-child { margin-inline-start: 0; }
+.settings-body.is-code-editor .ce-group {
+  display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0;
+  margin: 0; padding: 10px 10px 0;
+}
+.settings-body.is-code-editor .ce-meta { flex: none; gap: 5px; margin-bottom: 8px; min-width: 0; }
+.settings-body.is-code-editor .ce-meta-top { flex-wrap: nowrap; min-width: 0; }
+.settings-body.is-code-editor .ce-prog { flex: 1; min-width: 40px; }
+.settings-body.is-code-editor .ce-meta-actions { flex: none; gap: 4px; }
+.settings-body.is-code-editor .ce-meta-actions .btn-sm { flex: 0 0 auto; width: 27px; padding: 0 !important; min-height: 27px !important; justify-content: center; }
+.settings-body.is-code-editor .ce-blurb { font-size: 11.5px; line-height: 1.5; }
+.ce-page .ce-scroll {
+  display: flex; flex-direction: column; gap: 8px;
+  flex: 1; min-height: 0; min-width: 0;
+  overflow-y: auto; overflow-x: clip;
+  padding: 2px 4px 10px 2px;
+}
+.ce-page .ce-scroll > * { flex: none; }
+.ce-page .ce-preview {
+  flex: none; margin-top: 8px; padding-bottom: 10px;
+  max-height: min(220px, 38%); overflow-y: auto; overflow-x: clip;
+}
+.ce-page .ce-preview > div { margin-top: 0 !important; }
+.ce-page .ce-note { flex: none; margin-top: 6px; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+@media (max-width: 760px) {
+  .ce-page .ce-top-row { flex-wrap: wrap; }
+  .ce-page .ce-cat-title { flex: 1 1 100%; max-width: none; }
+  .ce-page .ce-global-row { margin-inline-start: 0; flex-wrap: wrap; }
+}
+
 /* ---- 3b: shortcuts toolbar redesign ---- */
 .sc-top-card { background: linear-gradient(to bottom, var(--accent-soft), transparent 220%), var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
 .sc-search-row { display: flex; gap: 8px; align-items: center; }

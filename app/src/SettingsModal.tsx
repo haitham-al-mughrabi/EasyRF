@@ -43,7 +43,6 @@ import {
   Keyboard,
   RotateCcw,
   Save,
-  Search,
   Settings2,
   Sparkles,
   Pin,
@@ -57,7 +56,6 @@ import {
   CodeFeatureCard,
   countOn,
   groupCounts,
-  matchGroups,
   missingRequires,
 } from "./codeEditorUI";
 import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors } from "./themes";
@@ -170,7 +168,6 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   const [lightOpen, setLightOpen] = useState(false);
   const [appearanceSub, setAppearanceSub] = useState<"themes" | "editor" | "icons">("themes");
   const [codeGroup, setCodeGroup] = useState(CODE_EDITOR_GROUPS[0]?.id ?? "completions");
-  const [codeQuery, setCodeQuery] = useState("");
   // ---- Sub-tabs for dense sections (pill pattern) ----
   const [widgetsTab, setWidgetsTab] = useState<"list" | "prayer">("list");
   const [folderTab, setFolderTab] = useState<"view" | "actions">("view");
@@ -295,7 +292,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
               </button>
             ))}
           </div>
-          <div className="settings-body">
+          <div className={`settings-body${tab === "codeEditor" ? " is-code-editor" : ""}`}>
             {tab === "editor" && (
               <>
                 <SHead
@@ -398,7 +395,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
               </>
             )}
             {tab === "codeEditor" && (
-              <>
+              <div className="ce-page">
                 {(() => {
                   const allKeys = CODE_EDITOR_GROUPS.flatMap((g) => g.items.map((i) => i.key as string));
                   const allOn = allKeys.filter((k) => (settings.editor as any)[k] !== false).length;
@@ -416,9 +413,6 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 })()}
                 {(() => {
                   const counts = groupCounts(settings.editor as any);
-                  const searching = codeQuery.trim().length > 0;
-                  const results = matchGroups(codeQuery);
-                  const totalMatches = results.reduce((n, m) => n + m.items.length, 0);
                   const g = CODE_EDITOR_GROUPS.find((x) => x.id === codeGroup) ?? CODE_EDITOR_GROUPS[0];
                   const onText = lang === "ar" ? "مفعّل" : "ON";
                   const resetLabel = (t as any)("settings.resetGroup") ?? (lang === "ar" ? "إعادة" : "Reset");
@@ -447,207 +441,133 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                     <>
                       <div className="ce-top-card">
                         <div className="ce-top-row">
-                          <span className="ce-top-title"><span className="dot" aria-hidden />{lang === "ar" ? "أدوات عامة" : "Global tools"}</span>
-                          <span className="ce-stat">{gon}/{gkeys.length} {onText} · {g?.title}</span>
-                        </div>
-                        <div className="ce-global-row">
-                          <button
-                            className="btn-sm"
-                            onClick={() => {
-                              const next: any = { ...settings.editor };
-                              for (const gg of CODE_EDITOR_GROUPS) for (const it of gg.items) next[it.key as string] = true;
-                              onChange({ ...settings, editor: next });
-                            }}
-                          >
-                            ✓ {lang === "ar" ? "تفعيل الكل" : "Enable all"}
-                          </button>
-                          <button
-                            className="btn-sm"
-                            onClick={() => {
-                              const next: any = { ...settings.editor };
-                              for (const gg of CODE_EDITOR_GROUPS) for (const it of gg.items) next[it.key as string] = false;
-                              onChange({ ...settings, editor: next });
-                            }}
-                          >
-                            ✕ {lang === "ar" ? "تعطيل الكل" : "Disable all"}
-                          </button>
-                          <button
-                            className="btn-sm"
-                            onClick={() => {
-                              const allKeys = CODE_EDITOR_GROUPS.flatMap((gg) => gg.items.map((i) => `${i.label} (${i.key as string})`));
-                              openSectionReset("Code editor", allKeys, () => {
-                                const defEd = sectionDefaults("editor") as any;
-                                const keep = Object.fromEntries(Object.entries(defEd).filter(([k]) => CODE_EDITOR_GROUPS.some((gg) => gg.items.some((i) => (i.key as string) === k))));
-                                onChange(structuredClone({ ...settings, editor: { ...settings.editor, ...keep } }));
-                                onTestToast?.((t as any)("settings.sectionResetDone"), "success");
-                              });
-                            }}
-                          >
-                            ↺ {lang === "ar" ? "افتراضي" : "Defaults"}
-                          </button>
-                        </div>
-                        <div className="ce-search">
-                          <span className="ce-search-ic" aria-hidden><Search size={16} /></span>
-                          <input
-                            value={codeQuery}
-                            onChange={(e) => setCodeQuery(e.target.value)}
-                            placeholder={lang === "ar" ? "بحث في كل الفئات…" : "Search all categories…"}
-                            aria-label={lang === "ar" ? "بحث في كل الفئات" : "Search all categories"}
-                          />
-                          {codeQuery && (
-                            <button className="ce-clear" onClick={() => setCodeQuery("")} title={lang === "ar" ? "مسح" : "Clear"}>✕</button>
-                          )}
-                        </div>
-                        {g && (
-                          <div className="ce-bar" role="toolbar" aria-label={lang === "ar" ? "الفئة وإجراءاتها" : "Category and actions"}>
-                            <CodeCategorySelect
-                              value={g.id}
-                              onChange={setCodeGroup}
-                              counts={counts}
-                              label={lang === "ar" ? "فئة ميزات المحرر" : "Code editor category"}
-                            />
-                            <div className="ce-actions">
-                              <button className="btn-sm" onClick={() => openGroupReset(g)} title={(t as any)("settings.resetSectionHint")}>
-                                ↺ <span className="ce-btn-txt">{resetLabel}</span>
-                              </button>
-                              <button
-                                className="btn-sm"
-                                onClick={() => setGroupKeys(g, true)}
-                                disabled={gAllOn}
-                                title={lang === "ar" ? "تفعيل كل عناصر هذه الفئة" : "Enable every switch in this category"}
-                              >
-                                ✓ <span className="ce-btn-txt">{enableLabel}</span>
-                              </button>
-                              <button
-                                className="btn-sm"
-                                onClick={() => setGroupKeys(g, false)}
-                                disabled={gAllOff}
-                                title={lang === "ar" ? "تعطيل كل عناصر هذه الفئة" : "Disable every switch in this category"}
-                              >
-                                ✕ <span className="ce-btn-txt">{disableLabel}</span>
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      {searching ? (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
-                          <div className="ce-result-summary">
-                            <span>
-                              {lang === "ar"
-                                ? `${totalMatches} نتيجة في ${results.length} فئات`
-                                : `${totalMatches} match${totalMatches === 1 ? "" : "es"} in ${results.length} categor${results.length === 1 ? "y" : "ies"}`}
+                          {g && (
+                            <span className="ce-top-title ce-cat-title">
+                              <span className="dot" aria-hidden />
+                              <CodeCategorySelect
+                                value={g.id}
+                                onChange={setCodeGroup}
+                                counts={counts}
+                                label={lang === "ar" ? "فئة ميزات المحرر" : "Code editor category"}
+                              />
                             </span>
-                            <span style={{ flex: 1 }} />
-                            {totalMatches > 0 && (
-                              <>
-                                <button
-                                  className="btn-sm"
-                                  onClick={() => {
-                                    const next: any = { ...settings.editor };
-                                    for (const m of results) for (const it of m.items) next[it.key as string] = true;
-                                    onChange({ ...settings, editor: next });
-                                  }}
-                                >
-                                  ✓ {enableLabel}
-                                </button>
-                                <button
-                                  className="btn-sm"
-                                  onClick={() => {
-                                    const next: any = { ...settings.editor };
-                                    for (const m of results) for (const it of m.items) next[it.key as string] = false;
-                                    onChange({ ...settings, editor: next });
-                                  }}
-                                >
-                                  ✕ {disableLabel}
-                                </button>
-                              </>
-                            )}
-                          </div>
-                          {results.length === 0 && (
-                            <div className="ce-empty">{lang === "ar" ? "لا نتائج في أي فئة." : "No matches in any category."}</div>
                           )}
-                          {results.map(({ group: gg, items }) => {
-                            const gk = gg.items.map((i) => i.key as string);
-                            const go = counts[gg.id]?.on ?? countOn(settings.editor as any, gk);
-                            return (
-                              <div key={gg.id} className="ce-result">
-                                <div className="ce-result-head">
-                                  <button
-                                    className="ce-result-title"
-                                    onClick={() => { setCodeGroup(gg.id); setCodeQuery(""); }}
-                                    title={gg.blurb}
-                                  >
-                                    {gg.title}
-                                  </button>
-                                  <span className="pill">{items.length}/{gg.items.length} · {go}/{gk.length} {onText}</span>
-                                  <span style={{ flex: 1 }} />
-                                  <button className="btn-sm" onClick={() => { setCodeGroup(gg.id); setCodeQuery(""); }} title={gg.blurb}>
-                                    {lang === "ar" ? "فتح" : "Open"}
-                                  </button>
-                                </div>
-                                <div className="ce-list">
-                                  {items.map((it) => {
-                                    const checked = (settings.editor as any)[it.key] !== false;
-                                    return (
-                                      <CodeFeatureCard
-                                        key={it.key as string}
-                                        item={it}
-                                        checked={checked}
-                                        query={codeQuery}
-                                        onText={onText}
-                                        offText="OFF"
-                                        blocked={missingRequires(it, settings.editor as any).length > 0}
-                                        onToggle={(next) => onChange({ ...settings, editor: { ...settings.editor, [it.key]: next } as any })}
-                                      />
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            );
-                          })}
+                          <span className="ce-stat">{gon}/{gkeys.length} {onText}</span>
+                          <div className="ce-global-row" role="toolbar" aria-label={lang === "ar" ? "إجراءات عامة" : "Global actions"}>
+                            <button
+                              className="btn-sm"
+                              onClick={() => {
+                                const next: any = { ...settings.editor };
+                                for (const gg of CODE_EDITOR_GROUPS) for (const it of gg.items) next[it.key as string] = true;
+                                onChange({ ...settings, editor: next });
+                              }}
+                              title={lang === "ar" ? "تفعيل كل الميزات" : "Enable all features"}
+                              aria-label={lang === "ar" ? "تفعيل الكل" : "Enable all"}
+                            >
+                              ✓
+                            </button>
+                            <button
+                              className="btn-sm"
+                              onClick={() => {
+                                const next: any = { ...settings.editor };
+                                for (const gg of CODE_EDITOR_GROUPS) for (const it of gg.items) next[it.key as string] = false;
+                                onChange({ ...settings, editor: next });
+                              }}
+                              title={lang === "ar" ? "تعطيل كل الميزات" : "Disable all features"}
+                              aria-label={lang === "ar" ? "تعطيل الكل" : "Disable all"}
+                            >
+                              ✕
+                            </button>
+                            <button
+                              className="btn-sm"
+                              onClick={() => {
+                                const allKeys = CODE_EDITOR_GROUPS.flatMap((gg) => gg.items.map((i) => `${i.label} (${i.key as string})`));
+                                openSectionReset("Code editor", allKeys, () => {
+                                  const defEd = sectionDefaults("editor") as any;
+                                  const keep = Object.fromEntries(Object.entries(defEd).filter(([k]) => CODE_EDITOR_GROUPS.some((gg) => gg.items.some((i) => (i.key as string) === k))));
+                                  onChange(structuredClone({ ...settings, editor: { ...settings.editor, ...keep } }));
+                                  onTestToast?.((t as any)("settings.sectionResetDone"), "success");
+                                });
+                              }}
+                              title={lang === "ar" ? "استعادة الافتراضيات" : "Restore defaults"}
+                              aria-label={lang === "ar" ? "افتراضي" : "Defaults"}
+                            >
+                              ↺
+                            </button>
+                          </div>
                         </div>
-                      ) : g ? (
-                        <div key={g.id} className="theme-group ce-group" style={{ marginBottom: 10 }} role="tabpanel">
+                      </div>
+                      {g ? (
+                        <div key={g.id} className="theme-group ce-group" role="tabpanel">
                           <div className="ce-meta">
                             <div className="ce-meta-top">
-                              <span className="ce-meta-title">{g.title}</span>
-                              <span className="pill">{gon}/{gkeys.length} {onText}</span>
-                            </div>
-                            <div className="ce-prog" aria-hidden>
-                              <i style={{ width: `${gkeys.length ? Math.round((gon / gkeys.length) * 100) : 0}%` }} />
+                              <div className="ce-prog" aria-hidden>
+                                <i style={{ width: `${gkeys.length ? Math.round((gon / gkeys.length) * 100) : 0}%` }} />
+                              </div>
+                              <div className="ce-actions ce-meta-actions" role="toolbar" aria-label={lang === "ar" ? "إجراءات الفئة" : "Category actions"}>
+                                <button
+                                  className="btn-sm"
+                                  onClick={() => openGroupReset(g)}
+                                  title={(t as any)("settings.resetSectionHint")}
+                                  aria-label={resetLabel}
+                                >
+                                  ↺
+                                </button>
+                                <button
+                                  className="btn-sm"
+                                  onClick={() => setGroupKeys(g, true)}
+                                  disabled={gAllOn}
+                                  title={lang === "ar" ? "تفعيل كل عناصر هذه الفئة" : "Enable every switch in this category"}
+                                  aria-label={enableLabel}
+                                >
+                                  ✓
+                                </button>
+                                <button
+                                  className="btn-sm"
+                                  onClick={() => setGroupKeys(g, false)}
+                                  disabled={gAllOff}
+                                  title={lang === "ar" ? "تعطيل كل عناصر هذه الفئة" : "Disable every switch in this category"}
+                                  aria-label={disableLabel}
+                                >
+                                  ✕
+                                </button>
+                              </div>
                             </div>
                             <div className="muted ce-blurb">{g.blurb}</div>
                           </div>
-                          <div className="ce-list">
-                            {g.items.map((it) => {
-                              const checked = (settings.editor as any)[it.key] !== false;
-                              return (
-                                <CodeFeatureCard
-                                  key={it.key as string}
-                                  item={it}
-                                  checked={checked}
-                                  query=""
-                                  onText={onText}
-                                  offText="OFF"
-                                  blocked={missingRequires(it, settings.editor as any).length > 0}
-                                  onToggle={(next) => onChange({ ...settings, editor: { ...settings.editor, [it.key]: next } as any })}
-                                />
-                              );
-                            })}
+                          <div className="ce-scroll">
+                            <div className="ce-list">
+                              {g.items.map((it) => {
+                                const checked = (settings.editor as any)[it.key] !== false;
+                                return (
+                                  <CodeFeatureCard
+                                    key={it.key as string}
+                                    item={it}
+                                    checked={checked}
+                                    query=""
+                                    onText={onText}
+                                    offText="OFF"
+                                    blocked={missingRequires(it, settings.editor as any).length > 0}
+                                    onToggle={(next) => onChange({ ...settings, editor: { ...settings.editor, [it.key]: next } as any })}
+                                  />
+                                );
+                              })}
+                            </div>
                           </div>
-                          <CodeEditorPreview groupId={g.id} editor={settings.editor as any} />
+                          <div className="ce-preview">
+                            <CodeEditorPreview groupId={g.id} editor={settings.editor as any} />
+                          </div>
                         </div>
                       ) : null}
                     </>
                   );
                 })()}
-                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 8 }}>
+                <div className="ce-note">
                   {lang === "ar"
                     ? "ملاحظة: إيقاف Master مثل Completion أو Diagnostics أو CodeLens أو Glyph margin يعطّل كل ما يعتمد عليه حتى لو كانت مفاتيحها الفرعية ON."
                     : "Note: turning OFF a master like Completion, Diagnostics, CodeLens or Glyph margin disables everything that depends on it even if sub-switches are ON."}
                 </div>
-              </>
+              </div>
             )}
             {tab === "shortcuts" && (
               <ShortcutsEditor
