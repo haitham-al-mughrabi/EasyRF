@@ -1,8 +1,10 @@
-import { memo, useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import Editor from "@monaco-editor/react";
 import { useT } from "./i18n";
 import { defineRobot, languageForFile } from "./robotLanguage";
 import { LIMITS } from "./limits";
+import { editorConfigForFile } from "./editorconfig";
+import { stripRootPrefix } from "./paths";
 import type { EditorSettings } from "./settings";
 
 export { languageForFile };
@@ -96,6 +98,10 @@ type Props = {
   content: string;
   theme: string;
   settings: EditorSettings;
+  /** Root .editorconfig text (per-file overrides are matched locally). */
+  editorConfigText?: string;
+  /** Project root used to derive the project-relative path for matching. */
+  projectRoot?: string;
   // Owning split pane id. Monaco keys its text model by the `path` URI, so
   // two panes showing the same file MUST use different URIs: sharing one
   // model means the pane that switches files first disposes the model out
@@ -119,15 +125,22 @@ export function modelPathFor(paneId: string, file: string): string {
   return `inmemory://easyrf/${paneId}/${encodeURIComponent(file)}`;
 }
 
-function EditorPaneComp({ file, content, theme, settings, paneId, fontSize, minimap, wordWrap, inlayHints, onChange, onMount }: Props) {
+function EditorPaneComp({ file, content, theme, settings, editorConfigText, projectRoot, paneId, fontSize, minimap, wordWrap, inlayHints, onChange, onMount }: Props) {
   const { t } = useT();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const modelPath = modelPathFor(paneId || "main", file);
   const tooLarge = content.length > LIMITS.editorPlaintextChars;
   const language = tooLarge ? "plaintext" : languageForFile(file);
+  // Per-file .editorconfig overrides (indent_style/size, trim). Applied on top
+  // of per-language/settings defaults; never persisted into settings.
+  const editorConfig = useMemo(() => {
+    if (!editorConfigText || settings?.useEditorconfig === false) return undefined;
+    const rel = projectRoot ? stripRootPrefix(projectRoot, file) : file;
+    return editorConfigForFile(editorConfigText, rel);
+  }, [editorConfigText, projectRoot, file, settings?.useEditorconfig]);
   // Per-language tab size: RF 4, Python 4, YAML 2, others default.
-  const langTabSize = (() => {
+  const langTabSize = editorConfig?.tabSize ?? (() => {
     if (settings?.perLangTabSize === false) return settings?.tabSize ?? fontSize ?? 4;
     if (language === "yaml") return 2;
     if (language === "python") return 4;
@@ -151,7 +164,7 @@ function EditorPaneComp({ file, content, theme, settings, paneId, fontSize, mini
   const effBracketColor = settings?.bracketColorization !== false;
   const effGuides = settings?.indentGuides !== false;
   const effTabSize = langTabSize || 4;
-  const effInsertSpaces = settings?.insertSpaces !== false;
+  const effInsertSpaces = editorConfig?.insertSpaces ?? (settings?.insertSpaces !== false);
   const effFolding = (settings as any)?.folding !== false;
   const effFormatOnType = (settings as any)?.formatOnType !== false;
   const effFormatOnPaste = (settings as any)?.formatOnPaste !== false;

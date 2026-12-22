@@ -102,6 +102,7 @@ import { findMisspellings, loadCustomDict, suggestionsFor } from "./spellcheck";
 import { registerRobotEditorActions, registerRobotEditorFeatures, syncLayerMarkers, formatRobotText, trimTrailingWhitespace, scmDecorations, parseRobotBlocks, syncRfMarkers, computeRfDiagnostics, formatElapsed, getTestAtLine, getKeywordAtLine, collectBufferVariables, findUnclosedOpener, collectLibraryAliases, aliasKeywordLabels, countSectionBlocks, collectFileTags, isRfDefinitionLine, getJsCompletionContext, maskJsCode, alignRobotLines, findVariableAtCol, findImportAtLine, findKeywordAtCol } from "./robotEditorFeatures";
 import { findSettingsAnchor, formatImportLine, getImportInsert, relativeImportPath, extractStatementPath } from "./robotImports";
 import { joinRoot, stripRootPrefix } from "./paths";
+import { editorConfigForFile } from "./editorconfig";
 import { LIMITS } from "./limits";
 import { registerRobotProFeatures, attachProEditorHandlers, syncErrorLens, listTestsInFile, listSymbolsInFile, syncProMarkers, syncBookmarkGutter, pushLocalHistory, getLocalHistorySnapshot, syncConflictMarkers } from "./robotEditorPro";
 import { attachPanelDropTarget } from "./panelDrop";
@@ -879,6 +880,10 @@ export default function App() {
   const [spellCount, setSpellCount] = useState(0);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  // Root .editorconfig text: kept out of persisted settings and parsed per file.
+  const [editorConfigText, setEditorConfigText] = useState("");
+  const editorConfigTextRef = useRef("");
+  editorConfigTextRef.current = editorConfigText;
   // Live editor-feature gates for palette/shortcut entry points that bypass
   // per-editor Monaco actions (settingsRef keeps closures from going stale).
   const editorOn = (key: string, def = true): boolean => {
@@ -1810,29 +1815,24 @@ export default function App() {
     api.detectPython().then((p) => setPyInfo(`${p.python} · robot=${p.robot ? "yes" : "MISSING"}`)).catch((e) => setPyInfo(String(e)));
   }, []);
 
-  // EditorConfig: read root .editorconfig once, apply indent_style/size globally when enabled.
+  // EditorConfig: load root .editorconfig as text; per-file matching applies
+  // overrides in the editor + explicit-save cleanup without mutating settings.
   useEffect(() => {
-    if (!root || settings.editor.useEditorconfig === false) return;
+    if (!root || settings.editor.useEditorconfig === false) {
+      setEditorConfigText("");
+      return;
+    }
+    let alive = true;
     void (async () => {
       try {
         const raw = await api.readFile(joinRoot(root, ".editorconfig")).catch(() => "");
-        if (!raw) return;
-        const lower = raw.toLowerCase();
-        const styleM = lower.match(/indent_style\s*=\s*(tab|space)/);
-        const sizeM = lower.match(/indent_size\s*=\s*(\d+)/);
-        const trimM = lower.match(/trim_trailing_whitespace\s*=\s*(true|false)/);
-        const next: any = {};
-        if (styleM) next.insertSpaces = styleM[1] === "space";
-        if (sizeM) {
-          const n = Math.min(8, Math.max(2, Number(sizeM[1])));
-          if (Number.isFinite(n)) next.tabSize = n;
-        }
-        if (trimM) next.trimTrailingWhitespace = trimM[1] === "true";
-        if (Object.keys(next).length) updateSettings({ ...settingsRef.current, editor: { ...settingsRef.current.editor, ...next } });
-      } catch { /* ignore */ }
+        if (alive) setEditorConfigText(raw || "");
+      } catch {
+        if (alive) setEditorConfigText("");
+      }
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root]);
+    return () => { alive = false; };
+  }, [root, settings.editor.useEditorconfig]);
 
   // Libspec: fetch Browser/Collections/etc signatures once, merge docs into hover/completion via cache.
   useEffect(() => {
@@ -2607,10 +2607,13 @@ export default function App() {
     // rewriting the buffer on an idle timer steals the cursor and dismisses
     // the suggestion widget mid-typing.
     const doCleanup = opts?.cleanup !== false;
+    const editorCfg = settings.editor.useEditorconfig === false
+      ? undefined
+      : editorConfigForFile(editorConfigTextRef.current, root ? stripRootPrefix(root, path) : path);
     // Round-12: save-time leading-indent enforcement (all file types, size-guarded).
     if (doCleanup && ((settings.editor as any)?.convertIndentationOnSave === "tabs" || (settings.editor as any)?.convertIndentationOnSave === "spaces") && text.length <= LIMITS.persistCleanupChars) {
       try {
-        const tabSize = Number.isFinite(settings.editor.tabSize) ? settings.editor.tabSize : 4;
+        const tabSize = editorCfg?.tabSize ?? (Number.isFinite(settings.editor.tabSize) ? settings.editor.tabSize : 4);
         const toSpaces = (settings.editor as any).convertIndentationOnSave === "spaces";
         const n = toSpaces ? convertIndentToSpacesPure(text, tabSize) : convertIndentToTabsPure(text, tabSize);
         if (n != null) text = n;
@@ -2639,7 +2642,7 @@ export default function App() {
       } catch { /* ignore */ }
     }
     if (doCleanup && (path.endsWith(".robot") || path.endsWith(".resource")) && text.length <= LIMITS.persistCleanupChars) {
-      if (settings.editor.trimTrailingWhitespace) {
+      if (editorCfg?.trimTrailingWhitespace ?? settings.editor.trimTrailingWhitespace) {
         const t = trimTrailingWhitespace(text);
         if (t != null) text = t;
       }
@@ -3466,7 +3469,7 @@ export default function App() {
     let failed = 0;
     for (const p of dirtyPanes) {
       try {
-        await persist(p.file, p.content, p.id, { cleanup: false });
+        await persist(p.file, p.content, p.id);
         ok++;
       } catch (e: any) {
         failed++;
@@ -7609,6 +7612,8 @@ export default function App() {
         content={slot.content}
         theme={editorMonacoId}
         settings={settings.editor}
+        editorConfigText={editorConfigText}
+        projectRoot={root}
         fontSize={settings.editor.fontSize}
         minimap={settings.editor.minimap}
         wordWrap={settings.editor.wordWrap}
