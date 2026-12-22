@@ -588,6 +588,7 @@ export type EditorSettings = {
   trustedWorkspace: boolean;
   formatter: "builtin" | "robotidy" | "robocop";
   perLangTabSize: boolean;
+  /** Apply matching root .editorconfig indent/trim overrides per file (never persisted). */
   useEditorconfig: boolean;
   unicodeHighlight: boolean;
   blameLens: boolean;
@@ -662,7 +663,7 @@ export type EditorSettings = {
   occurrencesHighlight: boolean;
   /** Lightbulb widget (master UI for ALL quickfixes). Off hides 💡 even if fixes are on. */
   lightbulb: boolean;
-  /** Right-click context menu (Monaco + Robo-H-Pro actions). */
+  /** Grouped right-click menu (Navigate/Refactor/Data/Run/Cells/Surround/New/View). */
   contextMenu: boolean;
   /** Master switch for custom RF action commands (cell/block/refactor actions). */
   rfActions: boolean;
@@ -779,7 +780,7 @@ export type EditorSettings = {
   bookmarkNavigation: boolean;
   /** Subtle highlight + hover on lines longer than your Rulers. */
   longLineHighlight: boolean;
-  /** On save: collapse 3+ blank lines to one, ensure single trailing newline. */
+  /** On explicit save: collapse 3+ blank lines to one, ensure single trailing newline. */
   saveCleanupPlus: boolean;
   /** Reorder *** sections *** to canonical order via palette/context. */
   sortSections: boolean;
