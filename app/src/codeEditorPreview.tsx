@@ -226,14 +226,13 @@ export function CodeEditorPreview({ groupId, editor }: { groupId: string; editor
               </CodeLine>
               <CodeLine n={3}>
                 {"        Resource    "}
-                {on(ed, "definition") && on(ed, "documentLinks") ? (
+                {on(ed, "definition") ? (
                   <span style={{ textDecoration: "underline" }}>POM/Login.resource</span>
                 ) : (
                   <span>POM/Login.resource</span>
                 )}
               </CodeLine>
               {!on(ed, "definition") && <Dim>F12 / Ctrl+Click OFF</Dim>}
-              {!on(ed, "documentLinks") && on(ed, "definition") && <Dim>Links OFF — F12 still works</Dim>}
             </div>
             <div style={{ width: 150, borderLeft: "1px solid var(--border)", paddingLeft: 8, fontSize: 11 }}>
               <div style={{ fontWeight: 700 }}>Outline</div>
@@ -400,7 +399,7 @@ export function CodeEditorPreview({ groupId, editor }: { groupId: string; editor
                 </div>
                 <div>
                   {on(ed, "contextMenu") ? "Right-click menu ON" : "Right-click does nothing"} · {on(ed, "copyWithSyntaxHighlighting") ? "Copy with colors" : "Copy plain"} ·{" "}
-                  {on(ed, "columnSelection") ? "Column select ON" : "Linear select only"} · {on(ed, "multiCursor") ? "Alt+Click multi-cursor" : "Ctrl/Cmd+Click multi-cursor"}
+                  {on(ed, "columnSelection") ? "Column select ON" : "Linear select only"} · {on(ed, "multiCursor") ? "Alt+Click multi-cursor" : "Multi-cursor OFF"}
                 </div>
               </div>
             </div>

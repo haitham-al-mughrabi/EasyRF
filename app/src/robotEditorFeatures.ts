@@ -2602,21 +2602,6 @@ export function registerRobotEditorActions(
       },
     },
     {
-      id: "easyrf.renameKeyword",
-      label: "Rename Keyword Under Cursor…",
-      order: 36,
-      run: () => {
-        try {
-          if (!isRobotEd()) return;
-          const model = ed.getModel?.();
-          const pos = ed.getPosition?.();
-          if (!model || !pos) return;
-          const name = getKeywordAtLine(model.getValue() ?? "", pos.lineNumber);
-          if (name) actionsRef.current?.renameKeyword?.(name);
-        } catch { /* ignore */ }
-      },
-    },
-    {
       id: "easyrf.joinContinuations",
       label: "Join Continuation (…) Lines",
       order: 37,

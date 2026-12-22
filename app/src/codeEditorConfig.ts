@@ -59,7 +59,6 @@ export const CODE_EDITOR_GROUPS: CodeEditorGroup[] = [
     blurb: "Jump, outline, folding and selection. Go-to needs the workspace index.",
     items: [
       { key: "definition", label: "Go to definition (F12 / Ctrl+Click)", doc: "Jumps to keyword definitions, variable definitions and resolves Resource/Library/Variables paths. Includes the Alt/Ctrl+Click gutter handler. When OFF, F12 and Ctrl+Click do nothing." },
-      { key: "documentLinks", label: "Clickable import paths", doc: "Underlines import paths so Ctrl+Click opens them without hover. Lightweight companion to Go to definition. Needs Definition.", requires: "Needs Definition" },
       { key: "references", label: "References peek (Shift+F12)", doc: "Same-file peek for variables/keywords/words under cursor. Project-wide Find Usages modal (Alt+Shift+F12 editor action) still works when this is OFF." },
       { key: "documentSymbols", label: "Document symbols (Outline)", doc: "Outline / breadcrumbs / Go to Symbol (Cmd+Shift+O): sections, tests, keywords, variables. When OFF, the outline is empty." },
       { key: "workspaceSymbols", label: "Workspace symbols (Cmd+T)", doc: "Fuzzy search keywords + variables across all files. Needs workspace index. When OFF, Cmd+T returns nothing." },
@@ -220,7 +219,7 @@ export const CODE_EDITOR_GROUPS: CodeEditorGroup[] = [
     blurb: "Duplicate/move/join/delete/sort lines, toggle comments, change case, wrap selections, skeletons, dedupe, numbering and trailing-whitespace cleanup.",
     items: [
       { key: "lineOperations", label: "Line operations", doc: "Duplicate line/selection, Move up/down (Alt+Up/Down), Join, Delete, Sort asc/desc via palette + right-click > Cells. When OFF, actions do nothing." },
-      { key: "commentToggle", label: "Comment toggle (Ctrl+/)", doc: "Ctrl+/ toggles `#` comments on RF/Python lines (skips *** headers). When OFF, Ctrl+/ does nothing." },
+      { key: "commentToggle", label: "Comment toggle", doc: "Menu/palette action toggling `#` comments on RF/Python lines (skips *** headers); other languages use the built-in language-aware toggle. Ctrl+/ itself is handled by Monaco. When OFF, this action does nothing." },
       { key: "textTransforms", label: "Text transforms", doc: "UPPER/lower/snake/kebab on selection, wrap as ${…} or \"…\", Insert UUID/timestamp. When OFF, actions show a hint and do nothing." },
       { key: "alignTrailingComments", label: "Align trailing comments", doc: "Palette/menu action aligning trailing # comments to one column in the selection (or whole file). Comment-only and codeless lines are skipped. When OFF, the action is blocked." },
       { key: "reverseLines", label: "Reverse lines", doc: "Palette/menu action reversing the order of the selected lines (or whole file). When OFF, the action is blocked." },

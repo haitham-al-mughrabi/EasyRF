@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useRef } from "react";
 import Editor from "@monaco-editor/react";
 import { useT } from "./i18n";
 import { defineRobot, languageForFile } from "./robotLanguage";
@@ -68,6 +68,29 @@ export function attachTripleQuoteCompletion(editor: any) {
   });
 }
 
+// Multi-cursor OFF: Monaco has no "none" option for multiCursorModifier, so
+// keep "alt" but swallow Alt+LeftClick in the text area (glyph margin stays
+// free for Alt+Click breakpoint toggle).
+export function attachMultiCursorGuard(editor: any, getSettings: () => EditorSettings | undefined) {
+  if (!editor || (editor as any).__easyrfMultiCursorGuard) return;
+  (editor as any).__easyrfMultiCursorGuard = true;
+  try {
+    const dom = editor.getDomNode?.() as HTMLElement | null;
+    if (!dom) return;
+    dom.addEventListener("mousedown", (ev: MouseEvent) => {
+      try {
+        if (!ev.altKey || ev.button !== 0) return;
+        if (getSettings()?.multiCursor !== false) return;
+        const target = editor.getTargetAtClientPoint?.(ev.clientX, ev.clientY);
+        if (target?.type === 2) return; // GUTTER_GLYPH_MARGIN — breakpoint toggle
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+      } catch { /* never break the editor */ }
+    }, true);
+  } catch { /* never break the editor */ }
+}
+
 type Props = {
   file: string;
   content: string;
@@ -98,6 +121,8 @@ export function modelPathFor(paneId: string, file: string): string {
 
 function EditorPaneComp({ file, content, theme, settings, paneId, fontSize, minimap, wordWrap, inlayHints, onChange, onMount }: Props) {
   const { t } = useT();
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const modelPath = modelPathFor(paneId || "main", file);
   const tooLarge = content.length > LIMITS.editorPlaintextChars;
   const language = tooLarge ? "plaintext" : languageForFile(file);
@@ -140,7 +165,6 @@ function EditorPaneComp({ file, content, theme, settings, paneId, fontSize, mini
   const effLightbulb = (settings as any)?.lightbulb !== false;
   const effCopyRich = (settings as any)?.copyWithSyntaxHighlighting !== false;
   const effColumnSel = (settings as any)?.columnSelection === true;
-  const effMultiCursor = (settings as any)?.multiCursor !== false ? "alt" as const : "ctrlCmd" as const;
   const effLineHighlight = (settings as any)?.renderLineHighlight !== false ? "all" as const : "none" as const;
   const effSmoothCaret = (settings as any)?.cursorSmoothCaret !== false ? "on" as const : "off" as const;
   const effQuickSuggest = (settings as any)?.quickSuggestions === false || (settings as any)?.completion === false || tooLarge ? false : true;
@@ -260,7 +284,7 @@ function EditorPaneComp({ file, content, theme, settings, paneId, fontSize, mini
         defaultValue={content}
         value={content}
         beforeMount={defineRobot}
-        onMount={(e, mon) => { onMount(e, mon); attachTripleQuoteCompletion(e); }}
+        onMount={(e, mon) => { onMount(e, mon); attachTripleQuoteCompletion(e); attachMultiCursorGuard(e, () => settingsRef.current); }}
         onChange={(v) => onChange(v ?? "")}
         loading={<div className="muted" style={{ padding: 16 }}>{t("editor.opening")}</div>}
         options={{
@@ -372,7 +396,7 @@ function EditorPaneComp({ file, content, theme, settings, paneId, fontSize, mini
           // menu setting in App. The native menu can't nest submenus.
           contextmenu: false,
           copyWithSyntaxHighlighting: effCopyRich,
-          multiCursorModifier: effMultiCursor,
+          multiCursorModifier: "alt" as const,
           columnSelection: effColumnSel,
           accessibilitySupport: effAccessibility,
           cursorSurroundingLines: (() => {

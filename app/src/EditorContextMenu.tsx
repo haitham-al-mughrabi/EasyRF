@@ -109,8 +109,6 @@ const RF_SUBS: Record<SubKey, string[]> = {
   run: ["easyrf.runTestUnderCursor", "easyrf.rerunFailed"],
   cells: [
     "easyrf.alignCells",
-    "easyrf.alignCellsPro",
-    "easyrf.alignCellsNow",
     "easyrf.toPipe",
     "easyrf.toSpaces",
     "easyrf.joinContinuations",

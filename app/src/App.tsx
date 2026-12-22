@@ -1080,32 +1080,6 @@ export default function App() {
       });
     } catch { /* ignore */ }
   };
-  const alignCellsPro = () => {
-    try {
-      const ed = editorsRef.current[focusedPane];
-      const model = ed?.getModel?.();
-      if (!model) return;
-      const sel = ed.getSelection?.();
-      let s = 1;
-      let e = model.getLineCount();
-      if (sel && !sel.isEmpty()) { s = sel.startLineNumber; e = sel.endLineNumber; }
-      if (e - s > 2000) return;
-      const src: string[] = [];
-      for (let ln = s; ln <= e; ln++) src.push(model.getLineContent(ln) ?? "");
-      const res = alignRobotLines(src);
-      if (!res.changed) return;
-      const mon = monacoRef.current;
-      if (!mon) return;
-      const edits: any[] = [];
-      for (let i = 0; i < src.length; i++) {
-        if (res.lines[i] !== src[i]) {
-          const ln = s + i;
-          edits.push({ range: new mon.Range(ln, 1, ln, model.getLineMaxColumn(ln)), text: res.lines[i] });
-        }
-      }
-      if (edits.length) ed.executeEdits("easyrf.alignpro", edits);
-    } catch { /* ignore */ }
-  };
   const extractVariableHere = () => {
     try {
       const f = paneOf(focusedPane).file;
@@ -1261,7 +1235,7 @@ export default function App() {
       showToast(`Inserted Resource ${rel}`, "success");
     } catch (e: any) { showToast(String(e?.message ?? e), "error"); }
   };
-  actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, duplicateKeyword, organizeCurrentFile, openTestBuilder, openBuilder, openLocatorBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings, gotoTestInFile, gotoSymbolInFile, alignCellsPro, extractVariableHere, inlineVariableHere, moveKeywordHere, changeSignatureHere, toggleBreakpointHere, pasteTsvHere, insertResourceImport, toggleZen: toggleZenMode, showToast, askPrompt, isZen: () => zenRef.current, exitZen };
+  actionsRef.current = { openAt, runSingleTest, fixMissingImports, showUsages, renameKeyword, renameVariable, revealInExplorer, focusPanel, duplicateTest, duplicateKeyword, organizeCurrentFile, openTestBuilder, openBuilder, openLocatorBuilder, updateSettings, rerunFailedInFile, getSettings: () => settings, gotoTestInFile, gotoSymbolInFile, extractVariableHere, inlineVariableHere, moveKeywordHere, changeSignatureHere, toggleBreakpointHere, pasteTsvHere, insertResourceImport, toggleZen: toggleZenMode, showToast, askPrompt, isZen: () => zenRef.current, exitZen };
   fileImportsRef.current = fileImports;
 
   // ---- spellcheck (debounced, Robot prose only) ----
@@ -4210,7 +4184,6 @@ export default function App() {
       { id: "libs", title: t("cmd.libs"), hint: "panel", run: () => focusPanel("libs") },
       { id: "widgets", title: t("tabs.widgets"), hint: "panel", run: () => focusPanel("widgets") },
       { id: "datagen", title: t("cmd.datagen"), hint: "panel", run: () => focusPanel("datagen") },
-      { id: "performance", title: (t as any)("cmd.performance") ?? "Open performance monitor", hint: "panel", run: () => focusPanel("performance") },
       { id: "outline", title: (t as any)("cmd.outline") ?? "Open file outline", hint: "panel", run: () => focusPanel("outline") },
       { id: "suites", title: (t as any)("cmd.suites") ?? "Open test explorer", hint: "panel", run: () => focusPanel("suites") },
       { id: "debug", title: (t as any)("cmd.debug") ?? "Open breakpoints", hint: "panel", run: () => focusPanel("debug") },
@@ -4273,7 +4246,7 @@ export default function App() {
           });
         });
       } },
-      { id: "align-cells", title: "Align Cells (Pro)", hint: "selection or file", run: () => actionsRef.current?.alignCellsPro?.() },
+      { id: "align-cells", title: "Align Cells", hint: "selection or file", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("easyrf.alignCells")?.run?.(); } catch { /* ignore */ } } },
       { id: "goto-test", title: "Go to Test / Task in File…", hint: "pro", run: () => actionsRef.current?.gotoTestInFile?.() },
       { id: "goto-symbol", title: "Go to Keyword / Variable in File…", hint: "pro", run: () => actionsRef.current?.gotoSymbolInFile?.() },
       { id: "copy-cell", title: "Copy Cell Under Cursor", hint: "pro", run: () => {
@@ -4322,128 +4295,9 @@ export default function App() {
       { id: "select-occurrences", title: t("cmd.selectOccurrences"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.selectHighlights")?.run(); } catch { /* ignore */ } } },
       { id: "expand-selection", title: t("cmd.expandSelection"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.smartSelect.expand")?.run(); } catch { /* ignore */ } } },
       { id: "shrink-selection", title: t("cmd.shrinkSelection"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.smartSelect.shrink")?.run(); } catch { /* ignore */ } } },
-      { id: "sort-lines-asc", title: t("cmd.sortLinesAsc"), hint: "editor", run: () => {
-        try {
-          const ed = editorsRef.current[focusedPane];
-          const model = ed?.getModel?.();
-          const mon = monacoRef.current;
-          if (!ed || !model || !mon) return;
-          const sel = ed.getSelection?.();
-          const start = sel && !sel.isEmpty() ? sel.startLineNumber : 1;
-          const end = sel && !sel.isEmpty() ? sel.endLineNumber : model.getLineCount();
-          const lines: string[] = [];
-          for (let i = start; i <= end; i++) lines.push(model.getLineContent(i) ?? "");
-          const out = [...lines].sort((a, b) => a.localeCompare(b));
-          ed.executeEdits("easyrf.sortLines", [{ range: new mon.Range(start, 1, end, model.getLineMaxColumn(end)), text: out.join("\n") }]);
-          updatePane(focusedPane, (s) => ({ ...s, content: model.getValue?.() ?? s.content }));
-        } catch { /* ignore */ }
-      } },
-      { id: "sort-lines-desc", title: t("cmd.sortLinesDesc"), hint: "editor", run: () => {
-        try {
-          const ed = editorsRef.current[focusedPane];
-          const model = ed?.getModel?.();
-          const mon = monacoRef.current;
-          if (!ed || !model || !mon) return;
-          const sel = ed.getSelection?.();
-          const start = sel && !sel.isEmpty() ? sel.startLineNumber : 1;
-          const end = sel && !sel.isEmpty() ? sel.endLineNumber : model.getLineCount();
-          const lines: string[] = [];
-          for (let i = start; i <= end; i++) lines.push(model.getLineContent(i) ?? "");
-          const out = [...lines].sort((a, b) => b.localeCompare(a));
-          ed.executeEdits("easyrf.sortLines", [{ range: new mon.Range(start, 1, end, model.getLineMaxColumn(end)), text: out.join("\n") }]);
-          updatePane(focusedPane, (s) => ({ ...s, content: model.getValue?.() ?? s.content }));
-        } catch { /* ignore */ }
-      } },
-      { id: "dedupe-lines", title: t("cmd.dedupeLines"), hint: "editor", run: () => {
-        try {
-          const ed = editorsRef.current[focusedPane];
-          const model = ed?.getModel?.();
-          const mon = monacoRef.current;
-          if (!ed || !model || !mon) return;
-          const sel = ed.getSelection?.();
-          const start = sel && !sel.isEmpty() ? sel.startLineNumber : 1;
-          const end = sel && !sel.isEmpty() ? sel.endLineNumber : model.getLineCount();
-          const seen = new Set<string>();
-          const out: string[] = [];
-          for (let i = start; i <= end; i++) {
-            const l = model.getLineContent(i) ?? "";
-            if (seen.has(l)) continue;
-            seen.add(l);
-            out.push(l);
-          }
-          ed.executeEdits("easyrf.dedupeLines", [{ range: new mon.Range(start, 1, end, model.getLineMaxColumn(end)), text: out.join("\n") }]);
-          updatePane(focusedPane, (s) => ({ ...s, content: model.getValue?.() ?? s.content }));
-          showToast(`Removed duplicates — ${out.length} line(s) kept`, "success");
-        } catch { /* ignore */ }
-      } },
-      { id: "cycle-cursor-style", title: t("cmd.cycleCursorStyle"), hint: "editor", run: () => {
-        const s = settingsRef.current;
-        const order = ["line", "block", "underline"] as const;
-        const next = order[(order.indexOf(s.editor.cursorStyle as any) + 1 + order.length) % order.length] ?? "line";
-        updateSettings({ ...s, editor: { ...s.editor, cursorStyle: next } });
-      } },
-      { id: "goto-line", title: t("cmd.gotoLine"), hint: "line", run: () => gotoLineHere() },
-      { id: "dup-line", title: t("cmd.dupLine"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.copyLinesDownAction")?.run(); } catch { /* ignore */ } } },
-      { id: "del-line", title: t("cmd.delLine"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.deleteLines")?.run(); } catch { /* ignore */ } } },
-      { id: "move-line-up", title: t("cmd.moveLineUp"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.moveLinesUpAction")?.run(); } catch { /* ignore */ } } },
-      { id: "move-line-down", title: t("cmd.moveLineDown"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.moveLinesDownAction")?.run(); } catch { /* ignore */ } } },
-      { id: "select-occurrences", title: t("cmd.selectOccurrences"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.selectHighlights")?.run(); } catch { /* ignore */ } } },
-      { id: "expand-selection", title: t("cmd.expandSelection"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.smartSelect.expand")?.run(); } catch { /* ignore */ } } },
-      { id: "shrink-selection", title: t("cmd.shrinkSelection"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("editor.action.smartSelect.shrink")?.run(); } catch { /* ignore */ } } },
-      { id: "sort-lines-asc", title: t("cmd.sortLinesAsc"), hint: "editor", run: () => {
-        try {
-          const ed = editorsRef.current[focusedPane];
-          const model = ed?.getModel?.();
-          const mon = monacoRef.current;
-          if (!ed || !model || !mon) return;
-          const sel = ed.getSelection?.();
-          const start = sel && !sel.isEmpty() ? sel.startLineNumber : 1;
-          const end = sel && !sel.isEmpty() ? sel.endLineNumber : model.getLineCount();
-          const lines: string[] = [];
-          for (let i = start; i <= end; i++) lines.push(model.getLineContent(i) ?? "");
-          const out = [...lines].sort((a, b) => a.localeCompare(b));
-          ed.executeEdits("easyrf.sortLines", [{ range: new mon.Range(start, 1, end, model.getLineMaxColumn(end)), text: out.join("\n") }]);
-          updatePane(focusedPane, (s) => ({ ...s, content: model.getValue?.() ?? s.content }));
-        } catch { /* ignore */ }
-      } },
-      { id: "sort-lines-desc", title: t("cmd.sortLinesDesc"), hint: "editor", run: () => {
-        try {
-          const ed = editorsRef.current[focusedPane];
-          const model = ed?.getModel?.();
-          const mon = monacoRef.current;
-          if (!ed || !model || !mon) return;
-          const sel = ed.getSelection?.();
-          const start = sel && !sel.isEmpty() ? sel.startLineNumber : 1;
-          const end = sel && !sel.isEmpty() ? sel.endLineNumber : model.getLineCount();
-          const lines: string[] = [];
-          for (let i = start; i <= end; i++) lines.push(model.getLineContent(i) ?? "");
-          const out = [...lines].sort((a, b) => b.localeCompare(a));
-          ed.executeEdits("easyrf.sortLines", [{ range: new mon.Range(start, 1, end, model.getLineMaxColumn(end)), text: out.join("\n") }]);
-          updatePane(focusedPane, (s) => ({ ...s, content: model.getValue?.() ?? s.content }));
-        } catch { /* ignore */ }
-      } },
-      { id: "dedupe-lines", title: t("cmd.dedupeLines"), hint: "editor", run: () => {
-        try {
-          const ed = editorsRef.current[focusedPane];
-          const model = ed?.getModel?.();
-          const mon = monacoRef.current;
-          if (!ed || !model || !mon) return;
-          const sel = ed.getSelection?.();
-          const start = sel && !sel.isEmpty() ? sel.startLineNumber : 1;
-          const end = sel && !sel.isEmpty() ? sel.endLineNumber : model.getLineCount();
-          const seen = new Set<string>();
-          const out: string[] = [];
-          for (let i = start; i <= end; i++) {
-            const l = model.getLineContent(i) ?? "";
-            if (seen.has(l)) continue;
-            seen.add(l);
-            out.push(l);
-          }
-          ed.executeEdits("easyrf.dedupeLines", [{ range: new mon.Range(start, 1, end, model.getLineMaxColumn(end)), text: out.join("\n") }]);
-          updatePane(focusedPane, (s) => ({ ...s, content: model.getValue?.() ?? s.content }));
-          showToast(`Removed duplicates — ${out.length} line(s) kept`, "success");
-        } catch { /* ignore */ }
-      } },
+      { id: "sort-lines-asc", title: t("cmd.sortLinesAsc"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("easyrf.sortLinesAsc")?.run?.(); } catch { /* ignore */ } } },
+      { id: "sort-lines-desc", title: t("cmd.sortLinesDesc"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("easyrf.sortLinesDesc")?.run?.(); } catch { /* ignore */ } } },
+      { id: "dedupe-lines", title: t("cmd.dedupeLines"), hint: "editor", run: () => { try { editorsRef.current[focusedPane]?.getAction?.("easyrf.dedupeLines")?.run?.(); } catch { /* ignore */ } } },
       { id: "cycle-cursor-style", title: t("cmd.cycleCursorStyle"), hint: "editor", run: () => {
         const s = settingsRef.current;
         const order = ["line", "block", "underline"] as const;
@@ -4478,7 +4332,6 @@ export default function App() {
       { id: "mark-all-read", title: t("cmd.markAllRead" as any), hint: "notifications", run: () => {
         markAllRead();
       } },
-      { id: "power-align-now", title: "Power: Align RF Cells Now", hint: "align", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.alignCellsNow") as any)?.run?.(); } catch { /* ignore */ } } },
       { id: "power-comment", title: "Power: Toggle Line Comment (Ctrl+/)", hint: "comment", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.toggleComment") as any)?.run?.(); } catch { /* ignore */ } } },
       { id: "power-jump-control", title: "Power: Jump to Matching FOR/IF…END (Ctrl+M)", hint: "jump", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.jumpMatchingControl") as any)?.run?.(); } catch { /* ignore */ } } },
       { id: "power-next-problem", title: "Power: Next Problem (F8)", hint: "problem", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.nextProblem") as any)?.run?.(); } catch { /* ignore */ } } },
@@ -4526,7 +4379,6 @@ export default function App() {
       { id: "r11-align-comments", title: "Round-11: Align Trailing Comments", hint: "align", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.alignTrailingComments") as any)?.run?.(); } catch { /* ignore */ } } },
       { id: "r11-next-ref", title: "Round-11: Next Occurrence Under Cursor (Alt+F7)", hint: "navigate", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.nextReference") as any)?.run?.(); } catch { /* ignore */ } } },
       { id: "r11-prev-ref", title: "Round-11: Previous Occurrence Under Cursor (Shift+Alt+F7)", hint: "navigate", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.prevReference") as any)?.run?.(); } catch { /* ignore */ } } },
-      { id: "r12-align-comments", title: "Round-12: Align Trailing Comments", hint: "align", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.alignTrailingComments") as any)?.run?.(); } catch { /* ignore */ } } },
       { id: "r12-select-line", title: "Round-12: Select Line(s) (Ctrl+L)", hint: "select", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.selectLine") as any)?.run?.(); } catch { /* ignore */ } } },
       { id: "r12-copy-block", title: "Round-12: Copy Enclosing Test/Keyword Block", hint: "copy", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.copyEnclosingBlock") as any)?.run?.(); } catch { /* ignore */ } } },
       { id: "r12-toggle-spell", title: "Round-12: Toggle Spellcheck", hint: "spell", run: () => { try { (editorsRef.current[focusedPane]?.getAction?.("easyrf.toggleSpellcheck") as any)?.run?.(); } catch { /* ignore */ } } },
@@ -4945,7 +4797,7 @@ export default function App() {
         };
         if (hit("gotoTest")) { e.preventDefault(); actionsRef.current?.gotoTestInFile?.(); }
         else if (hit("gotoSymbol")) { e.preventDefault(); actionsRef.current?.gotoSymbolInFile?.(); }
-        else if (hit("alignCells")) { e.preventDefault(); actionsRef.current?.alignCellsPro?.(); }
+        else if (hit("alignCells")) { e.preventDefault(); try { editorsRef.current[focusedPane]?.getAction?.("easyrf.alignCells")?.run?.(); } catch { /* ignore */ } }
         else if (hit("incoming")) { e.preventDefault(); try { const ed = editorsRef.current[focusedPane]; const model = ed?.getModel?.(); const pos = ed?.getPosition?.(); const f = paneOf(focusedPane).file; if (!ed || !model || !pos || !f) return; const text: string = model.getValue?.() ?? ""; const line: string = model.getLineContent(pos.lineNumber) ?? ""; const word = model.getWordAtPosition?.(pos)?.word ?? ""; const name = word && word.length > 1 ? word : line.trim().slice(0, 60); if (!name) return; const hits = findIncomingCallsFn(text, name); if (!hits.length) { if (name.trim()) showUsages(name.trim()); return; } setUsages({ name: `Incoming "${name}" (${hits.length})`, hits: hits.map((h) => ({ file: f, line: h.line, preview: h.preview })) }); } catch { /* ignore */ } }
         else if (hit("outgoing")) { e.preventDefault(); try { const ed = editorsRef.current[focusedPane]; const model = ed?.getModel?.(); const pos = ed?.getPosition?.(); const f = paneOf(focusedPane).file; if (ed && model && pos && f) { const text: string = model.getValue?.() ?? ""; const outs = findOutgoingCalls(text, pos.lineNumber); if (!outs.length) { showToast("No outgoing calls in this block", "info"); return; } setUsages({ name: `Outgoing (${outs.length})`, hits: outs.map((o) => ({ file: f, line: o.line, preview: o.name })) }); } } catch { /* ignore */ } }
         else if (hit("todoList")) { e.preventDefault(); setShowTodo(true); }
@@ -6991,11 +6843,7 @@ export default function App() {
           const line = model.getLineContent(position.lineNumber);
           const col = position.column;
           // 0) import path under cursor — show where it resolves (shared helper).
-          // Gated by documentLinks (legacy companion toggle): off hides the
-          // import hover, F12/Ctrl+Click definition still works.
           try {
-            const edHover: any = settingsRef.current?.editor ?? {};
-            if (edHover?.documentLinks === false) throw new Error("links-off-skip");
             const { root: r } = lookupRef.current;
             const cur = paneOfRef(paneId).file;
             const foundImp = findImportAtLine(line);

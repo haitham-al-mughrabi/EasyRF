@@ -247,13 +247,8 @@ export function registerRobotProFeatures(mon: any, lookupRef: ProLookupRef, ctx:
     });
   } catch { /* ignore */ }
 
-  // ---- Document links: Ctrl+Click import paths without hover. ----
-  // NOTE: disabled — the definition provider already owns Ctrl+Click on the
-  // same import ranges (openAt via resolver). A link provider with an
-  // unhandled `easyrf-import:` URL would underline the path but swallow the
-  // Ctrl+Click, blocking definition navigation. Hover still advertises
-  // ⌘/Ctrl+Click and definition navigates. `documentLinks` remains as a
-  // lightweight alias of `definition` (off when definition is off).
+  // ---- Document links removed: the definition provider owns Ctrl+Click on
+  // import ranges (openAt via resolver) and hover already advertises it. ----
 
   // ---- Colors: #rrggbb / #rgb picker in Variables + anywhere. ----
   try {
@@ -668,7 +663,6 @@ export function attachProEditorHandlers(ed: any, mon: any, ctx: ProCtx) {
   // Pro context-menu actions (also available via command palette in App).
   try {
     const defs: { id: string; label: string; order: number; run: () => void }[] = [
-      { id: "easyrf.alignCellsPro", label: "Align Cells (Pro: Selection or File)", order: 40, run: () => (ctx.actionsRef.current as any)?.alignCellsPro?.() },
       { id: "easyrf.gotoTest", label: "Go to Test / Task in File…", order: 41, run: () => (ctx.actionsRef.current as any)?.gotoTestInFile?.() },
       { id: "easyrf.gotoSymbol", label: "Go to Keyword / Variable in File…", order: 42, run: () => (ctx.actionsRef.current as any)?.gotoSymbolInFile?.() },
       { id: "easyrf.toggleCodeLens", label: "Toggle CodeLens", order: 43, run: () => toggleSetting(ctx, "codeLens") },
@@ -783,60 +777,6 @@ export function syncErrorLens(mon: any, editors: { ed: any; file: string }[], en
         }));
         try {
           (ed as any).__errorLensIds = ed.deltaDecorations?.([], decos) ?? [];
-        } catch { /* ignore */ }
-      } catch { /* ignore */ }
-    }
-  } catch { /* ignore */ }
-}
-
-/** Test gutter: ✓/✗ in glyph margin + elapsed inline. testStatus maps test name → result. */
-/** @deprecated Single writer is the App test-gutter effect (gutterDecosRef).
- * Kept for API compat. Writes inline ✓/✗ only — no glyph margin, so it can
- * never hide breakpoint/bookmark/conflict icons. */
-export function syncTestGutter(
-  mon: any,
-  editors: { ed: any; file: string }[],
-  testStatus: Record<string, { status: string; elapsed: number }>,
-  enabled: boolean,
-) {
-  try {
-    if (!mon) return;
-    for (const { ed } of editors) {
-      try {
-        const model = ed?.getModel?.();
-        if (!model) continue;
-        const prevG: string[] = (ed as any).__testGlyphIds ?? [];
-        const prevI: string[] = (ed as any).__testInlineIds ?? [];
-        try {
-          if (prevG.length) ed.deltaDecorations?.(prevG, []);
-          if (prevI.length) ed.deltaDecorations?.(prevI, []);
-        } catch { /* ignore */ }
-        (ed as any).__testGlyphIds = [];
-        (ed as any).__testInlineIds = [];
-        if (!enabled || !testStatus || !Object.keys(testStatus).length) continue;
-        let text = "";
-        try {
-          text = model.getValue?.() ?? "";
-        } catch { /* ignore */ }
-        if (!text || text.length > LIMITS.featureChars) continue;
-        const blocks = parseRobotBlocks(text).filter((b) => b.kind === "test");
-        if (!blocks.length) continue;
-        const inlines: any[] = [];
-        for (const b of blocks) {
-          const st = (testStatus as any)[b.name];
-          if (!st) continue;
-          const ok = st.status === "pass";
-          let maxCol = 1;
-          try {
-            maxCol = model.getLineMaxColumn(b.line);
-          } catch { /* ignore */ }
-          inlines.push({
-            range: new mon.Range(b.line, maxCol, b.line, maxCol),
-            options: { after: { content: `  ${ok ? "✓" : "✗"} ${Math.round(st.elapsed ?? 0)}ms`, inlineClassName: ok ? "easyrf-test-inline-pass" : "easyrf-test-inline-fail" } },
-          });
-        }
-        try {
-          if (inlines.length) (ed as any).__testInlineIds = ed.deltaDecorations?.([], inlines) ?? [];
         } catch { /* ignore */ }
       } catch { /* ignore */ }
     }

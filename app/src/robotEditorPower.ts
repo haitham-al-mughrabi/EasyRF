@@ -434,14 +434,22 @@ export function registerPowerActions(ed: any, mon: any, ctx: PowerCtx) {
   });
 
   // ---- comment toggle (master: commentToggle) ----
+  // No Ctrl+/ keybinding here: Monaco's built-in editor.action.commentLine is
+  // language-aware (robotframework defines `#` in defineRobot). This action
+  // stays for the menu/palette and only applies the RF-aware `#` logic to
+  // RF/Python; other languages delegate to the built-in command.
   add({
     id: "easyrf.toggleComment", label: "Toggle Line Comment", order: 67,
-    keybindings: [mon.KeyMod.CtrlCmd | mon.KeyCode.Slash],
     run: () => {
       if (!gate("commentToggle")) return;
       try {
         const model = curModel(ed);
         if (!model) return;
+        const lang = model.getLanguageId?.() ?? "";
+        if (lang !== "robotframework" && lang !== "python") {
+          (ed.getAction?.("editor.action.commentLine") as any)?.run?.();
+          return;
+        }
         const { s, e } = selRange(ed, mon);
         let file = "";
         try {
@@ -454,40 +462,6 @@ export function registerPowerActions(ed: any, mon: any, ctx: PowerCtx) {
         const sel = ed.getSelection?.();
         replaceWhole(ed, mon, next, "easyrf.comment");
         try { if (sel) ed.setSelection?.(sel); } catch { /* ignore */ }
-      } catch { /* ignore */ }
-    },
-  });
-
-  // ---- align cells now + live (masters: alignLive; action always listed, run gated) ----
-  add({
-    id: "easyrf.alignCellsNow", label: "Align RF Cells Now", order: 68,
-    run: () => {
-      if (!gate("alignLive") && (ctx.settingsRef.current as any)?.editor?.alignOnSave === false) {
-        // Still allow manual align unless BOTH are off? Manual action belongs to
-        // alignLive master per settings doc — respect it strictly.
-        if (!gate("alignLive")) { toast(ctx, "Align is off — enable Settings → Code editor → Live cell align", "warning"); return; }
-      }
-      try {
-        if (!isRobotEd(ed, ctx)) { toast(ctx, "Align works in .robot/.resource files", "info"); return; }
-        const model = curModel(ed);
-        if (!model) return;
-        const sel = ed.getSelection?.();
-        let s = 1;
-        let e = model.getLineCount();
-        if (sel && !sel.isEmpty()) { s = sel.startLineNumber; e = sel.endLineNumber; }
-        if (e - s > 2000) return;
-        const src: string[] = [];
-        for (let ln = s; ln <= e; ln++) src.push(model.getLineContent(ln) ?? "");
-        const res = alignRobotLines(src);
-        if (!res.changed) { toast(ctx, "Cells already aligned", "info"); return; }
-        const edits: any[] = [];
-        for (let i = 0; i < src.length; i++) {
-          if (res.lines[i] !== src[i]) {
-            const ln = s + i;
-            edits.push({ range: new mon.Range(ln, 1, ln, model.getLineMaxColumn(ln)), text: res.lines[i] });
-          }
-        }
-        if (edits.length) applyLineEdit(ed, mon, edits, "easyrf.alignNow");
       } catch { /* ignore */ }
     },
   });
@@ -664,7 +638,9 @@ export function registerPowerActions(ed: any, mon: any, ctx: PowerCtx) {
   });
   add({
     id: "easyrf.skipOccurrence", label: "Skip Occurrence (Ctrl+K Ctrl+D)", order: 87,
-    keybindings: [mon.KeyMod.CtrlCmd | mon.KeyCode.KeyK, mon.KeyMod.CtrlCmd | mon.KeyCode.KeyD] as any,
+    // Ctrl+K Ctrl+D is Monaco's built-in chord for moveSelectionToNextFindMatch;
+    // do not register it here (a two-value array is read as two separate
+    // bindings, hijacking Ctrl+K and duplicating Ctrl+D).
     run: () => {
       if (!gate("multiCursorPower")) return;
       try { (ed.getAction?.("editor.action.moveSelectionToNextFindMatch") as any)?.run?.(); } catch { /* ignore */ }
