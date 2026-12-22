@@ -176,7 +176,6 @@ export const DATA_ACTION_IDS = [
   "easyrf.dataReqCopyNames",
   "easyrf.dataMakeCopyTargets",
   "easyrf.dataDockerCopyRuns",
-  "easyrf.dataPyCopyRobot",
   "easyrf.dataShellShebang",
   "easyrf.dataShellMakeExec",
   "easyrf.dataDockerValidate",
