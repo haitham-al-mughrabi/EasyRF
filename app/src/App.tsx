@@ -3455,7 +3455,9 @@ export default function App() {
   }
 
   async function saveAll() {
-    const dirtyPanes = panesRef.current.filter((p) => p.file && p.content !== p.saved && mayImplicitPersist(p.content, p.saved));
+    // Save All is an explicit save: it includes intentionally-emptied buffers
+    // and runs explicit-save cleanup (matching Save for the focused file).
+    const dirtyPanes = panesRef.current.filter((p) => p.file && p.content !== p.saved);
     if (!dirtyPanes.length) {
       showToast(t("toast.noUnsaved"), "info");
       return;
