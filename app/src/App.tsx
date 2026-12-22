@@ -22,6 +22,7 @@ import GitPanel from "./GitPanel";
 import StatusBar from "./StatusBar";
 import Welcome from "./Welcome";
 import CommandPalette, { type PaletteCommand } from "./CommandPalette";
+import { ShortcutsHelpModal } from "./ShortcutsModal";
 import LoadingScreen from "./LoadingScreen";
 import KeywordBuilder from "./KeywordBuilder";
 import TestBuilder from "./TestBuilder";
@@ -153,7 +154,7 @@ import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProje
 import { loadSession, saveSession, clearSession, isSessionSkippedArtifact, type SessionState } from "./settings";
 import type { Diag, ProjectConfig } from "./api";
 import { loadBridgePort } from "./browserBridge";
-import { formatBinding } from "./shortcuts";
+import { formatBinding, matchesEvent } from "./shortcuts";
 import { refreshAppIcon } from "./appIcon";
 import type { LucideIcon } from "lucide-react";
 
@@ -596,6 +597,7 @@ export default function App() {
   }
   const [showSettings, setShowSettings] = useState(false);
   const [showAbout, setShowAbout] = useState(false);
+  const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
   // Native macOS "About Robo-H" menu entry (see macos_menu in main.rs)
   // opens the designed in-app About dialog instead of the system panel.
   useEffect(() => {
@@ -620,6 +622,17 @@ export default function App() {
   const [showEnv, setShowEnv] = useState(false);
   const [showRun, setShowRun] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
+  const [paletteFilter, setPaletteFilter] = useState<"all" | "cmd" | "file">("all");
+  const showPaletteRef = useRef(false);
+  showPaletteRef.current = showPalette;
+  const openPalette = (filter: "all" | "cmd" | "file" = "all") => {
+    setPaletteFilter(filter);
+    setShowPalette(true);
+  };
+  const closePalette = () => {
+    setShowPalette(false);
+    setPaletteFilter("all");
+  };
   const [showBuilder, setShowBuilder] = useState(false);
   const [builderFile, setBuilderFile] = useState("");
   const [showTestBuilder, setShowTestBuilder] = useState(false);
@@ -4758,72 +4771,99 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root, file, content, cursorTest, cursorKeyword, focusedPane, recents, lang, themeMode, appThemeId, iconPack, zen, quiet, settings.shortcuts]);
 
-  // ⌘K / Ctrl+K palette, ⌘S save + pro shortcuts (goto test/symbol, align, lenses).
+  // Global shortcut dispatcher: every row in Settings → Shortcuts routes here.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setShowPalette((s) => !s);
-        return;
-      } else if (mod && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        if (file) void persist(file, content).catch((e: any) => showToast(String(e?.message ?? e), "error"));
-        return;
-      }
       try {
         const map = settingsRef.current?.shortcuts ?? {};
         const hit = (id: string) => {
           const b = (map as Record<string, string>)[id];
-          if (!b) return false;
-          // Lightweight matcher (mirrors shortcuts.matchesEvent for our bindings).
-          const norm = String(b).toLowerCase();
-          const wantMod = norm.includes("mod");
-          const wantShift = norm.includes("shift");
-          const wantAlt = norm.includes("alt");
-          const key = norm.split("+").pop() ?? "";
-          if (wantMod && !(e.metaKey || e.ctrlKey)) return false;
-          if (!wantMod && (e.metaKey || e.ctrlKey)) {
-            // Allow plain keys like F2 / F5 without mod.
-            if (!/^(f\d{1,2}|escape|enter|tab)$/.test(key)) return false;
-          }
-          if (!!e.shiftKey !== wantShift) return false;
-          if (!!e.altKey !== wantAlt) return false;
-          const ek = e.key.toLowerCase();
-          if (key === ek) return true;
-          if (key === "\\" && (ek === "\\" || ek === "|")) return true;
-          if (/^f\d{1,2}$/.test(key) && ek === key) return true;
-          return false;
+          return !!b && matchesEvent(e, b);
         };
-        if (hit("gotoTest")) { e.preventDefault(); actionsRef.current?.gotoTestInFile?.(); }
-        else if (hit("gotoSymbol")) { e.preventDefault(); actionsRef.current?.gotoSymbolInFile?.(); }
-        else if (hit("alignCells")) { e.preventDefault(); try { editorsRef.current[focusedPane]?.getAction?.("easyrf.alignCells")?.run?.(); } catch { /* ignore */ } }
-        else if (hit("incoming")) { e.preventDefault(); try { const ed = editorsRef.current[focusedPane]; const model = ed?.getModel?.(); const pos = ed?.getPosition?.(); const f = paneOf(focusedPane).file; if (!ed || !model || !pos || !f) return; const text: string = model.getValue?.() ?? ""; const line: string = model.getLineContent(pos.lineNumber) ?? ""; const word = model.getWordAtPosition?.(pos)?.word ?? ""; const name = word && word.length > 1 ? word : line.trim().slice(0, 60); if (!name) return; const hits = findIncomingCallsFn(text, name); if (!hits.length) { if (name.trim()) showUsages(name.trim()); return; } setUsages({ name: `Incoming "${name}" (${hits.length})`, hits: hits.map((h) => ({ file: f, line: h.line, preview: h.preview })) }); } catch { /* ignore */ } }
-        else if (hit("outgoing")) { e.preventDefault(); try { const ed = editorsRef.current[focusedPane]; const model = ed?.getModel?.(); const pos = ed?.getPosition?.(); const f = paneOf(focusedPane).file; if (ed && model && pos && f) { const text: string = model.getValue?.() ?? ""; const outs = findOutgoingCalls(text, pos.lineNumber); if (!outs.length) { showToast("No outgoing calls in this block", "info"); return; } setUsages({ name: `Outgoing (${outs.length})`, hits: outs.map((o) => ({ file: f, line: o.line, preview: o.name })) }); } } catch { /* ignore */ } }
-        else if (hit("todoList")) { e.preventDefault(); setShowTodo(true); }
-        else if (hit("mergeView")) { e.preventDefault(); void (async () => { try { if (!file || !root) return; const disk = await api.readFile(file).catch(() => content); setShowMerge({ base: disk ?? content, theirs: disk ?? content }); } catch { setShowMerge({ base: content, theirs: content }); } })(); }
-        else if (hit("notebook")) { e.preventDefault(); setShowNotebook(true); }
-        else if (hit("pasteTsv")) { e.preventDefault(); actionsRef.current?.pasteTsvHere?.(); }
-        else if (hit("gridView")) { e.preventDefault(); setShowGrid(true); }
-        else if (hit("diffView")) { e.preventDefault(); setShowDiff(true); }
-        else if (hit("repl")) { e.preventDefault(); setShowRepl(true); }
-        else if (hit("extractVar")) { e.preventDefault(); actionsRef.current?.extractVariableHere?.(); }
-        else if (hit("inlineVar")) { e.preventDefault(); actionsRef.current?.inlineVariableHere?.(); }
-        else if (hit("moveKw")) { e.preventDefault(); actionsRef.current?.moveKeywordHere?.(); }
-        else if (hit("toggleBp")) { e.preventDefault(); actionsRef.current?.toggleBreakpointHere?.(); }
-        else if (hit("toggleVim")) { e.preventDefault(); const s = settingsRef.current; updateSettings({ ...s, editor: { ...s.editor, vimMode: !s.editor.vimMode } }); }
-        else if (hit("zenMode")) { e.preventDefault(); toggleZenMode(); }
-        else if (hit("quietMode")) { e.preventDefault(); toggleQuiet(); }
-        else if (hit("notifCenter")) { e.preventDefault(); setShowNotifications((s) => !s); }
-        else if (hit("toggleLeft")) { e.preventDefault(); toggleDock("left"); }
-        else if (hit("toggleRight")) { e.preventDefault(); toggleDock("right"); }
-        else if (hit("toggleBottom")) { e.preventDefault(); toggleDock("bottom"); }
-        else if (hit("closeTab")) { e.preventDefault(); if (file) closeTab(file); }
-        else if (hit("newWindow")) { e.preventDefault(); void api.openNewWindow().catch((err: unknown) => showToast(String(err), "error")); }
-        else if (!mod && !e.ctrlKey && !e.metaKey && e.altKey && /^[1-9]$/.test(e.key)) {
+        const setEd = (patch: Record<string, unknown>) => {
+          const s = settingsRef.current;
+          updateSettings({ ...s, editor: { ...s.editor, ...patch } as any });
+        };
+        // Palette: toggle on its binding; quick-open opens with the file filter.
+        if (hit("quickOpen")) { e.preventDefault(); openPalette("file"); return; }
+        if (hit("palette")) {
+          e.preventDefault();
+          if (showPaletteRef.current) closePalette();
+          else openPalette("all");
+          return;
+        }
+        if (hit("save")) { e.preventDefault(); if (file) void save(); return; }
+        if (hit("saveAll")) { e.preventDefault(); void saveAll(); return; }
+        if (hit("closeTab")) { e.preventDefault(); if (file) closeTab(file); return; }
+        if (hit("closeSplit")) { e.preventDefault(); void closeSplit(); return; }
+        if (hit("settings")) { e.preventDefault(); openSettings(); return; }
+        if (hit("help")) { e.preventDefault(); setShowShortcutsHelp(true); return; }
+        if (hit("newFile")) { e.preventDefault(); if (root) setNewDlg({ kind: "resource", dir: root }); return; }
+        if (hit("openFolder")) { e.preventDefault(); void browseOpen(); return; }
+        if (hit("newWindow")) { e.preventDefault(); void api.openNewWindow().catch((err: unknown) => showToast(String(err), "error")); return; }
+        if (hit("closeProject")) { e.preventDefault(); closeProject(); return; }
+        if (hit("newProject")) { e.preventDefault(); openWizard(); return; }
+        if (hit("copyPath")) { e.preventDefault(); if (file) void copyText(file); return; }
+        if (hit("copyRel")) { e.preventDefault(); if (file && root) void copyText(stripRootPrefix(root, file)); return; }
+        if (hit("reveal")) { e.preventDefault(); if (file) void revealInManager(file); return; }
+        if (hit("refresh")) { e.preventDefault(); void refreshTree(); return; }
+        if (hit("duplicateFile")) { e.preventDefault(); if (file) void duplicateFile(file); return; }
+        if (hit("runFile")) { e.preventDefault(); runCurrentFile(); return; }
+        if (hit("runCursor")) { e.preventDefault(); if (cursorTest) runSingleTest(cursorTest); return; }
+        if (hit("rerunFailed")) { e.preventDefault(); void rerunFailedInFile(); return; }
+        if (hit("tidy")) { e.preventDefault(); void tidyCurrentFile(); return; }
+        if (hit("organize")) { e.preventDefault(); void organizeCurrentFile(); return; }
+        if (hit("alignCells")) { e.preventDefault(); try { editorsRef.current[focusedPane]?.getAction?.("easyrf.alignCells")?.run?.(); } catch { /* ignore */ } return; }
+        if (hit("fixImports")) { e.preventDefault(); void fixMissingImports(); return; }
+        if (hit("validate")) { e.preventDefault(); void validateWholeProject(); return; }
+        if (hit("reindex")) { e.preventDefault(); void refreshIndex(); return; }
+        if (hit("toggleCodeLens")) { e.preventDefault(); setEd({ codeLens: !settingsRef.current.editor.codeLens }); return; }
+        if (hit("toggleErrorLens")) { e.preventDefault(); setEd({ errorLens: !settingsRef.current.editor.errorLens }); return; }
+        if (hit("newKw")) { e.preventDefault(); if (file) openBuilder(); return; }
+        if (hit("newTest")) { e.preventDefault(); if (root) openTestBuilder(); return; }
+        if (hit("newLocator")) { e.preventDefault(); if (root) openLocatorBuilder(); return; }
+        if (hit("gotoTest")) { e.preventDefault(); actionsRef.current?.gotoTestInFile?.(); return; }
+        if (hit("gotoSymbol")) { e.preventDefault(); actionsRef.current?.gotoSymbolInFile?.(); return; }
+        if (hit("incoming")) { e.preventDefault(); try { const ed = editorsRef.current[focusedPane]; const model = ed?.getModel?.(); const pos = ed?.getPosition?.(); const f = paneOf(focusedPane).file; if (!ed || !model || !pos || !f) return; const text: string = model.getValue?.() ?? ""; const line: string = model.getLineContent(pos.lineNumber) ?? ""; const word = model.getWordAtPosition?.(pos)?.word ?? ""; const name = word && word.length > 1 ? word : line.trim().slice(0, 60); if (!name) return; const hits = findIncomingCallsFn(text, name); if (!hits.length) { if (name.trim()) showUsages(name.trim()); return; } setUsages({ name: `Incoming "${name}" (${hits.length})`, hits: hits.map((h) => ({ file: f, line: h.line, preview: h.preview })) }); } catch { /* ignore */ } return; }
+        if (hit("outgoing")) { e.preventDefault(); try { const ed = editorsRef.current[focusedPane]; const model = ed?.getModel?.(); const pos = ed?.getPosition?.(); const f = paneOf(focusedPane).file; if (ed && model && pos && f) { const text: string = model.getValue?.() ?? ""; const outs = findOutgoingCalls(text, pos.lineNumber); if (!outs.length) { showToast("No outgoing calls in this block", "info"); return; } setUsages({ name: `Outgoing (${outs.length})`, hits: outs.map((o) => ({ file: f, line: o.line, preview: o.name })) }); } } catch { /* ignore */ } return; }
+        if (hit("todoList")) { e.preventDefault(); setShowTodo(true); return; }
+        if (hit("mergeView")) { e.preventDefault(); void (async () => { try { if (!file || !root) return; const disk = await api.readFile(file).catch(() => content); setShowMerge({ base: disk ?? content, theirs: disk ?? content }); } catch { setShowMerge({ base: content, theirs: content }); } })(); return; }
+        if (hit("notebook")) { e.preventDefault(); setShowNotebook(true); return; }
+        if (hit("pasteTsv")) { e.preventDefault(); actionsRef.current?.pasteTsvHere?.(); return; }
+        if (hit("gridView")) { e.preventDefault(); setShowGrid(true); return; }
+        if (hit("diffView")) { e.preventDefault(); setShowDiff(true); return; }
+        if (hit("repl")) { e.preventDefault(); setShowRepl(true); return; }
+        if (hit("extractVar")) { e.preventDefault(); actionsRef.current?.extractVariableHere?.(); return; }
+        if (hit("inlineVar")) { e.preventDefault(); actionsRef.current?.inlineVariableHere?.(); return; }
+        if (hit("moveKw")) { e.preventDefault(); actionsRef.current?.moveKeywordHere?.(); return; }
+        if (hit("toggleBp")) { e.preventDefault(); actionsRef.current?.toggleBreakpointHere?.(); return; }
+        if (hit("toggleVim")) { e.preventDefault(); setEd({ vimMode: !settingsRef.current.editor.vimMode }); return; }
+        if (hit("zenMode")) { e.preventDefault(); toggleZenMode(); return; }
+        if (hit("quietMode")) { e.preventDefault(); toggleQuiet(); return; }
+        if (hit("notifCenter")) { e.preventDefault(); setShowNotifications((s) => !s); return; }
+        if (hit("toggleLeft")) { e.preventDefault(); toggleDock("left"); return; }
+        if (hit("toggleRight")) { e.preventDefault(); toggleDock("right"); return; }
+        if (hit("toggleBottom")) { e.preventDefault(); toggleDock("bottom"); return; }
+        if (hit("focusExplorer")) { e.preventDefault(); focusPanel("explorer"); return; }
+        if (hit("focusSearch")) { e.preventDefault(); focusPanel("search"); return; }
+        if (hit("focusRun")) { e.preventDefault(); openRun(); return; }
+        if (hit("focusResults")) { e.preventDefault(); focusPanel("results"); return; }
+        if (hit("focusTerminal")) { e.preventDefault(); focusPanel("terminal"); return; }
+        if (hit("focusProblems")) { e.preventDefault(); focusPanel("problems"); return; }
+        if (hit("focusGit")) { e.preventDefault(); focusPanel("git"); return; }
+        if (hit("theme")) { e.preventDefault(); toggleTheme(); return; }
+        if (hit("splitRight")) { e.preventDefault(); if (file) void moveTabToNewSplit(file, focusedPane, "right"); return; }
+        if (hit("splitDown")) { e.preventDefault(); if (file) void moveTabToNewSplit(file, focusedPane, "bottom"); return; }
+        if (hit("nextTab")) { e.preventDefault(); stepTab(1); return; }
+        if (hit("prevTab")) { e.preventDefault(); stepTab(-1); return; }
+        if (hit("pinTab")) { e.preventDefault(); if (file) togglePin(file); return; }
+        const bookmarkDigit = /^[1-9]$/.test(e.key)
+          ? e.key
+          : (/^Digit[1-9]$/.test(e.code ?? "") ? e.code.slice(5) : "");
+        if (!e.ctrlKey && !e.metaKey && e.altKey && bookmarkDigit) {
           // Numbered bookmarks: Alt+1..9 jump, Alt+Shift+1..9 set.
           try {
-            const num = Number(e.key);
+            const num = Number(bookmarkDigit);
             const NB_KEY = "easyrf.numberedBookmarks.v1";
             if (e.shiftKey) {
               e.preventDefault();
@@ -4850,7 +4890,7 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file, content]);
+  }, [file, content, root, focusedPane, panes, cursorTest, settings, themeMode]);
 
   // ---- Native menu (Tauri) -> in-app commands ----
   // The backend menu only emits ids (`menu-action`); everything runs through
@@ -4889,7 +4929,8 @@ export default function App() {
   menuDispatchRef.current = (menuId: string) => {
     try {
       if (!menuId) return;
-      if (menuId === "view-palette" || menuId === "go-file" || menuId === "file-open-recent") { setShowPalette(true); return; }
+      if (menuId === "go-file") { openPalette("file"); return; }
+      if (menuId === "view-palette" || menuId === "file-open-recent") { openPalette("all"); return; }
       if (menuId === "file-open-folder") { void openFolderPicker(); return; }
       if (menuId === "file-close-file") { if (file) closeTab(file); return; }
       if (menuId === "run-env") { setShowEnv(true); return; }
@@ -5945,7 +5986,7 @@ export default function App() {
           className="mini-quick-btn"
           onMouseEnter={(e) => scheduleTip({ icon: <Search size={16} aria-hidden />, title: t("tip.palette"), hint: "⌘K" }, e)}
           onMouseLeave={clearTip}
-          onClick={() => setShowPalette(true)}
+          onClick={() => openPalette("all")}
           aria-label={t("tip.palette")}
           title={nativeTip(t("tip.palette"))}
         ><Search size={17} aria-hidden /></button>
@@ -7422,7 +7463,7 @@ export default function App() {
               <div className="empty-hint">{t("empty.hint")}</div>
               <div className="row empty-actions">
                 <button className="btn-ic" onClick={() => focusPanel("search")}><Search size={14} aria-hidden />{t("empty.search")}</button>
-                <button className="primary btn-ic" onClick={() => setShowPalette(true)}><kbd aria-hidden>⌘K</kbd> {t("empty.palette").replace(/^⌘K\s*/, "")}</button>
+                <button className="primary btn-ic" onClick={() => openPalette("all")}><kbd aria-hidden>⌘K</kbd> {t("empty.palette").replace(/^⌘K\s*/, "")}</button>
                 {panes.length > 1 && <button onClick={() => closePane(pane)}>{t("tab.closeSplit")}</button>}
               </div>
             </div>
@@ -7895,7 +7936,7 @@ export default function App() {
           <SettingsIcon size={15} aria-hidden />
         </button>
         <button
-          className="icon-btn topbar-icon-btn" onClick={() => setShowPalette(true)}
+          className="icon-btn topbar-icon-btn" onClick={() => openPalette("all")}
           onMouseEnter={(e) => scheduleTip({ icon: <span aria-hidden>⌘K</span>, title: t("tip.palette") }, e)}
           onMouseLeave={clearTip}
           title={nativeTip(t("tip.palette"))}
@@ -8227,8 +8268,8 @@ export default function App() {
         </button>
       )}
       {showPalette && (
-        <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws} variables={paletteVars} iconPack={iconPack} root={root}
-          onOpenFile={openFile} onGoto={openAt} onClose={() => setShowPalette(false)} onCopy={copyText} />
+        <CommandPalette commands={paletteCommands} files={paletteFiles} keywords={paletteKws} variables={paletteVars} iconPack={iconPack} root={root} initialFilter={paletteFilter}
+          onOpenFile={openFile} onGoto={openAt} onClose={closePalette} onCopy={copyText} />
       )}
       {splitMenu && (
         <>
@@ -8787,6 +8828,13 @@ export default function App() {
       )}
       {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => { setShowSettings(false); setSettingsTab(undefined); }} onTestToast={(msg, kind) => pushToast(msg, kind)} initialTab={settingsTab} />}
       {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
+      {showShortcutsHelp && (
+        <ShortcutsHelpModal
+          shortcuts={settings.shortcuts}
+          onClose={() => setShowShortcutsHelp(false)}
+          onEdit={() => { setShowShortcutsHelp(false); openSettings("shortcuts"); }}
+        />
+      )}
       {newDlg && root && (
         <NewFileDialog
           kind={newDlg.kind}

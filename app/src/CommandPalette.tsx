@@ -272,13 +272,14 @@ function kwCallText(name: string, args?: string[]): string {
   return a.length ? `${name}    ${a.join("    ")}` : name;
 }
 
-export default function CommandPalette({ commands, files, keywords, variables, iconPack = "emoji", root = "", onOpenFile, onGoto, onClose, onCopy }: {
+export default function CommandPalette({ commands, files, keywords, variables, iconPack = "emoji", root = "", initialFilter = "all", onOpenFile, onGoto, onClose, onCopy }: {
   commands: PaletteCommand[];
   files: PaletteFile[];
   keywords: PaletteKw[];
   variables?: PaletteKw[];
   iconPack?: string;
   root?: string;
+  initialFilter?: Filter;
   onOpenFile: (path: string) => void;
   onGoto: (absPath: string, line: number) => void;
   onClose: () => void;
@@ -288,7 +289,7 @@ export default function CommandPalette({ commands, files, keywords, variables, i
   const tr = t as (k: string) => string;
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>(initialFilter);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -297,6 +298,11 @@ export default function CommandPalette({ commands, files, keywords, variables, i
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    setFilter(initialFilter);
+    setSel(0);
+  }, [initialFilter]);
 
   useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
 

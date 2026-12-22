@@ -251,8 +251,14 @@ export function matchesEvent(e: KeyboardEvent, binding: string): boolean {
 
   const ek = e.key ?? "";
   const want = p.key;
-  // single char: case-insensitive
-  if (want.length === 1 && ek.length === 1) return ek.toLowerCase() === want.toLowerCase();
+  // single char: case-insensitive. With Alt/Shift held macOS reports a
+  // composed character in e.key (Alt+Shift+F -> "Ï"), so fall back to the
+  // physical key code for Latin letters and digits.
+  if (want.length === 1 && ek.length === 1 && ek.toLowerCase() === want.toLowerCase()) return true;
+  if (want.length === 1) {
+    if (/[a-z]/.test(want) && e.code === `Key${want.toUpperCase()}`) return true;
+    if (/[0-9]/.test(want) && e.code === `Digit${want}`) return true;
+  }
   if (want === "space") return ek === " " || ek.toLowerCase() === "spacebar";
   // arrows / function / special: case-insensitive full compare
   if (["arrowright", "arrowleft", "arrowup", "arrowdown", "escape", "enter", "tab", "backspace", "delete"].includes(want)) {
