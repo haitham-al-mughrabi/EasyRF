@@ -7112,7 +7112,7 @@ export default function App() {
     // every split pane — inside the providersRef once-guard only the first pane
     // would get the `easyrf` menu group.
     try {
-      registerRobotEditorActions(e, mon, { actionsRef, editorsRef, paneFilesRef, lookupRef });
+      registerRobotEditorActions(e, mon, { actionsRef, editorsRef, paneFilesRef, lookupRef, settingsRef });
     } catch { /* ignore */ }
     try {
       registerPowerActions(e, mon, { actionsRef, settingsRef, editorsRef, paneFilesRef });

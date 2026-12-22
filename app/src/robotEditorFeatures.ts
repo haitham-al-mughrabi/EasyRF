@@ -2152,9 +2152,24 @@ export function registerRobotEditorActions(
     editorsRef: React.MutableRefObject<Record<string, any>>;
     paneFilesRef: React.MutableRefObject<Record<string, string>>;
     lookupRef?: RobotLookupRef;
+    settingsRef?: React.MutableRefObject<any>;
   }
 ) {
   const { actionsRef, editorsRef, paneFilesRef, lookupRef } = deps;
+  const edOn = (key: string, def = true): boolean => {
+    try {
+      const v = (deps.settingsRef?.current as any)?.editor?.[key];
+      return typeof v === "boolean" ? v : def;
+    } catch { return def; }
+  };
+  // Each action is gated by its owning feature toggle. Shared RF tools fall
+  // under the rfActions master; navigation/structural tools follow their keys.
+  const actionGate = (id: string): string => {
+    if (id === "easyrf.gotoNextTest" || id === "easyrf.gotoPrevTest") return "testJump";
+    if (id === "easyrf.gotoMatchingControl") return "controlJump";
+    if (id.startsWith("easyrf.surround")) return "skeletonSnippets";
+    return "rfActions";
+  };
   // Which pane owns this editor? Falls back to the first pane with a file.
   const paneOfEditor = (e: any): string | null => {
     try {
@@ -2644,12 +2659,13 @@ export function registerRobotEditorActions(
   ];
   for (const d of defs) {
     try {
+      const gateKey = actionGate(d.id);
       ed.addAction({
         id: d.id,
         label: d.label,
         contextMenuGroupId: "easyrf",
         contextMenuOrder: d.order,
-        run: d.run,
+        run: () => { if (!edOn(gateKey)) return; d.run(); },
       });
     } catch { /* ignore */ }
   }

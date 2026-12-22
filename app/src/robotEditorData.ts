@@ -189,8 +189,21 @@ export const DATA_ACTION_IDS = [
 
 export function registerDataActions(ed: any, mon: any, ctx: DataCtx) {
   const kind: PreviewKind = previewKindFor(fileOfEd(ed, ctx));
+  const edOn = (key: string, def = true): boolean => {
+    try {
+      const v = (ctx.settingsRef?.current as any)?.editor?.[key];
+      return typeof v === "boolean" ? v : def;
+    } catch { return def; }
+  };
   const add = (def: { id: string; label: string; order?: number; run: () => void }) => {
-    try { ed.addAction({ ...def, contextMenuGroupId: "easyrf-data", contextMenuOrder: def.order ?? 70, run: def.run }); } catch { /* ignore */ }
+    try {
+      ed.addAction({
+        ...def,
+        contextMenuGroupId: "easyrf-data",
+        contextMenuOrder: def.order ?? 70,
+        run: () => { if (!edOn("dataActions")) return; def.run(); },
+      });
+    } catch { /* ignore */ }
   };
   // Whole-buffer rewrite with a "no changes" toast when the transform is a no-op.
   const rewrite = (text: string | null, op: string, okMsg: string, invalidMsg: string) => {

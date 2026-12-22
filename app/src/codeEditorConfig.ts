@@ -277,6 +277,15 @@ export const CODE_EDITOR_GROUPS: CodeEditorGroup[] = [
     ],
   },
   {
+    id: "actions",
+    title: "Actions & Tools",
+    blurb: "Master switches for custom editor actions. When OFF, matching commands in the palette, context menu and shortcuts are blocked.",
+    items: [
+      { key: "rfActions", label: "RF actions & refactors", doc: "Robot Framework cell conversions, block/test/keyword tools, extract/log helpers and other custom RF commands. When OFF, these actions are blocked." },
+      { key: "dataActions", label: "Data-file actions", doc: "JSON/YAML/TOML/INI/CSV/Markdown/XML/Python/shell/Docker/lockfile/log transforms and validators. When OFF, editor data-file actions are blocked." },
+    ],
+  },
+  {
     id: "minimap",
     title: "Minimap & Overview Ruler",
     blurb: "Minimap placement, scale, content and autohide behavior, plus overview-ruler lane count.",
