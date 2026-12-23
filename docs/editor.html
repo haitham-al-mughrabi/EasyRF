@@ -15,7 +15,7 @@
         if (savedTheme === "light" || savedTheme === "dark") document.documentElement.dataset.theme = savedTheme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="./styles.css?v=5" />
+    <link rel="stylesheet" href="./styles.css?v=6" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -339,208 +339,855 @@
             <span class="catalog-count" id="catalogCount"></span>
           </div>
           <div class="catalog-grid" id="catalogGrid">
-            <details class="catalog-group reveal" open>
-              <summary><span class="catalog-summary-left"><i class="catalog-dot blue"></i>Completions &amp; suggestions</span><span class="catalog-badge">16</span></summary>
+            <details class="catalog-group reveal cat-blue" open>
+              <summary>
+                <span class="catalog-summary-left">
+                  <span class="catalog-group-ic" aria-hidden="true">&lt;/&gt;</span>
+                  <span class="catalog-group-title">Completions &amp; suggestions</span>
+                  <span class="catalog-badge">16 features</span>
+                </span>
+                <span class="catalog-chev" aria-hidden="true">▾</span>
+              </summary>
               <ul class="catalog-list">
-                <li class="catalog-item"><b>Completion master</b><span>Master switch for the suggestion widget.</span></li>
-                <li class="catalog-item"><b>Quick suggestions</b><span>Show suggestions automatically while typing.</span></li>
-                <li class="catalog-item"><b>Trigger characters</b><span>Suggest after space, $, {, @, : and .</span></li>
-                <li class="catalog-item"><b>Suggestion details pane</b><span>Preview docs, detail column and status details.</span></li>
-                <li class="catalog-item"><b>Workspace keywords + variables</b><span>Project index suggestions across files.</span></li>
-                <li class="catalog-item"><b>Argument placeholders</b><span>Insert `${arg}` snippet tab-stops for known args.</span></li>
-                <li class="catalog-item"><b>Auto-import on accept</b><span>Add Resource / Variables import when accepting cross-file items.</span></li>
-                <li class="catalog-item"><b>Stdlib keywords</b><span>BuiltIn, Collections, String, DateTime and more.</span></li>
-                <li class="catalog-item"><b>Browser + API keywords</b><span>Browser library and Requests-style API keywords.</span></li>
-                <li class="catalog-item"><b>Robot structure</b><span>Sections, settings, tags, control flow, BDD and timeouts.</span></li>
-                <li class="catalog-item"><b>File paths + Library names</b><span>Resource/Variables paths and Library completions.</span></li>
-                <li class="catalog-item"><b>RF + JS snippets</b><span>FOR-loop templates and JS snippets.</span></li>
-                <li class="catalog-item"><b>JavaScript help</b><span>JS globals, members and fallback completions inside Evaluate JavaScript.</span></li>
-                <li class="catalog-item"><b>Word-based suggestions</b><span>File words for non-RF languages without duplicates.</span></li>
-                <li class="catalog-item"><b>Tab accepts suggestion</b><span>Accept selected suggestion with Tab.</span></li>
-                <li class="catalog-item"><b>Inline / ghost completions</b><span>Faint keyword-tail preview as you type.</span></li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">01</span><b>Completion master</b></div>
+                  <p>Master switch for the suggestion widget.</p>
+                  <code class="ci-sample">type: &quot;Log&quot;  →  Log  •  BuiltIn keyword</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">02</span><b>Quick suggestions</b></div>
+                  <p>Show suggestions automatically while typing.</p>
+                  <code class="ci-sample">type: &quot;Lo&quot;  →  quick suggestions appear</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">03</span><b>Trigger characters</b></div>
+                  <p>Suggest after space, $, {, @, : and .</p>
+                  <code class="ci-sample">space  ·  $  ·  {  ·  @  ·  :  ·  .</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">04</span><b>Suggestion details pane</b></div>
+                  <p>Preview docs, detail column and status details.</p>
+                  <code class="ci-sample">Log  ·  doc preview + args + detail</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">05</span><b>Workspace keywords + variables</b></div>
+                  <p>Project index suggestions across files.</p>
+                  <code class="ci-sample">Complete Checkout  ←  CheckoutPage.resource:11</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">06</span><b>Argument placeholders</b></div>
+                  <p>Insert `${arg}` snippet tab-stops for known args.</p>
+                  <code class="ci-sample">Log  ${message}</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">07</span><b>Auto-import on accept</b></div>
+                  <p>Add Resource / Variables import when accepting cross-file items.</p>
+                  <code class="ci-sample">Resource    POM/Keywords/UI/Pages/CheckoutPage.resource</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">08</span><b>Stdlib keywords</b></div>
+                  <p>BuiltIn, Collections, String, DateTime and more.</p>
+                  <code class="ci-sample">Should Be Equal    ${a}    ${b}</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">09</span><b>Browser + API keywords</b></div>
+                  <p>Browser library and Requests-style API keywords.</p>
+                  <code class="ci-sample">Click    css=[data-action=&quot;pay&quot;]</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">10</span><b>Robot structure</b></div>
+                  <p>Sections, settings, tags, control flow, BDD and timeouts.</p>
+                  <code class="ci-sample">FOR    ${item}    IN    @{ITEMS}</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">11</span><b>File paths + Library names</b></div>
+                  <p>Resource/Variables paths and Library completions.</p>
+                  <code class="ci-sample">Resource    ../../Keywords/UI/Pages/common.resource</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">12</span><b>RF + JS snippets</b></div>
+                  <p>FOR-loop templates and JS snippets.</p>
+                  <code class="ci-sample">Wait For Function    () =&gt; document.readyState === &quot;complete&quot;</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">13</span><b>JavaScript help</b></div>
+                  <p>JS globals, members and fallback completions inside Evaluate JavaScript.</p>
+                  <code class="ci-sample">document.querySelector(&quot;.cart&quot;).click()</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">14</span><b>Word-based suggestions</b></div>
+                  <p>File words for non-RF languages without duplicates.</p>
+                  <code class="ci-sample">cartTotal  ←  words in the file</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">15</span><b>Tab accepts suggestion</b></div>
+                  <p>Accept selected suggestion with Tab.</p>
+                  <code class="ci-sample">type &quot;Log&quot;  →  Tab  →  Log </code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">16</span><b>Inline / ghost completions</b></div>
+                  <p>Faint keyword-tail preview as you type.</p>
+                  <code class="ci-sample">Lo|  →  Log    ${message}</code>
+                </li>
               </ul>
             </details>
-            <details class="catalog-group reveal" open>
-              <summary><span class="catalog-summary-left"><i class="catalog-dot purple"></i>Hover, signature &amp; inlay hints</span><span class="catalog-badge">8</span></summary>
+            <details class="catalog-group reveal cat-purple" open>
+              <summary>
+                <span class="catalog-summary-left">
+                  <span class="catalog-group-ic" aria-hidden="true">?</span>
+                  <span class="catalog-group-title">Hover, signature &amp; inlay hints</span>
+                  <span class="catalog-badge">8 features</span>
+                </span>
+                <span class="catalog-chev" aria-hidden="true">▾</span>
+              </summary>
               <ul class="catalog-list">
-                <li class="catalog-item"><b>Hover docs</b><span>Keyword docs, args, source location, variable values and settings.</span></li>
-                <li class="catalog-item"><b>Signature help</b><span>Argument hints with the active parameter highlighted.</span></li>
-                <li class="catalog-item"><b>Inlay hints master</b><span>Master switch for inline value and argument hints.</span></li>
-                <li class="catalog-item"><b>Variable value inlays</b><span>Show `= value` after variables from the index.</span></li>
-                <li class="catalog-item"><b>Expected argument names</b><span>Show expected arg names after known keywords.</span></li>
-                <li class="catalog-item"><b>Structured doc preview</b><span>Documentation fields rendered as readable badges.</span></li>
-                <li class="catalog-item"><b>Tag usage counts</b><span>Hover usage counts per tag in the current file.</span></li>
-                <li class="catalog-item"><b>Locator hover + lens</b><span>Selector hints for Click / Fill / Wait rows plus CodeLens.</span></li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">17</span><b>Hover docs</b></div>
+                  <p>Keyword docs, args, source location, variable values and settings.</p>
+                  <code class="ci-sample">hover: Log  →  BuiltIn · Log a message.</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">18</span><b>Signature help</b></div>
+                  <p>Argument hints with the active parameter highlighted.</p>
+                  <code class="ci-sample">Log  [message]  level=INFO</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">19</span><b>Inlay hints master</b></div>
+                  <p>Master switch for inline value and argument hints.</p>
+                  <code class="ci-sample">Settings → Code editor → Inlay hints</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">20</span><b>Variable value inlays</b></div>
+                  <p>Show `= value` after variables from the index.</p>
+                  <code class="ci-sample">${BASE_URL}  →  = https://example.test</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">21</span><b>Expected argument names</b></div>
+                  <p>Show expected arg names after known keywords.</p>
+                  <code class="ci-sample">Log  message  →  expected: message</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">22</span><b>Structured doc preview</b></div>
+                  <p>Documentation fields rendered as readable badges.</p>
+                  <code class="ci-sample">[Documentation]  →  Name / Module / Type badges</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">23</span><b>Tag usage counts</b></div>
+                  <p>Hover usage counts per tag in the current file.</p>
+                  <code class="ci-sample">hover: [Tags]    smoke    checkout  →  smoke (4×)</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">24</span><b>Locator hover + lens</b></div>
+                  <p>Selector hints for Click / Fill / Wait rows plus CodeLens.</p>
+                  <code class="ci-sample">Click    css=[data-action=&quot;pay&quot;]  →  hint + ◎ lens</code>
+                </li>
               </ul>
             </details>
-            <details class="catalog-group reveal" open>
-              <summary><span class="catalog-summary-left"><i class="catalog-dot blue"></i>Navigation &amp; structure</span><span class="catalog-badge">10</span></summary>
+            <details class="catalog-group reveal cat-blue" open>
+              <summary>
+                <span class="catalog-summary-left">
+                  <span class="catalog-group-ic" aria-hidden="true">&lt;/&gt;</span>
+                  <span class="catalog-group-title">Navigation &amp; structure</span>
+                  <span class="catalog-badge">10 features</span>
+                </span>
+                <span class="catalog-chev" aria-hidden="true">▾</span>
+              </summary>
               <ul class="catalog-list">
-                <li class="catalog-item"><b>Go to definition</b><span>F12 / Ctrl+Click for keywords, variables and imports.</span></li>
-                <li class="catalog-item"><b>References peek</b><span>Shift+F12 same-file references.</span></li>
-                <li class="catalog-item"><b>Document symbols</b><span>Outline, breadcrumbs and Go to Symbol.</span></li>
-                <li class="catalog-item"><b>Workspace symbols</b><span>Search keywords and variables across files.</span></li>
-                <li class="catalog-item"><b>Call hierarchy</b><span>Incoming and outgoing calls.</span></li>
-                <li class="catalog-item"><b>Code folding</b><span>Fold sections, tests, keywords and control blocks.</span></li>
-                <li class="catalog-item"><b>Selection ranges</b><span>Expand selection by variable, cell, line and block.</span></li>
-                <li class="catalog-item"><b>RF code highlights</b><span>Highlight same variable/keyword and matching END.</span></li>
-                <li class="catalog-item"><b>Word occurrences highlight</b><span>Monaco built-in same-word shading.</span></li>
-                <li class="catalog-item"><b>Inline rename</b><span>F2 rename variable or keyword in the current file.</span></li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">25</span><b>Go to definition</b></div>
+                  <p>F12 / Ctrl+Click for keywords, variables and imports.</p>
+                  <code class="ci-sample">F12  /  Ctrl+Click  →  keyword definition</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">26</span><b>References peek</b></div>
+                  <p>Shift+F12 same-file references.</p>
+                  <code class="ci-sample">Shift+F12  →  same-file matches</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">27</span><b>Document symbols</b></div>
+                  <p>Outline, breadcrumbs and Go to Symbol.</p>
+                  <code class="ci-sample">Ctrl+Shift+O  →  Place Order / Complete Checkout</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">28</span><b>Workspace symbols</b></div>
+                  <p>Search keywords and variables across files.</p>
+                  <code class="ci-sample">Ctrl/Cmd+T  →  CheckoutPage</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">29</span><b>Call hierarchy</b></div>
+                  <p>Incoming and outgoing calls.</p>
+                  <code class="ci-sample">incoming: Confirm Order ← Place Order</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">30</span><b>Code folding</b></div>
+                  <p>Fold sections, tests, keywords and control blocks.</p>
+                  <code class="ci-sample">*** Keywords ***  ▸  18 lines</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">31</span><b>Selection ranges</b></div>
+                  <p>Expand selection by variable, cell, line and block.</p>
+                  <code class="ci-sample">Shift+Alt+Right  →  ${var} → cell → line → block</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">32</span><b>RF code highlights</b></div>
+                  <p>Highlight same variable/keyword and matching END.</p>
+                  <code class="ci-sample">${ORDER_ID}  →  all occurrences highlighted</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">33</span><b>Word occurrences highlight</b></div>
+                  <p>Monaco built-in same-word shading.</p>
+                  <code class="ci-sample">cursor: complete  →  all &quot;complete&quot; shaded</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">34</span><b>Inline rename</b></div>
+                  <p>F2 rename variable or keyword in the current file.</p>
+                  <code class="ci-sample">F2    ${card}  →  ${payment_card}</code>
+                </li>
               </ul>
             </details>
-            <details class="catalog-group reveal" open>
-              <summary><span class="catalog-summary-left"><i class="catalog-dot green"></i>Quick fixes (lightbulb)</span><span class="catalog-badge">9</span></summary>
+            <details class="catalog-group reveal cat-green" open>
+              <summary>
+                <span class="catalog-summary-left">
+                  <span class="catalog-group-ic" aria-hidden="true">✓</span>
+                  <span class="catalog-group-title">Quick fixes (lightbulb)</span>
+                  <span class="catalog-badge">9 features</span>
+                </span>
+                <span class="catalog-chev" aria-hidden="true">▾</span>
+              </summary>
               <ul class="catalog-list">
-                <li class="catalog-item"><b>Lightbulb master</b><span>Master UI switch for all quick fixes.</span></li>
-                <li class="catalog-item"><b>Import missing keyword/variable</b><span>Insert Resource or Variables import.</span></li>
-                <li class="catalog-item"><b>Add missing arguments</b><span>Append missing `${args}` placeholders.</span></li>
-                <li class="catalog-item"><b>Naming conventions</b><span>Convert headers to Title Case and variables to snake_case.</span></li>
-                <li class="catalog-item"><b>Missing END + deprecated syntax</b><span>Insert END, replace deprecated loops and tags.</span></li>
-                <li class="catalog-item"><b>Create keyword stub</b><span>Append a `*** Keywords ***` stub for unknown keywords.</span></li>
-                <li class="catalog-item"><b>Remove unused import</b><span>Delete an unused Resource import line.</span></li>
-                <li class="catalog-item"><b>Merge conflicts</b><span>Take Ours / Theirs / Both for conflict hunks.</span></li>
-                <li class="catalog-item"><b>Spelling</b><span>Replace typos with up to 3 suggestions.</span></li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">35</span><b>Lightbulb master</b></div>
+                  <p>Master UI switch for all quick fixes.</p>
+                  <code class="ci-sample">Ctrl+.  →  💡 quick fixes</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">36</span><b>Import missing keyword/variable</b></div>
+                  <p>Insert Resource or Variables import.</p>
+                  <code class="ci-sample">Import &quot;Open Checkout Page&quot; from CheckoutPage.resource</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">37</span><b>Add missing arguments</b></div>
+                  <p>Append missing `${args}` placeholders.</p>
+                  <code class="ci-sample">Add missing arguments: ${a}  ${b}</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">38</span><b>Naming conventions</b></div>
+                  <p>Convert headers to Title Case and variables to snake_case.</p>
+                  <code class="ci-sample">complete checkout  →  Complete Checkout</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">39</span><b>Missing END + deprecated syntax</b></div>
+                  <p>Insert END, replace deprecated loops and tags.</p>
+                  <code class="ci-sample">FOR ...  →  insert missing END</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">40</span><b>Create keyword stub</b></div>
+                  <p>Append a `*** Keywords ***` stub for unknown keywords.</p>
+                  <code class="ci-sample">Create keyword &quot;Open Cart&quot;</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">41</span><b>Remove unused import</b></div>
+                  <p>Delete an unused Resource import line.</p>
+                  <code class="ci-sample">delete: Resource    unused.resource</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">42</span><b>Merge conflicts</b></div>
+                  <p>Take Ours / Theirs / Both for conflict hunks.</p>
+                  <code class="ci-sample">🔀 &lt;&lt;&lt;&lt;&lt;&lt;&lt;  →  Take Ours / Theirs / Both</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">43</span><b>Spelling</b></div>
+                  <p>Replace typos with up to 3 suggestions.</p>
+                  <code class="ci-sample">recieve  →  receive</code>
+                </li>
               </ul>
             </details>
-            <details class="catalog-group reveal" open>
-              <summary><span class="catalog-summary-left"><i class="catalog-dot amber"></i>Diagnostics, lenses &amp; gutters</span><span class="catalog-badge">20</span></summary>
+            <details class="catalog-group reveal cat-amber" open>
+              <summary>
+                <span class="catalog-summary-left">
+                  <span class="catalog-group-ic" aria-hidden="true">◉</span>
+                  <span class="catalog-group-title">Diagnostics, lenses &amp; gutters</span>
+                  <span class="catalog-badge">20 features</span>
+                </span>
+                <span class="catalog-chev" aria-hidden="true">▾</span>
+              </summary>
               <ul class="catalog-list">
-                <li class="catalog-item"><b>RF diagnostics master</b><span>Unknown keywords, arity, unclosed blocks, duplicates and settings.</span></li>
-                <li class="catalog-item"><b>ErrorLens</b><span>Inline faded messages mirrored from diagnostics.</span></li>
-                <li class="catalog-item"><b>Glyph margin master</b><span>Master switch for all gutter glyphs.</span></li>
-                <li class="catalog-item"><b>CodeLens master</b><span>Master switch for lenses above lines.</span></li>
-                <li class="catalog-item"><b>CodeLens: tests</b><span>Run above each Test / Task.</span></li>
-                <li class="catalog-item"><b>CodeLens: keywords</b><span>Reference counts and run above each Keyword.</span></li>
-                <li class="catalog-item"><b>Test gutter</b><span>✓ / ✗ status, elapsed time and definition boldness.</span></li>
-                <li class="catalog-item"><b>Keyword timing</b><span>Last-run timing after keyword definitions.</span></li>
-                <li class="catalog-item"><b>Flaky badges</b><span>Flaky indicator from recent runs.</span></li>
-                <li class="catalog-item"><b>Git gutter</b><span>Added / modified / deleted lines vs HEAD.</span></li>
-                <li class="catalog-item"><b>Current block highlight</b><span>Subtle highlight on the block under the cursor.</span></li>
-                <li class="catalog-item"><b>TODO highlight</b><span>Highlight TODO / FIXME / HACK comments.</span></li>
-                <li class="catalog-item"><b>Layer validation</b><span>Architecture rules as inline problems.</span></li>
-                <li class="catalog-item"><b>Unused variable hints</b><span>Highlight workspace variables that are never used.</span></li>
-                <li class="catalog-item"><b>Dry-run lint</b><span>Info markers for empty tests.</span></li>
-                <li class="catalog-item"><b>Conflict markers</b><span>Squiggles and gutter highlights for merge conflicts.</span></li>
-                <li class="catalog-item"><b>Breakpoint gutter</b><span>Persisted breakpoints and Alt+Click toggle.</span></li>
-                <li class="catalog-item"><b>Bookmark gutter</b><span>Bookmark markers from the Bookmarks panel.</span></li>
-                <li class="catalog-item"><b>Git blame lens</b><span>Author, date and hash after each line.</span></li>
-                <li class="catalog-item"><b>Coverage lens</b><span>Highlight definitions never used in the workspace.</span></li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">44</span><b>RF diagnostics master</b></div>
+                  <p>Unknown keywords, arity, unclosed blocks, duplicates and settings.</p>
+                  <code class="ci-sample">Unknown keyword: Open Chekout Page</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">45</span><b>ErrorLens</b></div>
+                  <p>Inline faded messages mirrored from diagnostics.</p>
+                  <code class="ci-sample">◉ Unknown keyword: Open Chekout Page</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">46</span><b>Glyph margin master</b></div>
+                  <p>Master switch for all gutter glyphs.</p>
+                  <code class="ci-sample">gutter: ✓  ▶  ●  ◆  ◉</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">47</span><b>CodeLens master</b></div>
+                  <p>Master switch for lenses above lines.</p>
+                  <code class="ci-sample">▶ Run &quot;Place Order&quot;  •  ✓ 1.24s</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">48</span><b>CodeLens: tests</b></div>
+                  <p>Run above each Test / Task.</p>
+                  <code class="ci-sample">▶ Run &quot;Place Order&quot;  •  ↻ flaky 2/5</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">49</span><b>CodeLens: keywords</b></div>
+                  <p>Reference counts and run above each Keyword.</p>
+                  <code class="ci-sample">3 refs  •  ▶ Run</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">50</span><b>Test gutter</b></div>
+                  <p>✓ / ✗ status, elapsed time and definition boldness.</p>
+                  <code class="ci-sample">Place Order  ✓ 1.24s</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">51</span><b>Keyword timing</b></div>
+                  <p>Last-run timing after keyword definitions.</p>
+                  <code class="ci-sample">Complete Checkout  ~12ms in &quot;Place Order&quot;</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">52</span><b>Flaky badges</b></div>
+                  <p>Flaky indicator from recent runs.</p>
+                  <code class="ci-sample">↻ flaky 2/5</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">53</span><b>Git gutter</b></div>
+                  <p>Added / modified / deleted lines vs HEAD.</p>
+                  <code class="ci-sample">+ added   ~ modified   - deleted</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">54</span><b>Current block highlight</b></div>
+                  <p>Subtle highlight on the block under the cursor.</p>
+                  <code class="ci-sample">cursor in Place Order  →  block shaded</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">55</span><b>TODO highlight</b></div>
+                  <p>Highlight TODO / FIXME / HACK comments.</p>
+                  <code class="ci-sample"># TODO: cover declined card</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">56</span><b>Layer validation</b></div>
+                  <p>Architecture rules as inline problems.</p>
+                  <code class="ci-sample">Tests → Modules/Actions only  ✓ 0 violations</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">57</span><b>Unused variable hints</b></div>
+                  <p>Highlight workspace variables that are never used.</p>
+                  <code class="ci-sample">${UNUSED_VAR}  →  never referenced</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">58</span><b>Dry-run lint</b></div>
+                  <p>Info markers for empty tests.</p>
+                  <code class="ci-sample">Empty Test  →  warning: no keywords</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">59</span><b>Conflict markers</b></div>
+                  <p>Squiggles and gutter highlights for merge conflicts.</p>
+                  <code class="ci-sample">&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD   =======   &gt;&gt;&gt;&gt;&gt;&gt;&gt; main</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">60</span><b>Breakpoint gutter</b></div>
+                  <p>Persisted breakpoints and Alt+Click toggle.</p>
+                  <code class="ci-sample">Alt+Click gutter  →  ● breakpoint</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">61</span><b>Bookmark gutter</b></div>
+                  <p>Bookmark markers from the Bookmarks panel.</p>
+                  <code class="ci-sample">Alt+1  →  ◆ bookmark marker</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">62</span><b>Git blame lens</b></div>
+                  <p>Author, date and hash after each line.</p>
+                  <code class="ci-sample">Haitham • Dec 23 • a1b2c3d</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">63</span><b>Coverage lens</b></div>
+                  <p>Highlight definitions never used in the workspace.</p>
+                  <code class="ci-sample">never used in workspace  →  coverage warning</code>
+                </li>
               </ul>
             </details>
-            <details class="catalog-group reveal" open>
-              <summary><span class="catalog-summary-left"><i class="catalog-dot cyan"></i>Formatting &amp; organize</span><span class="catalog-badge">7</span></summary>
+            <details class="catalog-group reveal cat-cyan" open>
+              <summary>
+                <span class="catalog-summary-left">
+                  <span class="catalog-group-ic" aria-hidden="true">≡</span>
+                  <span class="catalog-group-title">Formatting &amp; organize</span>
+                  <span class="catalog-badge">7 features</span>
+                </span>
+                <span class="catalog-chev" aria-hidden="true">▾</span>
+              </summary>
               <ul class="catalog-list">
-                <li class="catalog-item"><b>Format document</b><span>Safe document formatting provider.</span></li>
-                <li class="catalog-item"><b>Format selection</b><span>Trim / normalize selected lines.</span></li>
-                <li class="catalog-item"><b>Format on save</b><span>Run built-in, robotidy or robocop on explicit save.</span></li>
-                <li class="catalog-item"><b>Format on type</b><span>Monaco line formatting while typing.</span></li>
-                <li class="catalog-item"><b>Format on paste</b><span>Format pasted content to match indentation.</span></li>
-                <li class="catalog-item"><b>Trim trailing whitespace</b><span>Trim `\s+$` during save cleanup and formatting.</span></li>
-                <li class="catalog-item"><b>Align cells on save</b><span>Align Robot Framework cells to columns on save.</span></li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">64</span><b>Format document</b></div>
+                  <p>Safe document formatting provider.</p>
+                  <code class="ci-sample">tab + trailing spaces  →  clean RF</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">65</span><b>Format selection</b></div>
+                  <p>Trim / normalize selected lines.</p>
+                  <code class="ci-sample">select lines  →  trim + de-tab</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">66</span><b>Format on save</b></div>
+                  <p>Run built-in, robotidy or robocop on explicit save.</p>
+                  <code class="ci-sample">Ctrl/Cmd+S  →  formatRobotText()</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">67</span><b>Format on type</b></div>
+                  <p>Monaco line formatting while typing.</p>
+                  <code class="ci-sample">type &quot;FOR&quot;⏎  →  auto-indent + END</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">68</span><b>Format on paste</b></div>
+                  <p>Format pasted content to match indentation.</p>
+                  <code class="ci-sample">paste: &quot;    step&quot;  →  match indent</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">69</span><b>Trim trailing whitespace</b></div>
+                  <p>Trim `\s+$` during save cleanup and formatting.</p>
+                  <code class="ci-sample">&quot;Log    hello   &quot;  →  &quot;Log    hello&quot;</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">70</span><b>Align cells on save</b></div>
+                  <p>Align Robot Framework cells to columns on save.</p>
+                  <code class="ci-sample">Log    hello  →  Log             hello</code>
+                </li>
               </ul>
             </details>
-            <details class="catalog-group reveal" open>
-              <summary><span class="catalog-summary-left"><i class="catalog-dot green"></i>Typing &amp; cell editing</span><span class="catalog-badge">9</span></summary>
+            <details class="catalog-group reveal cat-green" open>
+              <summary>
+                <span class="catalog-summary-left">
+                  <span class="catalog-group-ic" aria-hidden="true">✓</span>
+                  <span class="catalog-group-title">Typing &amp; cell editing</span>
+                  <span class="catalog-badge">9 features</span>
+                </span>
+                <span class="catalog-chev" aria-hidden="true">▾</span>
+              </summary>
               <ul class="catalog-list">
-                <li class="catalog-item"><b>Tab jumps between cells</b><span>Tab moves to next RF cell, Shift+Tab to previous.</span></li>
-                <li class="catalog-item"><b>Auto-close END on Enter</b><span>Insert body + END for FOR / IF / TRY / WHILE / GROUP.</span></li>
-                <li class="catalog-item"><b>Smart Enter for `...`</b><span>Continue continuations, keep indent and dedent empty `...`.</span></li>
-                <li class="catalog-item"><b>Auto-indent</b><span>Full RF-aware newline indentation.</span></li>
-                <li class="catalog-item"><b>Auto-close brackets</b><span>Insert matching `()[]{}`.</span></li>
-                <li class="catalog-item"><b>Auto-close quotes</b><span>Insert matching quotes.</span></li>
-                <li class="catalog-item"><b>Auto-surround selection</b><span>Wrap selection when typing a bracket or quote.</span></li>
-                <li class="catalog-item"><b>Match brackets</b><span>Highlight and jump between matching brackets.</span></li>
-                <li class="catalog-item"><b>Drop .resource + paste TSV</b><span>Insert import on file drop and convert pasted TSV cells.</span></li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">71</span><b>Tab jumps between cells</b></div>
+                  <p>Tab moves to next RF cell, Shift+Tab to previous.</p>
+                  <code class="ci-sample">Log  ⇥  hello  ⇥  ${x}</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">72</span><b>Auto-close END on Enter</b></div>
+                  <p>Insert body + END for FOR / IF / TRY / WHILE / GROUP.</p>
+                  <code class="ci-sample">FOR    ${x}    IN    @{list}⏎  →  body + END</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">73</span><b>Smart Enter for `...`</b></div>
+                  <p>Continue continuations, keep indent and dedent empty `...`.</p>
+                  <code class="ci-sample">...    ${next}⏎  →  ...    </code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">74</span><b>Auto-indent</b></div>
+                  <p>Full RF-aware newline indentation.</p>
+                  <code class="ci-sample">step⏎  →  same 4-space step indent</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">75</span><b>Auto-close brackets</b></div>
+                  <p>Insert matching `()[]{}`.</p>
+                  <code class="ci-sample">(  →  ()</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">76</span><b>Auto-close quotes</b></div>
+                  <p>Insert matching quotes.</p>
+                  <code class="ci-sample">&quot;  →  &quot;&quot;</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">77</span><b>Auto-surround selection</b></div>
+                  <p>Wrap selection when typing a bracket or quote.</p>
+                  <code class="ci-sample">select: hello  +  &quot;  →  &quot;hello&quot;</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">78</span><b>Match brackets</b></div>
+                  <p>Highlight and jump between matching brackets.</p>
+                  <code class="ci-sample">cursor on {  →  highlight matching }</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">79</span><b>Drop .resource + paste TSV</b></div>
+                  <p>Insert import on file drop and convert pasted TSV cells.</p>
+                  <code class="ci-sample">paste: &quot;A\tB&quot;  →  A    B</code>
+                </li>
               </ul>
             </details>
-            <details class="catalog-group reveal" open>
-              <summary><span class="catalog-summary-left"><i class="catalog-dot purple"></i>Editor look &amp; feel</span><span class="catalog-badge">15</span></summary>
+            <details class="catalog-group reveal cat-purple" open>
+              <summary>
+                <span class="catalog-summary-left">
+                  <span class="catalog-group-ic" aria-hidden="true">?</span>
+                  <span class="catalog-group-title">Editor look &amp; feel</span>
+                  <span class="catalog-badge">15 features</span>
+                </span>
+                <span class="catalog-chev" aria-hidden="true">▾</span>
+              </summary>
               <ul class="catalog-list">
-                <li class="catalog-item"><b>Themes &amp; custom colors</b><span>Dark/light themes, accents and custom theme colors.</span></li>
-                <li class="catalog-item"><b>Font &amp; line height</b><span>Font family, size, weight, letter spacing and line height.</span></li>
-                <li class="catalog-item"><b>Font ligatures</b><span>Render `-&gt;`, `!=` and `==` as single glyphs.</span></li>
-                <li class="catalog-item"><b>Minimap</b><span>Position, size, scale, rendering and autohide behavior.</span></li>
-                <li class="catalog-item"><b>Sticky scroll</b><span>Pin current section / block header while scrolling.</span></li>
-                <li class="catalog-item"><b>Bracket colorization &amp; guides</b><span>Color nested brackets and show indent / bracket guides.</span></li>
-                <li class="catalog-item"><b>Rulers &amp; long-line highlight</b><span>Column guides plus subtle long-line emphasis.</span></li>
-                <li class="catalog-item"><b>Active line / selection highlight</b><span>Shade active line and same selection matches.</span></li>
-                <li class="catalog-item"><b>Cursor options</b><span>Cursor style, width, blinking and smooth caret.</span></li>
-                <li class="catalog-item"><b>Word wrap</b><span>Wrap column, wrapping indent and viewport wrapping.</span></li>
-                <li class="catalog-item"><b>Scrollbars &amp; zoom</b><span>Scrollbar visibility, size, shadows, smooth scrolling and mouse-wheel zoom.</span></li>
-                <li class="catalog-item"><b>Context menu &amp; rich copy</b><span>Grouped right-click menu and syntax-highlighted copy.</span></li>
-                <li class="catalog-item"><b>Color preview</b><span>Swatches, picker activation and rgb()/hsl() support.</span></li>
-                <li class="catalog-item"><b>Unicode &amp; control chars</b><span>Confusable underlining, allow-list and visible control chars.</span></li>
-                <li class="catalog-item"><b>Spellcheck</b><span>Typos in comments/docs/names plus custom dictionary.</span></li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">80</span><b>Themes &amp; custom colors</b></div>
+                  <p>Dark/light themes, accents and custom theme colors.</p>
+                  <code class="ci-sample">Midnight · Daybreak · Custom</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">81</span><b>Font &amp; line height</b></div>
+                  <p>Font family, size, weight, letter spacing and line height.</p>
+                  <code class="ci-sample">JetBrains Mono · 13px · 20px</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">82</span><b>Font ligatures</b></div>
+                  <p>Render `-&gt;`, `!=` and `==` as single glyphs.</p>
+                  <code class="ci-sample">-&gt;  !==  ==&gt;  ligatures</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">83</span><b>Minimap</b></div>
+                  <p>Position, size, scale, rendering and autohide behavior.</p>
+                  <code class="ci-sample">minimap: right · 100 columns</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">84</span><b>Sticky scroll</b></div>
+                  <p>Pin current section / block header while scrolling.</p>
+                  <code class="ci-sample">*** Keywords *** pinned ▸ 5 headers</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">85</span><b>Bracket colorization &amp; guides</b></div>
+                  <p>Color nested brackets and show indent / bracket guides.</p>
+                  <code class="ci-sample">()  []  {}  colored pairs</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">86</span><b>Rulers &amp; long-line highlight</b></div>
+                  <p>Column guides plus subtle long-line emphasis.</p>
+                  <code class="ci-sample">ruler: 120  →  long line 126</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">87</span><b>Active line / selection highlight</b></div>
+                  <p>Shade active line and same selection matches.</p>
+                  <code class="ci-sample">Ln 3 highlighted · selection matches</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">88</span><b>Cursor options</b></div>
+                  <p>Cursor style, width, blinking and smooth caret.</p>
+                  <code class="ci-sample">cursor: line · 2px · smooth</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">89</span><b>Word wrap</b></div>
+                  <p>Wrap column, wrapping indent and viewport wrapping.</p>
+                  <code class="ci-sample">wordWrap: on · column 0</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">90</span><b>Scrollbars &amp; zoom</b></div>
+                  <p>Scrollbar visibility, size, shadows, smooth scrolling and mouse-wheel zoom.</p>
+                  <code class="ci-sample">Ctrl/Cmd + wheel  →  font 14px</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">91</span><b>Context menu &amp; rich copy</b></div>
+                  <p>Grouped right-click menu and syntax-highlighted copy.</p>
+                  <code class="ci-sample">right-click  →  Navigate / Refactor / Run</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">92</span><b>Color preview</b></div>
+                  <p>Swatches, picker activation and rgb()/hsl() support.</p>
+                  <code class="ci-sample">#6b9bff  ■  →  picker + swatch</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">93</span><b>Unicode &amp; control chars</b></div>
+                  <p>Confusable underlining, allow-list and visible control chars.</p>
+                  <code class="ci-sample">NBSP · ZWSP · RLM  →  underlined</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">94</span><b>Spellcheck</b></div>
+                  <p>Typos in comments/docs/names plus custom dictionary.</p>
+                  <code class="ci-sample">recieve word  →  receive</code>
+                </li>
               </ul>
             </details>
-            <details class="catalog-group reveal" open>
-              <summary><span class="catalog-summary-left"><i class="catalog-dot amber"></i>Navigate &amp; jump</span><span class="catalog-badge">11</span></summary>
+            <details class="catalog-group reveal cat-amber" open>
+              <summary>
+                <span class="catalog-summary-left">
+                  <span class="catalog-group-ic" aria-hidden="true">◉</span>
+                  <span class="catalog-group-title">Navigate &amp; jump</span>
+                  <span class="catalog-badge">11 features</span>
+                </span>
+                <span class="catalog-chev" aria-hidden="true">▾</span>
+              </summary>
               <ul class="catalog-list">
-                <li class="catalog-item"><b>Breadcrumb bar</b><span>Sticky Section &gt; Test/Keyword &gt; control path.</span></li>
-                <li class="catalog-item"><b>Matching control jump</b><span>Ctrl+M between FOR/IF/WHILE/TRY/GROUP and END.</span></li>
-                <li class="catalog-item"><b>Problem navigation</b><span>F8 / Shift+F8 between markers.</span></li>
-                <li class="catalog-item"><b>Bookmark navigation &amp; toggle</b><span>Jump between bookmarks or pin current line.</span></li>
-                <li class="catalog-item"><b>Navigate history</b><span>Alt+Left / Alt+Right cursor history.</span></li>
-                <li class="catalog-item"><b>Section jump</b><span>Next / previous section header.</span></li>
-                <li class="catalog-item"><b>Test jump</b><span>F7 / Shift+F7 between test and keyword definitions.</span></li>
-                <li class="catalog-item"><b>Reference jump</b><span>Alt+F7 / Shift+Alt+F7 between occurrences.</span></li>
-                <li class="catalog-item"><b>Go to line:col</b><span>Jump to a line and optional column.</span></li>
-                <li class="catalog-item"><b>Peek on Ctrl+Click</b><span>Open peek window instead of losing place.</span></li>
-                <li class="catalog-item"><b>Jump to last edit</b><span>Return to most recent edit.</span></li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">95</span><b>Breadcrumb bar</b></div>
+                  <p>Sticky Section &gt; Test/Keyword &gt; control path.</p>
+                  <code class="ci-sample">POM ▸ Tests ▸ Checkout.robot</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">96</span><b>Matching control jump</b></div>
+                  <p>Ctrl+M between FOR/IF/WHILE/TRY/GROUP and END.</p>
+                  <code class="ci-sample">FOR ... END  ⇄  Ctrl+M</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">97</span><b>Problem navigation</b></div>
+                  <p>F8 / Shift+F8 between markers.</p>
+                  <code class="ci-sample">F8  →  next marker · Ln 12</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">98</span><b>Bookmark navigation &amp; toggle</b></div>
+                  <p>Jump between bookmarks or pin current line.</p>
+                  <code class="ci-sample">Alt+N / Alt+P  ·  Alt+1</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">99</span><b>Navigate history</b></div>
+                  <p>Alt+Left / Alt+Right cursor history.</p>
+                  <code class="ci-sample">Alt+Left  ←  Alt+Right</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">100</span><b>Section jump</b></div>
+                  <p>Next / previous section header.</p>
+                  <code class="ci-sample">Alt+PgDn  →  *** Keywords ***</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">101</span><b>Test jump</b></div>
+                  <p>F7 / Shift+F7 between test and keyword definitions.</p>
+                  <code class="ci-sample">F7 / Shift+F7  →  next Test / Keyword</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">102</span><b>Reference jump</b></div>
+                  <p>Alt+F7 / Shift+Alt+F7 between occurrences.</p>
+                  <code class="ci-sample">Alt+F7  →  next ${ORDER_ID}</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">103</span><b>Go to line:col</b></div>
+                  <p>Jump to a line and optional column.</p>
+                  <code class="ci-sample">prompt: &quot;12:5&quot;  →  jump to 12:5</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">104</span><b>Peek on Ctrl+Click</b></div>
+                  <p>Open peek window instead of losing place.</p>
+                  <code class="ci-sample">Ctrl+Click  →  peek definition</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">105</span><b>Jump to last edit</b></div>
+                  <p>Return to most recent edit.</p>
+                  <code class="ci-sample">palette: Jump to last edit</code>
+                </li>
               </ul>
             </details>
-            <details class="catalog-group reveal" open>
-              <summary><span class="catalog-summary-left"><i class="catalog-dot blue"></i>Selection, cursors &amp; status</span><span class="catalog-badge">8</span></summary>
+            <details class="catalog-group reveal cat-blue" open>
+              <summary>
+                <span class="catalog-summary-left">
+                  <span class="catalog-group-ic" aria-hidden="true">&lt;/&gt;</span>
+                  <span class="catalog-group-title">Selection, cursors &amp; status</span>
+                  <span class="catalog-badge">8 features</span>
+                </span>
+                <span class="catalog-chev" aria-hidden="true">▾</span>
+              </summary>
               <ul class="catalog-list">
-                <li class="catalog-item"><b>Select enclosing block</b><span>Select definition line through block end.</span></li>
-                <li class="catalog-item"><b>Select line</b><span>Select full lines, dropping a trailing partial line.</span></li>
-                <li class="catalog-item"><b>Multi-cursor power</b><span>Ctrl/Cmd+D next occurrence and add cursor shortcuts.</span></li>
-                <li class="catalog-item"><b>Cursors to line ends</b><span>Place a cursor at the end of every selected line.</span></li>
-                <li class="catalog-item"><b>Transforms pick word</b><span>Use the word under cursor for transforms when nothing is selected.</span></li>
-                <li class="catalog-item"><b>Find options</b><span>Find wrap-around, seed from selection and find-in-selection.</span></li>
-                <li class="catalog-item"><b>Cursor position status</b><span>Ln / Col readout in the status bar.</span></li>
-                <li class="catalog-item"><b>Word count status</b><span>Selected words / characters readout.</span></li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">106</span><b>Select enclosing block</b></div>
+                  <p>Select definition line through block end.</p>
+                  <code class="ci-sample">Ctrl+Shift+A  →  whole Keyword block</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">107</span><b>Select line</b></div>
+                  <p>Select full lines, dropping a trailing partial line.</p>
+                  <code class="ci-sample">Ctrl+L  →  select full line</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">108</span><b>Multi-cursor power</b></div>
+                  <p>Ctrl/Cmd+D next occurrence and add cursor shortcuts.</p>
+                  <code class="ci-sample">Ctrl/Cmd+D  ·  Alt+Shift+↓</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">109</span><b>Cursors to line ends</b></div>
+                  <p>Place a cursor at the end of every selected line.</p>
+                  <code class="ci-sample">select 3 lines  →  cursor at each end</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">110</span><b>Transforms pick word</b></div>
+                  <p>Use the word under cursor for transforms when nothing is selected.</p>
+                  <code class="ci-sample">cursor on &quot;hello&quot;  →  snake_case</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">111</span><b>Find options</b></div>
+                  <p>Find wrap-around, seed from selection and find-in-selection.</p>
+                  <code class="ci-sample">Ctrl/Cmd+F  →  wrap + selection seed</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">112</span><b>Cursor position status</b></div>
+                  <p>Ln / Col readout in the status bar.</p>
+                  <code class="ci-sample">status: Ln 11, Col 18</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">113</span><b>Word count status</b></div>
+                  <p>Selected words / characters readout.</p>
+                  <code class="ci-sample">status: 42 words · 5 chars</code>
+                </li>
               </ul>
             </details>
-            <details class="catalog-group reveal" open>
-              <summary><span class="catalog-summary-left"><i class="catalog-dot rose"></i>Lines, text &amp; transforms</span><span class="catalog-badge">12</span></summary>
+            <details class="catalog-group reveal cat-rose" open>
+              <summary>
+                <span class="catalog-summary-left">
+                  <span class="catalog-group-ic" aria-hidden="true">Aa</span>
+                  <span class="catalog-group-title">Lines, text &amp; transforms</span>
+                  <span class="catalog-badge">12 features</span>
+                </span>
+                <span class="catalog-chev" aria-hidden="true">▾</span>
+              </summary>
               <ul class="catalog-list">
-                <li class="catalog-item"><b>Line operations</b><span>Duplicate, move, join, delete and sort lines.</span></li>
-                <li class="catalog-item"><b>Comment toggle</b><span>Toggle RF / Python comments from menu or palette.</span></li>
-                <li class="catalog-item"><b>Text transforms</b><span>UPPER, lower, snake_case, kebab-case, swap case and wrap.</span></li>
-                <li class="catalog-item"><b>Align trailing comments</b><span>Align trailing `#` comments to one column.</span></li>
-                <li class="catalog-item"><b>Reverse / dedupe / strip blanks</b><span>Clean up selected lines or the whole file.</span></li>
-                <li class="catalog-item"><b>Collapse blank lines</b><span>Collapse runs of 3+ blank lines to one.</span></li>
-                <li class="catalog-item"><b>Increment / decrement number</b><span>Adjust integer under cursor, keeping leading zeros.</span></li>
-                <li class="catalog-item"><b>Transpose characters / words</b><span>Emacs-style swaps around the cursor.</span></li>
-                <li class="catalog-item"><b>Surround with character</b><span>Wrap selection with a prompted bracket or quote.</span></li>
-                <li class="catalog-item"><b>Skeleton snippets</b><span>Insert FOR / IF / TRY / WHILE / GROUP skeletons.</span></li>
-                <li class="catalog-item"><b>Sort tags in line</b><span>Sort [Tags] rows alphabetically.</span></li>
-                <li class="catalog-item"><b>Copy helpers</b><span>Copy qualified name, enclosing block, diagnostics and counts.</span></li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">114</span><b>Line operations</b></div>
+                  <p>Duplicate, move, join, delete and sort lines.</p>
+                  <code class="ci-sample">Alt+↑  move line · Alt+↓</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">115</span><b>Comment toggle</b></div>
+                  <p>Toggle RF / Python comments from menu or palette.</p>
+                  <code class="ci-sample">Ctrl/Cmd+/  →  # comment</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">116</span><b>Text transforms</b></div>
+                  <p>UPPER, lower, snake_case, kebab-case, swap case and wrap.</p>
+                  <code class="ci-sample">&quot;complete checkout&quot;  →  &quot;Complete Checkout&quot;</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">117</span><b>Align trailing comments</b></div>
+                  <p>Align trailing `#` comments to one column.</p>
+                  <code class="ci-sample"># one   # two  →  aligned</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">118</span><b>Reverse / dedupe / strip blanks</b></div>
+                  <p>Clean up selected lines or the whole file.</p>
+                  <code class="ci-sample">A B A  →  A B</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">119</span><b>Collapse blank lines</b></div>
+                  <p>Collapse runs of 3+ blank lines to one.</p>
+                  <code class="ci-sample">3+ blank lines  →  1</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">120</span><b>Increment / decrement number</b></div>
+                  <p>Adjust integer under cursor, keeping leading zeros.</p>
+                  <code class="ci-sample">item_007  →  item_008</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">121</span><b>Transpose characters / words</b></div>
+                  <p>Emacs-style swaps around the cursor.</p>
+                  <code class="ci-sample">ab|  →  ba</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">122</span><b>Surround with character</b></div>
+                  <p>Wrap selection with a prompted bracket or quote.</p>
+                  <code class="ci-sample">select: hello + (  →  (hello)</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">123</span><b>Skeleton snippets</b></div>
+                  <p>Insert FOR / IF / TRY / WHILE / GROUP skeletons.</p>
+                  <code class="ci-sample">FOR skeleton  →  FOR … END</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">124</span><b>Sort tags in line</b></div>
+                  <p>Sort [Tags] rows alphabetically.</p>
+                  <code class="ci-sample">[Tags]    z    a  →  a    z</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">125</span><b>Copy helpers</b></div>
+                  <p>Copy qualified name, enclosing block, diagnostics and counts.</p>
+                  <code class="ci-sample">copy: Checkout.Place Order</code>
+                </li>
               </ul>
             </details>
-            <details class="catalog-group reveal" open>
-              <summary><span class="catalog-summary-left"><i class="catalog-dot green"></i>Save automation &amp; cleanup</span><span class="catalog-badge">9</span></summary>
+            <details class="catalog-group reveal cat-green" open>
+              <summary>
+                <span class="catalog-summary-left">
+                  <span class="catalog-group-ic" aria-hidden="true">✓</span>
+                  <span class="catalog-group-title">Save automation &amp; cleanup</span>
+                  <span class="catalog-badge">9 features</span>
+                </span>
+                <span class="catalog-chev" aria-hidden="true">▾</span>
+              </summary>
               <ul class="catalog-list">
-                <li class="catalog-item"><b>Save cleanup plus</b><span>Collapse blank lines and ensure one trailing newline.</span></li>
-                <li class="catalog-item"><b>Smart quotes on save</b><span>Replace curly quotes with straight quotes.</span></li>
-                <li class="catalog-item"><b>Unicode normalize on save</b><span>Replace NBSP / wide spaces and strip zero-width marks.</span></li>
-                <li class="catalog-item"><b>Line ending enforcement</b><span>Normalize to LF or CRLF on explicit save.</span></li>
-                <li class="catalog-item"><b>Indent style enforcement</b><span>Convert leading indentation to tabs or spaces on save.</span></li>
-                <li class="catalog-item"><b>Organize imports on save</b><span>Dedupe and drop unused Resource imports.</span></li>
-                <li class="catalog-item"><b>EditorConfig per file</b><span>indent_style, indent_size, tab_width and trim_trailing_whitespace.</span></li>
-                <li class="catalog-item"><b>Merge / combine saves</b><span>Save All behaves like an explicit save.</span></li>
-                <li class="catalog-item"><b>Sort sections / imports</b><span>Canonical section order and A–Z import sorting.</span></li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">126</span><b>Save cleanup plus</b></div>
+                  <p>Collapse blank lines and ensure one trailing newline.</p>
+                  <code class="ci-sample">EOF  →  exactly one newline</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">127</span><b>Smart quotes on save</b></div>
+                  <p>Replace curly quotes with straight quotes.</p>
+                  <code class="ci-sample">“hello”  →  &quot;hello&quot;</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">128</span><b>Unicode normalize on save</b></div>
+                  <p>Replace NBSP / wide spaces and strip zero-width marks.</p>
+                  <code class="ci-sample">NBSP  →  space · ZWSP removed</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">129</span><b>Line ending enforcement</b></div>
+                  <p>Normalize to LF or CRLF on explicit save.</p>
+                  <code class="ci-sample">CRLF  →  LF on explicit save</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">130</span><b>Indent style enforcement</b></div>
+                  <p>Convert leading indentation to tabs or spaces on save.</p>
+                  <code class="ci-sample">tabs  →  4 spaces on save</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">131</span><b>Organize imports on save</b></div>
+                  <p>Dedupe and drop unused Resource imports.</p>
+                  <code class="ci-sample">Resource a / b  →  deduped + sorted</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">132</span><b>EditorConfig per file</b></div>
+                  <p>indent_style, indent_size, tab_width and trim_trailing_whitespace.</p>
+                  <code class="ci-sample">indent_size = 2  →  this file tabs</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">133</span><b>Merge / combine saves</b></div>
+                  <p>Save All behaves like an explicit save.</p>
+                  <code class="ci-sample">Save All  →  explicit cleanup × panes</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">134</span><b>Sort sections / imports</b></div>
+                  <p>Canonical section order and A–Z import sorting.</p>
+                  <code class="ci-sample">*** Settings ***  →  canonical order</code>
+                </li>
               </ul>
             </details>
-            <details class="catalog-group reveal" open>
-              <summary><span class="catalog-summary-left"><i class="catalog-dot purple"></i>Modes &amp; accessibility</span><span class="catalog-badge">5</span></summary>
+            <details class="catalog-group reveal cat-purple" open>
+              <summary>
+                <span class="catalog-summary-left">
+                  <span class="catalog-group-ic" aria-hidden="true">?</span>
+                  <span class="catalog-group-title">Modes &amp; accessibility</span>
+                  <span class="catalog-badge">5 features</span>
+                </span>
+                <span class="catalog-chev" aria-hidden="true">▾</span>
+              </summary>
               <ul class="catalog-list">
-                <li class="catalog-item"><b>Vim mode</b><span>Minimal Normal / Insert key handling.</span></li>
-                <li class="catalog-item"><b>Trusted workspace</b><span>Gate AI extras in untrusted projects.</span></li>
-                <li class="catalog-item"><b>Accessibility support</b><span>Screen-reader friendly accessibility tree.</span></li>
-                <li class="catalog-item"><b>Auto-save settings</b><span>Delay and on/off behavior in Settings → Auto-save.</span></li>
-                <li class="catalog-item"><b>Feature switches</b><span>Every feature above can be turned off individually in Settings → Code editor.</span></li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">135</span><b>Vim mode</b></div>
+                  <p>Minimal Normal / Insert key handling.</p>
+                  <code class="ci-sample">Normal: gg  ·  dd  ·  yy  ·  p</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">136</span><b>Trusted workspace</b></div>
+                  <p>Gate AI extras in untrusted projects.</p>
+                  <code class="ci-sample">untrusted workspace  →  AI ghost disabled</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">137</span><b>Accessibility support</b></div>
+                  <p>Screen-reader friendly accessibility tree.</p>
+                  <code class="ci-sample">screen reader  →  accessibility tree on</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">138</span><b>Auto-save settings</b></div>
+                  <p>Delay and on/off behavior in Settings → Auto-save.</p>
+                  <code class="ci-sample">idle 1.5s  →  persist(cached)</code>
+                </li>
+                <li class="catalog-item">
+                  <div class="ci-head"><span class="ci-ic" aria-hidden="true">139</span><b>Feature switches</b></div>
+                  <p>Every feature above can be turned off individually in Settings → Code editor.</p>
+                  <code class="ci-sample">Settings → Code editor  →  139 switches</code>
+                </li>
               </ul>
             </details>
           </div>
@@ -600,7 +1247,7 @@
         <span>Robo-H is proprietary software · Built with Tauri + React</span>
       </div>
     </footer>
-    <script src="./app.js?v=5" defer></script>
-    <script src="./catalog.js?v=5" defer></script>
+    <script src="./app.js?v=6" defer></script>
+    <script src="./catalog.js?v=6" defer></script>
   </body>
 </html>
