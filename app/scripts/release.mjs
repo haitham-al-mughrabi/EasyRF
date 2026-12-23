@@ -194,7 +194,7 @@ async function main() {
     }
   }
 
-  const workflow = capture(gh, ["workflow", "view", "release.yml", "--repo", repo, "--json", "name"]);
+  const workflow = capture(gh, ["api", `repos/${repo}/actions/workflows/release.yml`, "--jq", ".name"]);
   if (!workflow.ok) throw new Error(`Release workflow release.yml not found on GitHub:\n${workflow.err}`);
 
   // ---- verification ----
