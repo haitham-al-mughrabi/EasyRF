@@ -15,7 +15,7 @@
         if (savedTheme === "light" || savedTheme === "dark") document.documentElement.dataset.theme = savedTheme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="./styles.css?v=6" />
+    <link rel="stylesheet" href="./styles.css?v=7" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -338,8 +338,12 @@
             </div>
             <span class="catalog-count" id="catalogCount"></span>
           </div>
+          <div class="catalog-nav reveal">
+            <div class="catalog-tabs" id="catalogTabs" role="tablist" aria-label="Feature areas"></div>
+            <div class="catalog-cats" id="catalogCats" role="group" aria-label="Feature categories"></div>
+          </div>
           <div class="catalog-grid" id="catalogGrid">
-            <details class="catalog-group reveal cat-blue" open>
+            <details class="catalog-group reveal cat-blue" data-tab="writing" data-cat="completions" data-label="Completions" open>
               <summary>
                 <span class="catalog-summary-left">
                   <span class="catalog-group-ic" aria-hidden="true">&lt;/&gt;</span>
@@ -431,7 +435,7 @@
                 </li>
               </ul>
             </details>
-            <details class="catalog-group reveal cat-purple" open>
+            <details class="catalog-group reveal cat-purple" data-tab="writing" data-cat="hover" data-label="Hover &amp; inlay" open>
               <summary>
                 <span class="catalog-summary-left">
                   <span class="catalog-group-ic" aria-hidden="true">?</span>
@@ -483,7 +487,7 @@
                 </li>
               </ul>
             </details>
-            <details class="catalog-group reveal cat-blue" open>
+            <details class="catalog-group reveal cat-blue" data-tab="navigation" data-cat="navigation" data-label="Structure &amp; symbols" open>
               <summary>
                 <span class="catalog-summary-left">
                   <span class="catalog-group-ic" aria-hidden="true">&lt;/&gt;</span>
@@ -545,7 +549,7 @@
                 </li>
               </ul>
             </details>
-            <details class="catalog-group reveal cat-green" open>
+            <details class="catalog-group reveal cat-green" data-tab="quality" data-cat="quickfix" data-label="Quick fixes" open>
               <summary>
                 <span class="catalog-summary-left">
                   <span class="catalog-group-ic" aria-hidden="true">✓</span>
@@ -602,7 +606,7 @@
                 </li>
               </ul>
             </details>
-            <details class="catalog-group reveal cat-amber" open>
+            <details class="catalog-group reveal cat-amber" data-tab="quality" data-cat="diagnostics" data-label="Diagnostics &amp; lenses" open>
               <summary>
                 <span class="catalog-summary-left">
                   <span class="catalog-group-ic" aria-hidden="true">◉</span>
@@ -714,7 +718,7 @@
                 </li>
               </ul>
             </details>
-            <details class="catalog-group reveal cat-cyan" open>
+            <details class="catalog-group reveal cat-cyan" data-tab="format" data-cat="format" data-label="Formatting" open>
               <summary>
                 <span class="catalog-summary-left">
                   <span class="catalog-group-ic" aria-hidden="true">≡</span>
@@ -761,7 +765,7 @@
                 </li>
               </ul>
             </details>
-            <details class="catalog-group reveal cat-green" open>
+            <details class="catalog-group reveal cat-green" data-tab="writing" data-cat="typing" data-label="Typing &amp; cells" open>
               <summary>
                 <span class="catalog-summary-left">
                   <span class="catalog-group-ic" aria-hidden="true">✓</span>
@@ -818,7 +822,7 @@
                 </li>
               </ul>
             </details>
-            <details class="catalog-group reveal cat-purple" open>
+            <details class="catalog-group reveal cat-purple" data-tab="customize" data-cat="visual" data-label="Look &amp; feel" open>
               <summary>
                 <span class="catalog-summary-left">
                   <span class="catalog-group-ic" aria-hidden="true">?</span>
@@ -905,7 +909,7 @@
                 </li>
               </ul>
             </details>
-            <details class="catalog-group reveal cat-amber" open>
+            <details class="catalog-group reveal cat-amber" data-tab="navigation" data-cat="jump" data-label="Jump &amp; history" open>
               <summary>
                 <span class="catalog-summary-left">
                   <span class="catalog-group-ic" aria-hidden="true">◉</span>
@@ -972,7 +976,7 @@
                 </li>
               </ul>
             </details>
-            <details class="catalog-group reveal cat-blue" open>
+            <details class="catalog-group reveal cat-blue" data-tab="navigation" data-cat="selection" data-label="Selection &amp; cursors" open>
               <summary>
                 <span class="catalog-summary-left">
                   <span class="catalog-group-ic" aria-hidden="true">&lt;/&gt;</span>
@@ -1024,7 +1028,7 @@
                 </li>
               </ul>
             </details>
-            <details class="catalog-group reveal cat-rose" open>
+            <details class="catalog-group reveal cat-rose" data-tab="writing" data-cat="lines" data-label="Lines &amp; text" open>
               <summary>
                 <span class="catalog-summary-left">
                   <span class="catalog-group-ic" aria-hidden="true">Aa</span>
@@ -1096,7 +1100,7 @@
                 </li>
               </ul>
             </details>
-            <details class="catalog-group reveal cat-green" open>
+            <details class="catalog-group reveal cat-green" data-tab="format" data-cat="save" data-label="Save &amp; cleanup" open>
               <summary>
                 <span class="catalog-summary-left">
                   <span class="catalog-group-ic" aria-hidden="true">✓</span>
@@ -1153,7 +1157,7 @@
                 </li>
               </ul>
             </details>
-            <details class="catalog-group reveal cat-purple" open>
+            <details class="catalog-group reveal cat-purple" data-tab="customize" data-cat="modes" data-label="Modes &amp; a11y" open>
               <summary>
                 <span class="catalog-summary-left">
                   <span class="catalog-group-ic" aria-hidden="true">?</span>
@@ -1247,7 +1251,7 @@
         <span>Robo-H is proprietary software · Built with Tauri + React</span>
       </div>
     </footer>
-    <script src="./app.js?v=6" defer></script>
-    <script src="./catalog.js?v=6" defer></script>
+    <script src="./app.js?v=7" defer></script>
+    <script src="./catalog.js?v=7" defer></script>
   </body>
 </html>
