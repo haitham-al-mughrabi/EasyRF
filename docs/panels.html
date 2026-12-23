@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Panels &amp; workspace — Robo-H</title>
+    <meta name="description" content="Robo-H panels: Explorer, outline, test results, problems, Git, terminal, keywords, variables, history and AI assistant — docked where you need them." />
+    <meta name="theme-color" content="#0a0e14" />
+    <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+    <link rel="icon" type="image/png" href="./assets/favicon.png" />
+    <link rel="apple-touch-icon" href="./assets/icon-512.png" />
+    <script>
+      try {
+        var savedTheme = localStorage.getItem("roboh-site-theme");
+        if (savedTheme === "light" || savedTheme === "dark") document.documentElement.dataset.theme = savedTheme;
+      } catch (e) {}
+    </script>
+    <link rel="stylesheet" href="./styles.css?v=4" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="bg-orbs" aria-hidden="true"></div>
+
+    <header class="site-header" id="siteHeader">
+      <div class="container header-inner">
+        <a class="brand" href="./index.html" aria-label="Robo-H home">
+          <img src="./assets/icon.svg" width="34" height="34" alt="" />
+          <span class="brand-name">Robo<span>-H</span></span>
+        </a>
+        <nav class="nav" id="siteNav" aria-label="Main navigation">
+          <a href="./index.html#features">Features</a>
+          <a href="./editor.html">Editor</a>
+          <a class="active" href="./panels.html">Panels</a>
+          <a href="./tools.html">Tools</a>
+          <a href="./index.html#download">Download</a>
+          <a href="./index.html#faq">FAQ</a>
+          <a class="nav-github" href="https://github.com/haitham-al-mughrabi/Robo-H" target="_blank" rel="noreferrer">
+            <span>GitHub</span>
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.4 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.2 18.3 4.5 18.3 4.5c.6 1.6.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>
+          </a>
+        </nav>
+        <div class="header-actions">
+          <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle color theme" title="Toggle color theme">
+            <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.7 6.7 0 0 0 9.8 9.8Z"/></svg>
+          </button>
+          <a class="btn primary btn-sm" href="./index.html#download">Download</a>
+          <button class="icon-btn menu-btn" id="menuToggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="siteNav">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="page-hero">
+        <div class="hero-bg-grid" aria-hidden="true"></div>
+        <div class="container page-hero-inner">
+          <div class="eyebrow"><span class="pulse-dot"></span> Panels &amp; workspace</div>
+          <h1>Every project surface, <span class="grad">docked where you need it.</span></h1>
+          <p class="lede">Robo-H surrounds the editor with the panels a real Robot Framework project needs — navigation, execution, quality checks, Git, terminal and optional AI help.</p>
+          <div class="hero-actions">
+            <a class="btn primary btn-lg" href="./index.html#download">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16"/></svg>
+              Download Robo-H
+            </a>
+            <a class="btn ghost btn-lg" href="./editor.html"><span aria-hidden="true">←</span> Back to editor</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="section subpage-section">
+        <div class="container">
+          <div class="layout-diagram reveal" aria-label="Robo-H dock layout preview">
+            <div class="ld-side">
+              <span class="ld-title">Left dock</span>
+              <span class="ld-chip">Explorer</span>
+              <span class="ld-chip">Outline</span>
+              <span class="ld-chip">Test explorer</span>
+              <span class="ld-chip">Folder view</span>
+            </div>
+            <div class="ld-center">
+              <div class="ld-editor">
+                <span class="ld-title">Center editors</span>
+                <div class="ld-tabs"><span class="on">Checkout.robot</span><span>CheckoutPage.resource</span><span>+</span></div>
+                <div class="ld-code">
+                  <div><i>1</i><span class="c-com">*** Test Cases ***</span></div>
+                  <div><i>2</i><span class="c-kw">Place Order</span></div>
+                  <div class="on"><i>3</i>    [Tags]    smoke    checkout</div>
+                  <div><i>4</i>    Complete Checkout    card=**** 4242</div>
+                </div>
+              </div>
+              <div class="ld-bottom">
+                <span class="ld-title">Bottom dock</span>
+                <div class="ld-chips">
+                  <span class="ld-chip">Results</span><span class="ld-chip">Problems</span><span class="ld-chip">Search</span><span class="ld-chip">Terminal</span><span class="ld-chip">Git</span><span class="ld-chip">Run history</span><span class="ld-chip">Performance</span>
+                </div>
+              </div>
+            </div>
+            <div class="ld-side">
+              <span class="ld-title">Right dock</span>
+              <span class="ld-chip">Keywords</span>
+              <span class="ld-chip">Variables</span>
+              <span class="ld-chip">AI assistant</span>
+              <span class="ld-chip">Debug</span>
+              <span class="ld-chip">Code editor settings</span>
+            </div>
+          </div>
+          <p class="layout-note">Dock panels on the left, right or bottom, switch icon or labelled tabs, collapse docks and reorder tabs to fit your workflow.</p>
+        </div>
+      </section>
+
+      <section class="section subpage-section" id="explore">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="kicker">Explore &amp; navigate</span>
+            <h2>Keep the project map close.</h2>
+            <p>Find files, keywords, variables, tags and docs without breaking your editing flow.</p>
+          </div>
+          <div class="topic-grid">
+            <article class="feature-card reveal">
+              <span class="f-icon blue"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 6h6l2 2h8v10H4V6Z"/></svg></span>
+              <h3>Explorer &amp; folder view</h3>
+              <p>Browse the project tree with git badges, file icons, hover previews and quick create actions.</p>
+              <ul class="detail-list">
+                <li>Open files, create keyword / test / locator here</li>
+                <li>Folder view with sorting, counts and hover preview</li>
+                <li>Grid / list folder layouts</li>
+                <li>Reveal, copy paths, duplicate and delete</li>
+              </ul>
+            </article>
+            <article class="feature-card reveal">
+              <span class="f-icon purple"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg></span>
+              <h3>Outline, keywords &amp; variables</h3>
+              <p>Quickly jump into the current file or across the workspace index.</p>
+              <ul class="detail-list">
+                <li>Test / keyword outline with cursor tracking</li>
+                <li>Project-wide keyword explorer</li>
+                <li>Variables panel with values and usages</li>
+                <li>Tags panel with per-tag run filters</li>
+              </ul>
+            </article>
+            <article class="feature-card reveal">
+              <span class="f-icon cyan"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m11 4 7 7-7 7-7-7 7-7Z"/></svg></span>
+              <h3>Search, imports &amp; docs</h3>
+              <p>Find text and files, inspect every import, and read project documentation.</p>
+              <ul class="detail-list">
+                <li>Search panel with file navigation</li>
+                <li>Imports panel and update-imports helper</li>
+                <li>Docs panel and snippets</li>
+                <li>Bookmarks, TODOs and clipboard history</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section subpage-section" id="run">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="kicker">Run &amp; debug</span>
+            <h2>From test run to failing line, fast.</h2>
+            <p>Run the current file, a single test, tags, suites or a queued batch — then inspect reports and jump to failures.</p>
+          </div>
+          <div class="topic-grid">
+            <article class="feature-card reveal">
+              <span class="f-icon green"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M7 5v14l12-7L7 5Z"/></svg></span>
+              <h3>Runner, queue &amp; results</h3>
+              <p>Run modal, parallel/pabot options, queue management and live results.</p>
+              <ul class="detail-list">
+                <li>Run test under cursor or whole suite file</li>
+                <li>Run by tags, rerun failures or rerun history</li>
+                <li>Queue runs and stop a running process tree</li>
+                <li>Results panel and run history</li>
+              </ul>
+            </article>
+            <article class="feature-card reveal">
+              <span class="f-icon rose"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 4v8m0 6v2M5 12H3m18 0h-2M6 6 4.5 4.5m15 15L18 18"/></svg></span>
+              <h3>Debug &amp; breakpoints</h3>
+              <p>Set breakpoints from the gutter and inspect run state while tests execute.</p>
+              <ul class="detail-list">
+                <li>Breakpoint gutter and breakpoint list</li>
+                <li>Debug panel with file context</li>
+                <li>Clear breakpoints in file</li>
+                <li>Run-to-cursor command</li>
+              </ul>
+            </article>
+            <article class="feature-card reveal">
+              <span class="f-icon amber"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 19V5m0 14h14M8 15V9m4 6V6m4 9v-4"/></svg></span>
+              <h3>Reports, coverage &amp; evidence</h3>
+              <p>Inspect output, coverage and artifacts from the last runs without leaving Robo-H.</p>
+              <ul class="detail-list">
+                <li>Report viewer and evidence screenshots</li>
+                <li>Coverage and unused definitions</li>
+                <li>Run profiles and environment presets</li>
+                <li>Performance / process monitor</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section subpage-section" id="quality">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="kicker">Quality &amp; project health</span>
+            <h2>See problems before they pile up.</h2>
+            <p>Diagnostics, duplicates and project stats surface clean-up opportunities as you work.</p>
+          </div>
+          <div class="topic-grid">
+            <article class="feature-card reveal">
+              <span class="f-icon amber"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3 3 20h18L12 3Zm0 6v5m0 3v.5"/></svg></span>
+              <h3>Problems &amp; diagnostics</h3>
+              <p>Grouped problems from RF diagnostics, layer validation, dry-run, conflicts and spellcheck.</p>
+              <ul class="detail-list">
+                <li>Problems panel with jump-to-file</li>
+                <li>Layer validation across the project</li>
+                <li>Project-wide validate and lint commands</li>
+                <li>Robocop integration</li>
+              </ul>
+            </article>
+            <article class="feature-card reveal">
+              <span class="f-icon blue"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16v10H4V7Zm4 3h8m-8 4h5"/></svg></span>
+              <h3>Health, dupes &amp; unused code</h3>
+              <p>Spot duplication, unused keywords/variables and project structure issues.</p>
+              <ul class="detail-list">
+                <li>Health panel summary</li>
+                <li>Duplicate detection</li>
+                <li>Unused keyword / variable analysis</li>
+                <li>Stats, traceability and dependency views</li>
+              </ul>
+            </article>
+            <article class="feature-card reveal">
+              <span class="f-icon green"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 4v16M6 8h12M6 16h8"/></svg></span>
+              <h3>Git &amp; file history</h3>
+              <p>Review changes, stage and commit, inspect history and restore earlier versions.</p>
+              <ul class="detail-list">
+                <li>Git panel with status, branches, diff and stash</li>
+                <li>Commit graph and file-level diff</li>
+                <li>File history timeline with restore</li>
+                <li>Conflict markers and merge helpers</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section subpage-section" id="workspace">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="kicker">Workspace &amp; collaboration</span>
+            <h2>A calm place to keep everything else.</h2>
+            <p>Terminal, notes, environment helpers and an optional AI assistant live alongside the code.</p>
+          </div>
+          <div class="topic-grid">
+            <article class="feature-card reveal">
+              <span class="f-icon purple"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="m5 7 5 5-5 5m7 0h7"/></svg></span>
+              <h3>Terminal &amp; environment</h3>
+              <p>Integrated terminal plus Python / venv / package setup helpers.</p>
+              <ul class="detail-list">
+                <li>Terminal themes, tab completion and shell state</li>
+                <li>Python detection and venv creation</li>
+                <li>pip install helpers and tool version checks</li>
+                <li>Project env presets and variable sets</li>
+              </ul>
+            </article>
+            <article class="feature-card reveal">
+              <span class="f-icon cyan"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 5h14v14H5V5Zm3 4h8m-8 4h8m-8 4h5"/></svg></span>
+              <h3>Notes, Kanban &amp; TODOs</h3>
+              <p>Capture project notes, track tasks on a Kanban board and collect TODO comments.</p>
+              <ul class="detail-list">
+                <li>Notes panel</li>
+                <li>Kanban board from project tasks</li>
+                <li>TODOs scan with filters</li>
+                <li>Clipboard history and widgets</li>
+              </ul>
+            </article>
+            <article class="feature-card reveal">
+              <span class="f-icon rose"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3v3m0 12v3M5 12H2m20 0h-3M6 6 4 4m16 16-2-2m0-14 2-2M4 20l2-2"/></svg></span>
+              <h3>AI assistant (optional)</h3>
+              <p>Ask questions about failures or generate test ideas with the provider you configure — or leave it off.</p>
+              <ul class="detail-list">
+                <li>Local Ollama or cloud/OpenAI-compatible providers</li>
+                <li>Explain failures and generate tests</li>
+                <li>Streaming responses and system prompt</li>
+                <li>Never required for editing or running tests</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section page-cta">
+        <div class="container">
+          <div class="cta-card reveal">
+            <div>
+              <span class="kicker">One more stop</span>
+              <h2>Data tools, browser bridge, AI and updates.</h2>
+              <p>See the utilities that connect Robo-H to the rest of your Robot Framework project.</p>
+            </div>
+            <div class="cta-actions">
+              <a class="btn primary btn-lg" href="./tools.html">Tools &amp; integrations <span aria-hidden="true">→</span></a>
+              <a class="btn ghost btn-lg" href="./editor.html">Code editor</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="./index.html">
+            <img src="./assets/icon.svg" width="30" height="30" alt="" />
+            <span class="brand-name">Robo<span>-H</span></span>
+          </a>
+          <p>Robot Framework workspace for macOS, Windows and Linux. Local-first, fast and practical.</p>
+        </div>
+        <div class="footer-col">
+          <h4>Explore</h4>
+          <a href="./editor.html">Code editor</a>
+          <a href="./panels.html">Panels</a>
+          <a href="./tools.html">Tools &amp; integrations</a>
+          <a href="./index.html#download">Download</a>
+          <a href="https://github.com/haitham-al-mughrabi/Robo-H/releases" target="_blank" rel="noreferrer">Releases</a>
+        </div>
+        <div class="footer-col">
+          <h4>Project</h4>
+          <a href="https://github.com/haitham-al-mughrabi/Robo-H" target="_blank" rel="noreferrer">GitHub</a>
+          <a href="https://github.com/haitham-al-mughrabi/Robo-H/blob/main/LICENSE" target="_blank" rel="noreferrer">License</a>
+          <a href="https://github.com/haitham-al-mughrabi/Robo-H/blob/main/PRIVACY.md" target="_blank" rel="noreferrer">Privacy</a>
+          <a href="https://github.com/haitham-al-mughrabi/Robo-H/blob/main/TERMS.md" target="_blank" rel="noreferrer">Terms</a>
+        </div>
+        <div class="footer-col">
+          <h4>Contact</h4>
+          <a href="mailto:haitham.m.almughrabi@gmail.com">haitham.m.almughrabi@gmail.com</a>
+          <a href="https://github.com/haitham-al-mughrabi/Robo-H/blob/main/TRADEMARK.md" target="_blank" rel="noreferrer">Trademark</a>
+        </div>
+      </div>
+      <div class="container footer-bottom">
+        <span>© <span id="year">2026</span> Haitham Al Mughrabi. All rights reserved.</span>
+        <span>Robo-H is proprietary software · Built with Tauri + React</span>
+      </div>
+    </footer>
+    <script src="./app.js?v=4" defer></script>
+  </body>
+</html>
