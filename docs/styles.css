@@ -618,10 +618,16 @@ html[lang="ar"] .app-caption { flex-wrap: wrap; }
 
 /* ---------- Interactive hero demo ---------- */
 button.tree-row {
+  -webkit-appearance: none;
+  appearance: none;
   font-family: inherit;
+  color: var(--muted);
   border: 0;
+  border-radius: 6px;
   width: 100%;
   background: transparent;
+  background-image: none;
+  box-shadow: none;
   text-align: start;
   cursor: pointer;
   transition: background 0.14s, color 0.14s;
@@ -637,8 +643,13 @@ button.tree-row.active {
   font-weight: 650;
 }
 button.tab {
+  -webkit-appearance: none;
+  appearance: none;
   font-family: inherit;
+  color: var(--muted);
   background: transparent;
+  background-image: none;
+  box-shadow: none;
   border-top: 0;
   border-left: 0;
   border-bottom: 0;
@@ -663,10 +674,16 @@ button.tab.tab-plus {
   color: var(--red);
 }
 button.out-row {
+  -webkit-appearance: none;
+  appearance: none;
   font-family: inherit;
+  color: var(--muted);
   border: 0;
+  border-radius: 6px;
   width: 100%;
   background: transparent;
+  background-image: none;
+  box-shadow: none;
   text-align: start;
   cursor: pointer;
   transition: background 0.14s, color 0.14s;
