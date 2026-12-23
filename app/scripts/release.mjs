@@ -88,6 +88,22 @@ function capture(cmd, cmdArgs, opts = {}) {
   return { ok: res.status === 0, status: res.status, out: (res.stdout ?? "").trim(), err: (res.stderr ?? "").trim() };
 }
 
+function sleepSync(ms) {
+  try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
+  catch { /* ignore */ }
+}
+
+function captureRetry(cmd, cmdArgs, opts = {}) {
+  const retries = opts.retries ?? 3;
+  let res;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    res = capture(cmd, cmdArgs, opts);
+    if (res.ok) return res;
+    if (attempt < retries) sleepSync(1500 * (attempt + 1));
+  }
+  return res;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseSemver(v) {
@@ -156,12 +172,12 @@ async function main() {
   // ---- GitHub preflight ----
   const auth = capture(gh, ["auth", "status"]);
   if (!auth.ok) throw new Error("GitHub CLI is not authenticated. Run: gh auth login");
-  const repoRes = capture(gh, ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], { cwd: repoDir });
+  const repoRes = captureRetry(gh, ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], { cwd: repoDir });
   if (!repoRes.ok || !repoRes.out) throw new Error(`Could not detect GitHub repository:\n${repoRes.err}`);
   const repo = repoRes.out;
   console.log(`• GitHub repository: ${repo}`);
 
-  const secretsRes = capture(gh, ["secret", "list", "--repo", repo, "--json", "name", "--jq", ".[].name"]);
+  const secretsRes = captureRetry(gh, ["secret", "list", "--repo", repo, "--json", "name", "--jq", ".[].name"]);
   if (!secretsRes.ok) throw new Error(`Could not list Actions secrets:\n${secretsRes.err}`);
   const secretNames = new Set(secretsRes.out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean));
   if (!secretNames.has("TAURI_SIGNING_PRIVATE_KEY")) {
@@ -179,7 +195,7 @@ async function main() {
     console.log("• Signing secret present: TAURI_SIGNING_PRIVATE_KEY");
   }
 
-  const permRes = capture(gh, ["api", `repos/${repo}/actions/permissions/workflow`, "--jq", ".default_workflow_permissions"]);
+  const permRes = captureRetry(gh, ["api", `repos/${repo}/actions/permissions/workflow`, "--jq", ".default_workflow_permissions"]);
   if (permRes.ok && permRes.out && permRes.out.trim() !== "write") {
     if (dryRun) {
       console.log("• Would enable Actions workflow write permission (needed to create releases)");
@@ -194,7 +210,7 @@ async function main() {
     }
   }
 
-  const workflow = capture(gh, ["api", `repos/${repo}/actions/workflows/release.yml`, "--jq", ".name"]);
+  const workflow = captureRetry(gh, ["api", `repos/${repo}/actions/workflows/release.yml`, "--jq", ".name"]);
   if (!workflow.ok) throw new Error(`Release workflow release.yml not found on GitHub:\n${workflow.err}`);
 
   // ---- verification ----
@@ -236,10 +252,10 @@ async function main() {
   const sha = capture("git", ["rev-parse", "HEAD"]).out.trim();
   let runId = null;
   for (let attempt = 0; attempt < 40 && !runId; attempt++) {
-    const list = capture(gh, [
+    const list = captureRetry(gh, [
       "run", "list", "--repo", repo, "--workflow", "release.yml", "--limit", "10",
       "--json", "databaseId,headBranch,headSha,event,status,conclusion",
-    ]);
+    ], { retries: 1 });
     if (list.ok) {
       try {
         const runs = JSON.parse(list.out);
@@ -258,15 +274,45 @@ async function main() {
   }
 
   console.log("▶ Watching build (this can take ~10–20 minutes on a cold cache)...");
-  const watch = spawnSync(gh, ["run", "watch", String(runId), "--repo", repo, "--exit-status", "--interval", "10"], {
-    cwd: repoDir,
-    stdio: "inherit",
-  });
-  if (watch.status !== 0) {
-    console.error(`\n✗ Release workflow failed.\nInspect logs: gh run view ${runId} --repo ${repo} --log-failed`);
+  const watchDeadline = Date.now() + 35 * 60 * 1000;
+  let lastProgress = "";
+  let consecutiveErrors = 0;
+  let workflowConclusion = "";
+  while (Date.now() < watchDeadline) {
+    const view = capture(gh, ["run", "view", String(runId), "--repo", repo, "--json", "status,conclusion,jobs"], { timeout: 30000 });
+    if (!view.ok) {
+      consecutiveErrors++;
+      if (consecutiveErrors >= 8) {
+        console.error(`\n✗ Lost contact with GitHub while watching the workflow.\nCheck manually: gh run view ${runId} --repo ${repo}`);
+        process.exitCode = 1;
+        return;
+      }
+      await sleep(8000);
+      continue;
+    }
+    consecutiveErrors = 0;
+    let info;
+    try { info = JSON.parse(view.out); } catch { await sleep(5000); continue; }
+    const jobs = Array.isArray(info.jobs) ? info.jobs : [];
+    const progress = jobs.map((j) => `${String(j.name).split(",")[0].replace("publish (", "")}:${j.status}${j.conclusion ? `/${j.conclusion}` : ""}`).join(" | ");
+    if (progress && progress !== lastProgress) {
+      console.log(`• ${progress}`);
+      lastProgress = progress;
+    }
+    if (info.status === "completed") {
+      workflowConclusion = info.conclusion || "";
+      break;
+    }
+    await sleep(15000);
+  }
+  if (workflowConclusion !== "success") {
+    console.error(workflowConclusion
+      ? `\n✗ Release workflow failed.\nInspect logs: gh run view ${runId} --repo ${repo} --log-failed`
+      : `\n✗ Timed out waiting for the release workflow.\nCheck: gh run view ${runId} --repo ${repo}`);
     process.exitCode = 1;
     return;
   }
+  console.log("✓ Release workflow succeeded.");
 
   // ---- verify release assets ----
   const relRes = capture(gh, ["release", "view", tag, "--repo", repo, "--json", "url,name,assets"]);
