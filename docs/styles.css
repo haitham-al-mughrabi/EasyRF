@@ -71,7 +71,7 @@ code { font-family: var(--mono); font-size: 0.88em; background: var(--accent-sof
 
 .container { width: min(1160px, calc(100% - 40px)); margin-inline: auto; }
 .skip-link {
-  position: fixed; top: -60px; left: 16px; z-index: 200;
+  position: fixed; top: -60px; inset-inline-start: 16px; z-index: 200;
   background: var(--accent); color: #fff; padding: 8px 14px; border-radius: 10px;
   transition: top 0.18s ease;
 }
@@ -110,7 +110,7 @@ html[data-theme="light"] .bg-orbs {
   transition: color 0.16s, background 0.16s;
 }
 .nav a:hover { color: var(--text); background: var(--accent-soft); }
-.nav a.nav-github { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; border: 1px solid var(--border); color: var(--text); background: var(--panel); }
+.nav a.nav-github { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: 4px; border: 1px solid var(--border); color: var(--text); background: var(--panel); }
 .nav a.nav-github:hover { border-color: var(--accent); }
 .header-actions { display: flex; align-items: center; gap: 8px; }
 .icon-btn {
@@ -120,6 +120,7 @@ html[data-theme="light"] .bg-orbs {
 }
 .icon-btn:hover { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
 .icon-moon { display: none; }
+.lang-btn { width: auto; min-width: 36px; padding: 0 9px; font-weight: 800; font-size: 12px; letter-spacing: 0; line-height: 1; }
 html[data-theme="light"] .icon-sun { display: none; }
 html[data-theme="light"] .icon-moon { display: block; }
 .menu-btn { display: none; }
@@ -310,8 +311,8 @@ html[data-theme="light"] .c-var { color: #9333ea; }
 }
 .hero-badge b { display: block; font-size: 0.78rem; }
 .hero-badge small { display: block; color: var(--muted); font-size: 0.68rem; }
-.hb-left { top: 27%; left: -28px; }
-.hb-right { bottom: 20%; right: -28px; animation-delay: -3s; }
+.hb-left { top: 27%; inset-inline-start: -28px; }
+.hb-right { bottom: 20%; inset-inline-end: -28px; animation-delay: -3s; }
 .hb-ic { width: 30px; height: 30px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
 .hb-ic.green { background: rgba(52, 211, 153, 0.15); color: var(--green); }
 .hb-ic.blue { background: var(--accent-soft); color: var(--accent); }
@@ -327,7 +328,7 @@ html[data-theme="light"] .c-var { color: #9333ea; }
 /* ---------- Highlight strip ---------- */
 .marquee { border-block: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 45%, transparent); padding: 16px 0; }
 .marquee-inner { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
-.m-item { display: flex; flex-direction: column; gap: 1px; padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.m-item { display: flex; flex-direction: column; gap: 1px; padding-inline-start: 12px; border-inline-start: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); }
 .m-item b { font-size: 0.86rem; font-weight: 700; }
 .m-item span { font-size: 0.76rem; color: var(--muted); }
 
@@ -398,8 +399,8 @@ html[data-theme="light"] .mini-terminal pre { color: #2b3850; }
 .fc-ic { width: 28px; height: 28px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
 .fc-ic.green { background: rgba(52, 211, 153, 0.15); color: var(--green); }
 .fc-ic.blue { background: var(--accent-soft); color: var(--accent); }
-.fc-one { top: -6px; right: -10px; }
-.fc-two { bottom: -10px; left: -16px; animation-delay: -2.4s; }
+.fc-one { top: -6px; inset-inline-end: -10px; }
+.fc-two { bottom: -10px; inset-inline-start: -16px; animation-delay: -2.4s; }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 
 /* ---------- Download ---------- */
@@ -551,8 +552,8 @@ html[data-theme="light"] .mini-terminal pre { color: #2b3850; }
   .release-box { flex-direction: column; align-items: flex-start; }
   .footer-grid { grid-template-columns: 1fr; gap: 20px; }
   .footer-bottom { flex-direction: column; }
-  .fc-one { right: -4px; }
-  .fc-two { left: -4px; }
+  .fc-one { inset-inline-end: -4px; }
+  .fc-two { inset-inline-start: -4px; }
 }
 @media (max-width: 480px) {
   .container { width: calc(100% - 28px); }
@@ -567,4 +568,50 @@ html[data-theme="light"] .mini-terminal pre { color: #2b3850; }
   .st-right { display: none; }
   .app-caption { gap: 8px 16px; font-size: 0.74rem; }
   .win-pill { display: none; }
+}
+
+
+/* ---------- Arabic / RTL ---------- */
+html[dir="rtl"] body {
+  font-family: "Segoe UI", Tahoma, "Noto Sans Arabic", "Geeza Pro", Arial, sans-serif;
+}
+html[dir="rtl"] h1,
+html[dir="rtl"] h2,
+html[dir="rtl"] h3,
+html[dir="rtl"] .brand-name,
+html[dir="rtl"] .eyebrow,
+html[dir="rtl"] .btn,
+html[dir="rtl"] .kicker,
+html[dir="rtl"] .rec-badge { letter-spacing: 0; }
+html[lang="ar"] .hero h1 { line-height: 1.28; letter-spacing: 0; }
+html[lang="ar"] h2 { line-height: 1.4; letter-spacing: 0; }
+html[lang="ar"] h3 { line-height: 1.5; letter-spacing: 0; }
+html[lang="ar"] .kicker,
+html[lang="ar"] .rec-badge { text-transform: none; letter-spacing: 0; }
+html[lang="ar"] .lede { line-height: 1.9; }
+html[lang="ar"] .feature-card p,
+html[lang="ar"] .step p,
+html[lang="ar"] .faq-list details p,
+html[lang="ar"] .download-card p { line-height: 1.85; }
+html[lang="ar"] .faq-list summary { line-height: 1.75; font-size: 0.98rem; }
+html[lang="ar"] .section-head p { line-height: 1.85; }
+html[lang="ar"] .app-caption { flex-wrap: wrap; }
+
+
+/* ---------- Header safety for longer labels / RTL ---------- */
+.brand { flex: none; white-space: nowrap; }
+.brand-name { white-space: nowrap; }
+.nav a { white-space: nowrap; }
+@media (max-width: 900px) {
+  .header-inner { height: 60px; }
+  .menu-btn { display: inline-flex; }
+  .nav {
+    position: absolute; top: 60px; left: 0; right: 0; flex-direction: column; align-items: stretch; gap: 2px;
+    padding: 10px 20px 14px; background: var(--bg); border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow-soft); display: none;
+  }
+  .nav.open { display: flex; }
+  .nav a { padding: 10px 12px; white-space: normal; }
+  .nav a.nav-github { margin-inline-start: 0; justify-content: center; }
+  .header-actions .btn { display: none; }
 }
