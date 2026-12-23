@@ -14,8 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Fixed image labels avoid macos-latest capacity queue cancellations.
-          - platform: macos-15
+          # Fixed Intel image label avoids macos-latest / macos-15 arm64
+          # capacity queue cancellations. Both builds run on macos-15-intel;
+          # the Apple Silicon build cross-compiles the aarch64 target.
+          - platform: macos-15-intel
             args: "--target aarch64-apple-darwin"
             assetPattern: "Robo-H-[version]-macOS-Apple-Silicon-[arch][ext]"
           - platform: macos-15-intel
