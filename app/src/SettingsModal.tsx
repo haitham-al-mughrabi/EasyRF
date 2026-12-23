@@ -61,6 +61,8 @@ import {
 import { APP_THEMES, ACCENT_PRESETS, CUSTOM_COLOR_FIELDS, buildCustomVars, customDefaultsFor, editorThemeOptions, isCustomThemeId, monacoThemeId, normalizeAppThemeId, normalizeAccent, sanitizeCustomColors } from "./themes";
 import { ICON_PACKS, normalizeIconPack, packPreview } from "./icons";
 import TerminalSettingsTab from "./TerminalSettingsTab";
+import { BRAND } from "./branding";
+import type { AppUpdater } from "./useUpdater";
 
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: React.ReactNode }) {
   return (
@@ -135,8 +137,8 @@ function SetGroup({ icon: Icon, title, count, action, children }: {
   );
 }
 
-export default function SettingsModal({ settings, onChange, onClose, onTestToast, initialTab }: {
-  settings: Settings; onChange: (s: Settings) => void; onClose: () => void; onTestToast?: (msg: string, kind: ToastKind) => void; initialTab?: string;
+export default function SettingsModal({ settings, onChange, onClose, onTestToast, initialTab, updater }: {
+  settings: Settings; onChange: (s: Settings) => void; onClose: () => void; onTestToast?: (msg: string, kind: ToastKind) => void; initialTab?: string; updater?: AppUpdater;
 }) {
   const { t, lang } = useT();
   const TABS: { id: string; label: string; Icon: LucideIcon }[] = [
@@ -158,6 +160,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
     { id: "notifications", label: t("settings.tab.notifications"), Icon: Bell },
     { id: "appearance", label: t("settings.tab.appearance"), Icon: Palette },
     { id: "terminal", label: t("settings.tab.terminal"), Icon: Terminal },
+    { id: "updates", label: lang === "ar" ? "التحديثات" : "Updates", Icon: Download },
     { id: "language", label: t("settings.tab.language"), Icon: Languages },
   ];
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(
@@ -188,7 +191,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   const [pendingReset, setPendingReset] = useState<PendingReset | null>(null);
 
   const FACTORY_SECTIONS: SettingsSection[] = [
-    "editor", "autosave", "robot", "ai", "git", "kanban", "panels",
+    "editor", "autosave", "updates", "robot", "ai", "git", "kanban", "panels",
     "widgets", "appearance", "terminal", "locale", "statusbar",
     "notifications", "performance", "folderView", "clipboard", "layout", "shortcuts",
   ];
@@ -1971,6 +1974,104 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                 })()}
               </>
             )}
+            {tab === "updates" && (() => {
+              const ar = lang === "ar";
+              const u = updater;
+              const phase = u?.phase ?? "idle";
+              const busy = phase === "checking" || phase === "downloading" || phase === "installing";
+              const last = u?.lastCheckedAt ? new Date(u.lastCheckedAt).toLocaleTimeString() : null;
+              const status =
+                phase === "checking"
+                  ? (ar ? "جارٍ التحقق من التحديثات…" : "Checking for updates…")
+                  : phase === "up-to-date"
+                    ? (ar ? "أنت تستخدم أحدث إصدار." : "You're on the latest version.")
+                    : phase === "available" && u?.update
+                      ? (ar ? `الإصدار ${u.update.version} متاح.` : `Version ${u.update.version} is available.`)
+                      : phase === "downloading"
+                        ? (ar ? `جارٍ التنزيل… ${u?.progress?.percent ?? 0}%` : `Downloading… ${u?.progress?.percent ?? 0}%`)
+                        : phase === "installing"
+                          ? (ar ? "جارٍ التثبيت…" : "Installing…")
+                          : phase === "error"
+                            ? (u?.error ?? (ar ? "تعذّر التحقق من التحديثات." : "Could not check for updates."))
+                            : null;
+              const tone = phase === "error" ? "var(--red)" : phase === "up-to-date" ? "var(--green)" : "var(--muted)";
+              const percent = Math.max(0, Math.min(100, u?.progress?.percent ?? (phase === "installing" ? 100 : 0)));
+              return (
+                <>
+                  <SHead icon={Download} title={ar ? "التحديثات" : "Updates"} sub={ar ? "تحديثات تطبيق سطح المكتب دون إعادة تثبيت." : "Keep the desktop app up to date without reinstalling."} onReset={() => doSectionReset("updates" as any)} />
+                  <div className="form-section s-form-card">
+                    <h4>{ar ? "تحديث التطبيق" : "Application update"}</h4>
+                    <Field label={ar ? "الإصدار الحالي" : "Current version"}>
+                      <code className="mono" style={{ fontSize: 12 }}>v{BRAND.version}</code>
+                    </Field>
+                    <Field label={ar ? "التحقق تلقائيًا عند التشغيل" : "Check automatically on startup"}>
+                      <input
+                        type="checkbox"
+                        checked={settings.updates?.autoCheck !== false}
+                        onChange={(e) => set("updates", "autoCheck", e.target.checked)}
+                      />
+                    </Field>
+                    <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>
+                      {ar
+                        ? "يتحقق Robo-H من التحديثات الجديدة في الخلفية بعد بدء التشغيل. التحديثات موقّعة من المطوّر وتُثبَّت داخل مكان التطبيق الحالي."
+                        : "Robo-H checks for new signed releases in the background after startup. Updates are verified and installed in place over the current app."}
+                    </div>
+                    <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 12 }}>
+                      <button
+                        className="primary"
+                        disabled={!u || busy}
+                        onClick={() => void u?.check()}
+                      >
+                        <Download size={14} aria-hidden /> {phase === "checking" ? (ar ? "جارٍ التحقق…" : "Checking…") : (ar ? "التحقق من التحديثات" : "Check for updates")}
+                      </button>
+                      {u?.update && (phase === "available" || phase === "error") && (
+                        <button className="primary" disabled={busy} onClick={() => void u.install()}>
+                          {ar ? "تنزيل وإعادة التشغيل" : "Download & restart"}
+                        </button>
+                      )}
+                      {u?.update && phase === "available" && (
+                        <button disabled={busy} onClick={u.dismiss}>{ar ? "لاحقًا" : "Later"}</button>
+                      )}
+                    </div>
+                    {status && (
+                      <div style={{ fontSize: 12.5, color: tone, marginTop: 10, lineHeight: 1.5 }} role="status" aria-live="polite">
+                        {status}
+                        {last && phase !== "checking" ? <span style={{ color: "var(--muted)" }}> · {ar ? "آخر تحقق" : "checked"} {last}</span> : null}
+                      </div>
+                    )}
+                    {(phase === "downloading" || phase === "installing") && (
+                      <div style={{ marginTop: 8 }}>
+                        <div className="update-banner-bar" aria-hidden><span style={{ width: `${percent}%` }} /></div>
+                        <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 5 }}>
+                          {u?.progress
+                            ? `${Math.round((u.progress.downloaded ?? 0) / 1024)} KB${u.progress.total ? ` / ${Math.round(u.progress.total / 1024)} KB` : ""}`
+                            : `${percent}%`}
+                        </div>
+                      </div>
+                    )}
+                    {phase === "available" && u?.update && (
+                      <div style={{ marginTop: 10 }}>
+                        {u.update.body?.trim() && (
+                          <pre className="update-notes" dir="auto">{u.update.body}</pre>
+                        )}
+                        <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 8, lineHeight: 1.5 }}>
+                          {ar
+                            ? "بعد التنزيل سيُثبَّت التحديث ويُعاد تشغيل Robo-H تلقائيًا. لن تُفقد ملفاتك أو إعداداتك."
+                            : "After downloading, the update installs and Robo-H restarts automatically. Your projects and settings are kept."}
+                        </div>
+                      </div>
+                    )}
+                    {phase === "error" && u?.error && (
+                      <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 8, lineHeight: 1.5 }}>
+                        {ar
+                          ? "إذا استمر الفشل، تحقق من اتصالك بالإنترنت أو نزّل أحدث إصدار يدويًا من صفحة الإصدارات."
+                          : "If this persists, check your connection or download the latest release manually from the Releases page."}
+                      </div>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
             {tab === "language" && (
               <>
                 <SHead icon={Languages} title={t("settings.tab.language")} sub={t("settings.language.hint")} onReset={() => doSectionReset("locale" as any)} />

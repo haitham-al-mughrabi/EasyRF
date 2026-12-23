@@ -5,3 +5,6 @@
 Results/Reports/log-*.js
 node_modules
 dist
+
+# Updater signing keys (keep private keys outside git)
+**/*.key

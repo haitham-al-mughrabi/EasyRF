@@ -47,6 +47,7 @@ for (const k of editorKeys) {
 // --- empty storage -> defaults ---
 store.clear();
 eq(loadSettings().editor.fontSize, DEFAULT_SETTINGS.editor.fontSize, "empty storage returns defaults");
+eq(loadSettings().updates.autoCheck, true, "updates.autoCheck defaults on");
 
 // --- save -> load round-trip preserves typed values ---
 const custom = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
@@ -57,8 +58,10 @@ custom.editor.formatter = "robotidy";
 custom.editor.rulers = [100, 120];
 custom.appearance.theme = "dracula";
 custom.panels.hidden = ["git", "terminal"];
+custom.updates.autoCheck = false;
 saveSettings(custom);
 const back = loadSettings();
+eq(back.updates.autoCheck, false, "round-trip updates.autoCheck");
 eq(back.editor.fontFamily, "JetBrains Mono", "round-trip fontFamily");
 eq(back.editor.fontSize, 16, "round-trip fontSize");
 eq(back.editor.vimMode, true, "round-trip vimMode");

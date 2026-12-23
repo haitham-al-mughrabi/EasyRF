@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { AlertTriangle, AppWindow, Archive, Bell, BellOff, Box, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, Columns2, Copy, Crosshair, Diamond, Eye, FileCode, FileCode2, FilePlus2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, History, Info, LayoutGrid, MapPin, Moon, Package, Palette, PanelBottom, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRight, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
+import { AlertTriangle, AppWindow, Archive, Bell, BellOff, Box, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, Columns2, Copy, Crosshair, Diamond, Download, Eye, FileCode, FileCode2, FilePlus2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, History, Info, LayoutGrid, MapPin, Moon, Package, Palette, PanelBottom, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRight, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
 import type { TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
@@ -149,6 +149,7 @@ import { loadSettings, saveSettings, DEFAULT_DOCK_LAYOUT, sanitizeDockLayout, AL
 import Toasts from "./Toasts";
 import NotificationsCenter from "./NotificationsCenter";
 import { useToasts } from "./useToasts";
+import { useUpdater } from "./useUpdater";
 import { normalizeAppThemeId, themeModeOf, resolveMonacoThemeId, DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, APP_THEMES, normalizeAccent, accentOverrideVars, isCustomThemeId, buildCustomVars, buildCustomMonaco, sanitizeCustomColors, normalizeTerminalTheme, normalizeTerminalDesign, terminalThemeVars, TERMINAL_THEME_AUTO, normalizeTerminalFontSize } from "./themes";
 import { ICON_PACKS, normalizeIconPack, FileIcon } from "./icons";
 import { loadRecents, recordRecent, removeRecent, clearRecents, type RecentProject } from "./settings";
@@ -872,6 +873,7 @@ export default function App() {
   const [booted, setBooted] = useState(false);
   const bootedRef = useRef(false);
   const restoreGuard = useRef(false);
+  const updater = useUpdater(settings.updates?.autoCheck !== false, booted);
   const editorsRef = useRef<Record<string, any>>({});
   const paneFilesRef = useRef<Record<string, string>>({});
   paneFilesRef.current = Object.fromEntries(panes.map((p) => [p.id, p.file]));
@@ -7891,9 +7893,61 @@ export default function App() {
     );
   }
 
+  function renderUpdateBanner() {
+    const ar = lang === "ar";
+    const { phase, update, progress, error } = updater;
+    const active = phase === "available" || phase === "downloading" || phase === "installing";
+    if (!active && !(phase === "error" && error)) return null;
+    const title =
+      phase === "available" && update
+        ? ar ? `الإصدار ${update.version} متاح` : `Robo-H ${update.version} is available`
+        : phase === "downloading" && update
+          ? ar ? `جارٍ تنزيل الإصدار ${update.version}…` : `Downloading Robo-H ${update.version}…`
+          : phase === "installing"
+            ? ar ? "جارٍ تثبيت التحديث…" : "Installing update…"
+            : ar ? "تعذّر تحديث Robo-H" : "Update failed";
+    const sub =
+      phase === "available" && update?.body
+        ? update.body.replace(/\s+/g, " ").trim().slice(0, 180)
+        : phase === "downloading"
+          ? `${progress?.percent != null ? `${progress.percent}%` : `${Math.round((progress?.downloaded ?? 0) / 1024)} KB`}${ar ? " — سيُعاد تشغيل Robo-H بعد التثبيت." : " — Robo-H will restart after installing."}`
+          : phase === "installing"
+            ? (ar ? "سيُعاد تشغيل Robo-H تلقائيًا." : "Robo-H will restart automatically.")
+            : error ?? "";
+    const percent = Math.max(0, Math.min(100, progress?.percent ?? (phase === "installing" ? 100 : 0)));
+    return (
+      <div className={`update-banner${phase === "error" ? " is-error" : ""}`} role="status" aria-live="polite">
+        <span className="update-banner-ic" aria-hidden><Download size={16} strokeWidth={2.2} /></span>
+        <div className="update-banner-tx">
+          <div className="update-banner-title">{title}</div>
+          {sub ? <div className="update-banner-sub" dir="auto">{sub}</div> : null}
+          {(phase === "downloading" || phase === "installing") && (
+            <div className="update-banner-bar" aria-hidden><span style={{ width: `${percent}%` }} /></div>
+          )}
+        </div>
+        <div className="update-banner-acts">
+          {phase === "available" && update && (
+            <button className="primary" onClick={() => void updater.install()}>
+              {ar ? "تنزيل وإعادة التشغيل" : "Download & restart"}
+            </button>
+          )}
+          {phase === "error" && update && (
+            <button className="primary" onClick={() => void updater.install()}>
+              {ar ? "إعادة المحاولة" : "Retry"}
+            </button>
+          )}
+          {(phase === "available" || phase === "error") && (
+            <button onClick={updater.dismiss}>{ar ? "لاحقًا" : "Later"}</button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <I18nProvider value={{ lang, t, numerals: settings.locale.numerals, calendar: settings.locale.calendar }}>
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
+      {renderUpdateBanner()}
       {/* Let Tauri's built-in drag-region script own BOTH dragging and
           double-click maximize. Wiring onMouseDown(startDragging) +
           onDoubleClick(toggleMaximize) alongside data-tauri-drag-region made a
@@ -8851,8 +8905,8 @@ export default function App() {
           runRequest={runRequest} onConsumedRun={() => setRunRequest(null)} onFinished={handleRunFinished}
           onManage={() => setShowEnv(true)} onClose={() => setShowRun(false)} />
       )}
-      {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => { setShowSettings(false); setSettingsTab(undefined); }} onTestToast={(msg, kind) => pushToast(msg, kind)} initialTab={settingsTab} />}
-      {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
+      {showSettings && <SettingsModal settings={settings} onChange={updateSettings} onClose={() => { setShowSettings(false); setSettingsTab(undefined); }} onTestToast={(msg, kind) => pushToast(msg, kind)} initialTab={settingsTab} updater={updater} />}
+      {showAbout && <AboutModal onClose={() => setShowAbout(false)} onOpenUpdates={() => { setShowAbout(false); openSettings("updates"); }} />}
       {showShortcutsHelp && (
         <ShortcutsHelpModal
           shortcuts={settings.shortcuts}

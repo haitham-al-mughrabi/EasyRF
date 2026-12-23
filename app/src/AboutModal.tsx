@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, Mail, X } from "lucide-react";
+import { Copy, Download, Mail, X } from "lucide-react";
 import { useT } from "./i18n";
 import { BRAND, CONTACT_MAILTO } from "./branding";
 import {
@@ -13,7 +13,7 @@ import { LEGAL_DOCS, legalDocIcon, type LegalDocId } from "./LegalPage";
 
 type TabId = LegalDocId;
 
-export default function AboutModal({ onClose }: { onClose: () => void }) {
+export default function AboutModal({ onClose, onOpenUpdates }: { onClose: () => void; onOpenUpdates?: () => void }) {
   const { lang } = useT();
   const ar = lang === "ar";
   const [tab, setTab] = useState<TabId>("about");
@@ -146,6 +146,11 @@ export default function AboutModal({ onClose }: { onClose: () => void }) {
                 <button className="cta-secondary sm" onClick={() => copyText(BRAND.email)}>
                   <Copy size={14} aria-hidden /> {copied ? (ar ? "تم النسخ ✓" : "Copied ✓") : (ar ? "نسخ البريد" : "Copy email")}
                 </button>
+                {onOpenUpdates && (
+                  <button className="cta-secondary sm" onClick={onOpenUpdates}>
+                    <Download size={14} aria-hidden /> {ar ? "التحقق من التحديثات" : "Check for updates"}
+                  </button>
+                )}
               </div>
             </div>
           )}

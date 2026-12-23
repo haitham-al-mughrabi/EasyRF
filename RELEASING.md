@@ -1,0 +1,78 @@
+# Releasing Robo-H (auto-updates)
+
+Robo-H uses the Tauri v2 updater plugin. Versions after the first release that
+includes the updater install in place from **Settings → Updates** or from the
+startup update banner — users do not reinstall.
+
+## One-time setup
+
+### 1. Updater signing key
+
+A signing keypair was generated at:
+
+- Private: `~/.tauri/roboh-updater.key` (**secret — never commit**)
+- Public: `~/.tauri/roboh-updater.key.pub` (embedded in `app/src-tauri/tauri.conf.json`)
+
+Back up the private key somewhere safe. If it is lost, already-installed apps
+cannot verify or install future updates. The key is passwordless by default; if
+you add a password, update `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` too.
+
+### 2. GitHub Actions secrets
+
+In `haitham-al-mughrabi/EasyRF` → Settings → Secrets and variables → Actions:
+
+- `TAURI_SIGNING_PRIVATE_KEY` — contents of `~/.tauri/roboh-updater.key`
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — password, or leave empty/omit if passwordless
+
+Or with the GitHub CLI:
+
+```bash
+gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/roboh-updater.key
+```
+
+Recommended for macOS Gatekeeper/notarization (optional, but unsigned macOS
+builds show security warnings and Apple Silicon may reject downloaded builds
+as damaged — Tauri's macOS signing guide recommends at least an ad-hoc signing
+identity `"-"` when no Developer ID certificate is configured):
+
+- `APPLE_CERTIFICATE`
+- `APPLE_CERTIFICATE_PASSWORD`
+- `APPLE_SIGNING_IDENTITY`
+- `APPLE_ID`
+- `APPLE_PASSWORD`
+- `APPLE_TEAM_ID`
+
+## Release flow
+
+```bash
+cd app
+npm run version:bump -- 0.2.0
+cd ..
+git add -A
+git commit -m "chore(release): v0.2.0"
+git tag v0.2.0
+git push origin main v0.2.0
+```
+
+Pushing the `v*` tag runs `.github/workflows/release.yml`, which builds
+macOS (Apple Silicon + Intel), Linux and Windows bundles, signs the updater
+artifacts, uploads them with `.sig` files, and publishes `latest.json` on the
+GitHub Release. Installed apps poll:
+
+`https://github.com/haitham-al-mughrabi/EasyRF/releases/latest/download/latest.json`
+
+The first build containing the updater must be installed manually once. Every
+later release updates in place and restarts the app.
+
+## Manual verification
+
+- Build locally with signing env set:
+  ```bash
+  export TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/roboh-updater.key"
+  export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+  cd app && npm run tauri build
+  ```
+- The bundle directory should contain the updater artifact and `.sig` files
+  (for example `Robo-H.app.tar.gz` + `.sig` on macOS, `*-setup.exe` + `.sig` on
+  Windows, `*.AppImage` + `.sig` on Linux).
+- In the installed app: **Settings → Updates → Check for updates**.
