@@ -51,13 +51,14 @@
 
     <main id="main">
       <section class="hero" id="top">
-        <div class="container hero-grid">
+        <div class="hero-bg-grid" aria-hidden="true"></div>
+        <div class="container hero-inner">
           <div class="hero-copy">
-            <div class="eyebrow"><span class="pulse-dot"></span> Robot Framework workspace · native desktop app</div>
+            <div class="eyebrow"><span class="pulse-dot"></span> Robot Framework workspace · macOS · Windows · Linux</div>
             <h1>Build Robot Framework suites you can <span class="grad">actually maintain.</span></h1>
             <p class="lede">
               Robo-H combines a layered Page-Object workspace, RF-aware editing, test execution,
-              diagnostics and practical data tools in one fast desktop app for macOS, Windows and Linux.
+              diagnostics and practical data tools in one fast, native desktop app.
             </p>
             <div class="hero-actions">
               <a class="btn primary btn-lg" id="heroDownload" href="#download">
@@ -79,90 +80,119 @@
           </div>
 
           <div class="hero-visual" aria-label="Robo-H editor preview">
-            <div class="app-window">
-              <div class="win-bar">
-                <div class="traffic"><span></span><span></span><span></span></div>
-                <div class="win-title">EasyRF — checkout.robot</div>
-                <div class="win-palette">⌘K</div>
-              </div>
-              <div class="app-body">
-                <aside class="app-side">
-                  <div class="side-title">EXPLORER</div>
-                  <div class="tree">
-                    <div class="tree-row folder"><span class="chev">▾</span> POM</div>
-                    <div class="tree-row indent"><span class="chev">▾</span> Keywords</div>
-                    <div class="tree-row indent2 folder">UI</div>
-                    <div class="tree-row indent3 folder">Pages</div>
-                    <div class="tree-row indent4 file active">CheckoutPage.resource</div>
-                    <div class="tree-row indent3 folder">Modules</div>
-                    <div class="tree-row indent4 file">Payment.resource</div>
-                    <div class="tree-row indent folder">API</div>
-                    <div class="tree-row indent2 folder">Calls</div>
-                    <div class="tree-row indent2 folder">Actions</div>
-                    <div class="tree-row folder"><span class="chev">▾</span> Tests</div>
-                    <div class="tree-row indent file">Smoke.robot</div>
-                    <div class="tree-row indent file">Checkout.robot</div>
-                  </div>
-                  <div class="side-title gap">OUTLINE</div>
-                  <div class="outline">
-                    <div class="out-row"><span class="out-ic test">T</span> Place Order</div>
-                    <div class="out-row"><span class="out-ic kw">K</span> Complete Checkout</div>
-                    <div class="out-row"><span class="out-ic var">V</span> ${BASE_URL}</div>
-                  </div>
-                </aside>
-
-                <div class="app-editor">
-                  <div class="tabs">
-                    <div class="tab active"><span class="tab-dot rf"></span>Checkout.robot <span class="tab-x">×</span></div>
-                    <div class="tab"><span class="tab-dot res"></span>CheckoutPage.resource</div>
-                  </div>
-                  <div class="crumb">POM <span>›</span> Tests <span>›</span> Checkout.robot <span class="crumb-ok">✓ layer rules OK</span></div>
-                  <div class="code">
-                    <div class="ln" data-n="1"><span class="c-com">*** Test Cases ***</span></div>
-                    <div class="ln" data-n="2"><span class="c-kw">Place Order</span></div>
-                    <div class="ln active-line" data-n="3">    [Tags]    smoke    checkout</div>
-                    <div class="ln" data-n="4">    [Setup]    Open Checkout Page    ${BASE_URL}</div>
-                    <div class="ln" data-n="5">    Select Product    Laptop    qty=1</div>
-                    <div class="ln" data-n="6">    Complete Checkout    card=**** 4242</div>
-                    <div class="ln" data-n="7">    <span class="c-kw">Should Contain</span>    ${ORDER_ID}    ORD-</div>
-                    <div class="ln lens" data-n="8"><span class="c-lens">▶ Run "Place Order"   •  ✓ 1.24s</span></div>
-                    <div class="ln" data-n="9"></div>
-                    <div class="ln" data-n="10"><span class="c-com">*** Keywords ***</span></div>
-                    <div class="ln" data-n="11"><span class="c-kw">Complete Checkout</span></div>
-                    <div class="ln" data-n="12">    [Arguments]    ${card}</div>
-                    <div class="ln" data-n="13">    <span class="c-kw">Run Keyword If</span>    ${card}    Pay With Card</div>
-                    <div class="ln" data-n="14">    <span class="c-var">${ORDER_ID}</span>    Confirm Order</div>
-                    <div class="ln" data-n="15">    [Teardown]    Close Browser</div>
-                  </div>
-                  <div class="app-status">
-                    <span class="st-ok">✓ 0 problems</span>
-                    <span>Ln 3, Col 22</span>
-                    <span>Spaces: 4</span>
-                    <span class="st-right">Robot Framework · UTF-8</span>
+            <div class="app-frame">
+              <div class="app-glow" aria-hidden="true"></div>
+              <div class="app-window">
+                <div class="win-bar">
+                  <div class="traffic"><span></span><span></span><span></span></div>
+                  <div class="win-title"><img src="./assets/icon.svg" width="16" height="16" alt="" /> Robo-H <span class="win-sep">/</span> checkout.robot</div>
+                  <div class="win-tools">
+                    <span class="win-pill">⌘K</span>
+                    <span class="win-status-dot" title="Workspace indexed"></span>
                   </div>
                 </div>
 
-                <aside class="app-run">
-                  <div class="run-head"><span>RUN</span><span class="run-badge">SUCCESS</span></div>
-                  <div class="run-card">
-                    <div class="run-row"><span class="dot ok"></span>Place Order <em>1.24s</em></div>
-                    <div class="run-row"><span class="dot ok"></span>Login Flow <em>0.86s</em></div>
-                    <div class="run-row"><span class="dot warn"></span>Guest Checkout <em>2.1s</em></div>
-                    <div class="run-sum">4 passed · 0 failed · 6.2s</div>
+                <div class="app-body">
+                  <aside class="app-side">
+                    <div class="side-head"><span>EXPLORER</span><span class="side-actions">+ ⋯</span></div>
+                    <div class="tree">
+                      <div class="tree-row folder active-root"><span class="chev">▾</span> EasyRF</div>
+                      <div class="tree-row indent"><span class="chev">▾</span> POM</div>
+                      <div class="tree-row indent2"><span class="chev">▾</span> Keywords</div>
+                      <div class="tree-row indent3"><span class="chev">▾</span> UI</div>
+                      <div class="tree-row indent4 folder">Pages</div>
+                      <div class="tree-row indent5 file active">CheckoutPage.resource</div>
+                      <div class="tree-row indent4 folder">Modules</div>
+                      <div class="tree-row indent5 file">Payment.resource</div>
+                      <div class="tree-row indent3"><span class="chev">▾</span> API</div>
+                      <div class="tree-row indent4 folder">Calls</div>
+                      <div class="tree-row indent4 folder">Actions</div>
+                      <div class="tree-row indent"><span class="chev">▾</span> Tests</div>
+                      <div class="tree-row indent2 file">Smoke.robot</div>
+                      <div class="tree-row indent2 file current">Checkout.robot</div>
+                    </div>
+                    <div class="side-sep"></div>
+                    <div class="side-head"><span>OUTLINE</span></div>
+                    <div class="outline">
+                      <div class="out-row"><span class="out-ic test">T</span> Place Order</div>
+                      <div class="out-row"><span class="out-ic kw">K</span> Complete Checkout</div>
+                      <div class="out-row"><span class="out-ic var">V</span> ${BASE_URL}</div>
+                    </div>
+                  </aside>
+
+                  <div class="app-editor">
+                    <div class="tabs">
+                      <div class="tab active"><span class="tab-dot rf"></span>Checkout.robot <span class="tab-x">×</span></div>
+                      <div class="tab"><span class="tab-dot res"></span>CheckoutPage.resource <span class="tab-x">×</span></div>
+                      <div class="tab tab-plus">+</div>
+                    </div>
+                    <div class="crumb">
+                      <span>POM</span><i>›</i><span>Tests</span><i>›</i><b>Checkout.robot</b>
+                      <span class="crumb-ok">✓ layer rules OK</span>
+                    </div>
+                    <div class="code">
+                      <div class="ln" data-n="1"><span class="c-com">*** Test Cases ***</span></div>
+                      <div class="ln" data-n="2"><span class="c-kw">Place Order</span></div>
+                      <div class="ln active-line" data-n="3"><span class="c-indent">    </span>[Tags]    smoke    checkout</div>
+                      <div class="ln" data-n="4"><span class="c-indent">    </span>[Setup]    Open Checkout Page    <span class="c-var">${BASE_URL}</span></div>
+                      <div class="ln" data-n="5"><span class="c-indent">    </span>Select Product    Laptop    qty=1</div>
+                      <div class="ln" data-n="6"><span class="c-indent">    </span>Complete Checkout    card=**** 4242</div>
+                      <div class="ln" data-n="7"><span class="c-indent">    </span><span class="c-kw">Should Contain</span>    <span class="c-var">${ORDER_ID}</span>    ORD-</div>
+                      <div class="ln lens" data-n="8"><span class="c-lens">    ▶ Run "Place Order"    •    ✓ 1.24s</span></div>
+                      <div class="ln" data-n="9"></div>
+                      <div class="ln" data-n="10"><span class="c-com">*** Keywords ***</span></div>
+                      <div class="ln" data-n="11"><span class="c-kw">Complete Checkout</span></div>
+                      <div class="ln" data-n="12"><span class="c-indent">    </span>[Arguments]    <span class="c-var">${card}</span></div>
+                      <div class="ln" data-n="13"><span class="c-indent">    </span><span class="c-kw">Run Keyword If</span>    <span class="c-var">${card}</span>    Pay With Card</div>
+                      <div class="ln" data-n="14"><span class="c-indent">    </span><span class="c-var">${ORDER_ID}</span>    Confirm Order</div>
+                      <div class="ln" data-n="15"><span class="c-indent">    </span>[Teardown]    Close Browser</div>
+                      <div class="ln" data-n="16"><span class="c-indent">    </span><span class="c-kw">Log</span>    Order <span class="c-var">${ORDER_ID}</span></div>
+                    </div>
+                    <div class="app-status">
+                      <span class="st-ok">✓ 0 problems</span>
+                      <span>Ln 3, Col 22</span>
+                      <span>Spaces: 4</span>
+                      <span class="st-right">Robot Framework · UTF-8</span>
+                    </div>
                   </div>
-                  <div class="side-title gap">KEYWORDS</div>
-                  <div class="kw-list">
-                    <div class="kw-row"><b>Complete Checkout</b><span>5 args</span></div>
-                    <div class="kw-row"><b>Open Checkout Page</b><span>2 args</span></div>
-                    <div class="kw-row"><b>Pay With Card</b><span>3 args</span></div>
-                  </div>
-                  <div class="ai-card">
-                    <div class="ai-title">✦ AI assistant</div>
-                    <div class="ai-line">Explain this failure</div>
-                    <div class="ai-line">Generate test from steps</div>
-                  </div>
-                </aside>
+
+                  <aside class="app-run">
+                    <div class="run-head"><span>RUN</span><span class="run-badge">SUCCESS</span></div>
+                    <div class="run-card">
+                      <div class="run-row"><span class="dot ok"></span>Place Order<em>1.24s</em></div>
+                      <div class="run-row"><span class="dot ok"></span>Login Flow<em>0.86s</em></div>
+                      <div class="run-row"><span class="dot ok"></span>Guest Checkout<em>2.1s</em></div>
+                      <div class="run-sum">4 passed · 0 failed · 6.2s</div>
+                    </div>
+                    <div class="side-head gap"><span>KEYWORDS</span></div>
+                    <div class="kw-list">
+                      <div class="kw-row"><b>Complete Checkout</b><span>5 args · workspace</span></div>
+                      <div class="kw-row"><b>Open Checkout Page</b><span>2 args · workspace</span></div>
+                      <div class="kw-row"><b>Pay With Card</b><span>3 args · Browser</span></div>
+                    </div>
+                    <div class="ai-card">
+                      <div class="ai-title">✦ AI assistant</div>
+                      <div class="ai-line">Explain this failure</div>
+                      <div class="ai-line">Generate test from steps</div>
+                    </div>
+                  </aside>
+                </div>
               </div>
+
+              <div class="hero-badge hb-left">
+                <span class="hb-ic green">✓</span>
+                <div><b>Layer rules passed</b><small>0 violations in Checkout.robot</small></div>
+              </div>
+              <div class="hero-badge hb-right">
+                <span class="hb-ic blue">↗</span>
+                <div><b>Import resolved</b><small>POM/Keywords/UI/Pages</small></div>
+              </div>
+            </div>
+            <div class="app-caption">
+              <span><i class="cap-dot blue"></i> RF-aware editor</span>
+              <span><i class="cap-dot purple"></i> Inline diagnostics</span>
+              <span><i class="cap-dot green"></i> Live run results</span>
+              <span><i class="cap-dot amber"></i> Built-in data tools</span>
             </div>
           </div>
         </div>
