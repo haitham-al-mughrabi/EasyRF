@@ -30,10 +30,15 @@ Or with the GitHub CLI:
 gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/roboh-updater.key
 ```
 
-Recommended for macOS Gatekeeper/notarization (optional, but unsigned macOS
-builds show security warnings and Apple Silicon may reject downloaded builds
-as damaged — Tauri's macOS signing guide recommends at least an ad-hoc signing
-identity `"-"` when no Developer ID certificate is configured):
+macOS builds use **ad-hoc signing** by default (`bundle.macOS.signingIdentity:
+"-"`, and the workflow falls back to `"-"` when no identity secret is set).
+This avoids Apple Silicon treating downloaded builds as damaged, but macOS
+Gatekeeper still shows an "unidentified developer" warning until the user
+allows the app in **System Settings → Privacy & Security** (or right-click →
+Open). Ad-hoc signing is free and works with auto-updates.
+
+Optional for removing the Gatekeeper warning — a paid Apple Developer ID
+certificate plus notarization secrets:
 
 - `APPLE_CERTIFICATE`
 - `APPLE_CERTIFICATE_PASSWORD`
