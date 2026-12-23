@@ -1,6 +1,6 @@
 [package]
 name = "easyrf-app"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 authors = ["Haitham Al Mughrabi <haitham.m.almughrabi@gmail.com>"]
 license = "SEE LICENSE IN LICENSE"
