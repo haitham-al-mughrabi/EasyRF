@@ -1,7 +1,7 @@
 {
   "name": "roboh-app",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "author": "Haitham Al Mughrabi <haitham.m.almughrabi@gmail.com>",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
