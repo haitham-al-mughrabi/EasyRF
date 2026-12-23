@@ -31,21 +31,25 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/roboh-updater.key
 ```
 
 macOS builds use **ad-hoc signing** by default (`bundle.macOS.signingIdentity:
-"-"`, and the workflow falls back to `"-"` when no identity secret is set).
-This avoids Apple Silicon treating downloaded builds as damaged, but macOS
-Gatekeeper still shows an "unidentified developer" warning until the user
+"-"`). This avoids Apple Silicon treating downloaded builds as damaged, but
+macOS Gatekeeper still shows an "unidentified developer" warning until the user
 allows the app in **System Settings → Privacy & Security** (or right-click →
 Open). Ad-hoc signing is free and works with auto-updates.
 
-Optional for removing the Gatekeeper warning — a paid Apple Developer ID
-certificate plus notarization secrets:
+Do not add `APPLE_CERTIFICATE` / `APPLE_SIGNING_IDENTITY` to the workflow env
+unless the secrets actually exist — empty strings make Tauri attempt a
+certificate import and fail the macOS build.
 
-- `APPLE_CERTIFICATE`
-- `APPLE_CERTIFICATE_PASSWORD`
-- `APPLE_SIGNING_IDENTITY`
-- `APPLE_ID`
-- `APPLE_PASSWORD`
-- `APPLE_TEAM_ID`
+Optional for removing the Gatekeeper warning — add these to the workflow's
+`Build and publish release` env once you have a paid Apple Developer ID
+certificate and notarization credentials:
+
+- `APPLE_CERTIFICATE` → `env: APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}`
+- `APPLE_CERTIFICATE_PASSWORD` → `env: APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}`
+- `APPLE_SIGNING_IDENTITY` → `env: APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}`
+- `APPLE_ID` → `env: APPLE_ID: ${{ secrets.APPLE_ID }}`
+- `APPLE_PASSWORD` → `env: APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}`
+- `APPLE_TEAM_ID` → `env: APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}`
 
 ## Release flow
 
