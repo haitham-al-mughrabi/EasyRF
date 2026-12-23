@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const REPO = "haitham-al-mughrabi/EasyRF";
+  const REPO = "haitham-al-mughrabi/Robo-H";
   const RELEASES_URL = `https://github.com/${REPO}/releases`;
   const LATEST_RELEASE_URL = `${RELEASES_URL}/latest`;
   const API_LATEST = `https://api.github.com/repos/${REPO}/releases/latest`;

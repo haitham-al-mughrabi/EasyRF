@@ -19,7 +19,7 @@ you add a password, update `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` too.
 
 ### 2. GitHub Actions secrets
 
-In `haitham-al-mughrabi/EasyRF` → Settings → Secrets and variables → Actions:
+In `haitham-al-mughrabi/Robo-H` → Settings → Secrets and variables → Actions:
 
 - `TAURI_SIGNING_PRIVATE_KEY` — contents of `~/.tauri/roboh-updater.key`
 - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — password, or leave empty/omit if passwordless
@@ -106,7 +106,7 @@ names are human-readable by OS/architecture, for example:
 updater uses it); `.sig` files are not uploaded separately because signatures
 are embedded in `latest.json`. Installed apps poll:
 
-`https://github.com/haitham-al-mughrabi/EasyRF/releases/latest/download/latest.json`
+`https://github.com/haitham-al-mughrabi/Robo-H/releases/latest/download/latest.json`
 
 The first build containing the updater must be installed manually once. Every
 later release updates in place and restarts the app.
