@@ -65,8 +65,14 @@ git push origin main v0.2.0
 
 Pushing the `v*` tag runs `.github/workflows/release.yml`, which builds
 macOS (Apple Silicon + Intel), Linux and Windows bundles, signs the updater
-artifacts, uploads them with `.sig` files, and publishes `latest.json` on the
-GitHub Release. Installed apps poll:
+artifacts, and publishes `latest.json` on the GitHub Release. Release asset
+names are human-readable by OS/architecture, for example:
+`Robo-H-0.2.3-macOS-Apple-Silicon-aarch64.dmg`,
+`Robo-H-0.2.3-macOS-Intel-x64.dmg`,
+`Robo-H-0.2.3-Windows-x64-Setup.exe`,
+`Robo-H-0.2.3-Linux-amd64.AppImage`. Windows releases only build NSIS (the
+updater uses it); `.sig` files are not uploaded separately because signatures
+are embedded in `latest.json`. Installed apps poll:
 
 `https://github.com/haitham-al-mughrabi/EasyRF/releases/latest/download/latest.json`
 

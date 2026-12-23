@@ -16,12 +16,16 @@ jobs:
         include:
           - platform: macos-latest
             args: "--target aarch64-apple-darwin"
+            assetPattern: "Robo-H-[version]-macOS-Apple-Silicon-[arch][ext]"
           - platform: macos-latest
             args: "--target x86_64-apple-darwin"
+            assetPattern: "Robo-H-[version]-macOS-Intel-[arch][ext]"
           - platform: ubuntu-22.04
             args: ""
+            assetPattern: "Robo-H-[version]-Linux-[arch][ext]"
           - platform: windows-latest
-            args: ""
+            args: "--bundles nsis"
+            assetPattern: "Robo-H-[version]-Windows-[arch]-Setup[ext]"
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7
@@ -71,4 +75,9 @@ jobs:
           releaseDraft: false
           prerelease: false
           updaterJsonPreferNsis: true
+          # Friendly asset names: OS, architecture and installer type are
+          # visible. Signatures stay embedded in latest.json instead of
+          # cluttering the release with .sig files.
+          uploadUpdaterSignatures: false
+          releaseAssetNamePattern: ${{ matrix.assetPattern }}
           args: ${{ matrix.args }}
