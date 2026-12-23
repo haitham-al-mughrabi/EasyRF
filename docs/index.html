@@ -100,7 +100,7 @@
               <div class="app-window" dir="ltr">
                 <div class="win-bar">
                   <div class="traffic"><span></span><span></span><span></span></div>
-                  <div class="win-title"><img src="./assets/icon.svg" width="16" height="16" alt="" /> Robo-H <span class="win-sep">/</span> checkout.robot</div>
+                  <div class="win-title"><img src="./assets/icon.svg" width="16" height="16" alt="" /> Robo-H <span class="win-sep">/</span> <span id="demoFileName">Checkout.robot</span></div>
                   <div class="win-tools">
                     <span class="win-pill">⌘K</span>
                     <span class="win-status-dot" title="Workspace indexed"></span>
@@ -116,19 +116,19 @@
                       <div class="tree-row indent2"><span class="chev">▾</span> Keywords</div>
                       <div class="tree-row indent3"><span class="chev">▾</span> UI</div>
                       <div class="tree-row indent4 folder">Pages</div>
-                      <div class="tree-row indent5 file active">CheckoutPage.resource</div>
+                      <button type="button" class="tree-row indent5 file" data-file="pages/checkoutpage">CheckoutPage.resource</button>
                       <div class="tree-row indent4 folder">Modules</div>
-                      <div class="tree-row indent5 file">Payment.resource</div>
+                      <button type="button" class="tree-row indent5 file" data-file="modules/payment">Payment.resource</button>
                       <div class="tree-row indent3"><span class="chev">▾</span> API</div>
                       <div class="tree-row indent4 folder">Calls</div>
                       <div class="tree-row indent4 folder">Actions</div>
                       <div class="tree-row indent"><span class="chev">▾</span> Tests</div>
-                      <div class="tree-row indent2 file">Smoke.robot</div>
-                      <div class="tree-row indent2 file current">Checkout.robot</div>
+                      <button type="button" class="tree-row indent2 file" data-file="tests/smoke">Smoke.robot</button>
+                      <button type="button" class="tree-row indent2 file current" data-file="tests/checkout" aria-current="true">Checkout.robot</button>
                     </div>
                     <div class="side-sep"></div>
                     <div class="side-head"><span>OUTLINE</span></div>
-                    <div class="outline">
+                    <div class="outline" id="demoOutline">
                       <div class="out-row"><span class="out-ic test">T</span> Place Order</div>
                       <div class="out-row"><span class="out-ic kw">K</span> Complete Checkout</div>
                       <div class="out-row"><span class="out-ic var">V</span> ${BASE_URL}</div>
@@ -136,16 +136,16 @@
                   </aside>
 
                   <div class="app-editor">
-                    <div class="tabs">
-                      <div class="tab active"><span class="tab-dot rf"></span>Checkout.robot <span class="tab-x">×</span></div>
-                      <div class="tab"><span class="tab-dot res"></span>CheckoutPage.resource <span class="tab-x">×</span></div>
-                      <div class="tab tab-plus">+</div>
+                    <div class="tabs" id="demoTabs">
+                      <button type="button" class="tab active" data-file="tests/checkout"><span class="tab-dot rf"></span>Checkout.robot <span class="tab-x">×</span></button>
+                      <button type="button" class="tab" data-file="pages/checkoutpage"><span class="tab-dot res"></span>CheckoutPage.resource <span class="tab-x">×</span></button>
+                      <button type="button" class="tab tab-plus" data-action="plus" aria-label="Open another file">+</button>
                     </div>
-                    <div class="crumb">
+                    <div class="crumb" id="demoCrumb">
                       <span>POM</span><i>›</i><span>Tests</span><i>›</i><b>Checkout.robot</b>
                       <span class="crumb-ok">✓ layer rules OK</span>
                     </div>
-                    <div class="code">
+                    <div class="code" id="demoCode" aria-label="Interactive code demo">
                       <div class="ln" data-n="1"><span class="c-com">*** Test Cases ***</span></div>
                       <div class="ln" data-n="2"><span class="c-kw">Place Order</span></div>
                       <div class="ln active-line" data-n="3"><span class="c-indent">    </span>[Tags]    smoke    checkout</div>
@@ -165,9 +165,9 @@
                     </div>
                     <div class="app-status">
                       <span class="st-ok">✓ 0 problems</span>
-                      <span>Ln 3, Col 22</span>
+                      <span id="demoCursor">Ln 3, Col 22</span>
                       <span>Spaces: 4</span>
-                      <span class="st-right">Robot Framework · UTF-8</span>
+                      <span class="st-right" id="demoLang">Robot Framework · UTF-8</span>
                     </div>
                   </div>
 
@@ -180,7 +180,7 @@
                       <div class="run-sum">4 passed · 0 failed · 6.2s</div>
                     </div>
                     <div class="side-head gap"><span>KEYWORDS</span></div>
-                    <div class="kw-list">
+                    <div class="kw-list" id="demoKeywords">
                       <div class="kw-row"><b>Complete Checkout</b><span>5 args · workspace</span></div>
                       <div class="kw-row"><b>Open Checkout Page</b><span>2 args · workspace</span></div>
                       <div class="kw-row"><b>Pay With Card</b><span>3 args · Browser</span></div>
@@ -208,6 +208,7 @@
               <span><i class="cap-dot purple"></i> Inline diagnostics</span>
               <span><i class="cap-dot green"></i> Live run results</span>
               <span><i class="cap-dot amber"></i> Built-in data tools</span>
+              <span class="live-demo"><i class="cap-dot blue"></i> Interactive demo — click files, tabs and lines</span>
             </div>
           </div>
         </div>
@@ -468,5 +469,6 @@ Report:  <span class="t-link">Results/Reports/report.html</span></pre>
     </footer>
 
     <script src="./app.js" defer></script>
+    <script src="./demo.js" defer></script>
   </body>
 </html>
