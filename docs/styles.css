@@ -1098,3 +1098,37 @@ html[data-theme="light"] .ci-sample { color: #31415a; }
   .legal-hero { padding: 44px 0 26px; }
   .legal-highlight { padding: 22px; }
 }
+
+/* ---------- Dynamic latest release files ---------- */
+.release-files {
+  margin-top: 18px; padding: 16px 18px; border: 1px solid var(--border);
+  border-radius: 16px; background: var(--panel); box-shadow: var(--shadow-soft);
+}
+.release-files-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.release-files-head .kicker { display: block; margin-bottom: 2px; font-size: 0.68rem; }
+.release-files-head b { font-size: 0.92rem; }
+.release-files-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.release-files-date { font-size: 0.74rem; color: var(--muted); }
+.release-files-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.release-file {
+  display: flex; align-items: center; gap: 9px; min-width: 0;
+  padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg-2); color: var(--muted); font-size: 0.78rem;
+  transition: border-color 0.15s, transform 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.release-file:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--text); transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18); }
+.release-file-badge {
+  flex: none; font-size: 0.61rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+  padding: 2px 6px; border-radius: 999px; border: 1px solid transparent;
+}
+.release-file-badge.mac { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); border-color: var(--border); }
+.release-file-badge.windows { background: rgba(107, 155, 255, 0.13); color: var(--accent); border-color: rgba(107, 155, 255, 0.26); }
+.release-file-badge.linux { background: rgba(251, 191, 36, 0.12); color: var(--amber); border-color: rgba(251, 191, 36, 0.24); }
+.release-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 0.7rem; color: var(--text); }
+.release-file-size { flex: none; color: var(--subtle); font-size: 0.69rem; font-variant-numeric: tabular-nums; }
+.release-file-arrow { flex: none; color: var(--accent); font-size: 0.82rem; font-weight: 700; }
+.release-file-fallback { grid-column: 1 / -1; justify-content: center; font-weight: 600; }
+@media (max-width: 760px) {
+  .release-files-grid { grid-template-columns: 1fr; }
+  .release-files { padding: 14px; }
+}

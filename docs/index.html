@@ -21,7 +21,7 @@
         }
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="./styles.css?v=8" />
+    <link rel="stylesheet" href="./styles.css?v=9" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -404,6 +404,22 @@ Report:  <span class="t-link">Results/Reports/report.html</span></pre>
             </article>
           </div>
 
+          <div class="release-files reveal" id="releaseFiles" aria-live="polite">
+            <div class="release-files-head">
+              <div>
+                <span class="kicker">Latest release files</span>
+                <b id="releaseFilesTitle">Latest files on GitHub</b>
+              </div>
+              <div class="release-files-meta">
+                <span class="release-files-date" id="releaseFilesDate"></span>
+                <a class="btn ghost btn-sm" id="releaseFilesLink" href="https://github.com/haitham-al-mughrabi/Robo-H/releases/latest" target="_blank" rel="noreferrer">Release notes ↗</a>
+              </div>
+            </div>
+            <div class="release-files-grid" id="releaseFilesGrid">
+              <a class="release-file release-file-fallback" href="https://github.com/haitham-al-mughrabi/Robo-H/releases/latest" target="_blank" rel="noreferrer">View the latest release files on GitHub ↗</a>
+            </div>
+          </div>
+
           <div class="release-box reveal">
             <div class="release-box-main">
               <span class="release-ic"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg></span>
@@ -509,11 +525,11 @@ Report:  <span class="t-link">Results/Reports/report.html</span></pre>
       </div>
       <div class="container footer-bottom">
         <span>© <span id="year">2026</span> Haitham Al Mughrabi. All rights reserved.</span>
-        <span>Robo-H is proprietary software · Built with Tauri + React</span>
+        <span>Robo-H <span data-release-version>v0.2.2</span> is proprietary software · Built with Tauri + React</span>
       </div>
     </footer>
 
-    <script src="./app.js?v=8" defer></script>
-    <script src="./demo.js?v=8" defer></script>
+    <script src="./app.js?v=9" defer></script>
+    <script src="./demo.js?v=9" defer></script>
   </body>
 </html>
