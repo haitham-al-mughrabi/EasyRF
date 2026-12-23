@@ -3,7 +3,7 @@
 export const BRAND = {
   appName: "Robo-H",
   tagline: "Robot Framework workspace",
-  version: "0.2.0",
+  version: "0.2.1",
   author: "Haitham Al Mughrabi",
   email: "haitham.m.almughrabi@gmail.com",
   copyrightYear: "2026",
