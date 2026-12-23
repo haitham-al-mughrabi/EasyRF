@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DockZone, PanelId, Settings, SettingsSection, ToastDesign, ToastKind, ToastPosition } from "./settings";
 import { DEFAULT_SETTINGS, AI_PRESETS, AI_MAX_TOKENS_CHOICES, LAYOUT_PRESETS, factorySettings, sectionDefaults, EDITOR_BASICS_KEYS, sanitizeDockLayout, sanitizeTerminalSettings, sanitizeAiSettings, sanitizeNotifications, sanitizePerformance, sanitizeClipboard, sanitizeFolderView } from "./settings";
 import { sanitizeShortcutMap } from "./shortcuts";
@@ -40,6 +40,7 @@ import {
   PanelLeft,
   PanelTop,
   Pencil,
+  Plug,
   Keyboard,
   RotateCcw,
   Save,
@@ -63,6 +64,7 @@ import { ICON_PACKS, normalizeIconPack, packPreview } from "./icons";
 import TerminalSettingsTab from "./TerminalSettingsTab";
 import { BRAND } from "./branding";
 import type { AppUpdater } from "./useUpdater";
+import { api, type IntegrationStatus } from "./api";
 
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: React.ReactNode }) {
   return (
@@ -102,7 +104,7 @@ function SubTabs<T extends string>({ items, active, onPick }: {
 }
 
 function SHead({ icon: Icon, title, sub, count, onReset, resetHint, resetLabel, extra }: {
-  icon?: any; title: string; sub?: React.ReactNode; count?: string; onReset: () => void; resetHint?: string; resetLabel?: string; extra?: React.ReactNode;
+  icon?: any; title: string; sub?: React.ReactNode; count?: string; onReset?: () => void; resetHint?: string; resetLabel?: string; extra?: React.ReactNode;
 }) {
   const { t } = useT();
   return (
@@ -114,7 +116,9 @@ function SHead({ icon: Icon, title, sub, count, onReset, resetHint, resetLabel, 
       </div>
       <div className="acts">
         {extra}
-        <button className="s-reset" title={resetHint ?? (t as any)("settings.resetSectionHint")} onClick={onReset}>↺ {resetLabel ?? (t as any)("settings.resetSection")}</button>
+        {onReset ? (
+          <button className="s-reset" title={resetHint ?? (t as any)("settings.resetSectionHint")} onClick={onReset}>↺ {resetLabel ?? (t as any)("settings.resetSection")}</button>
+        ) : null}
       </div>
     </div>
   );
@@ -161,6 +165,7 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
     { id: "appearance", label: t("settings.tab.appearance"), Icon: Palette },
     { id: "terminal", label: t("settings.tab.terminal"), Icon: Terminal },
     { id: "updates", label: lang === "ar" ? "التحديثات" : "Updates", Icon: Download },
+    { id: "integration", label: t("settings.tab.integration"), Icon: Plug },
     { id: "language", label: t("settings.tab.language"), Icon: Languages },
   ];
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(
@@ -178,6 +183,39 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
   const [statusbarTab, setStatusbarTab] = useState<"clock" | "tools">("clock");
   const [perfTab, setPerfTab] = useState<"sampling" | "indicators">("sampling");
   const [notifTab, setNotifTab] = useState<"behavior" | "position" | "timing" | "style" | "preview">("behavior");
+  const [integ, setInteg] = useState<IntegrationStatus | null>(null);
+  const [integBusy, setIntegBusy] = useState<string | null>(null);
+  const [integError, setIntegError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void api.integrationStatus()
+      .then((s) => { if (alive) setInteg(s); })
+      .catch(() => { if (alive) setInteg(null); });
+    return () => { alive = false; };
+  }, []);
+  async function runIntegration(kind: "cli-in" | "cli-out" | "menu-in" | "menu-out") {
+    if (integBusy) return;
+    setIntegBusy(kind);
+    setIntegError(null);
+    try {
+      const s = kind === "cli-in" ? await api.integrationInstallCli()
+        : kind === "cli-out" ? await api.integrationUninstallCli()
+        : kind === "menu-in" ? await api.integrationInstallContextMenu()
+        : await api.integrationUninstallContextMenu();
+      setInteg(s);
+      const msg = kind === "cli-in" ? (t as any)("integ.installCliDone", { path: s.cli_path })
+        : kind === "cli-out" ? (t as any)("integ.removeCliDone")
+        : kind === "menu-in" ? (t as any)("integ.installMenuDone")
+        : (t as any)("integ.removeMenuDone");
+      onTestToast?.(msg, "success");
+    } catch (e: any) {
+      const msg = String(e?.message ?? e);
+      setIntegError(msg);
+      onTestToast?.(msg, "error");
+    } finally {
+      setIntegBusy(null);
+    }
+  }
   const set = <K extends Exclude<keyof Settings, "schemaRev">, F extends keyof Settings[K]>(section: K, field: F, value: Settings[K][F]) =>
     onChange({ ...settings, [section]: { ...settings[section], [field]: value } });
   const importRef = useRef<HTMLInputElement | null>(null);
@@ -2067,6 +2105,108 @@ export default function SettingsModal({ settings, onChange, onClose, onTestToast
                           ? "إذا استمر الفشل، تحقق من اتصالك بالإنترنت أو نزّل أحدث إصدار يدويًا من صفحة الإصدارات."
                           : "If this persists, check your connection or download the latest release manually from the Releases page."}
                       </div>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
+            {tab === "integration" && (() => {
+              const ar = lang === "ar";
+              const s = integ;
+              const platformLabel = s?.platform === "macos" ? "macOS" : s?.platform === "windows" ? "Windows" : s?.platform === "linux" ? "Linux" : (s?.platform ?? "");
+              const cliDir = s?.cli_path ? s.cli_path.replace(/[\\/][^\\/]*$/, "") : "";
+              const usage = s?.platform === "macos"
+                ? (ar
+                  ? "في Finder: انقر بالزر الأيمن على مجلد مشروع أو ملف ‎.robot‎ أو ‎.resource‎ ثم اختر «فتح باستخدام» ← «Robo-H» (أو انقر نقرًا مزدوجًا على ملف)."
+                  : "Finder: right-click a project folder, .robot or .resource file → Open With → Robo-H (or double-click a file).")
+                : s?.platform === "windows"
+                  ? (ar
+                    ? "في مستكشف الملفات: انقر بالزر الأيمن على مجلد مشروع أو ملف ‎.robot‎ أو ‎.resource‎ ثم اختر «Open in Robo-H»."
+                    : "File Explorer: right-click a project folder, .robot or .resource file → Open in Robo-H.")
+                  : (ar
+                    ? "في مدير الملفات: استخدم قائمة السياق «Open in Robo-H» أو «فتح باستخدام» ← «Robo-H»، أو نفّذ ‎roboh <path>‎ في الطرفية."
+                    : "File manager: use the “Open in Robo-H” context entry or “Open With → Robo-H”, or run roboh <path> in a terminal.");
+              return (
+                <>
+                  <SHead icon={Plug} title={t("settings.tab.integration")} sub={t("integ.sub")} />
+                  <div className="form-section s-form-card">
+                    <h4>{t("integ.title")}</h4>
+                    <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>{t("integ.intro")}</div>
+                    {!s ? (
+                      <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 10 }}>{t("integ.loading")}</div>
+                    ) : (
+                      <>
+                        <Field label={t("integ.appPath")}>
+                          <code className="mono" style={{ fontSize: 11.5, overflowWrap: "anywhere" }}>{s.app_path}</code>
+                        </Field>
+                        {platformLabel ? (
+                          <Field label={t("integ.os")}>
+                            <span className="pill">{platformLabel}</span>
+                          </Field>
+                        ) : null}
+
+                        <h4 style={{ marginTop: 16 }}>{t("integ.cli")}</h4>
+                        <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>{t("integ.cliHint")}</div>
+                        {s.cli_supported ? (
+                          <>
+                            <Field label={t("integ.status")}>
+                              <span dir="ltr" style={{ fontSize: 12.5, color: s.cli_installed ? "var(--green)" : "var(--muted)" }}>
+                                {s.cli_installed ? t("integ.cliInstalled", { path: s.cli_path }) : t("integ.cliMissing")}
+                              </span>
+                            </Field>
+                            {s.cli_installed && !s.cli_in_path ? (
+                              <div style={{ fontSize: 12, color: "var(--amber, #d99a2b)", lineHeight: 1.5, marginBottom: 8 }}>
+                                {t("integ.cliNotInPath", { dir: cliDir })}
+                              </div>
+                            ) : null}
+                            <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+                              {s.cli_installed ? (
+                                <button disabled={!!integBusy} onClick={() => void runIntegration("cli-out")}>
+                                  {integBusy === "cli-out" ? "…" : `🗑 ${t("integ.removeCli")}`}
+                                </button>
+                              ) : (
+                                <button className="primary" disabled={!!integBusy} onClick={() => void runIntegration("cli-in")}>
+                                  {integBusy === "cli-in" ? "…" : `⌘ ${t("integ.installCli")}`}
+                                </button>
+                              )}
+                            </div>
+                          </>
+                        ) : (
+                          <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>{t("integ.cliNotSupported")}</div>
+                        )}
+
+                        <h4 style={{ marginTop: 16 }}>{t("integ.menu")}</h4>
+                        <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.55 }}>{t("integ.menuHint")}</div>
+                        {s.context_menu_builtin ? (
+                          <div style={{ fontSize: 12.5, color: "var(--green)", marginTop: 8, lineHeight: 1.5 }}>
+                            {t("integ.menuBuiltin")}
+                          </div>
+                        ) : s.context_menu_supported ? (
+                          <>
+                            <Field label={t("integ.status")}>
+                              <span style={{ fontSize: 12.5, color: s.context_menu_installed ? "var(--green)" : "var(--muted)" }}>
+                                {s.context_menu_installed ? t("integ.menuInstalled") : t("integ.menuMissing")}
+                              </span>
+                            </Field>
+                            <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+                              {s.context_menu_installed ? (
+                                <button disabled={!!integBusy} onClick={() => void runIntegration("menu-out")}>
+                                  {integBusy === "menu-out" ? "…" : `🗑 ${t("integ.removeMenu")}`}
+                                </button>
+                              ) : (
+                                <button className="primary" disabled={!!integBusy} onClick={() => void runIntegration("menu-in")}>
+                                  {integBusy === "menu-in" ? "…" : `+ ${t("integ.installMenu")}`}
+                                </button>
+                              )}
+                            </div>
+                          </>
+                        ) : null}
+
+                        {integError ? (
+                          <div style={{ fontSize: 12, color: "var(--red)", marginTop: 10, lineHeight: 1.5 }} role="alert">{integError}</div>
+                        ) : null}
+                        <div className="tools-hint" style={{ fontSize: 12, color: "var(--muted)", marginTop: 14, lineHeight: 1.55 }}>{usage}</div>
+                      </>
                     )}
                   </div>
                 </>

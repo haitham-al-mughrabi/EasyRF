@@ -92,6 +92,20 @@ export type ProjectConfig = {
   robot_toml_path?: string;
 };
 
+/** "Open in Robo-H" target resolved by the backend. */
+export type OpenTarget = { root: string; file?: string | null };
+export type IntegrationStatus = {
+  platform: string;
+  app_path: string;
+  cli_path: string;
+  cli_supported: boolean;
+  cli_installed: boolean;
+  cli_in_path: boolean;
+  context_menu_supported: boolean;
+  context_menu_builtin: boolean;
+  context_menu_installed: boolean;
+};
+
 export type OpenedFile = {
   content: string;
   /** File size when the file is binary (non-UTF8): content is empty, show a placeholder. */
@@ -225,6 +239,13 @@ export const api = {
   stopRun: () => invoke<string>("stop_run"),
   openNewWindow: (path?: string) => invoke<string>("open_new_window", { path: path ?? null }),
   takeInitialRoot: () => invoke<string | null>("take_initial_root"),
+  takeLaunchTargets: () => invoke<OpenTarget[]>("take_launch_targets"),
+  resolveOpenTarget: (path: string) => invoke<OpenTarget>("resolve_open_target", { path }),
+  integrationStatus: () => invoke<IntegrationStatus>("integration_status"),
+  integrationInstallCli: () => invoke<IntegrationStatus>("integration_install_cli"),
+  integrationUninstallCli: () => invoke<IntegrationStatus>("integration_uninstall_cli"),
+  integrationInstallContextMenu: () => invoke<IntegrationStatus>("integration_install_context_menu"),
+  integrationUninstallContextMenu: () => invoke<IntegrationStatus>("integration_uninstall_context_menu"),
   keywordTemplate: (layer: string, name: string) =>
     invoke<string>("keyword_template", { layer, name }),
   indexWorkspace: (projectRoot: string) =>

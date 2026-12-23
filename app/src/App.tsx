@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { AlertTriangle, AppWindow, Archive, Bell, BellOff, Box, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, Columns2, Copy, Crosshair, Diamond, Download, Eye, FileCode, FileCode2, FilePlus2, FileText, FlaskConical, Folder, FolderOpen, FolderPlus, GitBranch, History, Info, LayoutGrid, MapPin, Moon, Package, Palette, PanelBottom, PanelBottomClose, PanelBottomOpen, PanelLeft, PanelLeftClose, PanelLeftOpen, PanelRight, PanelRightClose, PanelRightOpen, PanelTop, Pencil, Pin, Play, Puzzle, Redo2, Rows2, Search, Settings as SettingsIcon, Sparkles, Square, SquareTerminal, Sun, Trash2, Undo2, Variable, Wrench, X } from "lucide-react";
-import type { TreeNode } from "./api";
+import type { OpenTarget, TreeNode } from "./api";
 import { api } from "./api";
 import { open as pickDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -610,6 +610,27 @@ export default function App() {
         const { listen } = await import("@tauri-apps/api/event");
         if (!alive) return;
         unlisten = await listen("open-about", () => setShowAbout(true));
+      } catch {
+        /* not running inside Tauri (web preview) */
+      }
+    })();
+    return () => { alive = false; try { unlisten?.(); } catch { /* ignore */ } };
+  }, []);
+  // ---- "Open in Robo-H" from the OS (CLI args, second instance, Finder
+  // Open With). Register the live listener first; startup targets stay queued
+  // in the backend until the boot effect drains them via takeLaunchTargets.
+  const openTargetHandlerRef = useRef<(targets: OpenTarget[]) => void>(() => {});
+  const openTargetReadyRef = useRef<Promise<void>>(Promise.resolve());
+  useEffect(() => {
+    let alive = true;
+    let unlisten: (() => void) | undefined;
+    openTargetReadyRef.current = (async () => {
+      try {
+        const { listen } = await import("@tauri-apps/api/event");
+        if (!alive) return;
+        unlisten = await listen<OpenTarget[]>("open-target", (e) => {
+          openTargetHandlerRef.current(Array.isArray(e.payload) ? e.payload : []);
+        });
       } catch {
         /* not running inside Tauri (web preview) */
       }
@@ -2317,6 +2338,21 @@ export default function App() {
     }, 20000);
     (async () => {
       try {
+        // "Open in Robo-H" targets (OS context menu, file association, CLI)
+        // win over session restore. Yield once first so under StrictMode the
+        // active mount's event listener promise has replaced the aborted one.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        await openTargetReadyRef.current;
+        let launchTargets: OpenTarget[] = [];
+        try {
+          launchTargets = await api.takeLaunchTargets();
+        } catch {
+          launchTargets = [];
+        }
+        if (launchTargets.length) {
+          await applyOpenTargets(launchTargets);
+          return;
+        }
         // Window handoff: `open_new_window(path)` stashes the target root for
         // the new window, claimed here once. A handed-off root opens fresh
         // (no session restore), matching same-window folder opens.
@@ -2409,6 +2445,30 @@ export default function App() {
       showToast(String(e), "error");
     }
   }
+
+  // Apply resolved "Open in Robo-H" targets from the backend. A project
+  // folder opens as the workspace root; a `.robot`/`.resource` file keeps the
+  // current project when it already contains the file, otherwise opens the
+  // file's own project root first, then opens the file.
+  async function applyOpenTargets(targets: OpenTarget[]) {
+    for (const target of targets) {
+      if (!target || !target.root) continue;
+      try {
+        const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
+        const cur = rootRef.current ? norm(rootRef.current) : "";
+        const root = norm(target.root);
+        const targetFile = target.file ? norm(target.file) : "";
+        const inCurrent = !!cur && (targetFile
+          ? targetFile === cur || targetFile.startsWith(cur + "/")
+          : root === cur);
+        if (!inCurrent) await openRoot(target.root, null);
+        if (target.file) await openFile(target.file);
+      } catch (e: any) {
+        showToast(String(e?.message ?? e), "error");
+      }
+    }
+  }
+  openTargetHandlerRef.current = (targets) => { void applyOpenTargets(targets); };
 
   // Open a file that may live outside the current project: adopt its folder
   // as the project root when needed, then open the file.

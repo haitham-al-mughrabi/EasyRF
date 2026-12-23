@@ -36,6 +36,23 @@ Main library: **Browser** (not Selenium).
   drag-drop auto-import resolver (`*.resource`->`Resource`, data `*.py`->`Variables`,
   keyword `*.py`->`Library`).
 
+## Open in Robo-H
+
+OS integration in the style of VS Code's "Open with Code":
+
+- **Project folders, `.robot` and `.resource` files** are declared as Robo-H
+  documents (`bundle.fileAssociations` + `src-tauri/Info.plist` for Finder's
+  project folders). Opening a file resolves its nearest Robot Framework
+  project root (`robot.toml`, `robot.args`, `easyrf.toml`, `.git`) and opens
+  both the workspace and the file.
+- **File manager**: Finder → Open With → Robo-H on macOS; Explorer and Linux
+  file managers add an "Open in Robo-H" entry (Windows NSIS installer +
+  Settings → System integration; Linux Nautilus/KDE + MIME/desktop entries).
+- **CLI**: `Robo-H <folder|file>` (or `roboh <folder|file>` after installing
+  the command in Settings → System integration). Relative paths resolve
+  against the working directory; a second launch forwards its path to the
+  already-running window instead of starting another copy.
+
 ## Verify
 
 ```sh

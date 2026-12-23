@@ -27,6 +27,31 @@
       "signingIdentity": "-"
     },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "fileAssociations": [
+      {
+        "ext": ["robot"],
+        "name": "Robot Framework Suite",
+        "description": "Robot Framework test suite",
+        "role": "Editor",
+        "mimeType": "text/x-robotframework-suite",
+        "rank": "Default",
+        "exportedType": { "identifier": "com.roboh.robot-suite", "conformsTo": ["public.plain-text"] }
+      },
+      {
+        "ext": ["resource"],
+        "name": "Robot Framework Resource",
+        "description": "Robot Framework resource file",
+        "role": "Editor",
+        "mimeType": "text/x-robotframework-resource",
+        "rank": "Default",
+        "exportedType": { "identifier": "com.roboh.resource", "conformsTo": ["public.plain-text"] }
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/hooks.nsh"
+      }
+    },
     "copyright": "© 2026 Haitham Al Mughrabi. All rights reserved.",
     "shortDescription": "Robot Framework workspace",
     "longDescription": "Robo-H — Robot Framework workspace by Haitham Al Mughrabi. Contact: haitham.m.almughrabi@gmail.com. © 2026 All rights reserved."

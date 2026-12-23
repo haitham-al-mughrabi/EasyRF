@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!--
+    Finder integration for Robo-H ("Open in Robo-H", like VS Code's "Open
+    with Code"): declares project folders plus .robot and .resource files.
+    Tauri merges these keys into the generated Info.plist; defining
+    CFBundleDocumentTypes here replaces the list generated from
+    bundle.fileAssociations, so keep the suite/resource entries in sync.
+  -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Robot Framework Project</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.folder</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Robot Framework Suite</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Default</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>robot</string>
+      </array>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.roboh.robot-suite</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Robot Framework Resource</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Default</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>resource</string>
+      </array>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.roboh.resource</string>
+      </array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.roboh.robot-suite</string>
+      <key>UTTypeDescription</key>
+      <string>Robot Framework test suite</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.plain-text</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>robot</string>
+        </array>
+        <key>public.mime-type</key>
+        <string>text/x-robotframework-suite</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.roboh.resource</string>
+      <key>UTTypeDescription</key>
+      <string>Robot Framework resource file</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.plain-text</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>resource</string>
+        </array>
+        <key>public.mime-type</key>
+        <string>text/x-robotframework-resource</string>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>

@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 mod bridge;
+mod integration;
+mod open_targets;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct TreeNode {
@@ -8313,7 +8315,13 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::
 }
 
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
+        // Must be the first plugin: a second launch (OS context menu, `roboh
+        // path`) forwards its paths to the running window instead of opening
+        // another copy.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            open_targets::deliver_from_second_instance(app, &argv, &cwd);
+        }))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -8332,11 +8340,16 @@ fn main() {
                 }
                 let _ = tauri::Emitter::emit(app_handle, "menu-action", id);
             });
+            // "Open in Robo-H": `Robo-H <folder|file>` at launch. Finder
+            // open-file events arrive later via RunEvent::Opened.
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            open_targets::deliver_from_startup(app.handle(), &args);
             Ok(())
         })
         .manage(RunState::default())
         .manage(AiRunState::default())
         .manage(NewWindowState::default())
+        .manage(open_targets::LaunchState::default())
         .manage(ShellState::default())
         .manage(bridge::BridgeState::new())
         .invoke_handler(tauri::generate_handler![
@@ -8367,10 +8380,28 @@ fn main() {
             create_stub_file, scan_todos, git_show,
             failed_tests, remove_block, resolve_import_file,
             update_imports, add_variable, search_replace, execution_schema,
+            open_targets::take_launch_targets, open_targets::resolve_open_target,
+            integration::integration_status, integration::integration_install_cli, integration::integration_uninstall_cli,
+            integration::integration_install_context_menu, integration::integration_uninstall_context_menu,
             bridge::bridge_start, bridge::bridge_status, bridge::bridge_stop, bridge::bridge_request
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Robo-H");
+        .build(tauri::generate_context!())
+        .expect("error while building Robo-H");
+    app.run(|app_handle, event| {
+        // macOS Finder "Open With"/double-click (folders and .robot/.resource
+        // files) delivers file URLs here, both on cold start and while running.
+        #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+        if let tauri::RunEvent::Opened { urls } = event {
+            let paths: Vec<String> = urls
+                .iter()
+                .filter_map(|u| u.to_file_path().ok())
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            open_targets::deliver_paths(app_handle, &paths);
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
+        let _ = (app_handle, event);
+    });
 }
 
 #[cfg(test)]
