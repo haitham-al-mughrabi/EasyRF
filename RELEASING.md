@@ -53,14 +53,46 @@ certificate and notarization credentials:
 
 ## Release flow
 
+One command does the whole release (preflight, tests, build, Rust check, version
+bump, commit, push main, tag, wait for GitHub Actions, verify assets):
+
 ```bash
 cd app
-npm run version:bump -- 0.2.0
+npm run release -- 0.2.3
+```
+
+It accepts a version or `patch` / `minor` / `major`:
+
+```bash
+npm run release -- patch
+npm run release -- minor
+npm run release -- 0.3.0 --notes-file ../RELEASE_NOTES.md
+```
+
+Useful flags:
+- `--dry-run` — run checks and print the plan without changing anything
+- `--skip-checks` — skip tests, frontend build and `cargo check`
+- `--no-wait` — push and exit without watching the build
+- `--notes-file FILE` — replace the GitHub release notes after publish
+
+What the script verifies/does automatically:
+1. Clean `main`, synced with `origin/main`, version > current, tag unused.
+2. Authenticated `gh`, signing secret present (uploads `~/.tauri/roboh-updater.key` if missing), Actions write permission enabled.
+3. `npm run test:logic`, `npm run build`, `cargo check -p easyrf-app`.
+4. Bumps all version files, commits `chore(release): vX.Y.Z`, pushes main and tag.
+5. Finds the Release workflow run, waits for success, then prints the release URL and asset names.
+
+Manual equivalent if you prefer doing it step by step:
+
+```bash
+cd app
+npm run version:bump -- 0.2.3
 cd ..
 git add -A
-git commit -m "chore(release): v0.2.0"
-git tag v0.2.0
-git push origin main v0.2.0
+git commit -m "chore(release): v0.2.3"
+git tag v0.2.3
+git push origin main
+git push origin v0.2.3
 ```
 
 Pushing the `v*` tag runs `.github/workflows/release.yml`, which builds
