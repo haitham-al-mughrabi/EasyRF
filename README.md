@@ -1,6 +1,8 @@
 # Robo-H
 
 Cross-platform (Windows/Linux/macOS) Robot Framework workspace app (Tauri v2 + React).
+
+Website: **https://haitham-al-mughrabi.github.io/EasyRF/** · Downloads: https://github.com/haitham-al-mughrabi/EasyRF/releases
 Template source of truth: `/Users/TKM-h.almughrabi-c/Downloads/musaned_trainings_automation`.
 
 Main library: **Browser** (not Selenium).
