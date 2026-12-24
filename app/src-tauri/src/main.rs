@@ -8327,6 +8327,11 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            // Refresh LaunchServices so Finder's "Open With" keeps seeing the
+            // current bundle's document types after in-place auto-updates.
+            if let Ok(exe) = std::env::current_exe() {
+                integration::refresh_bundle_registration(&exe);
+            }
             // Native menu bar (File/Edit/…/Help on every platform, plus the
             // app menu on macOS). Custom entries forward to the frontend as
             // `menu-action` events; "open-about" keeps the designed About

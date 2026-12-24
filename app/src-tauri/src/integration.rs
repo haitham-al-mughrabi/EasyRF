@@ -85,6 +85,32 @@ pub fn macos_bundle_path(exe: &Path) -> Option<PathBuf> {
     Some(bundle.to_path_buf())
 }
 
+/// Re-register the app bundle with LaunchServices on every launch.
+///
+/// macOS caches each app's `Info.plist` document types. The built-in updater
+/// replaces the `.app` in place, and that cache can keep the previous
+/// version's declaration — so Finder's "Open With" menu won't list Robo-H for
+/// `.robot` / `.resource` files until the bundle is registered again. Running
+/// `lsregister -f <bundle>` here (≈15 ms) keeps Finder associations fresh
+/// after in-place updates and app moves. Best-effort; never blocks launch.
+pub fn refresh_bundle_registration(exe: &Path) {
+    #[cfg(target_os = "macos")]
+    {
+        let Some(bundle) = macos_bundle_path(exe) else {
+            return;
+        };
+        const LSREGISTER: &str = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+        let _ = std::process::Command::new(LSREGISTER)
+            .arg("-f")
+            .arg(&bundle)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = exe;
+}
+
 // ---- Windows registry entries (pure, testable on every platform) ----------
 
 #[derive(Debug, Clone, PartialEq, Eq)]
